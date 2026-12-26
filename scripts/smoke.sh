@@ -1,0 +1,125 @@
+#!/bin/bash
+# Fast headless CLI smoke test: no TCC, no screen capture, no GUI, no network.
+# Covers the code paths that do not need Screen Recording:
+#   help/version, annotate (PPM -> PNG + JPEG, 10 ops + backdrop), config (set/get/list/errors).
+# Usage: scripts/smoke.sh [/tmp/sanguine-bin]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+BIN=${1:-/tmp/sanguine-bin}
+if [ ! -x "$BIN" ]; then
+  echo "smoke: binary not found: $BIN (run 'make build' first)" >&2
+  exit 2
+fi
+BASE=${TMPDIR:-/tmp}
+BASE=${BASE%/}
+WORK=$(mktemp -d "$BASE/sanguine-smoke.XXXXXX")
+trap 'rm -rf "$WORK"' EXIT
+export HOME="$WORK/home"
+mkdir -p "$HOME"
+
+fail() { echo "smoke: FAIL: $*" >&2; exit 1; }
+
+"$BIN" --version | grep -qx 'sanguine 1\.0\.0' || fail "--version mismatch"
+"$BIN" --help | grep -q 'sanguine annotate' || fail "--help missing annotate"
+"$BIN" annotate --help | grep -q -- '--ops' || fail "annotate --help missing --ops"
+"$BIN" capture --help | grep -q -- '--area' || fail "capture --help missing --area"
+"$BIN" ocr --help | grep -q -- '--strip-newlines' || fail "ocr --help missing --strip-newlines"
+"$BIN" config --help | grep -q 'config set' || fail "config --help missing set"
+
+python3 - "$WORK" <<'PY'
+import sys
+from pathlib import Path
+work = Path(sys.argv[1])
+w, h = 200, 120
+row = bytearray()
+for x in range(w):
+    row += bytes(((x * 255) // w, 80, 200 - (x * 200) // w))
+with open(work / "in.ppm", "wb") as f:
+    f.write(b"P6\n%d %d\n255\n" % (w, h))
+    for y in range(h):
+        f.write(row)
+ops = {
+    "backdrop": {"enabled": True, "mode": "gradient", "color": "#0b1220", "color2": "#334155", "margin": 10, "radius": 6, "shadow": True},
+    "ops": [
+        {"op": "rect", "x": 10, "y": 10, "w": 40, "h": 25, "color": "#ff3b30", "fill": "#ff3b3080", "width": 4},
+        {"op": "ellipse", "x": 60, "y": 10, "w": 40, "h": 25, "color": "#34c759", "fill": "#34c75940"},
+        {"op": "line", "x1": 10, "y1": 50, "x2": 45, "y2": 65, "color": "#0a84ff"},
+        {"op": "arrow", "x1": 55, "y1": 50, "x2": 95, "y2": 70, "color": "#ffd60a"},
+        {"op": "text", "x": 110, "y": 15, "text": "SMOKE 123", "color": "#ffffff", "size": 14},
+        {"op": "highlight", "x": 105, "y": 40, "w": 70, "h": 10, "color": "#ffeb3b", "opacity": 0.4},
+        {"op": "freehand", "points": [[10, 85], [30, 78], [50, 92], [70, 80]], "color": "#ff375f", "width": 3},
+        {"op": "spotlight", "x": 100, "y": 60, "w": 50, "h": 30, "opacity": 0.5},
+        {"op": "blur", "x": 160, "y": 60, "w": 25, "h": 25, "radius": 4},
+        {"op": "pixelate", "x": 160, "y": 90, "w": 25, "h": 22, "block": 5},
+    ],
+}
+import json
+(work / "ops.json").write_text(json.dumps(ops))
+PY
+
+"$BIN" annotate --in "$WORK/in.ppm" --ops "$WORK/ops.json" --out "$WORK/out.png" --json > "$WORK/ann.json" 2>"$WORK/ann.err" || { cat "$WORK/ann.err" >&2; fail "annotate PNG exited non-zero"; }
+python3 - "$WORK" <<'PY'
+import json, struct, sys
+from pathlib import Path
+work = Path(sys.argv[1])
+r = json.loads((work / "ann.json").read_text())
+assert r["ok"] is True, r
+assert r["format"] == "png" and r["ops"] == 10, r
+assert (r["width"], r["height"]) == (220, 140), r
+assert r["bytes"] > 1000 and r["timings_ms"]["total"] >= 0, r
+data = (work / "out.png").read_bytes()
+assert data[:8] == b"\x89PNG\r\n\x1a\n"
+assert struct.unpack(">II", data[16:24]) == (220, 140)
+PY
+
+"$BIN" annotate --in "$WORK/in.ppm" --ops "$WORK/ops.json" --out "$WORK/out.jpg" --format jpeg --quality 80 --json > "$WORK/ann-jpg.json" 2>"$WORK/ann-jpg.err" || { cat "$WORK/ann-jpg.err" >&2; fail "annotate JPEG exited non-zero"; }
+python3 - "$WORK" <<'PY'
+import json, sys
+from pathlib import Path
+work = Path(sys.argv[1])
+r = json.loads((work / "ann-jpg.json").read_text())
+assert r["ok"] is True and r["format"] == "jpeg" and r["ops"] == 10, r
+data = (work / "out.jpg").read_bytes()
+assert data[:2] == b"\xff\xd8", "not a JPEG"
+PY
+
+"$BIN" config set save.format jpeg --json > "$WORK/set.json" 2>"$WORK/set.err" || { cat "$WORK/set.err" >&2; fail "config set failed"; }
+python3 - "$WORK" <<'PY'
+import json, sys
+from pathlib import Path
+work = Path(sys.argv[1])
+r = json.loads((work / "set.json").read_text())
+assert r == {"ok": True, "path": str(work / "home" / ".config" / "sanguine" / "config.toml"), "key": "save.format", "value": "jpeg"}, r
+PY
+[ "$("$BIN" config get save.format)" = "jpeg" ] || fail "config get mismatch"
+"$BIN" config list --json > "$WORK/list.json" 2>"$WORK/list.err" || fail "config list failed"
+python3 - "$WORK" <<'PY'
+import json, sys
+from pathlib import Path
+work = Path(sys.argv[1])
+r = json.loads((work / "list.json").read_text())
+assert r["ok"] is True and len(r["entries"]) == 36, r
+keys = {e["key"] for e in r["entries"]}
+assert "scroll.max_height" in keys and "hotkeys.area" in keys
+PY
+
+set +e
+"$BIN" config set save.format gif --json > "$WORK/bad.json" 2>/dev/null
+rc_bad=$?
+printf 'save.format = "gif"\n' > "$HOME/.config/sanguine/config.toml"
+"$BIN" config get save.format --json > "$WORK/corrupt.json" 2>/dev/null
+rc_corrupt=$?
+set -e
+[ "$rc_bad" -eq 2 ] || fail "invalid config set should exit 2 (got $rc_bad)"
+[ "$rc_corrupt" -eq 1 ] || fail "corrupt config should exit 1 (got $rc_corrupt)"
+python3 - "$WORK" <<'PY'
+import json, sys
+from pathlib import Path
+work = Path(sys.argv[1])
+bad = json.loads((work / "bad.json").read_text())
+assert bad["ok"] is False and bad["error"]["code"] == "usage", bad
+corrupt = json.loads((work / "corrupt.json").read_text())
+assert corrupt["ok"] is False and corrupt["error"]["code"] == "config_failed", corrupt
+PY
+
+echo "smoke: OK (help/version, annotate 10 ops PNG+JPEG, config 36 keys + errors)"

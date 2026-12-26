@@ -317,6 +317,7 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         s.status = "Save failed: could not create the parent directory for ${path}."
         return false
     }
+    let byte_count = encoded.len()
     std.sys.Fs.write(path, encoded) catch {
         _ => {
             s.status = "Save failed: could not write ${path}."
@@ -324,6 +325,7 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         },
     }
     s.status = "Saved ${sanguine.cli.format_name(fmt)} to ${path}"
+    std.sys.Stdio.eprintln("sanguine[gui]: save ok=1 path=${path} bytes=${byte_count}")
     true
 }
 
@@ -386,9 +388,11 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguin
     let n = png.len()
     if sanguine.copy_png_to_clipboard(png) {
         s.status = "Copied annotated PNG (${n} bytes) to the clipboard."
+        std.sys.Stdio.eprintln("sanguine[gui]: copy ok=1 bytes=${n}")
         true
     } else {
         s.status = "Copy failed: could not write PNG to the clipboard."
+        std.sys.Stdio.eprintln("sanguine[gui]: copy ok=0")
         false
     }
 }

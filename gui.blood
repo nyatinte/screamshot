@@ -163,27 +163,33 @@ fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_op
     push_history(mut s, name.clone())
 }
 
-fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
+fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
     if !ensure_worker(mut s) { return }
     set_main_visible(false)
     sleep_ms(60u64)
     if delay_s > 0u32 {
         sleep_ms(delay_s.to_u64() * 1000u64)
     }
+    let t0 = std.perf.now_ns()
     let shot = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             capture_failed_status(mut s, e, "Fullscreen")
+            std.sys.Stdio.eprintln("sanguine[gui]: capture_fullscreen ok=0")
             return
         },
     }
+    let cap_ms = (std.perf.now_ns() - t0).to_f64() / 1_000_000.0
+    let w = shot.width
+    let h = shot.height
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
     let img = sanguine.shot_to_image(move shot)
     load_new_document(mut s, img, name, false)
     s.status = "Captured ${s.base.w}x${s.base.h} px. Tool: Select — pick a tool or edit annotations."
+    std.sys.Stdio.eprintln("sanguine[gui]: capture_fullscreen ok=1 width=${w} height=${h} ms=${cap_ms}")
 }
 
 fn do_repeat(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {

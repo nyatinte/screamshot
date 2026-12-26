@@ -18,3 +18,22 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
 - **権限:** キャプチャ系の自動テスト・計測には macOS の Screen Recording 権限が必要。権限が無い環境では
   「取得できなかった」ことを記録し、数値を捏造しない。
 - **完了条件:** 変更後は `blood check` と `blood test`、パフォーマンスに関わる変更なら `blood bench` を通す。
+
+## 開発ループ（高速化）
+
+詳細と実測: [`docs/dev-workflow.md`](docs/dev-workflow.md)。要点:
+
+- 編集中は **変更ファイルだけ** チェック: `make check F=<file>` または `blood check <file>`（70ms 前後）。
+- テストは全体が 2–3 秒（キャッシュ済み）。出力を絞るなら `make test-one K=<pattern>`、失敗再実行は `make test-failed`。
+- CLI/設定/注釈を触ったら **`make smoke`**（TCC 不要・~0.3 秒）。GUI のキャプチャ/保存/コピーを触ったら
+  **`make ui-smoke`**（TCC + Accessibility、~6–8 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証）。
+  画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
+- 性能系は `make bench-one K=annotate` / `K=scroll`、計測保存は `make bench-save NAME=<name>`。
+- コミット前は **`make verify`**（check + test + smoke + 全 bench、~7 秒）。
+- 通常の GUI イテレーションは `make build`（`/tmp/sanguine-bin`）+ `make ui-smoke`。**`make app` は
+  Info.plist / アイコン / URL / バンドル版 TCC を確認するときだけ**（`.app` キャプチャは Screen Recording 許可が必要）。
+- `.blood/` のインクリメンタルキャッシュは消さない。`blood build --release` は warm 0.5–1.0 秒。
+  `--dev` は release より速くならず、`--engine vm` も速くない。実画面スクリーンショットは読まず、
+  `sanguine[gui]: capture_fullscreen ok=1 ... / save ok=1 ... / copy ok=1 ...` のログと一時ファイルで確認する
+  （実画面はコミットしない）。手動の目視は hide ロジックやレイアウト変更時の最小限にする。
+- 画面スリープ中はキャプチャが `capture_failed`（NSError なし）になる。`caffeinate -u -t 1` で起こしてから検証する。

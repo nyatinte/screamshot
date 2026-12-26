@@ -39,12 +39,12 @@
 ```sh
 cd ~/Developer/sanguine
 export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"
+make help                        # 開発ループの高速ターゲット一覧
 
-blood check
-blood test                       # 70 tests
+make verify                      # check + test + smoke + 全 bench（~7 秒）
 blood bench --samples 5          # 13 benchmarks（image + annotate + scroll）
 
-blood build --release -o /tmp/sanguine-bin
+make build                       # /tmp/sanguine-bin（warm ~0.5–1 秒）
 ./sanguine-bin --help
 ./sanguine-bin capture --fullscreen --out /tmp/shot.png --json
 ./sanguine-bin capture --area 100,100,800,600 --out /tmp/area.png --json
@@ -55,11 +55,17 @@ blood build --release -o /tmp/sanguine-bin
 ./sanguine-bin config set save.format jpeg
 ./sanguine-bin                    # GUI を起動（または blood run）
 
-# アプリバンドル（アイコン + URL スキーム付き）
+# GUI の自動スモーク（キャプチャ→保存→コピー。TCC/Accessibility 必要、~6–8 秒）
+make ui-smoke
+
+# アプリバンドル（アイコン + URL スキーム付き）— 必要なときだけ
 scripts/build-app.sh              # -> dist/Sanguine.app
 open dist/Sanguine.app
 open 'sanguine://settings'
 ```
+
+開発ループの実測とコツは [`docs/dev-workflow.md`](docs/dev-workflow.md) を参照。編集時は `make check F=<file>`、
+CLI は `make smoke`（~0.3 秒）、GUI は `make ui-smoke`、コミット前に `make verify`（~7 秒）。
 
 必要なもの: **macOS 15.2+ arm64**（検証は macOS 27.0.1 / Apple M5）、Xcode Command Line Tools、Blood 0.0.22、
 Screen Recording 権限（TCC）。CLI の Screen Recording は実行元（ターミナル等）に、`.app` はバンドルに許可が必要。
@@ -134,8 +140,13 @@ sanguine/
 ├── assets/                    # icon-1024.png / AppIcon.icns
 ├── packaging/Info.plist       # bundle id / URL scheme / icon / version
 ├── scripts/build-app.sh       # dist/Sanguine.app を生成
+├── scripts/smoke.sh           # ヘッドレス CLI スモーク（TCC 不要）
+├── scripts/ui-smoke.sh        # GUI スモーク（キャプチャ→保存→コピー）
+├── scripts/ui_probe.swift     # ui-smoke 用 CGEvent/AX ドライバ
+├── Makefile                   # check/test/build/smoke/ui-smoke/bench/verify
 ├── bench/                     # image_bench, annotate_bench, scroll_bench, run.sh, results/
 ├── docs/
+│   ├── dev-workflow.md        # 開発ループ高速化（計測・Makefile・ui-smoke）
 │   ├── v1-notes.md            # 実装・検証マトリクス・未検証・v1.1
 │   ├── annotations.md         # 注釈 ops JSON スキーマ
 │   ├── config-and-url.md      # 設定 36 キー・URL・ホットキー

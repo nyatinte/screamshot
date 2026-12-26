@@ -1,0 +1,77 @@
+# Sanguine developer shortcuts. Run `make help`.
+# The Blood compiler caches incrementally in .blood/; keep it (it is git-ignored) —
+# `blood check` is ~0.1s and a warm build is ~0.8–1.0s on this machine.
+
+BLOOD ?= $(shell if command -v blood >/dev/null 2>&1; then command -v blood; elif [ -x "$$HOME/.local/blood/blood" ]; then echo "$$HOME/.local/blood/blood"; else echo blood; fi)
+BIN ?= /tmp/sanguine-bin
+F ?=
+K ?=
+NAME ?= $(shell date +%F)
+
+.PHONY: help check test test-one test-failed build app smoke ui-smoke bench bench-one bench-save verify verify-fast doctor
+
+help:
+	@echo "Sanguine dev targets (fast loop first):"
+	@echo "  make check [F=file]        blood check (whole package ~0.1s; F= for one file)"
+	@echo "  make test                  blood test (cached; ~1.6–3s)"
+	@echo "  make test-one K=pattern    blood test -k pattern (e.g. K=annotate)"
+	@echo "  make test-failed           blood test --failed (rerun last failures)"
+	@echo "  make build                 release binary -> $(BIN) (~1s warm)"
+	@echo "  make smoke                 fast headless CLI smoke (annotate/config/help; ~1–2s)"
+	@echo "  make ui-smoke              GUI capture+save+copy smoke via logs (TCC+Accessibility; ~5s)"
+	@echo "  make app                   rebuild dist/Sanguine.app (Info.plist + icon)"
+	@echo "  make bench                 full blood bench --samples 5"
+	@echo "  make bench-one K=pattern   targeted bench (e.g. K=annotate, K=scroll; ~2.5s)"
+	@echo "  make bench-save NAME=x.v1  full bench + save bench/results/x.v1.json"
+	@echo "  make verify-fast           check + test + smoke (no bench; pre-commit light)"
+	@echo "  make verify                verify-fast + full bench"
+	@echo "  make doctor                blood version, cache size, binary state"
+	@echo ""
+	@echo "During edits use: make check F=<changed.blood> and make test-one K=<pattern>."
+	@echo "Run make app only when testing the app bundle/icon/Info.plist; for GUI iteration use make build + make ui-smoke."
+
+check:
+	$(BLOOD) check $(F)
+
+test:
+	$(BLOOD) test
+
+test-one:
+	@test -n "$(K)" || { echo "usage: make test-one K=pattern"; exit 2; }
+	$(BLOOD) test -k "$(K)"
+
+test-failed:
+	$(BLOOD) test --failed
+
+build:
+	$(BLOOD) build --release -o "$(BIN)"
+
+app:
+	scripts/build-app.sh
+
+smoke: build
+	scripts/smoke.sh "$(BIN)"
+
+ui-smoke: build
+	scripts/ui-smoke.sh "$(BIN)"
+
+bench:
+	$(BLOOD) bench --samples 5
+
+bench-one:
+	@test -n "$(K)" || { echo "usage: make bench-one K=pattern"; exit 2; }
+	$(BLOOD) bench -k "$(K)" --samples 5
+
+bench-save:
+	./bench/run.sh "$(NAME)"
+
+verify-fast: check test smoke
+
+verify: check test smoke bench
+
+doctor:
+	@echo "blood: $$($(BLOOD) --version 2>/dev/null || echo missing)"
+	@echo "cache: $$(du -sh .blood 2>/dev/null | awk '{print $$1}' || echo none)"
+	@echo "binary: $$(ls -lh "$(BIN)" 2>/dev/null | awk '{print $$5, $$9}' || echo 'not built')"
+	@echo "app: $$(test -d dist/Sanguine.app && echo dist/Sanguine.app || echo 'not built')"
+	@echo "swiftc: $$(command -v swiftc || echo missing)"
