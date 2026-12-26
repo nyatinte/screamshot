@@ -12,7 +12,7 @@ Package {
             c_sources: ["native/sanguine_mac.m", "native/sanguine_vision.m", "native/sanguine_text.m", "native/sanguine_ui.m"]
             include_dirs: ["native"]
             c_flags: ["-fobjc-arc"]
-            frameworks: ["Foundation", "AppKit", "ScreenCaptureKit", "CoreGraphics", "CoreText", "Carbon", "Vision", "ImageIO", "UniformTypeIdentifiers"]
+            frameworks: ["Foundation", "AppKit", "ScreenCaptureKit", "CoreGraphics", "CoreText", "Carbon", "Vision", "ImageIO", "CoreVideo", "UniformTypeIdentifiers"]
         }
     }
 }

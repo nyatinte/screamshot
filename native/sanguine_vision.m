@@ -18,6 +18,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
 #import <Vision/Vision.h>
+#import <CoreVideo/CoreVideo.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -220,5 +221,171 @@ int64_t sg_ocr_image(const uint8_t *data, size_t data_len, uint8_t *out, size_t 
             memcpy(out, json.bytes, required);
         }
         return (int64_t)required;
+    }
+}
+
+// ---- Background cutout (main subject detection) ------------------------------------
+//
+// ABI: int64_t sg_subject_cutout(const uint8_t *data, size_t data_len,
+//                                uint8_t *out, size_t out_len)
+//
+// Input is encoded image bytes. Uses Vision's foreground instance mask to keep the
+// detected subject(s) and make the background transparent, cropped to the union
+// bounding box of the subject. Output is a 16-byte LE header [w, h, px_x, px_y]
+// (cropped size + origin in input pixels) followed by straight RGBA8 pixels.
+// Returns the required byte count (two-pass sizing; nothing written when out is too
+// small). Negative codes: -1 invalid args / buffer, -2 image decode failed,
+// -3 Vision failed, -4 no subject detected, -5 unsupported macOS.
+int64_t sg_subject_cutout(const uint8_t *data, size_t data_len, uint8_t *out, size_t out_len) {
+    @autoreleasepool {
+        if (data == NULL || data_len == 0u) return -1;
+        NSData *ns = [NSData dataWithBytes:data length:data_len];
+        CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)ns, NULL);
+        if (src == NULL) return -2;
+        CGImageRef image = CGImageSourceCreateImageAtIndex(src, 0, NULL);
+        CFRelease(src);
+        if (image == NULL) return -2;
+        size_t W = CGImageGetWidth(image);
+        size_t H = CGImageGetHeight(image);
+        if (W == 0u || H == 0u || W > 16384u || H > 16384u || H > SIZE_MAX / 4u / W) {
+            CGImageRelease(image);
+            return -1;
+        }
+        if (@available(macOS 14.0, *)) {
+            VNGenerateForegroundInstanceMaskRequest *request = [[VNGenerateForegroundInstanceMaskRequest alloc] init];
+            VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCGImage:image options:@{}];
+            NSError *error = nil;
+            if (![handler performRequests:@[request] error:&error]) {
+                CGImageRelease(image);
+                return -3;
+            }
+            VNInstanceMaskObservation *observation = request.results.firstObject;
+            if (observation == nil || observation.allInstances.count == 0u) {
+                CGImageRelease(image);
+                return -4;
+            }
+            CVPixelBufferRef mask = [observation generateScaledMaskForImageForInstances:observation.allInstances
+                                                                    fromRequestHandler:handler
+                                                                                 error:&error];
+            if (mask == NULL) {
+                CGImageRelease(image);
+                return -3;
+            }
+            size_t need = W * H * 4u;
+            uint8_t *rgba = (uint8_t *)calloc(need, 1u);
+            if (rgba == NULL) {
+                CVPixelBufferRelease(mask);
+                CGImageRelease(image);
+                return -1;
+            }
+            CGColorSpaceRef colors = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            CGContextRef ctx = (colors != NULL)
+                ? CGBitmapContextCreate(rgba, W, H, 8u, W * 4u, colors,
+                                        kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big)
+                : NULL;
+            if (colors != NULL) CGColorSpaceRelease(colors);
+            if (ctx == NULL) {
+                free(rgba);
+                CVPixelBufferRelease(mask);
+                CGImageRelease(image);
+                return -1;
+            }
+            CGContextSetBlendMode(ctx, kCGBlendModeCopy);
+            CGContextDrawImage(ctx, CGRectMake(0, 0, (CGFloat)W, (CGFloat)H), image);
+            CGContextRelease(ctx);
+            CGImageRelease(image);
+
+            CVPixelBufferLockBaseAddress(mask, kCVPixelBufferLock_ReadOnly);
+            size_t mw = CVPixelBufferGetWidth(mask);
+            size_t mh = CVPixelBufferGetHeight(mask);
+            size_t mbpr = CVPixelBufferGetBytesPerRow(mask);
+            OSType fmt = CVPixelBufferGetPixelFormatType(mask);
+            const uint8_t *mbase = (const uint8_t *)CVPixelBufferGetBaseAddress(mask);
+            if (mbase == NULL || mw == 0u || mh == 0u) {
+                CVPixelBufferUnlockBaseAddress(mask, kCVPixelBufferLock_ReadOnly);
+                CVPixelBufferRelease(mask);
+                free(rgba);
+                return -3;
+            }
+            size_t min_x = W, min_y = H, max_x = 0u, max_y = 0u;
+            bool any = false;
+            for (size_t y = 0u; y < H; y++) {
+                size_t my = (mh == H) ? y : (y * mh / H);
+                if (my >= mh) my = mh - 1u;
+                const uint8_t *mrow = mbase + my * mbpr;
+                for (size_t x = 0u; x < W; x++) {
+                    size_t mx = (mw == W) ? x : (x * mw / W);
+                    if (mx >= mw) mx = mw - 1u;
+                    float mv = 0.0f;
+                    if (fmt == kCVPixelFormatType_OneComponent32Float) {
+                        memcpy(&mv, mrow + mx * 4u, sizeof(float));
+                    } else if (fmt == kCVPixelFormatType_OneComponent8) {
+                        mv = (float)mrow[mx] / 255.0f;
+                    } else {
+                        // Unknown mask format: report failure rather than corrupt pixels.
+                        CVPixelBufferUnlockBaseAddress(mask, kCVPixelBufferLock_ReadOnly);
+                        CVPixelBufferRelease(mask);
+                        free(rgba);
+                        return -3;
+                    }
+                    if (!(mv > 0.0f)) mv = 0.0f;
+                    if (mv > 1.0f) mv = 1.0f;
+                    uint32_t a = (uint32_t)lroundf(mv * 255.0f);
+                    if (a < 2u) a = 0u;
+                    size_t o = (y * W + x) * 4u;
+                    rgba[o + 3u] = (uint8_t)a;
+                    if (a > 0u) {
+                        any = true;
+                        if (x < min_x) min_x = x;
+                        if (x > max_x) max_x = x;
+                        if (y < min_y) min_y = y;
+                        if (y > max_y) max_y = y;
+                    }
+                }
+            }
+            CVPixelBufferUnlockBaseAddress(mask, kCVPixelBufferLock_ReadOnly);
+            CVPixelBufferRelease(mask);
+            if (!any || max_x < min_x || max_y < min_y) {
+                free(rgba);
+                return -4;
+            }
+            size_t cw = max_x - min_x + 1u;
+            size_t ch = max_y - min_y + 1u;
+            if (cw > UINT32_MAX || ch > UINT32_MAX || ch > SIZE_MAX / 4u / cw) {
+                free(rgba);
+                return -1;
+            }
+            size_t payload = cw * ch * 4u;
+            size_t total = 16u + payload;
+            if (total > (size_t)INT64_MAX) {
+                free(rgba);
+                return -1;
+            }
+            if (out == NULL || out_len < total) {
+                free(rgba);
+                return (int64_t)total;
+            }
+            uint32_t header[4] = { (uint32_t)cw, (uint32_t)ch, (uint32_t)min_x, (uint32_t)min_y };
+            memcpy(out, header, 16u);
+            uint8_t *dst = out + 16u;
+            for (size_t y = 0u; y < ch; y++) {
+                for (size_t x = 0u; x < cw; x++) {
+                    size_t so = ((min_y + y) * W + (min_x + x)) * 4u;
+                    size_t doff = (y * cw + x) * 4u;
+                    if (rgba[so + 3u] == 0u) {
+                        dst[doff] = 0u; dst[doff + 1u] = 0u; dst[doff + 2u] = 0u; dst[doff + 3u] = 0u;
+                    } else {
+                        dst[doff] = rgba[so];
+                        dst[doff + 1u] = rgba[so + 1u];
+                        dst[doff + 2u] = rgba[so + 2u];
+                        dst[doff + 3u] = rgba[so + 3u];
+                    }
+                }
+            }
+            free(rgba);
+            return (int64_t)total;
+        }
+        CGImageRelease(image);
+        return -5;
     }
 }

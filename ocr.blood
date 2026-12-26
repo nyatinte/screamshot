@@ -13,6 +13,9 @@ namespace sanguine
 /// -1 invalid arguments, -2 image decode failed, -3 Vision/JSON failed.
 pub extern service SanguineVision {
     fn ocr_image(data: [u8], mut out: [u8]) -> i64 = "sg_ocr_image"
+    /// Subject cutout: encoded image bytes -> 16-byte LE header [w,h,px_x,px_y] + RGBA8
+    /// (background transparent, cropped to the detected subject). Two-pass sizing.
+    fn subject_cutout(data: [u8], mut out: [u8]) -> i64 = "sg_subject_cutout"
 }
 
 /// OCR text and QR payloads for one image. `text` is `lines` joined by "\n".

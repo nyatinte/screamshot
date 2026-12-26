@@ -529,6 +529,56 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
     true
 }
 
+
+/// Removes the background of the current base image with Vision's foreground instance
+/// mask: keeps the detected main subject(s), makes the rest transparent, and crops to the
+/// subject extent. Existing annotations are shifted by the crop origin; backdrop is turned
+/// off so the transparent background is visible. Destructive like crop/rotate (no undo).
+fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, ui.WindowHost } {
+    if !s.has_base {
+        s.status = "背景を透明化: エディタに画像がありません。"
+        return false
+    }
+    let png = match sanguine.encode_image(s.base.clone(), .Png, 90u32) {
+        .Ok(b) => b,
+        .Err(_) => {
+            s.status = "背景を透明化に失敗しました: PNG エンコードに失敗しました。"
+            return false
+        },
+    }
+    let cut = match sanguine.subject_cutout(png) {
+        .Ok(c) => c,
+        .Err(e) => {
+            let msg = match e {
+                .NoSubject => "メインの被写体を検出できませんでした。"
+                .Unsupported => "この macOS では被写体検出を利用できません。"
+                .ImageDecode => "画像を読み込めませんでした。"
+                _ => "被写体の検出に失敗しました。"
+            }
+            s.status = "背景を透明化: ${msg}"
+            std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=0")
+            return false
+        },
+    }
+    let cx = cut.x
+    let cy = cut.y
+    let img = cut.image
+    let ops2 = if cx == 0u32 && cy == 0u32 {
+        s.ops.clone()
+    } else {
+        sanguine.translate_ops(s.ops.clone(), -(cx.to_f64()), -(cy.to_f64()))
+    }
+    s.base = img
+    s.ops = ops2
+    s.backdrop.enabled = false
+    after_canvas_change(mut s)
+    push_history(mut s, "背景を透明化")
+    s.tool = .Select
+    s.status = "背景を透明化しました（${s.base.w}x${s.base.h} px、被写体を切り出し）。PNG / WebP で保存すると透過が保たれます。"
+    std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy}")
+    true
+}
+
 fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     let prev = s.undo_stack.pop() catch { _ => return }
     if false { s.status = "元に戻す操作はありません。" }
