@@ -135,6 +135,15 @@ fn color_at(idx: u64) -> str {
     palette[(idx % 9u64)].clone()
 }
 
+/// Public palette access for the editor's color preset swatches.
+pub fn color_preset_count() -> u64 {
+    9u64
+}
+
+pub fn color_preset(idx: u64) -> str {
+    color_at(idx)
+}
+
 fn cycle_color(current: str, backward: bool) -> str {
     let low = std.text.ascii_lower_str(current)
     let i: u64 = 0u64

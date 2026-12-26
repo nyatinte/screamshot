@@ -45,6 +45,7 @@ pub enum GuiMsg {
     HoverActionEnd { action: u8 }
     ShortcutTool { tool: Tool }
     ColorCycle
+    SetColor { color: str }
     WidthDown
     WidthUp
     FillToggle
@@ -1215,6 +1216,34 @@ fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, sang
 
 // ---- Properties and Preferences ----------------------------------------------------
 
+fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sanguine.SanguineOs } {
+    match selected_index(s) {
+        .Some(idx) => {
+            if idx >= s.ops.len() { return }
+            begin_undo(mut s)
+            s.ops[idx].color = hex.clone()
+            if s.ops[idx].fill.len() > 0u64 {
+                let c = sanguine.parse_color(hex.clone()) ?? 0xff3b30ffu32
+                s.ops[idx].fill = sanguine.format_color(sanguine.with_alpha(c, 0x55u8), true)
+            }
+            refresh(mut s)
+            s.status = "選択中の注釈の色を ${hex} に変更しました。"
+        },
+        .None => {
+            // Tool-aware defaults: highlighter and ruler have their own configured colors.
+            if s.tool is .Highlight {
+                s.cfg.annotation.highlighter_color = hex.clone()
+            } else if s.tool is .Ruler {
+                s.cfg.annotation.ruler_color = hex.clone()
+            } else {
+                s.cfg.annotation.color = hex.clone()
+            }
+            s.cfg_dirty = true
+            s.status = "既定の色を ${hex} に変更しました（保存するには設定の「適用して保存」）。"
+        },
+    }
+}
+
 fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
     match selected_index(s) {
         .Some(idx) => {
@@ -1590,6 +1619,15 @@ fn action_help(action: i64) -> (str, str, str, str) {
         7i64 => ("arrow.uturn.forward", "やり直す", "⌘⇧Z", "取り消した操作をやり直します。")
         8i64 => ("trash", "削除", "⌫", "選択中の注釈を削除します。")
         9i64 => ("gearshape", "設定", "⌘,", "設定画面（一般 / ホットキー / 保存 / 詳細）を開きます。")
+        10i64 => ("circle.fill", "色: 赤", "", "選択中の注釈、または新しく描く注釈の色を赤 (#ff3b30) にします。")
+        11i64 => ("circle.fill", "色: オレンジ", "", "選択中の注釈、または新しく描く注釈の色をオレンジ (#ff9500) にします。")
+        12i64 => ("circle.fill", "色: 黄", "", "選択中の注釈、または新しく描く注釈の色を黄 (#ffd60a) にします。")
+        13i64 => ("circle.fill", "色: 緑", "", "選択中の注釈、または新しく描く注釈の色を緑 (#34c759) にします。")
+        14i64 => ("circle.fill", "色: 青", "", "選択中の注釈、または新しく描く注釈の色を青 (#0a84ff) にします。")
+        15i64 => ("circle.fill", "色: 藍", "", "選択中の注釈、または新しく描く注釈の色を藍 (#5e5ce6) にします。")
+        16i64 => ("circle.fill", "色: 紫", "", "選択中の注釈、または新しく描く注釈の色を紫 (#bf5af2) にします。")
+        17i64 => ("circle.fill", "色: 白", "", "選択中の注釈、または新しく描く注釈の色を白 (#ffffff) にします。")
+        18i64 => ("circle.fill", "色: 黒", "", "選択中の注釈、または新しく描く注釈の色を黒 (#000000) にします。")
         _ => ("circle", "", "", ""),
     }
 }
@@ -1688,6 +1726,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             }
         },
         .ColorCycle => mutate_selected_or_default(mut s, 0u8, true, 0.0f64),
+        .SetColor { color } => set_annotation_color(mut s, color),
         .WidthDown => mutate_selected_or_default(mut s, 1u8, false, 0.0f64),
         .WidthUp => mutate_selected_or_default(mut s, 1u8, true, 0.0f64),
         .FillToggle => toggle_fill(mut s),
@@ -1883,11 +1922,81 @@ fn vsep(mut v: ui.View<GuiMsg>, key: str, color: ui.Color) {
     }
 }
 
+fn tool_default_color(s: GuiState) -> str {
+    if s.tool is .Highlight {
+        s.cfg.annotation.highlighter_color.clone()
+    } else if s.tool is .Ruler {
+        s.cfg.annotation.ruler_color.clone()
+    } else {
+        s.cfg.annotation.color.clone()
+    }
+}
+
 fn current_color_hex(s: GuiState) -> str {
     match selected_op(s) {
-        .Some(op) => if op.color.len() > 0u64 { op.color.clone() } else { s.cfg.annotation.color.clone() },
-        .None => s.cfg.annotation.color.clone(),
+        .Some(op) => if op.color.len() > 0u64 { op.color.clone() } else { tool_default_color(s) },
+        .None => tool_default_color(s),
     }
+}
+
+fn same_hex(a: str, b: str) -> bool {
+    std.text.ascii_lower_str(a) == std.text.ascii_lower_str(b)
+}
+
+fn color_preset_name(idx: u64) -> str {
+    match idx {
+        0u64 => "赤"
+        1u64 => "オレンジ"
+        2u64 => "黄"
+        3u64 => "緑"
+        4u64 => "青"
+        5u64 => "藍"
+        6u64 => "紫"
+        7u64 => "白"
+        _ => "黒"
+    }
+}
+
+fn swatch_check_color(hex: str) -> ui.Color {
+    let low = std.text.ascii_lower_str(hex)
+    if low == "#ff9500" || low == "#ffd60a" || low == "#34c759" || low == "#ffffff" {
+        ui.Color.from_rgb(0x0d0d10u32, 1.0)
+    } else {
+        ui.Color.from_rgb(0xffffffu32, 1.0)
+    }
+}
+
+fn color_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool) {
+    let hex = color_preset(idx)
+    let name = "色: ${color_preset_name(idx)}"
+    let key = "color_${idx}"
+    v.stack(key, ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 } }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, 0u8)
+            bg: .Some(ui_color_of(hex.clone()))
+            radius: 10.0
+            border_w: 1.0
+            border: .Some(ui.Color.from_rgb(0x4a4a54u32, 1.0))
+            focus_for: action_id
+        })
+        v.button_box("action", name, .Fill, .Fill, st, GuiMsg.SetColor { color: hex.clone() })
+        if selected {
+            let overlay_st = v.style(ui.Style { pad: ui.Insets.all(1.0) })
+            v.col("check", ui.Box { style: overlay_st, w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                v.decorative()
+                v.system_symbol("icon", "checkmark", 16.0, 10.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: swatch_check_color(hex.clone()) })
+            }
+        }
+    }
+    v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+        let action = 10u8 + idx.to_u8()
+        match move ev.kind {
+            .Move => .Send(GuiMsg.HoverAction { action }),
+            .Leave => .Send(GuiMsg.HoverActionEnd { action }),
+            _ => .Pass,
+        }
+    })
 }
 
 fn ui_color_of(hex: str) -> ui.Color {
@@ -2033,7 +2142,17 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         // Style / backdrop strip.
         v.row("stylebar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
             v.text("style_label", "スタイル", section_st)
-            pill_btn(mut v, "color", "色", false, .ColorCycle)
+            vsep(mut v, "sep_style_label", border)
+            v.text("color_label", "色", section_st)
+            v.row("color_presets", ui.Box { gap: 4.0, align: .Center, w: .Hug, h: .Hug }) { mut v =>
+                let active_hex = current_color_hex(s)
+                let idx = 0u64
+                while idx < color_preset_count() {
+                    color_swatch_btn(mut v, idx, same_hex(color_preset(idx), active_hex.clone()))
+                    idx += 1u64
+                }
+            }
+            vsep(mut v, "sep_color", border)
             pill_btn(mut v, "wminus", "線-", false, .WidthDown)
             pill_btn(mut v, "wplus", "線+", false, .WidthUp)
             pill_btn(mut v, "fill", "塗り", fill_active(s), .FillToggle)
