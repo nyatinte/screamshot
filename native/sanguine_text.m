@@ -1,12 +1,3 @@
-// Text glyph rasterization boundary: CoreText draws one line of text into a
-// caller-owned premultiplied RGBA8 bitmap. Layout (line splitting, alignment,
-// colour/opacity handling, compositing) stays in Blood.
-//
-// int64_t sg_text_render(const uint8_t *text, size_t len, double font_size, uint32_t rgba,
-//                        uint8_t *out, size_t out_len, uint8_t *meta, size_t meta_len)
-//   meta[0..4] / meta[4..8] receive w / h as little-endian u32.
-//   Returns required pixel byte count (w*h*4). If out is NULL or too small, nothing is
-//   written to out but the required count and dimensions are returned. Negative on error.
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
 #import <CoreText/CoreText.h>

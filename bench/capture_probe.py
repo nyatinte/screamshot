@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Time macOS's built-in screencapture as the incumbent capture baseline.
 
 Needs Screen Recording permission for the process that runs it (TCC).
@@ -19,7 +18,6 @@ def run_case(name, extra):
     times, sizes, error = [], [], None
     with tempfile.TemporaryDirectory(prefix="sanguine-cap-") as d:
         out = os.path.join(d, "shot.png")
-        # one warm-up attempt
         subprocess.run([SCREENCAPTURE, "-x", "-t", "png", *extra, out], capture_output=True)
         perms = subprocess.run([SCREENCAPTURE, "-x", "-t", "png", *extra, out], capture_output=True)
         if perms.returncode != 0:

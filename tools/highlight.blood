@@ -1,7 +1,5 @@
 namespace sanguine.gui
 
-// ハイライト tool (Highlight): metadata for the registry/toolbar and the default annotation
-// created when the pointer goes down with this tool (drawn into ops by raster.blood).
 
 pub fn highlight_spec() -> ToolSpec {
     ToolSpec {

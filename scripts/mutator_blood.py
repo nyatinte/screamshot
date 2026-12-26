@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Blood mutation-testing adapter for mizchi/mutator's external runner protocol.
 
 Usage (via the Rust host built from https://github.com/mizchi/mutator):
@@ -27,8 +26,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Files whose tests can kill mutants in them. Keep this list aligned with tests
-# that run quickly and directly exercise the file.
 DEFAULT_TARGETS = [
     "viewport.blood",
     "scroll.blood",
@@ -36,7 +33,6 @@ DEFAULT_TARGETS = [
     "url.blood",
 ]
 
-# target file -> blood test arguments
 TESTS = {
     "viewport.blood": ["viewport.blood"],
     "scroll.blood": ["scroll.blood"],
@@ -48,7 +44,6 @@ TESTS = {
     "annotate_cmd.blood": ["annotate_cmd.blood"],
 }
 
-# (old, new, operator-name). Order matters: longest operators first.
 OPERATORS = [
     ("==", "!=", "cmp_eq_to_ne"),
     ("!=", "==", "cmp_ne_to_eq"),
@@ -106,7 +101,6 @@ def mask_non_code(text: str) -> str:
             i = j
             continue
         if c == '"':
-            # triple-quoted or single-quoted string; raw prefix does not change the quote scan
             if text.startswith('"""', i):
                 j = text.find('"""', i + 3)
                 j = n if j < 0 else j + 3
@@ -125,7 +119,6 @@ def mask_non_code(text: str) -> str:
             i = j
             continue
         if c == "'":
-            # character literal such as 'a' or '\n'; avoid treating apostrophes in comments
             j = i + 1
             if j < n and text[j] == "\\":
                 j += 2
@@ -197,7 +190,6 @@ def discover_sites() -> list[dict]:
             if ch == "\n":
                 line_no += 1
                 line_start = idx + 1
-        # scan line by line using masked text; compute cols against original text
         for line_no, (orig, mask) in enumerate(zip(text.splitlines(), masked.splitlines()), 1):
             if line_no in skip_lines:
                 continue
@@ -206,8 +198,6 @@ def discover_sites() -> list[dict]:
                 new, opname = OP_MAP[old]
                 start = m.start()
                 if old in ("<", ">"):
-                    # Skip arrows, shift-like tokens, and generic type arguments (`Vec<u8>`,
-                    # `Option<u32>`, `Result<...>`): comparisons in this codebase are spaced.
                     before = orig[start - 1] if start > 0 else ""
                     after = orig[m.end()] if m.end() < len(orig) else ""
                     if before in "-=<>" or after in "<>":
@@ -219,7 +209,6 @@ def discover_sites() -> list[dict]:
                     after = orig[m.end()] if m.end() < len(orig) else ""
                     if (before.isalnum() or before == "_") or (after.isalnum() or after == "_"):
                         continue
-                # sanity: original text at this position must equal the masked operator
                 if orig[start:m.end()] != old:
                     continue
                 rec_id = f"{name}#L{line_no}C{start + 1}:{opname}"
@@ -231,7 +220,6 @@ def discover_sites() -> list[dict]:
                         "end": line_no,
                         "scope": [line_no, line_no],
                         "operator": opname,
-                        # adapter-private fields (not sent to host)
                         "_col": start,
                         "_old": old,
                         "_new": new,
@@ -281,7 +269,6 @@ def classify(rc: int, output: str, timed_out: bool) -> str:
         return "Unviable"
     if failed > 0 or "blood failure" in output or "fail cases=" in output:
         return "CaughtMutant"
-    # Non-zero without a test failure: compile/load/selection error. Not a kill.
     return "Unviable"
 
 
@@ -298,7 +285,6 @@ def execute(req: dict, sites: list[dict]) -> list[dict]:
         for rec_id in pending:
             rec = by_id.get(rec_id)
             if rec is None or "_col" not in rec:
-                # Should not happen: inventory came from this adapter's discover.
                 raise RuntimeError(f"unknown mutant id {rec_id}")
             path = ROOT / rec["file"]
             text = originals[rec["file"]]
@@ -368,6 +354,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         print(f"mutator_blood adapter error: {e}", file=sys.stderr)
         sys.exit(1)

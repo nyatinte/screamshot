@@ -1,14 +1,5 @@
 namespace sanguine
 
-// Sanguine initial baseline: image pipeline benchmarks.
-// Run:  blood bench            (or ./bench/run.sh)
-// The fixture is generated deterministically in memory (no files, no services):
-// - screen frame: 3420x2214, what screencapture returns on this Mac's current
-//   scaled Retina mode (1710x1107 pt at 2x)
-// - area frame: 1600x1200, an 800x600 pt area selection at 2x
-// Both are RGB PPM gradients with a diagonal XOR stripe. Setup before the
-// first b.step() is untimed. These are synthetic, easily compressed pixels:
-// treat PNG numbers as a lower bound for real desktop content.
 
 fn synthetic_ppm(w: u32, h: u32) -> Vec<u8> {
     let b = std.bytes.Bytes.new()
@@ -43,7 +34,6 @@ fn frame_tag(img: view image.Image) -> u64 {
     img.w.to_u64() ^ (img.h.to_u64() << 20)
 }
 
-// --- 3420x2214 (one full screen as captured on this Mac) -------------------
 
 pub fn bench_png_encode_screen(mut b: std.perf.Bencher) -> u64 {
     let img = synthetic_image(3420u32, 2214u32) ?? return 0u64
@@ -109,7 +99,6 @@ pub fn bench_diff_screen(mut b: std.perf.Bencher) -> u64 {
     acc
 }
 
-// --- 1600x1200 (800x600 pt area selection at 2x) ---------------------------
 
 pub fn bench_png_encode_area(mut b: std.perf.Bencher) -> u64 {
     let img = synthetic_image(1600u32, 1200u32) ?? return 0u64
@@ -133,11 +122,6 @@ pub fn bench_png_decode_area(mut b: std.perf.Bencher) -> u64 {
     acc
 }
 
-// --- Raw RGBA -> encoded bytes (capture encode stage) --------------------------------
-// The screen capture helper returns RGBA8. v1.0 constructs image.Image directly from
-// that buffer (M6 removed the M1 PPM bridge). These benchmarks measure the shared
-// raw-RGBA -> encoded-bytes stage without needing TCC; each iteration includes a copy
-// of the source buffer, matching callers that must keep the capture resident.
 
 fn synthetic_rgba(w: u32, h: u32) -> Vec<u8> {
     let ww = w.to_u64()

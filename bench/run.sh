@@ -1,6 +1,4 @@
 #!/bin/sh
-# Run Sanguine's image pipeline benchmarks and save a dated JSON result.
-# Usage: bench/run.sh [output-name]   (SAMPLES=5 by default)
 set -eu
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"

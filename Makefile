@@ -1,6 +1,3 @@
-# Sanguine developer shortcuts. Run `make help`.
-# The Blood compiler caches incrementally in .blood/; keep it (it is git-ignored) —
-# `blood check` is ~0.1s and a warm build is ~0.8–1.0s on this machine.
 
 BLOOD ?= $(shell if command -v blood >/dev/null 2>&1; then command -v blood; elif [ -x "$$HOME/.local/blood/blood" ]; then echo "$$HOME/.local/blood/blood"; else echo blood; fi)
 BIN ?= /tmp/sanguine-bin
@@ -9,16 +6,16 @@ K ?=
 NAME ?= $(shell date +%F)
 RETINA_1X ?= 0
 INSTALL_DIR ?= /Applications
-# Mutation testing: mizchi/mutator external runner host + Blood adapter.
 MUTATOR_DIR ?= .blood/mutator
 MUTATOR_EXEC ?= $(MUTATOR_DIR)/target/release/mutator-exec
 MUTATOR_TARGETS ?= viewport.blood,scroll.blood
 
-.PHONY: help check test test-one test-failed build app install smoke ui-smoke bench bench-one bench-save verify verify-fast doctor mutation-setup mutation mutation-list
+.PHONY: help check rules test test-one test-failed build app install smoke ui-smoke bench bench-one bench-save verify verify-fast doctor mutation-setup mutation mutation-list
 
 help:
 	@echo "Sanguine dev targets (fast loop first):"
 	@echo "  make check [F=file]        blood check (whole package ~0.1s; F= for one file)"
+	@echo "  make rules                 comment policy (public API docs only) + icon/packaging rules (~0.05s)"
 	@echo "  make test                  blood test (cached; ~1.6–3s)"
 	@echo "  make test-one K=pattern    blood test -k pattern (e.g. K=annotate)"
 	@echo "  make test-failed           blood test --failed (rerun last failures)"
@@ -31,7 +28,7 @@ help:
 	@echo "  make bench                 full blood bench --samples 5"
 	@echo "  make bench-one K=pattern   targeted bench (e.g. K=annotate, K=scroll; ~2.5s)"
 	@echo "  make bench-save NAME=x.v1  full bench + save bench/results/x.v1.json"
-	@echo "  make verify-fast           check + test + smoke (no bench; pre-commit light)"
+	@echo "  make verify-fast           check + rules + test + smoke (no bench; pre-commit light)"
 	@echo "  make verify                verify-fast + full bench"
 	@echo "  make mutation              mutate viewport/scroll with mizchi/mutator (targets: MUTATOR_TARGETS=...; ~3 min)"
 	@echo "  make mutation-list         list Blood mutants without running them"
@@ -43,6 +40,9 @@ help:
 
 check:
 	$(BLOOD) check $(F)
+
+rules:
+	python3 scripts/check_rules.py
 
 test:
 	$(BLOOD) test
@@ -95,9 +95,9 @@ bench-one:
 bench-save:
 	./bench/run.sh "$(NAME)"
 
-verify-fast: check test smoke
+verify-fast: check rules test smoke
 
-verify: check test smoke bench
+verify: check rules test smoke bench
 
 doctor:
 	@echo "blood: $$($(BLOOD) --version 2>/dev/null || echo missing)"

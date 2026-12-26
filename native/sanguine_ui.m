@@ -1,16 +1,3 @@
-// Sanguine macOS application/UI boundary: menu bar status item, global hotkeys, URL
-// scheme delivery, pins, native file panels, clipboard read, scroll automation, and the
-// area/window selection overlay. Annotation model/rasterizer/settings/URL parsing stay in
-// Blood; this file only touches AppKit/Carbon/Quartz boundaries.
-//
-// C ABI (declared in core.blood as extern service SanguineOs):
-//   sg_set_ui_host(host) / sg_set_main_visible(visible) / sg_activate_app()
-//   sg_install_app() / sg_register_hotkey(slot, key_code, carbon_mods)
-//   sg_take_url(out, out_len) / sg_pin_png(png, len)
-//   sg_open_panel(out, out_len) / sg_save_panel(name, name_len, out, out_len)
-//   sg_clipboard_read_png(out, out_len)
-//   sg_pick_region(frozen, frozen_len, w, h, mode, out, out_len)
-//   sg_scroll_prepare(x, y) / sg_scroll_by(lines)
 
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
@@ -41,8 +28,6 @@ static EventHotKeyRef g_hotkey_refs[5] = { NULL, NULL, NULL, NULL, NULL };
 static NSMutableArray *g_pins = nil;
 static int g_picker_active = 0;
 
-// Bring this (unbundled or bundled) app to the front. activateIgnoringOtherApps is a
-// no-op on macOS 14+, so also ask NSRunningApplication to activate all windows.
 static void sg_force_activate(void) {
     NSRunningApplication *selfApp = [NSRunningApplication currentApplication];
     if (selfApp != nil) {
@@ -59,13 +44,9 @@ static void sg_post_action(int32_t action) {
 
 void sg_set_ui_host(uint64_t host) { g_ui_host = host; }
 
-// Resize the main window (logical points, top-left anchored). Used to show Settings as a
-// compact panel (like Shottr) and restore the editor size when closing it.
 void sg_resize_window(uint32_t w_pt, uint32_t h_pt) {
     if (g_ui_host != 0u) {
         blood_ui_set_logical_size(g_ui_host, w_pt, h_pt);
-        // pkg/ui updates the NSWindow size but does not enqueue EV_RESIZE for programmatic
-        // resizes; queue it so the Scene viewport reflows to the new logical size.
         (void)blood_ui_post_event(g_ui_host, 2u, 0u, (int64_t)w_pt * 16, (int64_t)h_pt * 16);
     }
 }
@@ -77,22 +58,11 @@ int32_t sg_set_main_visible(int32_t visible) {
             ok = blood_ui_set_visible(g_ui_host, visible ? 1u : 0u);
         }
         if (!visible) {
-            // Hide the whole application at the window-server level. This is the only
-            // hiding method that reliably keeps the pkg/ui Metal surface out of
-            // ScreenCaptureKit frames. The worker runs in a separate process, so it is
-            // not hidden by this.
             [NSApp hide:nil];
-            // No long pump here: the capture worker is spawned in a separate process and its
-            // ScreenCaptureKit frame is sampled ~150 ms later, by which time [NSApp hide:]
-            // has taken effect. (The old fixed 0.4 s pump was the main hotkey->capture cost;
-            // measurements showed a 0–5 ms pump still yields clean frames.)
             [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];
         } else {
-            // Unhide asynchronously: the Blood callback is still inside the UI event
-            // handler, and unhiding synchronously from here did not restore the window.
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
                 [NSApp unhide:nil];
-                // Do not steal key/front from an active area/window picker overlay.
                 if (g_picker_active) return;
                 sg_force_activate();
                 for (NSWindow *w in [NSApp windows]) {
@@ -114,7 +84,6 @@ void sg_activate_app(void) {
     }
 }
 
-// ---- Menu bar -----------------------------------------------------------------------
 
 @interface SgMenuTarget : NSObject
 - (void)menuAction:(id)sender;
@@ -153,8 +122,6 @@ static NSMenuItem *sg_menu_item(NSMenu *menu, NSString *title, NSInteger tag, NS
 }
 @end
 
-// pkg/ui installs standard AppKit menus with English titles; Sanguine's primary UI language
-// is Japanese, so retitle the existing items in place (selectors and key equivalents stay).
 static void sg_rename_menu_item(NSMenu *menu, NSString *old_title, NSString *new_title) {
     for (NSMenuItem *it in menu.itemArray) {
         if (it.title != nil && [it.title isEqualToString:old_title]) {
@@ -250,7 +217,6 @@ int32_t sg_install_app(void) {
     return 0;
 }
 
-// ---- Global hotkeys (Carbon) -------------------------------------------------------
 
 static OSStatus sg_hotkey_cb(EventHandlerCallRef next, EventRef event, void *user_data) {
     (void)next; (void)user_data;
@@ -278,7 +244,6 @@ int32_t sg_register_hotkey(int32_t slot, uint32_t key_code, uint32_t carbon_mods
     return 0;
 }
 
-// ---- URL delivery -------------------------------------------------------------------
 
 int64_t sg_take_url(uint8_t *out, size_t out_len) {
     if (g_pending_url == NULL) return 0;
@@ -290,7 +255,6 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
     return (int64_t)need;
 }
 
-// ---- Pins ---------------------------------------------------------------------------
 
 @interface SgPinView : NSView
 @property (nonatomic, strong) NSImage *pinImage;
@@ -379,7 +343,6 @@ int64_t sg_pin_png(const uint8_t *png, size_t png_len) {
     }
 }
 
-// ---- Clipboard read -----------------------------------------------------------------
 
 int64_t sg_clipboard_read_png(uint8_t *out, size_t out_len) {
     @autoreleasepool {
@@ -401,7 +364,6 @@ int64_t sg_clipboard_read_png(uint8_t *out, size_t out_len) {
     }
 }
 
-// ---- Native file panels -------------------------------------------------------------
 
 static int64_t sg_copy_text_out(NSString *text, uint8_t *out, size_t out_len) {
     if (text == nil) return -1;
@@ -444,7 +406,6 @@ int64_t sg_save_panel(const uint8_t *default_name, size_t name_len, uint8_t *out
     }
 }
 
-// ---- Clipboard text -----------------------------------------------------------------
 
 int32_t sg_clipboard_set_text(const uint8_t *text, size_t text_len) {
     @autoreleasepool {
@@ -456,7 +417,6 @@ int32_t sg_clipboard_set_text(const uint8_t *text, size_t text_len) {
     }
 }
 
-// ---- Scroll automation --------------------------------------------------------------
 
 static CGPoint sg_cursor_point(void) {
     CGEventRef ev = CGEventCreate(NULL);
@@ -495,7 +455,6 @@ int32_t sg_scroll_prepare_px(double px, double py, double img_w, double img_h) {
         CGWarpMouseCursorPosition(p);
         pid_t pid = sg_window_pid_at_point(p);
         [NSApp hide:nil];
-        // Commit the hide before capture; the picker overlay is already closed.
         [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.18]];
         usleep(80000);
         if (pid > 0) {
@@ -519,9 +478,7 @@ int32_t sg_scroll_by_pixels(int32_t pixels) {
     return 0;
 }
 
-// picker appended below
 
-// ---- Area / window selection overlay ------------------------------------------------
 
 static CGDirectDisplayID sg_ui_cursor_display(void) {
     CGDirectDisplayID did = CGMainDisplayID();
@@ -703,7 +660,7 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     unsigned short kc = event.keyCode;
     BOOL shift = ([NSEvent modifierFlags] & NSEventModifierFlagShift) != 0;
     double step = shift ? 10.0 : 1.0;
-    if (kc == 0u && (([NSEvent modifierFlags] & NSEventModifierFlagCommand) != 0)) { // Cmd+A: whole screen
+    if (kc == 0u && (([NSEvent modifierFlags] & NSEventModifierFlagCommand) != 0)) {
         _selX = 0.0;
         _selY = 0.0;
         _selW = _imgW;
@@ -712,12 +669,12 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         [self setNeedsDisplay:YES];
         return;
     }
-    if (kc == 53u) { // Esc
+    if (kc == 53u) {
         _cancelled = YES;
         [NSApp stopModal];
         return;
     }
-    if (kc == 36u || kc == 76u) { // Return / Enter
+    if (kc == 36u || kc == 76u) {
         if (_hasSelection && _selW >= 2.0 && _selH >= 2.0) {
             _confirmed = YES;
             [NSApp stopModal];
@@ -726,11 +683,11 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         }
         return;
     }
-    if (kc == 123u) { [self nudge:-step dy:0.0]; return; } // left
-    if (kc == 124u) { [self nudge:step dy:0.0]; return; }  // right
-    if (kc == 125u) { [self nudge:0.0 dy:step]; return; }  // down
-    if (kc == 126u) { [self nudge:0.0 dy:-step]; return; } // up
-    if (kc == 51u || kc == 117u) { // delete
+    if (kc == 123u) { [self nudge:-step dy:0.0]; return; }
+    if (kc == 124u) { [self nudge:step dy:0.0]; return; }
+    if (kc == 125u) { [self nudge:0.0 dy:step]; return; }
+    if (kc == 126u) { [self nudge:0.0 dy:-step]; return; }
+    if (kc == 51u || kc == 117u) {
         _hasSelection = NO;
         [self setNeedsDisplay:YES];
         return;
@@ -755,8 +712,6 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         vr = NSMakeRect(_selX / _scaleX, _selY / _scaleY, _selW / _scaleX, _selH / _scaleY);
         vr = NSIntersectionRect(vr, bounds);
     }
-    // The frozen image is an NSImageView subview underneath; dim only the area outside
-    // the selection (the selection stays at full brightness).
     [[NSColor colorWithCalibratedWhite:0.0 alpha:0.42] setFill];
     if (NSIsEmptyRect(vr)) {
         NSRectFill(bounds);
@@ -799,9 +754,6 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
 }
 @end
 
-// mode: 0 = area (drag, Enter confirms), 1 = window (hover highlight, click confirms).
-// Writes 16 bytes [x, y, w, h] as LE u32 image pixels on success. Returns 0 selected,
-// 1 cancelled, negative on error.
 int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uint32_t h, int32_t mode,
                        uint8_t *out, size_t out_len) {
     @autoreleasepool {
@@ -813,8 +765,6 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
         CGRect db = CGDisplayBounds(did);
         NSRect sframe = screen.frame;
         CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-        // Copy into CFData: the Blood buffer is only borrowed for this call and the
-        // provider is read lazily while the modal overlay runs.
         NSData *frozenData = [NSData dataWithBytes:frozen length:(size_t)w * (size_t)h * 4u];
         CGDataProviderRef prov = CGDataProviderCreateWithCFData((__bridge CFDataRef)frozenData);
         CGImageRef cg = CGImageCreate((size_t)w, (size_t)h, 8u, 32u, (size_t)w * 4u, cs,
@@ -871,9 +821,6 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
         sg_force_activate();
         [win makeKeyAndOrderFront:nil];
         [win makeFirstResponder:view];
-        // The main window's deferred unhide may still run while the picker is modal; it
-        // skips activation/orderFront when g_picker_active is set. Re-assert key once the
-        // app is unhidden and fully activated.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
             if (g_picker_active) {
                 [NSApp unhide:nil];

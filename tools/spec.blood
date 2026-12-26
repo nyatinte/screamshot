@@ -1,13 +1,5 @@
 namespace sanguine.gui
 
-// Tool registry: the single place that knows the tool order and dispatches metadata/default
-// annotation creation to the per-tool files in tools/. Adding a tool:
-//   1. add a variant to tools/tool.blood's Tool enum
-//   2. add tools/<name>.blood with <name>_spec() and <name>_default_op()
-//   3. append the tool to all_tools(), tool_spec(), and default_op_for() here
-//   4. update the count in tools/registry_tests.blood (and any special pointer handling in
-//      gui.blood for Select / Pan / Text / Picker / Crop)
-// The toolbar iterates all_tools(), so there is no per-button list to maintain.
 
 @derive(Copy, Eq)
 pub enum ColorSlot {

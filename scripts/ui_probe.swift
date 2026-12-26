@@ -1,10 +1,3 @@
-// Small CGEvent/AX driver used by scripts/ui-smoke.sh for fast GUI checks.
-// Build: swiftc -O scripts/ui_probe.swift -o .blood/dev/ui_probe
-// Commands:
-//   activate <pid> | focus <pid> | click <x> <y> | drag <x1> <y1> <x2> <y2>
-//   keyto <pid> <key> [mods] | hotkey <key> [mods] | type <text> [pid]
-// keys: a-z, 0-9, return, space, escape, tab, delete, left/right/up/down
-// mods: comma-free plus list, e.g. cmd, cmd+shift, opt, ctrl
 import Foundation
 import AppKit
 import CoreGraphics
@@ -73,8 +66,6 @@ func activate(_ pid: pid_t) {
     _ = AXUIElementSetAttributeValue(ax, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
 }
 
-/// Finds the largest layer-0 on-screen window of `pid` and clicks its center.
-/// This is more robust than hard-coded screen coordinates across window positions.
 func focus(_ pid: pid_t) {
     activate(pid)
     usleep(150_000)

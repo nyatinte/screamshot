@@ -33,7 +33,6 @@ test "tool registry: all 15 tools have unique indices, shortcuts, hints and colo
     assert tool_shortcut(.Text) == "T"
     assert tool_shortcut(.Crop) == "C"
     assert tool_shortcut(.Picker) == "I"
-    // Tab, Space, Enter, Esc and the removed loupe/overlay keys are never tool shortcuts.
     assert shortcut_tool(9u32) is .None
     assert shortcut_tool(32u32) is .None
     assert shortcut_tool(13u32) is .None

@@ -1,8 +1,4 @@
 #!/bin/bash
-# Fast headless CLI smoke test: no TCC, no screen capture, no GUI, no network.
-# Covers the code paths that do not need Screen Recording:
-#   help/version, annotate (PPM -> PNG + JPEG, 10 ops + backdrop), config (set/get/list/errors).
-# Usage: scripts/smoke.sh [/tmp/sanguine-bin]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN=${1:-/tmp/sanguine-bin}
@@ -122,7 +118,6 @@ corrupt = json.loads((work / "corrupt.json").read_text())
 assert corrupt["ok"] is False and corrupt["error"]["code"] == "config_failed", corrupt
 PY
 
-# Overlay (external src) + canvas transforms (crop -> rotate -> resize).
 python3 - "$WORK" <<'PY'
 import json, sys
 from pathlib import Path
@@ -156,7 +151,6 @@ r = json.loads((work / "overlay.json").read_text())
 assert r["ok"] is True and (r["width"], r["height"]) == (200, 120) and r["ops"] == 2, r
 data = (work / "overlay.png").read_bytes()
 assert struct.unpack(">II", data[16:24]) == (200, 120)
-# The overlay changes pixels inside its rect.
 assert data != (work / "out.png").read_bytes()
 PY
 
@@ -166,13 +160,12 @@ import json, struct, sys
 from pathlib import Path
 work = Path(sys.argv[1])
 r = json.loads((work / "canvas.json").read_text())
-# 200x120 crop 100x60 -> rotate 60x100 -> resize 120x80
 assert r["ok"] is True and (r["width"], r["height"]) == (120, 80) and r["ops"] == 1, r
 data = (work / "canvas.png").read_bytes()
 assert struct.unpack(">II", data[16:24]) == (120, 80)
 PY
 
-run_err() { # run_err <expected-exit> <expected-code> <out.json> <args...>
+run_err() {
   local want_rc="$1" want_code="$2" out="$3"; shift 3
   set +e
   "$BIN" "$@" > "$out" 2>/dev/null

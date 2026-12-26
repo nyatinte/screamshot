@@ -47,7 +47,6 @@ pub fn text_bitmap(text: str, font_size: f64, rgba: u32) -> Option<TextBitmap> n
     .Some(TextBitmap { w, h, pixels: move pixels })
 }
 
-// ---- Low-level pixel helpers -----------------------------------------------------
 
 fn clamp_i(v: i64, lo: i64, hi: i64) -> i64 {
     if v < lo { lo } else if v > hi { hi } else { v }
@@ -99,7 +98,6 @@ fn blend_px(mut img: image.Image, x: i64, y: i64, rgba: u32, scale: f64) {
     img.pixels[i + 3u64] = ((255u32 * sa + da * inv + 127u32) / 255u32).to_u8()
 }
 
-/// Blends a premultiplied RGBA source pixel over the canvas.
 fn blend_premul(mut img: image.Image, x: i64, y: i64, sr: u8, sg: u8, sb: u8, sa: u8) {
     let cw = img.w.to_i64()
     let ch = img.h.to_i64()
@@ -158,7 +156,6 @@ fn inside_rounded(px: f64, py: f64, x0: f64, y0: f64, x1: f64, y1: f64, radius: 
     dx * dx + dy * dy <= r * r
 }
 
-// ---- Shape drawing ---------------------------------------------------------------
 
 fn draw_rect_shape(mut img: image.Image, op: AnnOp, margin: f64) {
     let ax = margin + op.x
@@ -176,8 +173,6 @@ fn draw_rect_shape(mut img: image.Image, op: AnnOp, margin: f64) {
     if parse_color(op.color) is .Some(col) {
         let w = op.width
         let half = w * 0.5f64
-        // Edges overlap at corners, so use full opacity layering; overlapping same-colour
-        // pixels are harmless for opaque strokes.
         fill_box(mut img, ax - half, ay - half, ax1 + half, ay + half, col, op.opacity)
         fill_box(mut img, ax - half, ay1 - half, ax1 + half, ay1 + half, col, op.opacity)
         fill_box(mut img, ax - half, ay + half, ax + half, ay1 - half, col, op.opacity)
@@ -331,7 +326,6 @@ fn draw_line_shape(mut img: image.Image, op: AnnOp, margin: f64, is_arrow: bool)
 }
 
 fn draw_dashed_ticks(mut img: image.Image, op: AnnOp, margin: f64, rgba: u32) {
-    // Ruler: perpendicular ticks every 40 px along the segment and a length label.
     let sx = margin + op.x
     let sy = margin + op.y
     let ex = margin + op.x + op.w
@@ -445,7 +439,6 @@ fn draw_blur(mut img: image.Image, op: AnnOp, margin: f64) {
     }
     let stride = img.w.to_u64() * 4u64
     let tmp = Vec.zeroed_u8(rw * rh * 4u64)
-    // Horizontal pass: img region -> tmp.
     let yy = 0u64
     while yy < rh {
         let row = (y0.to_u64() + yy) * stride + x0.to_u64() * 4u64
@@ -477,7 +470,6 @@ fn draw_blur(mut img: image.Image, op: AnnOp, margin: f64) {
         }
         yy += 1u64
     }
-    // Vertical pass: tmp -> img region.
     let y = 0u64
     while y < rh {
         let x = 0u64
@@ -624,7 +616,6 @@ fn draw_magnifier(mut img: image.Image, op: AnnOp, margin: f64) {
     if dw <= 0i64 || dh <= 0i64 {
         return
     }
-    // Snapshot the source region so an overlapping destination does not corrupt the read.
     let sx0 = (margin + op.src_x).round().to_i64()
     let sy0 = (margin + op.src_y).round().to_i64()
     let sw = (op.w / zoom).round().max(1.0f64).to_i64()
@@ -646,7 +637,6 @@ fn draw_magnifier(mut img: image.Image, op: AnnOp, margin: f64) {
         }
         y += 1i64
     }
-    // Blit snapshot (opacity applied via alpha scaling).
     let y2 = 0i64
     while y2 < dh {
         let x2 = 0i64
@@ -733,7 +723,6 @@ fn draw_op(mut canvas: image.Image, op: AnnOp, base: view image.Image, assets: v
     }
 }
 
-// ---- Backdrop & base compositing ---------------------------------------------------
 
 fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32) {
     let c1 = parse_color(bd.color) ?? 0x111827ffu32
@@ -887,7 +876,6 @@ pub fn render_doc_shapes(doc: view Doc, base: view image.Image, assets: view Ass
     out
 }
 
-// ---- Canvas transforms (CLI annotate / GUI helpers) -------------------------------
 
 pub fn crop_image(base: view image.Image, x: u32, y: u32, w: u32, h: u32) -> image.Image {
     let out = image.Image { w, h, pixels: Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64) }
@@ -958,7 +946,6 @@ pub fn apply_canvas(doc: view Doc, move base: image.Image) -> Result<(image.Imag
     let img = move base
     let ops = doc.ops.clone()
     let cs = doc.canvas
-    // crop
     match cs.crop {
         .None => (),
         .Some(c) => {
@@ -975,7 +962,6 @@ pub fn apply_canvas(doc: view Doc, move base: image.Image) -> Result<(image.Imag
             ops = ops2
         },
     }
-    // rotate
     if cs.rotate == 90i32 || cs.rotate == 270i32 {
         let old_h = img.h.to_f64()
         let rotated = rotate_image_cw(img)
@@ -989,7 +975,6 @@ pub fn apply_canvas(doc: view Doc, move base: image.Image) -> Result<(image.Imag
         img = rotated
         ops = ops2
     }
-    // resize
     match cs.resize {
         .None => (),
         .Some(dim) => {

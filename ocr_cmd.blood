@@ -1,7 +1,5 @@
 namespace sanguine.cli
 
-// Headless OCR / QR CLI (Vision helper + Blood post-processing). Contract: docs/cli-and-agent.md.
-// OCR itself is provided by native/sanguine_vision.m (Vision, ja-JP + en-US, QR).
 
 @derive(std.Json)
 struct OcrSuccess {

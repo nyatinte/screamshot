@@ -1,8 +1,5 @@
 namespace sanguine.cli
 
-// Agent-friendly settings CLI: every Sanguine setting lives in the flat TOML config file,
-// and `sanguine config get/set/list/path` makes it readable/editable without a GUI.
-// Config module: settings.blood (namespace sanguine.settings).
 
 @derive(std.Json)
 struct ConfigEntry {

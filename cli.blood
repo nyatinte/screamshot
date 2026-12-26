@@ -1,6 +1,5 @@
 namespace sanguine.cli
 
-// ---- Exit codes and error codes (docs/cli-and-agent.md contract) ----------------
 
 pub const EXIT_OK: u8 = 0u8
 pub const EXIT_FAILURE: u8 = 1u8
@@ -13,7 +12,6 @@ pub const CODE_CAPTURE: str = "capture_failed"
 pub const CODE_ENCODE: str = "encode_failed"
 pub const CODE_IO: str = "io_failed"
 
-// ---- Help text ------------------------------------------------------------------
 
 pub fn top_help() -> str {
     "sanguine ${sanguine.VERSION} - macOS screenshot & annotation tool written in Blood\n\nUSAGE:\n    sanguine                              Open the editor window (GUI)\n    sanguine capture (--fullscreen | --area x,y,w,h | --repeat) --out <path> [options]\n    sanguine annotate --in <image> --ops <ops.json> --out <path> [options]\n    sanguine ocr <path> [--strip-newlines | --keep-newlines] [--json]\n    sanguine config <path|show|list|get|set> [options]\n    sanguine --help                       Show this help\n    sanguine --version                    Show the version\n    sanguine capture --help               Capture options (area/delay/repeat/format/JSON)\n    sanguine annotate --help              Annotation ops JSON + options\n    sanguine ocr --help                   OCR/QR options\n    sanguine config --help                Settings file commands\n\nCAPTURE OPTIONS:\n    --fullscreen            Capture the display under the cursor\n    --area x,y,w,h          Capture a region in main-display points (Retina px out)\n    --repeat                Repeat the last --area capture\n    --delay N               Wait N seconds (0-60) before capturing\n    --out <path>            Output file path (required)\n    --format png|jpeg|webp  Output format (default: inferred from --out, else png)\n    --quality 1-100         JPEG quality (default: 90; ignored for png/webp)\n    --json                  Print exactly one JSON object to stdout\n\nCONFIG FILE:\n    ~/.config/sanguine/config.toml (or $$SANGUINE_CONFIG / $$XDG_CONFIG_HOME/sanguine/config.toml)\n    36 keys: save.*, general.*, scroll.*, annotation.*, hotkeys.*. See 'sanguine config list'.\n    Every setting is editable with 'sanguine config set' or the GUI Preferences window.\n\nEXIT CODES:\n    0  success\n    1  runtime failure (capture_failed / encode_failed / io_failed / decode_failed / ocr_failed / config_failed)\n    2  usage error (usage)\n    3  Screen Recording permission denied (permission_denied)\n\nLogs and errors go to stderr. The GUI and CLI share the same capture, annotation and encode core.\n"
@@ -23,7 +21,6 @@ pub fn capture_help() -> str {
     "sanguine capture - capture the screen headlessly\n\nUSAGE:\n    sanguine capture (--fullscreen | --area x,y,w,h | --repeat) --out <path> [--delay N] [--format png|jpeg|webp] [--quality 1-100] [--json]\n\nOPTIONS:\n    --fullscreen            Capture the display under the cursor\n    --area x,y,w,h          Capture a region in main-display points (top-left origin; output is Retina px)\n    --repeat                Repeat the last --area capture (persisted in ~/.config/sanguine/last-area)\n    --delay N               Wait N seconds (0-60) before the capture starts. Not included in timings_ms\n    --out <path>            Output file path (required); --format wins over its extension\n    --format png|jpeg|webp  Output format. Default: inferred from --out (.png/.jpg/.jpeg/.webp), else png\n    --quality 1-100         JPEG quality (default: 90; ignored for png/webp; out of range is a usage error)\n    --json                  Print exactly one JSON object to stdout on success and failure\n\n    --out=<path>, --format=<fmt> and --quality=<n> are also accepted.\n\nSUCCESS JSON:\n    {\"ok\":true,\"path\":\"...\",\"format\":\"png\",\"width\":3420,\"height\":2214,\n     \"bytes\":123456,\"timings_ms\":{\"capture\":15.0,\"encode\":55.0,\"total\":70.0}}\n\nFAILURE JSON (--json):\n    {\"ok\":false,\"error\":{\"code\":\"permission_denied\",\"message\":\"...\",\"hint\":\"...\"}}\n\nEXIT CODES:\n    0  success\n    1  runtime failure (capture_failed / encode_failed / io_failed)\n    2  usage error (usage)\n    3  Screen Recording permission denied (permission_denied)\n\nEXAMPLES:\n    sanguine capture --fullscreen --out /tmp/shot.png --json\n    sanguine capture --fullscreen --out /tmp/shot.jpg --format jpeg --quality 80 --json\n    sanguine capture --fullscreen --out /tmp/shot.webp --format webp --json\n"
 }
 
-// ---- Pure parsing / format inference (unit-tested without TCC) ------------------
 
 pub struct CaptureOptions {
     pub fullscreen: bool = false
@@ -280,7 +277,6 @@ pub fn parse_quality(raw: str) -> Option<u32> {
     .Some(q.to_u32())
 }
 
-// ---- JSON response shapes --------------------------------------------------------
 
 @derive(std.Json)
 struct TimingsMs {
@@ -313,7 +309,6 @@ struct ErrorResponse {
     error: ErrorBody
 }
 
-// ---- Output helpers --------------------------------------------------------------
 
 pub fn write_out(s: str) needs { std.sys.Stdio } {
     std.sys.Stdio.write_out(s) catch { _ => () }
@@ -343,7 +338,6 @@ fn emit_usage(err: UsageError) -> u8 needs { std.sys.Stdio } {
     emit_error(CODE_USAGE, err.message, err.hint, EXIT_USAGE, err.json)
 }
 
-// ---- Capture execution -----------------------------------------------------------
 
 fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
     let json = opts.json
@@ -455,7 +449,6 @@ pub fn usage_error_exit(message: str, hint: str, json: bool) -> u8 needs { std.s
     emit_error(CODE_USAGE, message, hint, EXIT_USAGE, json)
 }
 
-// ---- Pure unit tests (no TCC, no filesystem, no window) --------------------------
 
 fn expect_run(args: [str]) -> CaptureOptions {
     match parse_capture_args(args) {

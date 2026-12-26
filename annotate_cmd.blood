@@ -1,7 +1,5 @@
 namespace sanguine.cli
 
-// Headless annotation CLI: the same model/rasterizer as the GUI editor is used here.
-// Contract: docs/annotations.md + docs/cli-and-agent.md.
 
 @derive(std.Json)
 struct AnnotateTimings {
@@ -229,7 +227,6 @@ pub fn run_annotate(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, sangui
     }
 }
 
-// ---- Pure parser tests -----------------------------------------------------------
 
 fn expect_ann_run(args: [str]) -> AnnotateOptions {
     match parse_annotate_args(args) {

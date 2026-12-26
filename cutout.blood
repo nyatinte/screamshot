@@ -1,10 +1,5 @@
 namespace sanguine
 
-// Background cutout (main subject detection) via Vision's foreground instance mask.
-// The native helper (native/sanguine_vision.m) returns a 16-byte LE header
-// [w, h, px_x, px_y] followed by straight RGBA8 pixels. The background is
-// transparent and the result is cropped to the union bounding box of the
-// detected subject(s); px_x/px_y is that box's origin in the input image.
 
 @derive(Copy, Eq)
 pub enum CutoutError {

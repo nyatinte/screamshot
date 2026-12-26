@@ -239,6 +239,8 @@ sanguine/
 ├── core.blood                 # キャプチャ、エンコード、クリップボード、最終範囲
 ├── worker.blood               # GUI キャプチャワーカー（__capture-worker）
 ├── gui.blood / gui_core.blood # pkg/ui エディタ、Preferences、URL、入力、キャプチャフロー
+├── .agents/skills/            # pstack スキル（no-comments / correct / tdd / how / why / principle-*）
+├── scripts/check_rules.py     # コメント規約・アイコン/plist ルール（make rules）
 ├── tools/                     # ツール定義（1 ツール 1 ファイル + レジストリ）
 │   ├── tool.blood             # Tool enum
 │   ├── spec.blood             # all_tools / ToolSpec / shortcut / default_op_for の集約

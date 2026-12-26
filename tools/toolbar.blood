@@ -1,11 +1,6 @@
 namespace sanguine.gui
 
-// Toolbar buttons shared by the tool row (iterated from all_tools()) and the file-action
-// row. Both use the same 40 pt box and 20 pt SF Symbol so every icon in the two rows is
-// the same size. Hover state is reported through HoverTool / HoverAction for the tooltip.
 
-// Larger tool button (40 pt) with a 20 pt SF Symbol: similar structure to ui.kit.icon_button
-// but with bigger glyphs than the kit's Md preset (32 pt / 14 pt) so the tool row reads well.
 fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
     let side = 40.0f32
     let icon_box = 22.0f32
@@ -44,9 +39,6 @@ fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
     })
 }
 
-// File/action buttons use the same 40 pt box + 20 pt symbol as tool buttons so every icon
-// in the two rows has one size. They are ghost buttons: transparent until hover, no
-// selected state, same radius/hover/pressed colors as tool_icon_btn.
 fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, move msg: GuiMsg, action: u8) {
     let side = 40.0f32
     let icon_box = 22.0f32

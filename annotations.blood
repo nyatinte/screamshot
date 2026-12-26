@@ -88,7 +88,6 @@ pub struct OpsError {
     pub message: str
 }
 
-// ---- JSON input shapes (permissive structs; unknown keys are ignored by std.json) ----
 
 @derive(std.Json)
 struct RawOp {
@@ -141,7 +140,6 @@ struct RawDoc {
     canvas: Option<RawCanvas> = .None
 }
 
-// ---- Colour helpers (0xRRGGBBAA) -------------------------------------------------
 
 fn hex_digit(b: u8) -> Option<u32> {
     if b >= '0' && b <= '9' {
@@ -225,7 +223,6 @@ pub fn color_channels(rgba: u32) -> (u8, u8, u8, u8) {
     )
 }
 
-// ---- Field helpers ---------------------------------------------------------------
 
 fn opt_f(v: Option<f64>, fallback: f64) -> f64 {
     match v {
@@ -451,7 +448,6 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
             op.opacity = opt_f(raw.opacity, 1.0)
         },
     }
-    // Common validation / normalisation.
     if op.font_size <= 0.0 || op.font_size > 4096.0 {
         return .Err(op_error("op ${index} (${name}): size must be in (0, 4096]"))
     }
@@ -492,8 +488,6 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
         }
     }
     if kind is .Text {
-        // Approximate bounds for hit-testing/property UI; the rasterizer uses the real
-        // CoreText glyph metrics. The GUI refreshes these after text metrics are known.
         let lines = op.text.split("\n")
         let max_len = 0u64
         for line in lines {
@@ -592,7 +586,6 @@ pub fn parse_doc(json: str) -> Result<Doc, OpsError> {
     .Ok(Doc { ops: move ops, backdrop, canvas })
 }
 
-// ---- Geometry helpers ------------------------------------------------------------
 
 /// Returns (x, y, w, h) of the op's bounding box in source pixels. Line-like ops use
 /// their start/delta; freehand uses the point extent; text uses its estimated/measured box.

@@ -1,19 +1,3 @@
-// Sanguine OCR / QR boundary (macOS Vision + ImageIO).
-//
-// ABI: int64_t sg_ocr_image(const uint8_t *data, size_t data_len,
-//                           uint8_t *out, size_t out_len)
-//
-// Input is encoded image file bytes (PNG/JPEG/WebP/HEIC/... through ImageIO).
-// Output is compact UTF-8 JSON (NSJSONWritingSortedKeys, no pretty printing):
-//   {"lines":["..."],"qr":["payload",...],"text":"line1\nline2"}
-// `lines` holds the recognized text in reading order (top-to-bottom, then
-// left-to-right for observations sharing a row); `text` joins `lines` with
-// "\n"; `qr` holds QR payload strings in reading order (duplicates dropped).
-// Returns the required JSON byte count on success. When `out` is NULL or
-// `out_len` is smaller than the required count, nothing is written and the
-// required count is returned (two-pass sizing). Negative values:
-//   -1 invalid arguments, -2 image decode failed, -3 Vision/JSON failed.
-// Owned memory is managed with ARC (package.blood passes -fobjc-arc).
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
@@ -24,14 +8,8 @@
 #include <string.h>
 #include <math.h>
 
-// Minimum normalized vertical distance treated as "a different row"; text
-// observations whose vertical centers differ by less than this (or by half a
-// row height, whichever is larger) are considered on the same visual line.
 static const double kSanguineRowTolerance = 0.008;
 
-// Reading order: descending vertical center (Vision's origin is bottom-left,
-// so larger y is closer to the top), then ascending x. Each item carries the
-// recognized string under @"text" plus normalized geometry (@"x", @"y", @"h").
 static NSArray<NSDictionary *> *sg_sort_reading_order(NSArray<NSDictionary *> *items) {
     return [items sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
         double ay = [a[@"y"] doubleValue];
@@ -47,9 +25,6 @@ static NSArray<NSDictionary *> *sg_sort_reading_order(NSArray<NSDictionary *> *i
     }];
 }
 
-// Groups items into visual rows (top-to-bottom), each row sorted left-to-right.
-// Items sharing a vertical center within half a row height (or the minimum
-// tolerance) belong to the same row.
 static NSArray<NSArray<NSDictionary *> *> *sg_row_groups(NSArray<NSDictionary *> *items) {
     NSArray<NSDictionary *> *sorted = sg_sort_reading_order(items);
     NSMutableArray<NSMutableArray<NSDictionary *> *> *groups = [NSMutableArray array];
@@ -87,8 +62,6 @@ static NSArray<NSArray<NSDictionary *> *> *sg_row_groups(NSArray<NSDictionary *>
     return rows;
 }
 
-// Text observations -> reading-order lines (best candidate per observation).
-// Observations on the same visual row are joined left-to-right with one space.
 static NSArray<NSString *> *sg_text_rows(NSArray<VNRecognizedTextObservation *> *observations) {
     NSMutableArray<NSDictionary *> *items = [NSMutableArray arrayWithCapacity:observations.count];
     for (VNRecognizedTextObservation *obs in observations) {
@@ -113,7 +86,6 @@ static NSArray<NSString *> *sg_text_rows(NSArray<VNRecognizedTextObservation *> 
     return lines;
 }
 
-// Barcode observations -> QR payloads in reading order, first occurrence kept.
 static NSArray<NSString *> *sg_qr_payloads(NSArray<VNBarcodeObservation *> *observations) {
     NSMutableArray<NSDictionary *> *items = [NSMutableArray arrayWithCapacity:observations.count];
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
@@ -145,7 +117,6 @@ int64_t sg_ocr_image(const uint8_t *data, size_t data_len, uint8_t *out, size_t 
     if (data_len > (size_t)INT64_MAX || out_len > (size_t)INT64_MAX) return -1;
 
     @autoreleasepool {
-        // --- Decode the encoded image bytes with ImageIO. ---
         NSData *image_data = [NSData dataWithBytesNoCopy:(void *)data length:data_len freeWhenDone:NO];
         if (image_data == nil) return -2;
         CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)image_data, NULL);
@@ -170,7 +141,6 @@ int64_t sg_ocr_image(const uint8_t *data, size_t data_len, uint8_t *out, size_t 
             return -2;
         }
 
-        // --- Recognize text (Japanese + English) and detect QR codes. ---
         VNRecognizeTextRequest *text_request = [[VNRecognizeTextRequest alloc] init];
         text_request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
         text_request.recognitionLanguages = @[@"ja-JP", @"en-US"];
@@ -197,7 +167,6 @@ int64_t sg_ocr_image(const uint8_t *data, size_t data_len, uint8_t *out, size_t 
             return -3;
         }
 
-        // --- Compact UTF-8 JSON: {"text": "...", "lines": [...], "qr": [...]}. ---
         NSString *text = [lines componentsJoinedByString:@"\n"];
         NSDictionary *payload = @{
             @"text": text,
@@ -216,7 +185,6 @@ int64_t sg_ocr_image(const uint8_t *data, size_t data_len, uint8_t *out, size_t 
         if (required > (NSUInteger)INT64_MAX) {
             return -3;
         }
-        // Two-pass buffer sizing: leave `out` untouched unless the whole JSON fits.
         if (out != NULL && out_len >= required) {
             memcpy(out, json.bytes, required);
         }
@@ -224,18 +192,6 @@ int64_t sg_ocr_image(const uint8_t *data, size_t data_len, uint8_t *out, size_t 
     }
 }
 
-// ---- Background cutout (main subject detection) ------------------------------------
-//
-// ABI: int64_t sg_subject_cutout(const uint8_t *data, size_t data_len,
-//                                uint8_t *out, size_t out_len)
-//
-// Input is encoded image bytes. Uses Vision's foreground instance mask to keep the
-// detected subject(s) and make the background transparent, cropped to the union
-// bounding box of the subject. Output is a 16-byte LE header [w, h, px_x, px_y]
-// (cropped size + origin in input pixels) followed by straight RGBA8 pixels.
-// Returns the required byte count (two-pass sizing; nothing written when out is too
-// small). Negative codes: -1 invalid args / buffer, -2 image decode failed,
-// -3 Vision failed, -4 no subject detected, -5 unsupported macOS.
 int64_t sg_subject_cutout(const uint8_t *data, size_t data_len, uint8_t *out, size_t out_len) {
     @autoreleasepool {
         if (data == NULL || data_len == 0u) return -1;
@@ -322,7 +278,6 @@ int64_t sg_subject_cutout(const uint8_t *data, size_t data_len, uint8_t *out, si
                     } else if (fmt == kCVPixelFormatType_OneComponent8) {
                         mv = (float)mrow[mx] / 255.0f;
                     } else {
-                        // Unknown mask format: report failure rather than corrupt pixels.
                         CVPixelBufferUnlockBaseAddress(mask, kCVPixelBufferLock_ReadOnly);
                         CVPixelBufferRelease(mask);
                         free(rgba);

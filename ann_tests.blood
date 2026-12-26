@@ -1,7 +1,5 @@
 namespace sanguine
 
-// Pure annotation-model / rasterizer / ops-JSON tests (no TCC, no GUI, no filesystem).
-// Text glyph rasterization goes through CoreText via SanguineOs, which tests provide.
 
 fn test_rgba(w: u32, h: u32) -> image.Image {
     let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
@@ -81,7 +79,6 @@ test "ops geometry translate / scale / rotate" {
     let ccw = rotate_ops_ccw(ops2, 100.0)
     let r2 = ccw[0u64]
     assert r2.x == 20.0 && r2.y == 60.0 && r2.w == 40.0 && r2.h == 30.0
-    // freehand bounds + translating every point
     let fh = AnnOp { kind: .Freehand, points: [Pt { x: 5.0, y: 5.0 }, Pt { x: 15.0, y: 25.0 }, Pt { x: 10.0, y: 10.0 }] }
     assert bounds(fh) == (5.0, 5.0, 10.0, 20.0)
     let fm = translate(fh, 1.0, 2.0)
@@ -104,13 +101,11 @@ test "rasterizer draws shapes and reports changed pixels" {
         let out = render_doc(doc, base, assets)
         assert out.w == 120u32 && out.h == 90u32
         let c = test_px(out, 10u64, 10u64)
-        assert c == (0u8, 255u8, 0u8, 255u8) // filled rect interior
+        assert c == (0u8, 255u8, 0u8, 255u8)
         let c2 = test_px(out, 45u64, 14u64)
-        assert c2 == (255u8, 255u8, 0u8, 255u8) // filled ellipse interior
-        // Arrow head pixel near the tip (70,50) should be white-ish.
+        assert c2 == (255u8, 255u8, 0u8, 255u8)
         let c3 = test_px(out, 69u64, 49u64)
         assert c3.0 > 200u8 && c3.1 > 200u8 && c3.2 > 200u8
-        // Highlight keeps the background visible but changes colour.
         let base_px = test_px(base, 80u64, 10u64)
         let hl = test_px(out, 80u64, 10u64)
         assert hl != base_px
@@ -139,7 +134,6 @@ test "rasterizer text, ruler, blur, pixelate, spotlight, magnifier, overlay and 
         }
         assert text_changed
 
-        // Blur + pixelate modify a region; spotlight darkens outside its ellipse.
         let ops2: Vec<AnnOp> = [
             AnnOp { kind: .Blur, x: 10.0, y: 10.0, w: 40.0, h: 40.0, radius: 5.0 },
             AnnOp { kind: .Pixelate, x: 60.0, y: 10.0, w: 40.0, h: 40.0, block: 8.0 },
@@ -152,10 +146,9 @@ test "rasterizer text, ruler, blur, pixelate, spotlight, magnifier, overlay and 
         let out2 = render_doc(doc2, base, assets2)
         assert test_px(out2, 20u64, 20u64) != test_px(base, 20u64, 20u64)
         assert test_px(out2, 70u64, 20u64) != test_px(base, 70u64, 20u64)
-        assert test_px(out2, 135u64, 20u64) != test_px(base, 135u64, 20u64) // outside spotlight ellipse -> darkened
-        assert test_px(out2, 20u64, 70u64) != test_px(base, 20u64, 70u64) // magnifier content
+        assert test_px(out2, 135u64, 20u64) != test_px(base, 135u64, 20u64)
+        assert test_px(out2, 20u64, 70u64) != test_px(base, 20u64, 70u64)
 
-        // Backdrop: margin shifts the base; corner is background; opaque.
         let bd = Backdrop { enabled: true, margin: 10u32, radius: 0u32, shadow: false, mode: .Solid, color: "#123456", color2: "#123456" }
         let doc3 = Doc { backdrop: bd.clone() }
         let assets3 = new_assets()
@@ -163,7 +156,6 @@ test "rasterizer text, ruler, blur, pixelate, spotlight, magnifier, overlay and 
         assert out3.w == 180u32 && out3.h == 140u32
         assert test_px(out3, 2u64, 2u64) == (0x12u8, 0x34u8, 0x56u8, 255u8)
         assert test_px(out3, 10u64, 10u64) == test_px(base, 0u64, 0u64)
-        // gradient with rounded corners + shadow still renders at the right size.
         bd.mode = .Gradient
         bd.radius = 8u32
         bd.shadow = true
@@ -194,7 +186,6 @@ test "canvas ops: crop, rotate, resize transform base and annotations" {
             .Ok(pair) => {
                 assert pair.0.w == 30u32 && pair.0.h == 40u32
                 assert pair.1[0u64].x == 25.0 && pair.1[0u64].y == 1.0 && pair.1[0u64].w == 3.0 && pair.1[0u64].h == 4.0
-                // old top-left (0,0) moves to top-right corner of the rotated image: new x=29, y=0
                 assert test_px(pair.0, 29u64, 0u64) == test_px(base, 0u64, 0u64)
             },
             .Err(_) => assert false,

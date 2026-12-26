@@ -1,8 +1,5 @@
 namespace sanguine.gui
 
-// Native-backed GUI editor for Sanguine v1.0. The same annotation model/rasterizer and
-// capture core as the CLI are used; this file owns editor state transitions, input
-// handling, Preferences, URL actions, menu/hotkey actions and capture overlays.
 
 @derive(Eq)
 pub enum GuiMsg {
@@ -412,7 +409,6 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
     let prep = sanguine.SanguineOs.scroll_prepare_px(center_x, center_y, fw.to_f64(), fh.to_f64())
     std.sys.Stdio.eprintln("sanguine[gui]: scroll rect=${rect.0},${rect.1},${rect.2},${rect.3} prep=${prep}")
     sleep_ms(120u64)
-    // First frame after activating the target window.
     let first_full = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
@@ -469,8 +465,6 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
         }
         step_i += 1u32
     }
-    // Capture until identical frames / cap; compute the final stitch.
-    // (The loop above keeps scrolling; we break on no movement or errors.)
     let result = sanguine.stitch_vertical(frames, opt)
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
@@ -510,7 +504,6 @@ fn scroll_error_text(e: sanguine.ScrollError) -> str {
     }
 }
 
-// ---- URL actions -------------------------------------------------------------------
 
 fn take_pending_url() -> Option<str> needs { sanguine.SanguineOs } {
     let buf = Vec.zeroed_u8(8192u64)
@@ -595,7 +588,6 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         let _ = sanguine.SanguineOs.activate_app()
         return
     }
-    // Apply then= actions. `edit` means keep/show the editor.
     let edit_seen = false
     let n = then.len()
     let i: u64 = 0u64
@@ -618,14 +610,12 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
     }
 }
 
-// ---- Clipboard text copy (OCR/color picker) ----------------------------------------
 
 fn copy_text(text: str) -> bool needs { sanguine.SanguineOs } {
     let b = std.bytes.of_str(text)
     sanguine.SanguineOs.clipboard_set_text(b) == 0i32
 }
 
-// ---- Pointer / text / key editing --------------------------------------------------
 
 fn to_output(s: GuiState, x: f32, y: f32) -> (f64, f64) {
     if s.preview_scale <= 0.0f64 {
@@ -759,7 +749,6 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
     let (ox, oy) = to_output(s, x, y)
     let (bx, by) = to_base(s, ox, oy)
     if phase == 0u8 {
-        // down
         if s.editing_text {
             s.editing_text = false
         }
@@ -774,7 +763,6 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.status = "パン: ドラッグで拡大表示を移動します。"
             return
         }
-        // Resize handle of the selected annotation (bottom-right).
         if s.selected >= 0i64 {
             let idx = s.selected.to_u64()
             if idx < s.ops.len() {
@@ -855,7 +843,6 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.status = "テキスト: 入力してください（Enter で改行、Esc で確定）。"
             return
         }
-        // Shape-creating tools.
         begin_undo(mut s)
         let op = default_op_for(s, s.tool, bx, by)
         s.ops.push(op)
@@ -872,7 +859,6 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         return
     }
     if phase == 1u8 {
-        // move
         if s.drag_kind == 5u8 {
             let dx = x.to_f64() - s.drag_start_x
             let dy = y.to_f64() - s.drag_start_y
@@ -955,7 +941,6 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         return
     }
     if phase == 2u8 {
-        // up
         if s.drag_kind == 5u8 {
             s.drag_kind = 0u8
             s.status = "パンしました。"
@@ -1159,7 +1144,6 @@ fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, sang
     s.status = "注釈を ${dx.to_i64()}, ${dy.to_i64()} px 微調整しました。"
 }
 
-// ---- Properties and Preferences ----------------------------------------------------
 
 fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sanguine.SanguineOs } {
     match selected_index(s) {
@@ -1175,7 +1159,6 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sangui
             s.status = "選択中の注釈の色を ${hex} に変更しました。"
         },
         .None => {
-            // Tool-aware defaults come from the tool's ColorSlot in the registry.
             match tool_color_slot(s.tool) {
                 .Highlighter => s.cfg.annotation.highlighter_color = hex.clone(),
                 .Ruler => s.cfg.annotation.ruler_color = hex.clone(),
@@ -1193,7 +1176,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
             if idx >= s.ops.len() { return }
             begin_undo(mut s)
             match which {
-                0u8 => { // color cycle
+                0u8 => {
                     let next = if up { cycle_color(s.ops[idx].color.clone(), false) } else { cycle_color(s.ops[idx].color.clone(), true) }
                     s.ops[idx].color = next.clone()
                     if s.ops[idx].fill.len() > 0u64 {
@@ -1421,7 +1404,6 @@ fn backdrop_shadow(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
     s.status = if s.backdrop.shadow { "背景の影: オン。" } else { "背景の影: オフ。" }
 }
 
-// ---- Message dispatch --------------------------------------------------------------
 
 fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     if s.cfg.general.after_capture_copy {
@@ -1536,7 +1518,6 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             s.screen = 1u8
             s.prefs_tab = 0u8
             s.status = "設定画面です。「適用して保存」で ${s.cfg_path} に書き込みます。"
-            // Compact preferences panel (like Shottr) instead of the full editor window.
             sanguine.SanguineOs.resize_window(700u32, 680u32)
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
@@ -1625,7 +1606,6 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
     }
 }
 
-// ---- Shortcuts ---------------------------------------------------------------------
 
 fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods { cmd: true }, .Save)
@@ -1642,7 +1622,6 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Char { ch: '-' }, ui.Mods { cmd: true }, .ZoomOut)
     v.key(ui.KeyIn.Char { ch: '0' }, ui.Mods { cmd: true }, .ZoomFit)
     v.key(ui.KeyIn.Char { ch: '1' }, ui.Mods { cmd: true }, .Zoom100)
-    // Tool shortcuts (single letters, no modifiers; Tab/Space/Enter/Esc are never used).
     v.key(ui.KeyIn.Char { ch: 'v' }, ui.Mods {}, .ShortcutTool { tool: .Select })
     v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods {}, .ShortcutTool { tool: .Pan })
     v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods {}, .ShortcutTool { tool: .Rect })
@@ -1676,7 +1655,6 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Hotkey { id: 200u32 }, ui.Mods {}, .Url)
 }
 
-// ---- Drawing: editor and Preferences ------------------------------------------------
 
 fn pill_btn(mut v: ui.View<GuiMsg>, key: str, label: str, emphasis: bool, move msg: GuiMsg) {
     let kind = if emphasis { ui.kit.ButtonKind.Secondary } else { ui.kit.ButtonKind.Ghost }
@@ -1791,10 +1769,6 @@ fn shadow_active(s: GuiState) -> bool {
     bg_active(s) && shadow
 }
 
-// Floating hover tooltip drawn in an overlay layer over everything else. Anchored to the
-// hovered icon/swatch, centered horizontally and clamped to the window; placed above the
-// anchor when there is room, otherwise below. Layout coordinates are window-content points:
-// tool row center y=66, action row y=116, style swatches y=192; columns are 41 pt apart.
 fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
     if s.hover_tool < 0i64 && s.hover_action < 0i64 {
         return
@@ -1820,7 +1794,6 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         key = a_key
         desc = a_desc
         if s.hover_action == 11i64 {
-            // Format pill sits right of the 11-icon file dock (18 + 458 + 8 + ~40).
             anchor_x = 526.0f32
         } else {
             anchor_x = 42.0 + 41.0 * s.hover_action.to_f32()
@@ -1840,11 +1813,8 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
     let tip_x = anchor_x - tip_w * 0.5
     if tip_x < 12.0f32 { tip_x = 12.0f32 }
     if tip_x + tip_w > 1388.0f32 { tip_x = 1388.0f32 - tip_w }
-    // 26 pt = 20 pt half button + 6 pt gap. With a 30 pt single-line chip there is room above
-    // every row (tool row sits at y=10..40, action row at y=60..90, swatches at y=102..132).
     let above = anchor_y - 26.0f32 - tip_h
     let tip_y = if above >= 8.0f32 { above } else { anchor_y + 26.0f32 }
-    // Row-1 tooltips sit in the top margin; keep them clear of the window traffic lights.
     if tip_y < 44.0f32 && tip_x < 76.0f32 {
         tip_x = 76.0f32
     }
@@ -1866,7 +1836,6 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
     let tip_desc_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(tip_muted) })
     let tip_key_st = v.style(ui.Style { font: ui.Font.sized(9.5, ui.FACE_SEMIBOLD), color: .Some(tip_text) })
     let tip_key_box = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xffffffu32, 1.0).with_alpha(0.08)), radius: 4.0, pad: ui.Insets.xy(5.0, 1.5) })
-    // Soft entrance: fade 0 -> 1 while drifting up 4 pt; fade out on leave.
     let layer_st = v.style(ui.Style {
         overlay: true
         blocks_input: false
@@ -1927,12 +1896,8 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let title_st = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(text) })
     let sub_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(muted) })
 
-    // Two icon rows: tools on the first row; file actions + live metadata on the second.
-    // Splitting them keeps the 40 pt tool buttons from colliding with the metadata chip at
-    // narrower window widths (e.g. ~1050 pt) where the single-row layout clipped the meta.
     v.row("toolbar", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
         v.row("tool_dock", ui.Box { w: .Hug, gap: 1.0, align: .Center, style: dock_st }) { mut v =>
-            // Driven by the tool registry: adding an entry to all_tools() adds its button.
             for t in all_tools() {
                 tool_icon_btn(mut v, "t_${tool_index(t)}", t, tool_index(t) == tool_index(s.tool))
             }
@@ -1975,7 +1940,6 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     }
 
     if s.has_base {
-        // Style / backdrop strip.
         v.row("stylebar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
             v.text("style_label", "スタイル", section_st)
             vsep(mut v, "sep_style_label", border)
@@ -2007,7 +1971,6 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             pill_btn(mut v, "shadow", "影", shadow_active(s), .ShadowToggle)
         }
 
-        // Canvas / zoom / layer strip.
         v.row("canvasbar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
             v.text("canvas_label", "キャンバス", section_st)
             pill_btn(mut v, "addcap", "追加撮影", false, .AddCapture)
@@ -2031,7 +1994,6 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             pill_btn(mut v, "dup", "複製", false, .Duplicate)
         }
 
-        // Framed preview.
         let card_st = v.style(ui.Style {
             bg: .Some(ui.Color.from_rgb(0x08080au32, 1.0))
             radius: 14.0
@@ -2140,7 +2102,6 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         font: ui.Font.sized(12.5, ui.FACE_MEDIUM)
     })
 
-    // Header.
     v.row("pref_head", ui.Box { w: .Fill, gap: 10.0, align: .Center, justify: .SpaceBetween }) { mut v =>
         v.row("pref_head_l", ui.Box { w: .Hug, gap: 12.0, align: .Center }) { mut v =>
             v.system_symbol("pref_icon", "gearshape.fill", 30.0, 24.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: accent })
@@ -2275,7 +2236,6 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
     }
 }
 
-// ---- Entry point --------------------------------------------------------------------
 
 fn env_str(name: str) -> str needs { std.sys.Env } {
     match std.sys.Env.var_non_empty(name) {
@@ -2324,8 +2284,6 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     std.sys.Stdio.eprintln("sanguine[gui]: window_open host=${host}")
     handle_msg(mut state, .Url)
     ui.Window.run_with(mut sh, mut scene, mut state, 16u64, |s, mut v| {
-        // Using Stdio in the draw closure works around a Blood expansion quirk when the
-        // on-closure also uses ambient Stdio/Fs/Env/Clock capabilities.
         if s.host == 0u64 {
             std.sys.Stdio.eprintln("sanguine[gui]: host handle missing")
         }

@@ -1,13 +1,5 @@
 namespace sanguine.settings
 
-// ============================================================================
-// Configuration model
-// ============================================================================
-//
-// Sanguine's configuration is a flat TOML subset stored at
-// `~/.config/sanguine/config.toml` (override with `SANGUINE_CONFIG`, or set
-// `XDG_CONFIG_HOME`). Every key is a dotted name such as `save.dir` or
-// `hotkeys.fullscreen`. See `parse_config` / `render_config` / `config_path`.
 
 /// Save destination, output format and file naming (`save.*` keys).
 @derive(Eq)
@@ -131,9 +123,6 @@ pub fn Config.default() -> Config {
     Config {}
 }
 
-// ============================================================================
-// Errors
-// ============================================================================
 
 /// Classification of a configuration failure.
 @derive(Copy, Eq)
@@ -181,9 +170,6 @@ fn config_error(kind: ConfigErrorKind, line: u32, key: str, message: str) -> Con
     ConfigError { kind, line, key: key.clone(), message: message.clone() }
 }
 
-// ============================================================================
-// Hotkeys
-// ============================================================================
 
 /// A parsed global hotkey: one non-modifier key plus modifier flags. `key_code`
 /// is the macOS Carbon virtual key code (`kVK_*`).
@@ -305,9 +291,7 @@ pub fn normalize_hotkey(text: str) -> Option<str> {
     }
 }
 
-// Carbon virtual key codes (Events.h, kVK_*). Punctuation follows the US/ANSI layout.
 fn key_code_for(token: str) -> Option<u32> {
-    // Letters
     if token == "a" { return .Some(0u32) }
     if token == "s" { return .Some(1u32) }
     if token == "d" { return .Some(2u32) }
@@ -334,7 +318,6 @@ fn key_code_for(token: str) -> Option<u32> {
     if token == "k" { return .Some(40u32) }
     if token == "n" { return .Some(45u32) }
     if token == "m" { return .Some(46u32) }
-    // Digits
     if token == "1" { return .Some(18u32) }
     if token == "2" { return .Some(19u32) }
     if token == "3" { return .Some(20u32) }
@@ -345,7 +328,6 @@ fn key_code_for(token: str) -> Option<u32> {
     if token == "8" { return .Some(28u32) }
     if token == "9" { return .Some(25u32) }
     if token == "0" { return .Some(29u32) }
-    // Punctuation: literal characters and names
     if token == "-" || token == "minus" || token == "dash" { return .Some(27u32) }
     if token == "=" || token == "equal" || token == "equals" { return .Some(24u32) }
     if token == "[" || token == "leftbracket" || token == "lbracket" { return .Some(33u32) }
@@ -357,7 +339,6 @@ fn key_code_for(token: str) -> Option<u32> {
     if token == "." || token == "period" || token == "dot" { return .Some(47u32) }
     if token == "/" || token == "slash" { return .Some(44u32) }
     if token == "`" || token == "backquote" || token == "grave" || token == "backtick" { return .Some(50u32) }
-    // Special keys
     if token == "return" || token == "enter" { return .Some(36u32) }
     if token == "tab" { return .Some(48u32) }
     if token == "space" { return .Some(49u32) }
@@ -368,7 +349,6 @@ fn key_code_for(token: str) -> Option<u32> {
     if token == "right" || token == "rightarrow" { return .Some(124u32) }
     if token == "down" || token == "downarrow" { return .Some(125u32) }
     if token == "up" || token == "uparrow" { return .Some(126u32) }
-    // Function keys (kVK_F1..kVK_F12)
     if token == "f1" { return .Some(122u32) }
     if token == "f2" { return .Some(120u32) }
     if token == "f3" { return .Some(99u32) }
@@ -384,7 +364,6 @@ fn key_code_for(token: str) -> Option<u32> {
     .None
 }
 
-// Canonical label for a Carbon key code; the inverse of `key_code_for` for canonical names.
 fn key_label(code: u32) -> Option<str> {
     if code == 0u32 { return .Some("a".clone()) }
     if code == 1u32 { return .Some("s".clone()) }
@@ -458,9 +437,6 @@ fn key_label(code: u32) -> Option<str> {
     .None
 }
 
-// ============================================================================
-// Filename template and path helpers
-// ============================================================================
 
 /// Expands the `{date}`, `{time}` and `{unix_ms}` tokens in a file name template in a
 /// single pass. Unknown tokens (and stray braces) are left untouched, and text
@@ -556,9 +532,6 @@ fn config_path_from_env() -> str needs { std.sys.Env } {
     config_path(override, xdg, home)
 }
 
-// ============================================================================
-// Value helpers and validation
-// ============================================================================
 
 fn bool_text(b: bool) -> str {
     if b { "true".clone() } else { "false".clone() }
@@ -653,7 +626,6 @@ pub fn is_hex_color(value: str) -> bool {
     true
 }
 
-// True when `value` is a float literal accepted by std.num.parse_f64 (integer text included).
 fn is_number_token(value: str) -> bool {
     match try { std.num.parse_f64(value)? } {
         .Ok(_) => true,
@@ -676,9 +648,6 @@ fn hotkey_error(value: str) -> str {
     "must be a hotkey such as 'cmd+shift+3' (got '${value}')"
 }
 
-// ============================================================================
-// Key schema: type lookup, get_value, set_value
-// ============================================================================
 
 @derive(Copy, Eq)
 enum ValueKind {
@@ -695,9 +664,7 @@ fn kind_name(kind: ValueKind) -> str {
     "a boolean"
 }
 
-// The expected TOML/logical type of each supported key, or None for unknown keys.
 fn key_kind(key: str) -> Option<ValueKind> {
-    // Strings
     if key == "save.dir" { return .Some(.Str) }
     if key == "save.format" { return .Some(.Str) }
     if key == "save.template" { return .Some(.Str) }
@@ -710,7 +677,6 @@ fn key_kind(key: str) -> Option<ValueKind> {
     if key == "hotkeys.area" { return .Some(.Str) }
     if key == "hotkeys.window" { return .Some(.Str) }
     if key == "hotkeys.scroll" { return .Some(.Str) }
-    // Integers
     if key == "save.jpeg_quality" { return .Some(.Int) }
     if key == "general.delay_seconds" { return .Some(.Int) }
     if key == "scroll.max_height" { return .Some(.Int) }
@@ -722,12 +688,10 @@ fn key_kind(key: str) -> Option<ValueKind> {
     if key == "annotation.pixelate_block" { return .Some(.Int) }
     if key == "annotation.backdrop_margin" { return .Some(.Int) }
     if key == "annotation.backdrop_radius" { return .Some(.Int) }
-    // Floats
     if key == "annotation.width" { return .Some(.Float) }
     if key == "annotation.opacity" { return .Some(.Float) }
     if key == "annotation.highlighter_opacity" { return .Some(.Float) }
     if key == "annotation.spotlight_opacity" { return .Some(.Float) }
-    // Booleans
     if key == "save.retina_1x" { return .Some(.Bool) }
     if key == "general.after_capture.show" { return .Some(.Bool) }
     if key == "general.after_capture.copy" { return .Some(.Bool) }
@@ -808,8 +772,6 @@ pub fn set_value(mut cfg: Config, key: str, value: str) -> bool {
     cfg.apply(key, value) is .None
 }
 
-// Returns None on success, or Some(error message) when the key is unknown or the value
-// is rejected.
 fn Config.apply(mut cfg: Config, key: str, value: str) -> Option<str> {
     if key_kind(key) is .None {
         return .Some("unknown key '${key}'")
@@ -1180,9 +1142,6 @@ fn Config.set_hotkeys(mut cfg: Config, key: str, value: str) -> Option<str> {
     .Some("unknown key '${key}'")
 }
 
-// ============================================================================
-// Flat TOML subset: parse and render
-// ============================================================================
 
 fn is_valid_key(key: str) -> bool {
     if key.len() == 0u64 {
@@ -1210,7 +1169,6 @@ fn is_valid_key(key: str) -> bool {
     !seg_start
 }
 
-// Cuts an unquoted value token at its first '#' and trims it.
 fn strip_trailing_comment(s: str) -> str {
     let i = 0u64
     while i < s.len() {
@@ -1227,8 +1185,6 @@ struct QuotedScan {
     rest: str
 }
 
-// Parses a double-quoted string at the start of `rhs`. Supports \" \\ \n \r \t escapes;
-// any other escape is an error. Returns the decoded text and the text after the quote.
 fn parse_quoted(rhs: str) -> Result<QuotedScan, str> {
     let b = std.text.Builder.new()
     let n = rhs.len()
@@ -1365,7 +1321,6 @@ pub fn parse_config(text: str) -> Result<Config, ConfigError> {
     .Ok(cfg)
 }
 
-// Escapes a string as a TOML basic string: " \ \n \r \t are escaped, UTF-8 passes through.
 fn quote_string(s: str) -> str {
     let b = std.text.Builder.new()
     b.push_str("\"")
@@ -1457,9 +1412,6 @@ pub fn render_config(cfg: Config) -> str {
     b.finish()
 }
 
-// ============================================================================
-// File wrappers (thin; all I/O and parsing lives above)
-// ============================================================================
 
 fn io_error(path: str, what: str) -> ConfigError {
     ConfigError { kind: .Io, line: 0u32, key: "".clone(), message: "${what} '${path}'" }
@@ -1525,9 +1477,6 @@ pub fn try_save_config(cfg: Config) -> Result<(), ConfigError> needs { std.sys.F
     .Ok(())
 }
 
-// ============================================================================
-// Test helpers (pure; used only by the test blocks below)
-// ============================================================================
 
 fn key_eq(cfg: Config, key: str, want: str) -> bool {
     let got = get_value(cfg, key) ?? ""
@@ -1602,9 +1551,6 @@ fn sample_toml() -> str {
     b.finish()
 }
 
-// ============================================================================
-// Tests
-// ============================================================================
 
 test "defaults: every key has the documented default" {
     let cfg = Config.default()
@@ -1732,7 +1678,6 @@ test "parse_config: all keys from a full TOML document" {
     assert key_eq(cfg, "annotation.backdrop_shadow", "false")
     assert key_eq(cfg, "hotkeys.fullscreen", "cmd+shift+7")
     assert key_eq(cfg, "hotkeys.area", "opt+ctrl+a")
-    // `cmd+alt+f5` is normalized to canonical modifier order/spelling.
     assert key_eq(cfg, "hotkeys.window", "cmd+opt+f5")
     assert key_eq(cfg, "hotkeys.scroll", "cmd+shift+space")
     assert cfg.save.jpeg_quality == 80u32
@@ -1767,11 +1712,9 @@ test "parse_config: partial documents keep defaults; comments, blanks, CRLF, whi
     assert key_eq(cfg, "annotation.width", "2.0")
     assert key_eq(cfg, "annotation.opacity", "0.25")
     assert key_eq(cfg, "hotkeys.area", "shift+ctrl+a")
-    // untouched defaults
     assert key_eq(cfg, "save.dir", "~/Pictures/Sanguine")
     assert key_eq(cfg, "scroll.max_height", "20000")
     assert key_eq(cfg, "annotation.color", "#ff3b30")
-    // CRLF line endings
     let crlf = "save.format = \"jpeg\"\r\nsave.retina_1x = true\r\n"
     let cfg2 = match parse_config(crlf) {
         .Ok(c) => c,
@@ -1782,7 +1725,6 @@ test "parse_config: partial documents keep defaults; comments, blanks, CRLF, whi
     }
     assert key_eq(cfg2, "save.format", "jpeg")
     assert key_eq(cfg2, "save.retina_1x", "true")
-    // empty document = defaults
     let cfg3 = match parse_config("") {
         .Ok(c) => c,
         .Err(_) => {
@@ -1791,7 +1733,6 @@ test "parse_config: partial documents keep defaults; comments, blanks, CRLF, whi
         },
     }
     assert cfg3 == Config.default()
-    // last assignment wins
     let cfg4 = match parse_config("save.format = \"jpeg\"\nsave.format = \"webp\"\nscroll.step_px = 300\nscroll.step_px = 400\n") {
         .Ok(c) => c,
         .Err(_) => {
@@ -1814,7 +1755,6 @@ test "parse_config: string escapes and values containing # or =" {
     }
     assert cfg.save.dir == "/tmp/a\"b\\c"
     assert key_eq(cfg, "save.template", "shot #1 = {date}")
-    // raw UTF-8 passes through
     let utf = "save.dir = \"/tmp/写真\"\n"
     let cfg2 = match parse_config(utf) {
         .Ok(c) => c,
@@ -1824,7 +1764,6 @@ test "parse_config: string escapes and values containing # or =" {
         },
     }
     assert cfg2.save.dir == "/tmp/写真"
-    // escaped \n and \t decode to control characters, which string settings reject
     assert config_error_is("save.dir = \"/tmp/a\\nb\"\n", .BadValue, "control characters")
     assert config_error_is("save.dir = \"/tmp/a\\tb\"\n", .BadValue, "control characters")
     assert parse_error_at("save.dir = \"/tmp/a\\qb\"\n", .Syntax, 1u32, "save.dir")
@@ -1847,10 +1786,8 @@ test "parse_config rejects malformed lines and keys with clear errors" {
     assert parse_error_at("save.dir.x = \"/tmp\"\n", .UnknownKey, 1u32, "save.dir.x")
     assert parse_error_at("save.colour = \"#fff\"\n", .UnknownKey, 1u32, "save.colour")
     assert config_error_is("save.colour = \"#fff\"\n", .UnknownKey, "unknown key")
-    // error line numbers point at the offending line
     let text = "# c\n\nsave.format = \"png\"\nbogus.key = 1\n"
     assert parse_error_at(text, .UnknownKey, 4u32, "bogus.key")
-    // the first error wins
     let text2 = "save.format = \"gif\"\nbogus.key = 1\n"
     assert parse_error_at(text2, .BadValue, 1u32, "save.format")
 }
@@ -1902,7 +1839,6 @@ test "parse_config rejects invalid values of the right type" {
 
 test "set_value accepts, normalizes and rejects values; failed sets leave config unchanged" {
     let cfg = Config.default()
-    // strings
     assert set_value(mut cfg, "save.dir", "/tmp/out")
     assert key_eq(cfg, "save.dir", "/tmp/out")
     assert !set_value(mut cfg, "save.dir", "")
@@ -1913,7 +1849,6 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert !set_value(mut cfg, "save.template", "")
     assert key_eq(cfg, "save.template", "shot-{unix_ms}")
     assert set_value(mut cfg, "save.dir", "/tmp/tab\there") == false
-    // format enum: case-insensitive, stored lowercase
     assert set_value(mut cfg, "save.format", "JPEG")
     assert key_eq(cfg, "save.format", "jpeg")
     assert set_value(mut cfg, "save.format", "webp")
@@ -1922,7 +1857,6 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert !set_value(mut cfg, "save.format", "jpg")
     assert !set_value(mut cfg, "save.format", "")
     assert key_eq(cfg, "save.format", "webp")
-    // integers with bounds
     assert set_value(mut cfg, "save.jpeg_quality", "1")
     assert set_value(mut cfg, "save.jpeg_quality", "100")
     assert !set_value(mut cfg, "save.jpeg_quality", "0")
@@ -1969,7 +1903,6 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert set_value(mut cfg, "annotation.backdrop_radius", "0")
     assert set_value(mut cfg, "annotation.backdrop_radius", "200")
     assert !set_value(mut cfg, "annotation.backdrop_radius", "201")
-    // floats
     assert set_value(mut cfg, "annotation.width", "1.0")
     assert set_value(mut cfg, "annotation.width", "100")
     assert !set_value(mut cfg, "annotation.width", "0.99")
@@ -1991,7 +1924,6 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert set_value(mut cfg, "annotation.spotlight_opacity", "0.75")
     assert !set_value(mut cfg, "annotation.spotlight_opacity", "2")
     assert key_eq(cfg, "annotation.spotlight_opacity", "0.75")
-    // booleans
     assert set_value(mut cfg, "save.retina_1x", "true")
     assert key_eq(cfg, "save.retina_1x", "true")
     assert !set_value(mut cfg, "save.retina_1x", "yes")
@@ -2014,7 +1946,6 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert key_eq(cfg, "annotation.fill", "true")
     assert key_eq(cfg, "annotation.backdrop_enabled", "true")
     assert key_eq(cfg, "annotation.backdrop_shadow", "false")
-    // colors: #rrggbb, stored lowercase
     assert set_value(mut cfg, "annotation.color", "#ABCDEF")
     assert key_eq(cfg, "annotation.color", "#abcdef")
     assert !set_value(mut cfg, "annotation.color", "#abc")
@@ -2030,7 +1961,6 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert set_value(mut cfg, "annotation.backdrop_color2", "#222222")
     assert key_eq(cfg, "annotation.backdrop_color", "#111111")
     assert key_eq(cfg, "annotation.backdrop_color2", "#222222")
-    // hotkeys: validated and stored canonically
     assert set_value(mut cfg, "hotkeys.fullscreen", "shift+cmd+7")
     assert key_eq(cfg, "hotkeys.fullscreen", "cmd+shift+7")
     assert set_value(mut cfg, "hotkeys.area", "alt+ctrl+F5")
@@ -2045,7 +1975,6 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert set_value(mut cfg, "hotkeys.scroll", "opt+cmd+p")
     assert key_eq(cfg, "hotkeys.window", "cmd+shift+space")
     assert key_eq(cfg, "hotkeys.scroll", "cmd+opt+p")
-    // unknown keys rejected
     assert !set_value(mut cfg, "save.colour", "#fff")
     assert !set_value(mut cfg, "Save.dir", "/tmp")
     assert !set_value(mut cfg, "", "x")
@@ -2098,7 +2027,6 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
     assert set_value(mut cfg, "hotkeys.window", "cmd+alt+f5")
     assert set_value(mut cfg, "hotkeys.scroll", "shift+cmd+space")
     assert cfg == want
-    // Every get_value result must be accepted back by set_value without changing it.
     let keys = ["save.dir", "save.format", "save.jpeg_quality", "save.template", "save.retina_1x",
         "general.after_capture.show", "general.after_capture.copy", "general.after_capture.save",
         "general.hide_preview", "general.delay_seconds", "general.ocr_strip_newlines",
@@ -2168,7 +2096,6 @@ test "render_config: canonical TOML with section comments and all 36 keys" {
     assert out.contains("hotkeys.area = \"cmd+shift+opt+4\"\n")
     assert out.contains("hotkeys.window = \"cmd+shift+opt+5\"\n")
     assert out.contains("hotkeys.scroll = \"cmd+shift+opt+6\"\n")
-    // every non-comment line is a unique key = value assignment
     let lines = out.lines()
     let count = 0u64
     let prev = ""
@@ -2185,7 +2112,6 @@ test "render_config: canonical TOML with section comments and all 36 keys" {
 }
 
 test "render_config roundtrips through parse_config" {
-    // defaults
     let cfg = Config.default()
     let rendered = render_config(cfg)
     let back = match parse_config(rendered) {
@@ -2197,7 +2123,6 @@ test "render_config roundtrips through parse_config" {
     }
     assert back == cfg
     assert render_config(back) == rendered
-    // non-default sample
     let sample = match parse_config(sample_toml()) {
         .Ok(c) => c,
         .Err(_) => {
@@ -2215,7 +2140,6 @@ test "render_config roundtrips through parse_config" {
     }
     assert back2 == sample
     assert render_config(back2) == rendered2
-    // floats are rendered with a fractional part and exact values
     assert rendered2.contains("annotation.width = 6.5\n")
     assert rendered2.contains("annotation.opacity = 0.75\n")
     assert rendered2.contains("annotation.highlighter_opacity = 0.3\n")
@@ -2268,19 +2192,14 @@ test "render_template: tokens, repeated tokens, unknown tokens, unicode, no resc
     assert render_template("", "D", "T", 1u64) == ""
     assert render_template("{date}{time}{unix_ms}", "D", "T", 0u64) == "DT0"
     assert render_template("{unix_ms}", "D", "T", 18446744073709551615u64) == "18446744073709551615"
-    // unknown tokens / partial / wrong case / stray braces stay intact
     assert render_template("{unknown}-{Date}-{time", "D", "T", 5u64) == "{unknown}-{Date}-{time"
     assert render_template("{{date}}", "D", "T", 3u64) == "{D}"
     assert render_template("{unix_m", "D", "T", 3u64) == "{unix_m"
     assert render_template("{unix_ms", "D", "T", 3u64) == "{unix_ms"
     assert render_template("}{date}{", "D", "T", 3u64) == "}D{"
-    // non-ASCII text around and between tokens
     assert render_template("写真-{date}-📸-{time}-{unix_ms}", "2026", "12", 7u64) == "写真-2026-📸-12-7"
-    // inserted values are not scanned for further tokens
     assert render_template("{date}|{time}|{unix_ms}", "x{time}y", "{date}", 9u64) == "x{time}y|{date}|9"
-    // a bare prefix that is not a token is copied through
     assert render_template("days-{datey}-{timez}", "D", "T", 1u64) == "days-{datey}-{timez}"
-    // default template shape
     assert render_template("sanguine-{date}-{time}", "20261226", "191154", 0u64) == "sanguine-20261226-191154"
 }
 
@@ -2350,7 +2269,6 @@ test "parse_hotkey: digits, punctuation, specials, arrows and function keys" {
     assert hotkey_is("8", 28u32, false, false, false, false)
     assert hotkey_is("9", 25u32, false, false, false, false)
     assert hotkey_is("0", 29u32, false, false, false, false)
-    // literal punctuation tokens
     assert hotkey_is("-", 27u32, false, false, false, false)
     assert hotkey_is("=", 24u32, false, false, false, false)
     assert hotkey_is("[", 33u32, false, false, false, false)
@@ -2362,7 +2280,6 @@ test "parse_hotkey: digits, punctuation, specials, arrows and function keys" {
     assert hotkey_is(".", 47u32, false, false, false, false)
     assert hotkey_is("/", 44u32, false, false, false, false)
     assert hotkey_is("`", 50u32, false, false, false, false)
-    // punctuation names and aliases
     assert hotkey_is("minus", 27u32, false, false, false, false)
     assert hotkey_is("equal", 24u32, false, false, false, false)
     assert hotkey_is("leftbracket", 33u32, false, false, false, false)
@@ -2374,7 +2291,6 @@ test "parse_hotkey: digits, punctuation, specials, arrows and function keys" {
     assert hotkey_is("period", 47u32, false, false, false, false)
     assert hotkey_is("slash", 44u32, false, false, false, false)
     assert hotkey_is("backquote", 50u32, false, false, false, false)
-    // special keys
     assert hotkey_is("return", 36u32, false, false, false, false)
     assert hotkey_is("enter", 36u32, false, false, false, false)
     assert hotkey_is("tab", 48u32, false, false, false, false)
@@ -2384,13 +2300,11 @@ test "parse_hotkey: digits, punctuation, specials, arrows and function keys" {
     assert hotkey_is("forwarddelete", 117u32, false, false, false, false)
     assert hotkey_is("escape", 53u32, false, false, false, false)
     assert hotkey_is("esc", 53u32, false, false, false, false)
-    // arrows
     assert hotkey_is("left", 123u32, false, false, false, false)
     assert hotkey_is("right", 124u32, false, false, false, false)
     assert hotkey_is("down", 125u32, false, false, false, false)
     assert hotkey_is("up", 126u32, false, false, false, false)
     assert hotkey_is("leftarrow", 123u32, false, false, false, false)
-    // function keys
     assert hotkey_is("f1", 122u32, false, false, false, false)
     assert hotkey_is("f2", 120u32, false, false, false, false)
     assert hotkey_is("f3", 99u32, false, false, false, false)
@@ -2421,7 +2335,6 @@ test "parse_hotkey: modifiers, aliases, order, case and whitespace" {
     assert hotkey_is("command+option+control+shift+space", 49u32, true, true, true, true)
     assert hotkey_is("cmd+escape", 53u32, true, false, false, false)
     assert hotkey_is("cmd+shift+f12", 111u32, true, true, false, false)
-    // modifiers are optional but a key is required
     assert hotkey_is("f1", 122u32, false, false, false, false)
     assert hotkey_is("space", 49u32, false, false, false, false)
 }
@@ -2469,7 +2382,6 @@ test "format_hotkey and normalize_hotkey produce canonical spellings" {
     assert format_hotkey(Hotkey { key_code: 20u32, cmd: true, shift: true, opt: false, ctrl: false }) == "cmd+shift+3"
     assert format_hotkey(Hotkey { key_code: 0u32, cmd: false, shift: false, opt: true, ctrl: false }) == "opt+a"
     assert format_hotkey(Hotkey { key_code: 49u32, cmd: false, shift: false, opt: false, ctrl: true }) == "ctrl+space"
-    // canonical modifier order regardless of input order / alias spelling
     assert (normalize_hotkey("shift+cmd+3") ?? "") == "cmd+shift+3"
     assert (normalize_hotkey("alt+control+command+a") ?? "") == "cmd+opt+ctrl+a"
     assert (normalize_hotkey("option+shift+f12") ?? "") == "shift+opt+f12"
@@ -2498,35 +2410,27 @@ test "config_path: SANGUINE_CONFIG > XDG_CONFIG_HOME > HOME/.config" {
     assert config_path("", "/xdg/cfg", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
     assert config_path("/etc/sanguine.toml", "/xdg/cfg", "/Users/me") == "/etc/sanguine.toml"
     assert config_path("/etc/sanguine.toml", "", "/Users/me") == "/etc/sanguine.toml"
-    // ~ in the override and in XDG_CONFIG_HOME is expanded with home
     assert config_path("~/custom.toml", "/xdg/cfg", "/Users/me") == "/Users/me/custom.toml"
     assert config_path("", "~/xdg", "/Users/me") == "/Users/me/xdg/sanguine/config.toml"
-    // trailing slashes are not doubled
     assert config_path("", "/xdg/cfg/", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
     assert config_path("", "", "/Users/me/") == "/Users/me/.config/sanguine/config.toml"
     assert config_path("", "", "/") == "/.config/sanguine/config.toml"
-    // blank/whitespace values fall through to the next source
     assert config_path("  ", "/xdg/cfg", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
     assert config_path("   ", "  ", "/Users/me") == "/Users/me/.config/sanguine/config.toml"
-    // surrounding whitespace is trimmed
     assert config_path("  /etc/sanguine.toml  ", "/xdg", "/Users/me") == "/etc/sanguine.toml"
     assert config_path("", "  /xdg/cfg  ", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
-    // empty home degrades to a relative path
     assert config_path("", "", "") == ".config/sanguine/config.toml"
-    // relative override is used as-is
     assert config_path("cfg/sanguine.toml", "/xdg", "/Users/me") == "cfg/sanguine.toml"
 }
 
 test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" {
     provide { std.sys.MemFs, std.sys.Env.Test } {
         std.sys.Env.Test.set("HOME", "/home/me")
-        // missing file: defaults, no error
         assert load_config() == Config.default()
         match try_load_config() {
             .Ok(c) => assert c == Config.default(),
             .Err(_) => assert false,
         }
-        // save creates the parent directory and writes canonical TOML
         let cfg = Config.default()
         assert set_value(mut cfg, "save.format", "webp")
         assert set_value(mut cfg, "save.dir", "/tmp/out")
@@ -2543,12 +2447,10 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
         assert key_eq(loaded, "save.dir", "/tmp/out")
         assert key_eq(loaded, "hotkeys.area", "shift+ctrl+a")
         assert key_eq(loaded, "annotation.spotlight_opacity", "0.7")
-        // SANGUINE_CONFIG overrides the default location
         std.sys.Env.Test.set("SANGUINE_CONFIG", "/custom/sanguine.toml")
         assert save_config(cfg)
         assert std.sys.Fs.exists("/custom/sanguine.toml") catch { _ => false }
         assert load_config() == cfg
-        // malformed file: try_load_config reports line/key/kind; load_config falls back to defaults
         std.sys.write_text("/custom/sanguine.toml", "save.format = \"png\"\nsave.format = \"gif\"\n") catch {
             _ => {
                 assert false
@@ -2565,14 +2467,12 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
             },
             .Ok(_) => assert false,
         }
-        // XDG_CONFIG_HOME is used when SANGUINE_CONFIG is unset
         std.sys.Env.Test.unset("SANGUINE_CONFIG")
         std.sys.Env.Test.set("XDG_CONFIG_HOME", "/xdg")
         assert load_config() == Config.default()
         assert save_config(cfg)
         assert std.sys.Fs.exists("/xdg/sanguine/config.toml") catch { _ => false }
         assert load_config() == cfg
-        // non-UTF-8 file: Io error, load falls back to defaults
         std.sys.Fs.write("/xdg/sanguine/config.toml", [0xffu8, 0xfeu8]) catch {
             _ => {
                 assert false
@@ -2589,7 +2489,6 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
             },
             .Ok(_) => assert false,
         }
-        // write failure is reported as Io
         std.sys.Env.Test.set("SANGUINE_CONFIG", "/blocked/dir/config.toml")
         std.sys.Fs.write("/blocked", [1u8]) catch {
             _ => {

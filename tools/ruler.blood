@@ -1,7 +1,5 @@
 namespace sanguine.gui
 
-// 定規 tool (Ruler): metadata for the registry/toolbar and the default annotation
-// created when the pointer goes down with this tool (drawn into ops by raster.blood).
 
 pub fn ruler_spec() -> ToolSpec {
     ToolSpec {

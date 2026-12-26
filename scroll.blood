@@ -1,14 +1,5 @@
 namespace sanguine
 
-// Vertical scroll capture stitching, pure Blood.
-//
-// Input is a sequence of top-down scroll-capture frames of the same width
-// (heights may vary, e.g. a short final frame at the bottom of the page).
-// Later frames overlap a suffix of the already-stitched result. The stitcher
-// finds the largest verified overlap, appends the new rows below it, and stops
-// at `max_height`. Everything here is deterministic and allocation-only: no
-// filesystem, TCC, GUI, or FFI. Synthetic RGBA tests live at the bottom of
-// this file; the benchmark is bench/scroll_bench.blood.
 
 /// One scroll-capture frame: tightly packed top-down straight RGBA8.
 /// `pixels.len()` must be `w * h * 4`.
@@ -48,16 +39,12 @@ pub enum ScrollError {
     NoOverlap
 }
 
-/// Seed for the per-row XXH64 filter. Collisions only cost an extra pixel
-/// verification; they never decide an overlap.
 priv const ROW_HASH_SEED: u64 = 0x9e3779b97f4a7c15u64
 
 priv fn row_hash(pixels: [u8], start: u64, row_bytes: u64) -> u64 {
     std.hash.xxh64(pixels[start..start + row_bytes], ROW_HASH_SEED)
 }
 
-/// Whole-row byte equality: 8-byte loads first, then the tail. Every row
-/// starts at a multiple of `row_bytes = w * 4`, which need not be 8-aligned.
 priv fn rows_match(a: [u8], a_start: u64, b: [u8], b_start: u64, row_bytes: u64) -> bool {
     let off = 0u64
     while off + 8u64 <= row_bytes {
@@ -75,9 +62,6 @@ priv fn rows_match(a: [u8], a_start: u64, b: [u8], b_start: u64, row_bytes: u64)
     true
 }
 
-/// Finds the largest overlap `k` in `[min_overlap, min(result_rows, frame.h)]`
-/// such that the last `k` rows of the stitched result equal the first `k` rows
-/// of `frame`. `hashes[r]` is the row hash of result row `r`.
 priv fn find_overlap_exact(
     result: [u8],
     result_rows: u32,
@@ -98,8 +82,6 @@ priv fn find_overlap_exact(
         let k = max_k - off
         let start = result_rows - k
         if hashes[start.to_u64()] == top_hash {
-            // Hash hit: verify every pixel of every overlapping row. The hash
-            // only narrows the candidates; equality of the rows decides.
             let ok = true
             let i = 0u32
             while i < k {
@@ -121,17 +103,12 @@ priv fn find_overlap_exact(
 }
 
 
-/// Mean absolute RGB difference allowance (0..255) for a row to count as matching
-/// when exact row equality fails. Re-rendered text after a smooth scroll can differ
-/// by a few levels of antialiasing even when the content is identical.
 priv const ROW_AA_TOLERANCE: u64 = 10u64;
 
 priv fn byte_diff(a: u8, b: u8) -> u64 {
     if a >= b { (a - b).to_u64() } else { (b - a).to_u64() }
 }
 
-/// Compares sampled RGB bytes (every 4th byte, skipping alpha). A row passes when
-/// its mean absolute RGB difference is at most ROW_AA_TOLERANCE.
 priv fn rows_similar(a: [u8], a_start: u64, b: [u8], b_start: u64, row_bytes: u64) -> bool {
     let off = 0u64
     let sum = 0u64
@@ -147,14 +124,6 @@ priv fn rows_similar(a: [u8], a_start: u64, b: [u8], b_start: u64, row_bytes: u6
     sum <= n * ROW_AA_TOLERANCE
 }
 
-/// Tolerant fallback used only when no pixel-exact overlap exists. Re-rendered text
-/// after a smooth scroll can differ by a few levels of antialiasing even when the
-/// content is identical, so exact row equality fails. Picking the *largest* tolerant
-/// overlap is wrong (lines are self-similar: a one-line-off shift also looks close),
-/// so the candidate with the most pixel-exact rows wins; ties prefer the larger
-/// overlap. The winner is then verified with ROW_AA_TOLERANCE on every row.
-/// At least 1/8 of the candidate's rows must be pixel-exact, which rejects genuinely
-/// different content and keeps the exact path authoritative for clean frames.
 priv fn find_overlap_tolerant(
     result: [u8],
     result_rows: u32,
@@ -262,8 +231,6 @@ pub fn stitch_vertical(frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<
     }
     let first = frames[0u64]
     let w = first.w
-    // Validate every input before touching pixels, so errors are deterministic
-    // and do not depend on where the height cap stops the stitch.
     for frame in frames {
         let fw = frame.w
         let fh = frame.h
@@ -281,11 +248,6 @@ pub fn stitch_vertical(frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<
 
     let row_bytes = w.to_u64() * 4u64
     let keep = if first.h < opts.max_height { first.h } else { opts.max_height }
-    // Upper bound on the output height: the first frame (cropped to the cap)
-    // plus at most `h - min_overlap` rows from each later frame, because every
-    // accepted overlap is at least `min_overlap` rows. Capped at `max_height`.
-    // Reserving this once (worst case: no overlap) keeps the output and hash
-    // buffers from ever reallocating; untouched tail pages are not committed.
     let reserve_rows = keep.to_u64()
     for i in 1..frames.len() {
         let fh = frames[i].h
@@ -332,15 +294,8 @@ pub fn stitch_vertical(frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<
     .Ok(ScrollFrame { w, h: height, pixels: std.bytes.Bytes.into_vec(move out) })
 }
 
-// ---- Synthetic test fixtures (no files, no TCC, no GUI) ---------------------
-// Rows are generated from a 64-bit mix of a row label and the column, so every
-// row has distinct content and a vertical slice of a generated tall image is
-// uniquely identified without any chance of a vertical period.
 
 
-/// Builds a packed frame from grayscale rows (each pixel = (g,g,g,255)). Grayscale rows make
-/// exact equality and the RGB-only tolerance boundary easy to reason about; tests patch
-/// individual bytes for tail-pixel and last-pixel cases.
 priv fn test_gray_pixels(w: u32, grays: [u8]) -> Vec<u8> {
     let row_bytes = w.to_u64() * 4u64
     let out = Vec.zeroed_u8(grays.len() * row_bytes)
@@ -389,9 +344,6 @@ priv fn test_strip(pixels: [u8], w: u32, y0: u32, rows: u32) -> ScrollFrame {
     ScrollFrame { w, h: rows, pixels: pixels[start..start + rows.to_u64() * row_bytes].to_vec() }
 }
 
-/// Cuts the tall image `pixels` into `strip_h`-row strips advancing by `step`
-/// rows (so the intended overlap is `strip_h - step`); the last strip is
-/// clipped to the image height and may be shorter.
 priv fn test_strips(pixels: [u8], w: u32, h: u32, strip_h: u32, step: u32) -> Vec<ScrollFrame> {
     let frames: Vec<ScrollFrame> = []
     let y = 0u32
@@ -403,7 +355,6 @@ priv fn test_strips(pixels: [u8], w: u32, h: u32, strip_h: u32, step: u32) -> Ve
     frames
 }
 
-/// Builds a frame from explicit row labels (used to place repeated rows).
 priv fn test_frame(w: u32, labels: [u32]) -> ScrollFrame {
     let out = std.bytes.Bytes.with_capacity(labels.len() * w.to_u64() * 4u64)
     for label in labels {
@@ -435,9 +386,6 @@ priv fn test_noisy_rows(pixels: Vec<u8>, row_bytes: u64, from_row: u64, to_row: 
 
 priv fn test_with_extra_strip(tall: [u8], w: u32) -> Vec<ScrollFrame> {
     let frames = test_strips(tall, w, 132u32, 20u32, 16u32)
-    // A disjoint frame after the natural end (rows 133..136 of the tall image);
-    // once the cap is reached it must be ignored rather than reported as
-    // NoOverlap.
     frames.push(test_strip(tall, w, 133u32, 3u32))
     frames
 }
@@ -462,15 +410,12 @@ priv fn expect_error(res: Result<ScrollFrame, ScrollError>) -> ScrollError {
     }
 }
 
-// ---- Tests ------------------------------------------------------------------
 
 test "scroll stitch: overlapping strips reproduce the tall image" {
     let w = 24u32
     let h = 80u32
     let tall = test_tall(w, h)
     let strip_h = 16u32
-    // (step, intended overlap): 1, 4, 8 and 12 rows of overlap; all end with a
-    // clipped final strip.
     for step in [12u32, 8u32, 4u32, 15u32] {
         let frames = test_strips(tall, w, h, strip_h, step)
         assert frames.len() > 2u64
@@ -488,13 +433,10 @@ test "scroll stitch: tolerates antialiasing noise across frames" {
     let row_bytes = w.to_u64() * 4u64
     let a = test_strip(tall, w, 0u32, 20u32)
     let raw = test_strip(tall, w, 12u32, 20u32)
-    // Rows 4..7 of the second frame are re-rendered text (noisy); the rest stay exact.
-    // Exact overlap fails, tolerant matching finds the 8-row overlap (4 exact rows).
     let b = ScrollFrame { w: raw.w, h: raw.h, pixels: test_noisy_rows(raw.pixels.clone(), row_bytes, 4u64, 8u64, 3u8) }
     let out = expect_frame(stitch_vertical([a, b], ScrollOptions.default()))
     assert out.w == w
     assert out.h == 32u32
-    // A genuinely disjoint noisy frame still reports NoOverlap.
     let disjoint = test_strip(tall, w, 13u32, 19u32)
     let other = ScrollFrame { w: disjoint.w, h: disjoint.h, pixels: test_noisy_rows(disjoint.pixels, row_bytes, 0u64, 4u64, 3u8) }
     let err = expect_error(stitch_vertical([test_strip(tall, w, 0u32, 8u32), other], ScrollOptions { max_height: 1000u32, min_overlap: 4u32 }))
@@ -504,13 +446,11 @@ test "scroll stitch: tolerates antialiasing noise across frames" {
 test "scroll stitch: identical frames add nothing" {
     let w = 16u32
     let tall = test_tall(w, 40u32)
-    // Same frame repeated: each repeat overlaps its full height.
     let same = test_strip(tall, w, 8u32, 16u32)
     let out = expect_frame(stitch_vertical([same.clone(), same.clone(), same], ScrollOptions.default()))
     assert out.w == w
     assert out.h == 16u32
     assert out.pixels == test_strip(tall, w, 8u32, 16u32).pixels
-    // No scroll after the first move: [rows 0..16], then [rows 8..24] x3.
     let a = test_strip(tall, w, 0u32, 16u32)
     let b = test_strip(tall, w, 8u32, 16u32)
     let no_move = expect_frame(stitch_vertical([a, b, test_strip(tall, w, 8u32, 16u32), test_strip(tall, w, 8u32, 16u32)], ScrollOptions.default()))
@@ -521,22 +461,17 @@ test "scroll stitch: identical frames add nothing" {
 test "scroll stitch: partial last frame and next frame taller than the result" {
     let w = 12u32
     let tall = test_tall(w, 30u32)
-    // strip_h 12, step 10: starts 0, 10, 20 -> last frame is 10 rows tall and
-    // overlaps the previous frame by 2 rows.
     let frames = test_strips(tall, w, 30u32, 12u32, 10u32)
     assert frames.len() == 3u64
     assert frames[2u64].h == 10u32
     let out = expect_frame(stitch_vertical(frames, ScrollOptions.default()))
     assert out.h == 30u32
     assert out.pixels == tall
-    // The next frame may overlap all of a short current result and extend it:
-    // [rows 0..8] then [rows 0..20] -> overlap 8, result rows 0..20.
     let short = test_strip(tall, w, 0u32, 8u32)
     let longer = test_strip(tall, w, 0u32, 20u32)
     let grown = expect_frame(stitch_vertical([short, longer], ScrollOptions.default()))
     assert grown.h == 20u32
     assert grown.pixels == test_strip(tall, w, 0u32, 20u32).pixels
-    // [rows 0..8] then [rows 4..24] -> overlap 4, result rows 0..24.
     let shifted = test_strip(tall, w, 4u32, 20u32)
     let grown2 = expect_frame(stitch_vertical([test_strip(tall, w, 0u32, 8u32), shifted], ScrollOptions.default()))
     assert grown2.h == 24u32
@@ -546,21 +481,16 @@ test "scroll stitch: partial last frame and next frame taller than the result" {
 test "scroll stitch: strips need at least min_overlap matching rows" {
     let w = 12u32
     let tall = test_tall(w, 30u32)
-    // strip_h 10, step 8: every adjacent pair overlaps by exactly 2 rows.
     let frames = test_strips(tall, w, 30u32, 10u32, 8u32)
     let ok = expect_frame(stitch_vertical(frames, ScrollOptions { max_height: 1000u32, min_overlap: 2u32 }))
     assert ok.h == 30u32
     assert ok.pixels == tall
     let frames2 = test_strips(tall, w, 30u32, 10u32, 8u32)
-    // Omitted max_height falls back to its 20000 default.
     assert expect_error(stitch_vertical(frames2, ScrollOptions { min_overlap: 3u32 })) == ScrollError.NoOverlap
 }
 
 test "scroll stitch: largest verified overlap wins" {
     let w = 8u32
-    // A=1, B=2, C=3, X=9. Result [X A B A B], next frame [A B A B C].
-    // Both k=4 (suffix A B A B) and k=2 (suffix A B) match; k=4 must win,
-    // giving [X A B A B C] rather than duplicating A B.
     let first = test_frame(w, [9u32, 1u32, 2u32, 1u32, 2u32])
     let next = test_frame(w, [1u32, 2u32, 1u32, 2u32, 3u32])
     let out = expect_frame(stitch_vertical([first, next], ScrollOptions { max_height: 100u32, min_overlap: 1u32 }))
@@ -572,14 +502,11 @@ test "scroll stitch: largest verified overlap wins" {
 test "scroll stitch: no overlap and zero frames are errors" {
     let w = 8u32
     let tall = test_tall(w, 128u32)
-    // Disjoint row ranges: no top row of the second frame matches any row of
-    // the first frame.
     let a = test_strip(tall, w, 0u32, 8u32)
     let b = test_strip(tall, w, 100u32, 8u32)
     assert expect_error(stitch_vertical([a, b], ScrollOptions.default())) == ScrollError.NoOverlap
     let none: Vec<ScrollFrame> = []
     assert expect_error(stitch_vertical(none, ScrollOptions.default())) == ScrollError.NoFrames
-    // NoFrames wins over InvalidOptions.
     let none2: Vec<ScrollFrame> = []
     assert expect_error(stitch_vertical(none2, ScrollOptions { max_height: 0u32, min_overlap: 0u32 })) == ScrollError.NoFrames
 }
@@ -587,30 +514,20 @@ test "scroll stitch: no overlap and zero frames are errors" {
 test "scroll stitch: max_height caps and crops" {
     let w = 12u32
     let tall = test_tall(w, 140u32)
-    // strip_h 20, step 16: starts 0, 16, 32, ..., 112 -> natural height 132.
-    // test_with_extra_strip appends a disjoint frame as an extra; it must be
-    // ignored once the cap is reached, not reported as NoOverlap.
-    // Cap in the middle of a frame append: output is rows 0..50 of the tall image.
     let capped = expect_frame(stitch_vertical(test_with_extra_strip(tall, w), ScrollOptions { max_height: 50u32, min_overlap: 1u32 }))
     assert capped.h == 50u32
     assert capped.pixels == test_strip(tall, w, 0u32, 50u32).pixels
-    // Cap smaller than the first frame: first frame is cropped.
     let tiny = expect_frame(stitch_vertical(test_with_extra_strip(tall, w), ScrollOptions { max_height: 7u32, min_overlap: 1u32 }))
     assert tiny.h == 7u32
     assert tiny.pixels == test_strip(tall, w, 0u32, 7u32).pixels
-    // Cap exactly at the first frame's height: later (even disjoint) frames are ignored.
     let first_only = expect_frame(stitch_vertical(test_with_extra_strip(tall, w), ScrollOptions { max_height: 20u32, min_overlap: 1u32 }))
     assert first_only.h == 20u32
     assert first_only.pixels == test_strip(tall, w, 0u32, 20u32).pixels
-    // Cap above the natural height: output is the 132-row stitched image. The
-    // last strip is a short final frame whose 4 rows are identical to the
-    // suffix, so it appends nothing.
     let natural = test_strips(tall, w, 132u32, 20u32, 16u32)
     assert natural[natural.len() - 1u64].h == 4u32
     let full = expect_frame(stitch_vertical(natural, ScrollOptions { max_height: 1000u32, min_overlap: 1u32 }))
     assert full.h == 132u32
     assert full.pixels == test_strip(tall, w, 0u32, 132u32).pixels
-    // A single frame taller than the cap is cropped too.
     let single = expect_frame(stitch_vertical([test_strip(tall, w, 10u32, 30u32)], ScrollOptions { max_height: 9u32, min_overlap: 1u32 }))
     assert single.h == 9u32
     assert single.pixels == test_strip(tall, w, 10u32, 9u32).pixels
@@ -620,20 +537,16 @@ test "scroll stitch: width mismatch and invalid inputs are rejected" {
     let w = 8u32
     let tall = test_tall(w, 32u32)
     let a = test_strip(tall, w, 0u32, 8u32)
-    // Frame declaring another width with a matching buffer -> WidthMismatch.
     let narrower = ScrollFrame { w: 7u32, h: 8u32, pixels: test_tall(7u32, 8u32) }
     assert expect_error(stitch_vertical([a, narrower], ScrollOptions.default())) == ScrollError.WidthMismatch
-    // Validation runs for every frame, even past the cap.
     let after_cap = ScrollFrame { w: 7u32, h: 8u32, pixels: test_tall(7u32, 8u32) }
     assert expect_error(stitch_vertical([test_strip(tall, w, 0u32, 8u32), after_cap], ScrollOptions { max_height: 4u32, min_overlap: 1u32 })) == ScrollError.WidthMismatch
 
-    // Zero dimensions.
     let zero_w = ScrollFrame { w: 0u32, h: 4u32, pixels: Vec.new<u8>() }
     assert expect_error(stitch_vertical([zero_w], ScrollOptions.default())) == ScrollError.InvalidDimensions
     let zero_h = ScrollFrame { w: 4u32, h: 0u32, pixels: Vec.new<u8>() }
     assert expect_error(stitch_vertical([zero_h], ScrollOptions.default())) == ScrollError.InvalidDimensions
 
-    // Buffer length must be exactly w * h * 4 (short and long).
     let short_px = ScrollFrame { w: 4u32, h: 4u32, pixels: Vec.zeroed_u8(4u64 * 4u64 * 4u64 - 1u64) }
     assert expect_error(stitch_vertical([short_px], ScrollOptions.default())) == ScrollError.InvalidBufferLength
     let long_px = ScrollFrame { w: 4u32, h: 4u32, pixels: Vec.zeroed_u8(4u64 * 4u64 * 4u64 + 1u64) }
@@ -641,7 +554,6 @@ test "scroll stitch: width mismatch and invalid inputs are rejected" {
     let odd_px = ScrollFrame { w: 3u32, h: 3u32, pixels: Vec.zeroed_u8(3u64 * 3u64 * 4u64 - 2u64) }
     assert expect_error(stitch_vertical([odd_px], ScrollOptions.default())) == ScrollError.InvalidBufferLength
 
-    // Options must be non-zero.
     let one = test_strip(tall, w, 0u32, 8u32)
     assert expect_error(stitch_vertical([one], ScrollOptions { max_height: 0u32, min_overlap: 1u32 })) == ScrollError.InvalidOptions
     let one2 = test_strip(tall, w, 0u32, 8u32)
@@ -661,12 +573,9 @@ test "scroll stitch: single frame round-trips unchanged" {
 test "scroll stitch: exact overlap wins over self-similar rows with a tail-only mismatch" {
     let w = 3u32
     let rb = 12u64
-    // a = [0, 80, 160, 80, 160, f]; f is gray-80 except its last pixel's green channel.
     let apx = test_gray_pixels(w, [0u8, 80u8, 160u8, 80u8, 160u8, 80u8])
     apx[5u64 * rb + 9u64] = 200u8
     let a = ScrollFrame { w, h: 6u32, pixels: apx }
-    // b = [80, 160, f, 160, f]. k=5 is self-similar (4/5 rows hash-equal) but row 2 only
-    // differs in the tail bytes; exact k=3 must be chosen.
     let bpx = test_gray_pixels(w, [80u8, 160u8, 80u8, 160u8, 80u8])
     bpx[2u64 * rb + 9u64] = 200u8
     bpx[4u64 * rb + 9u64] = 200u8
@@ -691,8 +600,6 @@ test "scroll stitch: overlap exactly min_overlap is accepted when max_k equals i
 
 test "scroll stitch: tolerant match accepts mean difference at the tolerance boundary" {
     let w = 3u32
-    // k=4: a[1..4]=[10,20,30,40] vs b[0..3]=[10,20,40,50]; rows 0,1 exact; rows 2,3
-    // differ by exactly 10 in every sampled RGB byte. No smaller exact overlap exists.
     let a = ScrollFrame { w, h: 5u32, pixels: test_gray_pixels(w, [0u8, 10u8, 20u8, 30u8, 40u8]) }
     let b = ScrollFrame { w, h: 5u32, pixels: test_gray_pixels(w, [10u8, 20u8, 40u8, 50u8, 60u8]) }
     let out = expect_frame(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 2u32 }))
@@ -702,8 +609,6 @@ test "scroll stitch: tolerant match accepts mean difference at the tolerance bou
 
 test "scroll stitch: at least one eighth of tolerant overlap rows must be exact" {
     let w = 3u32
-    // k=8: a[1..8]=[10,20,30,40,50,60,70,80] vs b=[10,22,32,42,52,62,72,82]; only row 0
-    // is exact, so 1*8 == best_k is the inclusive boundary.
     let a = ScrollFrame { w, h: 9u32, pixels: test_gray_pixels(w, [0u8, 10u8, 20u8, 30u8, 40u8, 50u8, 60u8, 70u8, 80u8]) }
     let b = ScrollFrame { w, h: 8u32, pixels: test_gray_pixels(w, [10u8, 22u8, 32u8, 42u8, 52u8, 62u8, 72u8, 82u8]) }
     let out = expect_frame(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 1u32 }))
@@ -713,8 +618,6 @@ test "scroll stitch: at least one eighth of tolerant overlap rows must be exact"
 
 test "scroll stitch: tolerant overlap still needs min_overlap exact rows" {
     let w = 3u32
-    // k=5: 4 exact rows + 1 noisy-similar row; min_overlap=5 rejects because only 4 rows
-    // are exact even though every row is within the AA tolerance.
     let a = ScrollFrame { w, h: 6u32, pixels: test_gray_pixels(w, [0u8, 10u8, 20u8, 30u8, 40u8, 50u8]) }
     let b = ScrollFrame { w, h: 5u32, pixels: test_gray_pixels(w, [10u8, 20u8, 30u8, 40u8, 52u8]) }
     let err = expect_error(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 5u32 }))
@@ -725,7 +628,6 @@ test "scroll stitch: a mismatch in the last pixel still rejects a tolerant overl
     let w = 3u32
     let a = ScrollFrame { w, h: 4u32, pixels: test_gray_pixels(w, [0u8, 80u8, 110u8, 140u8]) }
     let bpx = test_gray_pixels(w, [80u8, 110u8, 140u8])
-    // Only the last pixel's green channel of b row 2 differs (140 -> 255).
     bpx[2u64 * 12u64 + 9u64] = 255u8
     let b = ScrollFrame { w, h: 3u32, pixels: bpx }
     let err = expect_error(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 2u32 }))
@@ -734,8 +636,6 @@ test "scroll stitch: a mismatch in the last pixel still rejects a tolerant overl
 
 test "scroll stitch: tolerant tie prefers the larger overlap" {
     let w = 3u32
-    // Candidates k=3 and k=2 both have one exact row; k=3 is all within tolerance, so it
-    // must win over k=2 (which would append b's last row and grow the output).
     let a = ScrollFrame { w, h: 3u32, pixels: test_gray_pixels(w, [0u8, 0u8, 0u8]) }
     let b = ScrollFrame { w, h: 3u32, pixels: test_gray_pixels(w, [10u8, 0u8, 10u8]) }
     let out = expect_frame(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 1u32 }))

@@ -1,7 +1,5 @@
 namespace sanguine.gui
 
-// Editor state and shared actions. UI drawing/input lives in gui.blood; capture flows live
-// there too. All annotation rendering uses the same raster.blood renderer as `annotate`.
 
 pub struct HistEntry {
     pub name: str
@@ -15,13 +13,11 @@ pub struct HistEntry {
 pub struct GuiState {
     pub host: u64 = 0u64
     pub worker: str = ""
-    // hover tooltip: -1 = none; otherwise tool index (0..14) or action index (0..10 / 20..28)
     pub hover_tool: i64 = -1i64
     pub hover_action: i64 = -1i64
     pub cfg: sanguine.settings.Config = sanguine.settings.Config {}
     pub cfg_path: str = ""
     pub cfg_dirty: bool = false
-    // document
     pub has_base: bool = false
     pub base: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
     pub ops: Vec<sanguine.AnnOp> = []
@@ -35,23 +31,19 @@ pub struct GuiState {
     pub out_w: u32 = 0u32
     pub out_h: u32 = 0u32
     pub margin: u32 = 0u32
-    // preview viewport (zoom / pan); see viewport.blood
     pub zoom: f64 = 1.0f64
     pub pan_x: f64 = 0.0f64
     pub pan_y: f64 = 0.0f64
     pub preview_x0: u32 = 0u32
     pub preview_y0: u32 = 0u32
     pub preview_scale: f64 = 1.0f64
-    // pending crop rectangle (base-image pixels) for the Crop tool
     pub crop_pending: bool = false
     pub crop_x: f64 = 0.0f64
     pub crop_y: f64 = 0.0f64
     pub crop_w: f64 = 0.0f64
     pub crop_h: f64 = 0.0f64
-    // undo/redo (annotation ops only; canvas ops reset history)
     pub undo_stack: Vec<Vec<sanguine.AnnOp>> = []
     pub redo_stack: Vec<Vec<sanguine.AnnOp>> = []
-    // drag state
     pub drag_kind: u8 = 0u8
     pub drag_index: u64 = 0u64
     pub drag_start_x: f64 = 0.0
@@ -60,10 +52,8 @@ pub struct GuiState {
     pub drag_undo_ops: Vec<sanguine.AnnOp> = []
     pub drag_pan_x: f64 = 0.0f64
     pub drag_pan_y: f64 = 0.0f64
-    // capture history
     pub history: Vec<HistEntry> = []
     pub hist_index: u64 = 0u64
-    // screens / status
     pub screen: u8 = 0u8
     pub prefs_tab: u8 = 0u8
     pub status: str = ""
@@ -213,9 +203,6 @@ fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     let rendered = sanguine.render_doc(doc, s.base, sanguine.Assets {})
     let margin = if s.backdrop.enabled { s.backdrop.margin } else { 0u32 }
     let vm = sanguine.compute_view(rendered.w, rendered.h, s.zoom, s.pan_x, s.pan_y)
-    // Transparency preview: composite a gray/white checkerboard into the preview copy only
-    // (before selection/crop overlays) so cut-out backgrounds are visibly transparent.
-    // Save / Copy / Pin / OCR still use the unmodified RGBA render_full.
     if sanguine.has_transparency(rendered) {
         let tile = sanguine.checker_tile_for_scale(vm.scale)
         rendered = sanguine.composite_checkerboard(rendered, tile)
@@ -254,7 +241,6 @@ fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     s.preview_id = ui.ImageId { raw: id.to_u32() }
 }
 
-/// Full-resolution render (includes backdrop and all annotations). Used by save/copy/pin/OCR.
 fn render_full(s: GuiState) -> Option<image.Image> needs { sanguine.SanguineOs } {
     if !s.has_base {
         return .None
@@ -310,8 +296,6 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
             return false
         },
     }
-    // Retina 1x save: halve the flattened image dimensions (pkg/image resize).
-    // Save and Save As honour save.retina_1x; Copy and Pin keep full resolution.
     let rendered = if s.cfg.save.retina_1x {
         let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
         let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
@@ -490,10 +474,6 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 }
 
 
-/// Removes the background of the current base image with Vision's foreground instance
-/// mask: keeps the detected main subject(s), makes the rest transparent, and crops to the
-/// subject extent. Existing annotations are shifted by the crop origin; backdrop is turned
-/// off so the transparent background is visible. Destructive like crop/rotate (no undo).
 fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, ui.WindowHost } {
     if !s.has_base {
         s.status = "背景を透明化: エディタに画像がありません。"
@@ -563,7 +543,6 @@ fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     s.status = "やり直しました。"
 }
 
-// ---- Capture history ---------------------------------------------------------------
 
 fn sync_history_current(mut s: GuiState) {
     if s.history.len() == 0u64 || s.hist_index >= s.history.len() {
@@ -635,7 +614,6 @@ fn next_history(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     restore_history(mut s, s.hist_index + 1u64)
 }
 
-// ---- Canvas operations (reset annotation undo history) ------------------------------
 
 fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     s.selected = -1i64
@@ -719,7 +697,6 @@ fn append_capture(mut s: GuiState, move extra: image.Image) needs { ui.WindowHos
     let nw = max_u32(s.base.w, extra.w)
     let nh = s.base.h + extra.h
     let pixels = Vec.zeroed_u8(nw.to_u64() * nh.to_u64() * 4u64)
-    // old image at top-left
     let y: u64 = 0u64
     while y < s.base.h.to_u64() {
         let src_row = y * s.base.w.to_u64() * 4u64
@@ -731,7 +708,6 @@ fn append_capture(mut s: GuiState, move extra: image.Image) needs { ui.WindowHos
         }
         y += 1u64
     }
-    // new image directly below, left aligned
     let y2: u64 = 0u64
     while y2 < extra.h.to_u64() {
         let src_row = y2 * extra.w.to_u64() * 4u64

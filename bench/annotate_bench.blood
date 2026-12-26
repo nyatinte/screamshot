@@ -1,10 +1,5 @@
 namespace sanguine
 
-// Annotation flatten benchmark: 20 mixed vector annotations composited onto a
-// synthetic 3420x2214 capture (Retina full screen). No files, no TCC, no GUI.
-// The base image and the ops are built once before the first b.step() (untimed);
-// each sample calls render_doc, the same function the GUI preview, Save, Copy,
-// Pin and the `annotate` CLI use.
 
 priv fn annotate_base_image() -> image.Image {
     let w = 3420u32
@@ -38,7 +33,6 @@ priv fn annotate_ops() -> Vec<AnnOp> {
         ops.push(AnnOp { kind: .Highlight, x: x + 360.0, y: y + 250.0, w: 360.0, h: 48.0, color: "#ffeb3b", opacity: 0.45 })
         i += 1u64
     }
-    // 5 * 4 = 20 annotations: rectangles, ellipses, arrows and highlighter strokes.
     ops
 }
 

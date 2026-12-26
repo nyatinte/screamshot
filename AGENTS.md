@@ -29,7 +29,7 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
   **`make ui-smoke`**（TCC + Accessibility、~7–10 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
   画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
 - 性能系は `make bench-one K=annotate` / `K=scroll`、計測保存は `make bench-save NAME=<name>`。
-- コミット前は **`make verify`**（check + test + smoke + 全 bench、~7–13 秒）。
+- コミット前は **`make verify`**（check + rules + test + smoke + 全 bench、~7–13 秒）。
 - テストの実効性は **`make mutation`**（mizchi/mutator + `scripts/mutator_blood.py`、既定 viewport/scroll、~3 分）で確認する。
   結果・等価ミュータントの分類・限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。`make verify` には含めない。
 - 通常の GUI イテレーションは `make build`（`/tmp/sanguine-bin`）+ `make ui-smoke`。**`make app` は
@@ -39,3 +39,19 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
   `sanguine[gui]: capture_fullscreen ok=1 ... / save ok=1 ... / copy ok=1 ...` のログと一時ファイルで確認する
   （実画面はコミットしない）。手動の目視は hide ロジックやレイアウト変更時の最小限にする。
 - 画面スリープ中はキャプチャが `capture_failed`（NSError なし）になる。`caffeinate -u -t 1` で起こしてから検証する。
+
+## pstack / ルール（no-comments / correct）
+
+- pstack スキルを `.agents/skills/` に導入済み（`no-comments` / `correct` / `tdd` / `how` / `why` / `principle-*`）。
+  該当作業では該当する `.agents/skills/<name>/SKILL.md` を読む。`no-comments` はコメントを削るのではなく、
+  制約を型・テスト・レジストリ・lint・ルールへ移す（`correct` / `principle-encode-lessons-in-structure`）。
+- **コメント規約（`make rules` で強制）:**
+  - コードコメントは **公開 API の doc コメント（`///`）のみ**。Blood は `pub` の item / field / variant に付く `///` だけ、
+    Objective-C は `///` のみ。Shell / Python はコメントなし（shebang と Python docstring は可）、Swift / Makefile もコメントなし。
+  - ナレーション・バナー（`// ----`）・TODO/FIXME/IMPORTANT・`do not remove`・「とりあえず」は禁止。
+    テスト内の説明コメントも禁止（テスト名と assert で表す）。
+  - プラットフォーム / 依存ライブラリの非自明な制約はコメントではなく `docs/dev-workflow.md` の
+    「プラットフォーム制約」節や `docs/measurements/` に書く。再発する間違いは `make rules` の検査・テスト・
+    `tools/registry_tests.blood` のような不変条件テストへ移す。
+  - アイコンは `assets/AppIcon.icns` + `CFBundleIconFile=AppIcon` + `build-app.sh` の同梱を `make rules` が検査する。
+- **完了条件:** `make rules` と `make verify`（check + rules + test + smoke + bench）を通す。`make verify-fast` は bench 抜き。

@@ -1,25 +1,3 @@
-// Sanguine macOS OS-boundary helper.
-//
-// This file is the only place that talks to macOS screen capture and the pasteboard.
-// All image encoding (PNG/JPEG/WebP), PPM bridging for pkg/image, file I/O, argument
-// parsing and UI state live in Blood. Keeping the boundary here lets the capture and
-// clipboard paths be shared verbatim by the CLI and the GUI.
-//
-// C ABI (declared in core.blood as `extern service SanguineOs`):
-//   uint64_t sg_fullscreen_pixel_size(void)
-//   int32_t  sg_capture_fullscreen(mut pixels: [u8], mut meta: [u8])
-//   int32_t  sg_clipboard_set_png(bytes: [u8])
-//
-// Known macOS 27 behavior: once a process has captured, another process with the
-// same executable path cannot capture until the first process exits. CLI captures
-// are therefore short-lived; avoid running the GUI after it has captured while
-// invoking the CLI from the same path. See docs/m1-notes.md.
-//
-// Build: Blood compiles this file via the package's `ffi.macos.c_sources` Link.
-// Manual syntax check:
-//   clang -fobjc-arc -fsyntax-only -fmodules-cache-path=/tmp/sanguine-modcache \
-//         -framework Foundation -framework AppKit -framework ScreenCaptureKit \
-//         -framework CoreGraphics native/sanguine_mac.m
 
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
@@ -35,8 +13,6 @@
 #include <stdio.h>
 #include <string.h>
 
-// Shared state for one asynchronous ScreenCaptureKit call. Heap objects (not __block
-// stack slots) keep late callbacks safe if a capture times out and the caller returns.
 @interface SgCaptureBox : NSObject
 @property (nonatomic, strong) dispatch_semaphore_t sem;
 @property (nonatomic, strong) NSError *error;
@@ -77,9 +53,6 @@
 
 static const int64_t SG_TIMEOUT_NS = 15LL * NSEC_PER_SEC;
 
-// Pixel dimensions of the main display's current mode (Retina 2x included).
-// CGDisplayPixelsWide() reports logical points on scaled Retina displays, so use the
-// display mode's pixel width/height and fall back to points * backing scale.
 static void sg_display_pixel_size(CGDirectDisplayID display_id, uint32_t *out_w, uint32_t *out_h) {
     uint32_t w = 0;
     uint32_t h = 0;
@@ -173,14 +146,7 @@ static void sg_resolve_self_path(char *out, size_t out_size) {
     }
 }
 
-// Capture must exclude Sanguine's own UI windows: (1) the GUI worker excludes its parent
-// GUI (passed through SANGUINE_GUI_PID), and (2) a CLI process excludes other processes
-// running the same executable (e.g. the open GUI). The worker copy has a different path
-// from the GUI, so the parent PID env is what identifies the GUI in that case.
 static BOOL sg_should_use_filtered_capture(void) {
-    // Filtered SCScreenshotManager capture is not used on this macOS: excluding applications
-    // captured a black frame and excluding view windows failed/crashed. The GUI hides its
-    // windows off-screen for the capture instead and uses the fast SCScreenshotManager path.
     if (getenv("SANGUINE_USE_FILTERED_CAPTURE") != NULL) {
         if (getenv("SANGUINE_GUI_PID") != NULL) return YES;
     }
@@ -250,7 +216,6 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
     for (SCWindow *win in share.content.windows) {
         pid_t opid = win.owningApplication != nil ? win.owningApplication.processID : 0;
         if (opid == 0 || opid == getpid()) continue;
-        // Only normal content windows; excluding status-item/menu windows can crash SCK.
         if (win.windowLayer != 0) continue;
         if (!win.onScreen) continue;
         BOOL exclude = NO;
@@ -314,7 +279,7 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
         return NULL;
     }
     if (cx == 0.0 && cy == 0.0 && cw == iw && ch == ih) {
-        return full; // already retained by box.image; caller releases
+        return full;
     }
     CGRect crop = CGRectMake(cx, cy, cw, ch);
     CGImageRef cropped = CGImageCreateWithImageInRect(full, crop);
@@ -359,9 +324,6 @@ static CGImageRef sg_acquire_rect(CGRect rect, NSError **out_error) {
     return box.image != NULL ? CGImageRetain(box.image) : NULL;
 }
 
-// Fallback for macOS 15.0/15.1 (ScreenCaptureKit 14 API). The fast path above uses
-// SCScreenshotManager's rect API (macOS 15.2+), which avoids enumerating shareable
-// content and is fast enough to stay close to Shottr's grab time.
 static CGImageRef sg_acquire_display_fallback(NSError **out_error) {
     SgShareBox *share = [[SgShareBox alloc] init];
     [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *error) {
@@ -448,8 +410,6 @@ uint64_t sg_fullscreen_pixel_size(void) {
     }
 }
 
-// Consumes `image` (releases it) and writes straight RGBA8 into caller storage.
-// meta[0..4]=w, meta[4..8]=h; when meta_len >= 16 also meta[8..12]=px_x, meta[12..16]=px_y.
 static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t pixels_len,
                                       uint8_t *meta, size_t meta_len, uint32_t px_x, uint32_t px_y) {
     size_t w = CGImageGetWidth(image);
@@ -489,7 +449,6 @@ static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t 
     CGContextRelease(context);
     CGColorSpaceRelease(colors);
     CGImageRelease(image);
-    // The display image is opaque; make the unused X byte explicit straight alpha.
     for (size_t i = 3; i < need; i += 4) {
         pixels[i] = 255;
     }
@@ -635,10 +594,6 @@ int32_t sg_clipboard_set_png(const uint8_t *png, size_t png_len) {
     }
 }
 
-// ---- Capture worker process (solves same-executable ScreenCaptureKit exclusion) ------
-// The GUI never calls ScreenCaptureKit in its own long-lived process. It copies itself to
-// a distinct executable path and spawns that short-lived worker for each capture. The
-// worker calls the same Blood capture core; the CLI remains an in-process caller.
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/wait.h>
@@ -676,7 +631,6 @@ int64_t sg_prepare_worker(uint8_t *out, size_t out_len) {
             memcpy(out, worker, need);
             return (int64_t)need;
         }
-        // Always refresh so the worker matches the current binary after rebuilds.
         NSFileManager *fm = [NSFileManager defaultManager];
         if ([fm fileExistsAtPath:[NSString stringWithUTF8String:worker]]) {
             [fm removeItemAtPath:[NSString stringWithUTF8String:worker] error:nil];

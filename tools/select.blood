@@ -1,7 +1,5 @@
 namespace sanguine.gui
 
-// 選択 tool (Select): metadata for the registry/toolbar and the default annotation
-// created when the pointer goes down with this tool (drawn into ops by raster.blood).
 
 pub fn select_spec() -> ToolSpec {
     ToolSpec {

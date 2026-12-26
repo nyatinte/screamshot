@@ -1,9 +1,5 @@
 namespace sanguine
 
-// GUI capture runs in a short-lived worker executable copied to a distinct path, because
-// macOS 27 ScreenCaptureKit refuses a second process at the same executable path once the
-// first one has captured. The worker invokes the same shared capture core as the CLI.
-// Raw worker result: 16-byte LE header [w, h, px_x, px_y] followed by tightly packed RGBA8.
 
 pub fn worker_executable() -> Option<str> needs { SanguineOs } {
     let buf = Vec.zeroed_u8(4096u64)

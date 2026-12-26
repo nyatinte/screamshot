@@ -1,12 +1,5 @@
 namespace sanguine
 
-// Pure preview viewport math for the GUI editor (zoom / pan / crop).
-// The preview shows a cropped region of the full-resolution flattened output:
-//   scale = fit_scale * zoom        (view points per output pixel)
-//   pan_x/pan_y                     (view-point offset of the image inside the viewport)
-//   crop_*                          (integer output-pixel region uploaded to the GPU)
-// The editor maps pointer coordinates back with output = crop + view / scale.
-// Keeping this separate from pkg/ui makes the zoom/pan behavior unit-testable.
 
 pub const VIEW_MAX_W: f64 = 1300.0
 pub const VIEW_MAX_H: f64 = 590.0
@@ -130,7 +123,6 @@ pub fn view_to_output(vm: ViewMetrics, vx: f64, vy: f64) -> (f64, f64) {
     (vm.crop_x.to_f64() + vx / vm.scale, vm.crop_y.to_f64() + vy / vm.scale)
 }
 
-// ---- Pure tests --------------------------------------------------------------------
 
 test "viewport fit and zoom geometry" {
     let vm = compute_view(3420u32, 2214u32, 1.0f64, 0.0f64, 0.0f64)
@@ -141,7 +133,6 @@ test "viewport fit and zoom geometry" {
     assert (vm.view_w - 3420.0f64 * vm.fit).abs() < 0.01f64
     assert vm.max_pan_x == 0.0f64 && vm.max_pan_y == 0.0f64
 
-    // Zoom 2x: displayed 1823.9x1180.9, clipped to the 1300x590 viewport.
     let z2 = compute_view(3420u32, 2214u32, 2.0f64, 0.0f64, 0.0f64)
     assert z2.scale > 0.5f64 && z2.scale < 0.55f64
     assert z2.crop_x == 0u32 && z2.crop_y == 0u32
@@ -150,7 +141,6 @@ test "viewport fit and zoom geometry" {
     assert (z2.view_w - 1300.0f64).abs() < 2.0f64
     assert (z2.view_h - 590.0f64).abs() < 2.0f64
 
-    // Pan is clamped to the maximum and changes the crop origin.
     let far = compute_view(3420u32, 2214u32, 2.0f64, 99999.0f64, 99999.0f64)
     assert far.pan_x == far.max_pan_x && far.pan_y == far.max_pan_y
     assert far.crop_x > 0u32 && far.crop_y > 0u32
@@ -169,19 +159,16 @@ test "viewport 100 percent, small images and zoom clamp" {
     assert centered.crop_w == 1300u32 && centered.crop_h == 590u32
     assert centered.crop_x == 1060u32 && centered.crop_y == 812u32
 
-    // Small image: fit is capped at 4x; panning has no effect.
     let tiny = compute_view(20u32, 20u32, 1.0f64, 50.0f64, 50.0f64)
     assert tiny.fit == 4.0f64
     assert tiny.crop_w == 20u32 && tiny.crop_h == 20u32
     assert tiny.pan_x == 0.0f64 && tiny.max_pan_x == 0.0f64
     assert tiny.view_w == 80.0f64
 
-    // 500x100 image: width-limited fit.
     let wide = compute_view(500u32, 100u32, 1.0f64, 0.0f64, 0.0f64)
     assert (wide.fit - 2.6f64).abs() < 0.000001f64
     assert wide.view_w == 1300.0f64 && wide.crop_w == 500u32
 
-    // Zoom clamp.
     assert clamp_zoom(0.01f64) == VIEW_MIN_ZOOM
     assert clamp_zoom(100.0f64) == VIEW_MAX_ZOOM
     let low = compute_view(3420u32, 2214u32, 0.1f64, 0.0f64, 0.0f64)
@@ -192,9 +179,7 @@ test "viewport 100 percent, small images and zoom clamp" {
 test "viewport pointer mapping and center pan" {
     let fit = fit_scale(3420u32, 2214u32)
     let vm = compute_view(3420u32, 2214u32, 2.0f64, 0.0f64, 0.0f64)
-    // Preview-local (0,0) is the crop's top-left output pixel.
     assert view_to_output(vm, 0.0f64, 0.0f64) == (0.0f64, 0.0f64)
-    // Center of the visible crop maps to the crop center in output pixels.
     let (ox, oy) = view_to_output(vm, vm.view_w / 2.0f64, vm.view_h / 2.0f64)
     assert (ox - (vm.crop_x.to_f64() + vm.crop_w.to_f64() / 2.0f64)).abs() < 0.01f64
     assert (oy - (vm.crop_y.to_f64() + vm.crop_h.to_f64() / 2.0f64)).abs() < 0.01f64
@@ -206,7 +191,6 @@ test "viewport pointer mapping and center pan" {
     assert (qx - (panned.crop_x.to_f64() + 100.0f64 / panned.scale)).abs() < 0.000001f64
     assert (qy - (panned.crop_y.to_f64() + 50.0f64 / panned.scale)).abs() < 0.000001f64
 
-    // Centering a point: zoom 2x keeps the requested output point at viewport center.
     let (cx, cy) = pan_for_center(3420u32, 2214u32, 2.0f64, 1710.0f64, 1107.0f64)
     let centered = compute_view(3420u32, 2214u32, 2.0f64, cx, cy)
     let (mx, my) = view_to_output(centered, centered.view_w / 2.0f64, centered.view_h / 2.0f64)
@@ -215,7 +199,6 @@ test "viewport pointer mapping and center pan" {
 }
 
 test "viewport zero-size images are empty" {
-    // Both fit_scale and compute_view must special-case either dimension being zero.
     assert fit_scale(0u32, 100u32) == 0.0f64
     assert fit_scale(100u32, 0u32) == 0.0f64
     assert fit_scale(0u32, 0u32) == 0.0f64
@@ -226,7 +209,6 @@ test "viewport zero-size images are empty" {
     assert vm.max_pan_x == 0.0f64 && vm.max_pan_y == 0.0f64
     let vm2 = compute_view(100u32, 0u32, 2.0f64, 5.0f64, 5.0f64)
     assert vm2.scale == 0.0f64 && vm2.crop_w == 0u32 && vm2.crop_h == 0u32
-    // view_to_output must return (0,0) rather than dividing by a zero scale.
     let (x, y) = view_to_output(vm, 5.0f64, 7.0f64)
     assert x == 0.0f64 && y == 0.0f64
     let (x2, y2) = view_to_output(vm2, 5.0f64, 7.0f64)
