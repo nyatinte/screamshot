@@ -63,7 +63,7 @@ sanguine/
 ├── docs/
 │   ├── features.md        # 機能探索: Shottr 機能インベントリと Sanguine 実装メモ
 │   ├── prompts/
-│   │   └── m1-kickoff.md  # M1 をエージェントに渡す最初のプロンプト（完了条件付き）
+│   │   └── m1-kickoff.md  # M1 をエージェントに渡す最初のワンショットプロンプト（完了条件付き）
 │   └── measurements/
 │       └── 2026-12-26.md  # 初期計測レポート
 ├── AGENTS.md              # エージェント向け作業ルール
