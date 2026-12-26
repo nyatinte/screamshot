@@ -139,13 +139,62 @@ static NSMenuItem *sg_menu_item(NSMenu *menu, NSString *title, NSInteger tag, NS
 }
 @end
 
+// pkg/ui installs standard AppKit menus with English titles; Sanguine's primary UI language
+// is Japanese, so retitle the existing items in place (selectors and key equivalents stay).
+static void sg_rename_menu_item(NSMenu *menu, NSString *old_title, NSString *new_title) {
+    for (NSMenuItem *it in menu.itemArray) {
+        if (it.title != nil && [it.title isEqualToString:old_title]) {
+            it.title = new_title;
+        }
+    }
+}
+
+static void sg_localize_system_menus(void) {
+    NSMenu *bar = [NSApp mainMenu];
+    if (bar == nil) return;
+    for (NSMenuItem *top in bar.itemArray) {
+        NSMenu *sub = top.submenu;
+        if (sub == nil) continue;
+        NSString *name = sub.title.length > 0 ? sub.title : top.title;
+        if (name == nil) continue;
+        if ([name isEqualToString:@"Edit"]) {
+            top.title = @"編集";
+            sub.title = @"編集";
+            sg_rename_menu_item(sub, @"Undo", @"元に戻す");
+            sg_rename_menu_item(sub, @"Redo", @"やり直す");
+            sg_rename_menu_item(sub, @"Cut", @"カット");
+            sg_rename_menu_item(sub, @"Copy", @"コピー");
+            sg_rename_menu_item(sub, @"Paste", @"ペースト");
+            sg_rename_menu_item(sub, @"Select All", @"すべてを選択");
+        } else if ([name isEqualToString:@"View"]) {
+            top.title = @"表示";
+            sub.title = @"表示";
+            sg_rename_menu_item(sub, @"Enter Full Screen", @"フルスクリーンにする");
+        } else if ([name isEqualToString:@"Window"]) {
+            top.title = @"ウインドウ";
+            sub.title = @"ウインドウ";
+            sg_rename_menu_item(sub, @"Minimize", @"しまう");
+            sg_rename_menu_item(sub, @"Zoom", @"拡大/縮小");
+            sg_rename_menu_item(sub, @"Close", @"閉じる");
+            sg_rename_menu_item(sub, @"Close Window", @"ウインドウを閉じる");
+        } else {
+            sg_rename_menu_item(sub, @"Hide Sanguine", @"Sanguine を隠す");
+            sg_rename_menu_item(sub, @"Hide Others", @"ほかを隠す");
+            sg_rename_menu_item(sub, @"Show All", @"すべてを表示");
+            sg_rename_menu_item(sub, @"Quit Sanguine", @"Sanguine を終了");
+        }
+    }
+}
+
 int32_t sg_install_app(void) {
     @autoreleasepool {
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        sg_localize_system_menus();
         if (g_status_item == nil) {
             g_menu_target = [[SgMenuTarget alloc] init];
             g_status_item = [[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength];
             NSStatusBarButton *button = g_status_item.button;
+            button.toolTip = @"Sanguine — スクリーンショットと注釈";
             NSImage *symbol = [NSImage imageWithSystemSymbolName:@"camera.viewfinder" accessibilityDescription:@"Sanguine"];
             if (symbol != nil) {
                 [symbol setTemplate:YES];
@@ -154,26 +203,26 @@ int32_t sg_install_app(void) {
                 button.title = @"S";
             }
             g_status_menu = [[NSMenu alloc] initWithTitle:@"Sanguine"];
-            sg_menu_item(g_status_menu, @"Capture Fullscreen", 1, nil, 0);
-            sg_menu_item(g_status_menu, @"Capture Area…", 2, nil, 0);
-            sg_menu_item(g_status_menu, @"Capture Window…", 3, nil, 0);
-            sg_menu_item(g_status_menu, @"Capture Scrolling…", 4, nil, 0);
-            sg_menu_item(g_status_menu, @"Delayed Capture", 5, nil, 0);
-            sg_menu_item(g_status_menu, @"Repeat Last Area", 6, nil, 0);
+            sg_menu_item(g_status_menu, @"フルスクリーン撮影", 1, nil, 0);
+            sg_menu_item(g_status_menu, @"範囲を撮影…", 2, nil, 0);
+            sg_menu_item(g_status_menu, @"ウインドウを撮影…", 3, nil, 0);
+            sg_menu_item(g_status_menu, @"スクロール撮影…", 4, nil, 0);
+            sg_menu_item(g_status_menu, @"遅延撮影", 5, nil, 0);
+            sg_menu_item(g_status_menu, @"前回の範囲を再撮影", 6, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            sg_menu_item(g_status_menu, @"Previous Capture", 7, nil, 0);
-            sg_menu_item(g_status_menu, @"Next Capture", 8, nil, 0);
+            sg_menu_item(g_status_menu, @"前の撮影", 7, nil, 0);
+            sg_menu_item(g_status_menu, @"次の撮影", 8, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            sg_menu_item(g_status_menu, @"Open Image…", 11, @"o", NSEventModifierFlagCommand);
-            sg_menu_item(g_status_menu, @"Save", 12, @"s", NSEventModifierFlagCommand);
-            sg_menu_item(g_status_menu, @"Save As…", 13, @"S", NSEventModifierFlagCommand | NSEventModifierFlagShift);
-            sg_menu_item(g_status_menu, @"Copy Image", 14, @"c", NSEventModifierFlagCommand);
-            sg_menu_item(g_status_menu, @"Pin Image", 15, nil, 0);
-            sg_menu_item(g_status_menu, @"OCR / QR", 16, nil, 0);
+            sg_menu_item(g_status_menu, @"画像を開く…", 11, @"o", NSEventModifierFlagCommand);
+            sg_menu_item(g_status_menu, @"保存", 12, @"s", NSEventModifierFlagCommand);
+            sg_menu_item(g_status_menu, @"名前を付けて保存…", 13, @"S", NSEventModifierFlagCommand | NSEventModifierFlagShift);
+            sg_menu_item(g_status_menu, @"画像をコピー", 14, @"c", NSEventModifierFlagCommand);
+            sg_menu_item(g_status_menu, @"画像をピン留め", 15, nil, 0);
+            sg_menu_item(g_status_menu, @"OCR / QR 読み取り", 16, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            sg_menu_item(g_status_menu, @"Preferences…", 9, @",", NSEventModifierFlagCommand);
+            sg_menu_item(g_status_menu, @"設定…", 9, @",", NSEventModifierFlagCommand);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            sg_menu_item(g_status_menu, @"Quit Sanguine", 10, @"q", NSEventModifierFlagCommand);
+            sg_menu_item(g_status_menu, @"Sanguine を終了", 10, @"q", NSEventModifierFlagCommand);
             g_status_item.menu = g_status_menu;
         }
         if (g_url_handler == nil) {
@@ -724,12 +773,12 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         [self drawLabel:sizeText at:NSMakePoint(lx, ly)];
     }
     NSString *hint = _mode == 1
-        ? @"Click a window to capture  ·  Esc: cancel"
-        : @"Drag to select  ·  Enter: confirm  ·  Esc: cancel  ·  Arrows: 1px  ·  Shift: square  ·  ⌘A: whole screen";
+        ? @"クリックでウインドウを撮影  ·  Esc: キャンセル"
+        : @"ドラッグで範囲選択  ·  Enter: 確定  ·  Esc: キャンセル  ·  矢印: 1px  ·  Shift: 正方形  ·  ⌘A: 全画面";
     NSFont *hf = [NSFont systemFontOfSize:14.0 weight:NSFontWeightMedium];
     NSDictionary *hattrs = @{ NSFontAttributeName: hf, NSForegroundColorAttributeName: [NSColor whiteColor] };
     NSSize hsz = [hint sizeWithAttributes:hattrs];
-    NSRect hbg = NSMakeRect((bounds.size.width - hsz.width) * 0.5 - 12.0, 18.0, hsz.width + 24.0, hsz.height + 12.0);
+    NSRect hbg = NSMakeRect((bounds.size.width - hsz.width) * 0.5 - 12.0, 46.0, hsz.width + 24.0, hsz.height + 12.0);
     [[NSColor colorWithCalibratedRed:0.05 green:0.07 blue:0.10 alpha:0.82] setFill];
     [[NSBezierPath bezierPathWithRoundedRect:hbg xRadius:8.0 yRadius:8.0] fill];
     [hint drawAtPoint:NSMakePoint(hbg.origin.x + 12.0, hbg.origin.y + 6.0) withAttributes:hattrs];

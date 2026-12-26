@@ -1,0 +1,3 @@
+/* Sanguine: English localization marker. */
+CFBundleDisplayName = "Sanguine";
+CFBundleName = "Sanguine";

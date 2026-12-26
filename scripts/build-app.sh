@@ -9,6 +9,10 @@ mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 "$BLOOD" build --release -o "$OUT/Contents/MacOS/sanguine"
 cp packaging/Info.plist "$OUT/Contents/Info.plist"
 cp assets/AppIcon.icns "$OUT/Contents/Resources/AppIcon.icns"
+# Localization markers: ja is the primary UI language; system menus/panels follow it.
+rm -rf "$OUT/Contents/Resources/ja.lproj" "$OUT/Contents/Resources/en.lproj"
+cp -R packaging/ja.lproj "$OUT/Contents/Resources/ja.lproj"
+cp -R packaging/en.lproj "$OUT/Contents/Resources/en.lproj"
 # Ad-hoc signature lets local TCC prompts name the bundle; not required for running.
 if command -v codesign >/dev/null 2>&1; then
   codesign --force --deep --sign - "$OUT" >/dev/null 2>&1 || true

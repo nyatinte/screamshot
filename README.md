@@ -38,6 +38,8 @@
 > **Save As**、**Pin のドラッグ/リサイズ**、4 つの既定ホットキー（`cmd+shift+opt+3/4/5/6`）、**メニューバークリック**、
 > **Preferences の Apply & Save** を実機確認済み。
 > キャプチャ後の Crop 既定化（ドラッグ→Enter で即切り抜き、Esc キャンセル）も確認済み。
+> UI は日本語第一に切り替え、エディタ・設定（一般/詳細）・空状態・範囲オーバーレイのヒント・システムメニュー
+> （`編集` / `表示` / `ウインドウ`）・ネイティブ保存パネル（`保存` / `名前` / `場所` / `キャンセル`）が日本語で表示されることを確認済み。
 > ただし **`Open Image…`、Add Cap / Prev / Next、キャンバス変換・プロパティ・Backdrop 系ボタン、URL `grab/*`、`open` 経由の `.app` キャプチャ（TCC 未許可）** は未検証のため、
 > **全 must-have を検証し切った「完全な v1.0」とはまだ言えない**。詳細と v1.1 送りは [`docs/v1-notes.md`](docs/v1-notes.md)。
 
@@ -49,9 +51,11 @@
 
 2026-12-26 に、Shottr の編集体験を参考に GUI を全面的に作り直しました。
 
-| Empty | Editor | Settings |
+| 空状態 | エディタ | 設定 |
 |---|---|---|
 | ![空状態](docs/ui/empty.jpg) | ![エディタ](docs/ui/editor.jpg) | ![設定](docs/ui/settings.jpg) |
+
+※ 画面は日本語 UI。CLI は英語のまま。
 
 - **トップバー:** 角丸ドックに SF Symbols のツール（Select / Pan / Rect / Oval / Line / Arrow / Text / Highlighter / Freehand / Spotlight / Blur / Pixelate / Ruler / Picker / Magnifier / Image / Crop）とファイル操作
   （Open / Save / Save As / Copy / Pin / OCR / Undo / Redo / Delete / Settings）を集約。右端に**色・画像サイズ・ズーム**のメタピル（例: `#ff3b30 · 3420 × 2214 · 27%`）。
@@ -62,6 +66,9 @@
   Open とクリップボード読み込みは Select で開く。
 - **設定:** セグメントタブ（General / Hotkeys / Save / Advanced）、スイッチ、スタイル付き入力欄、`Unsaved changes` バッジ、右下に `Apply & Save`。
 - **配色:** ニュートラルダーク + 赤アクセント（Sanguine の赤）。選択中のツールは赤で強調、非選択はゴースト表示。
+- **UI 言語:** **日本語が第一言語**。エディタ・設定・ステータス・ツール名・オーバーレイのヒント・メニューバーの撮影メニューを日本語化。
+  アプリバンドルではシステムメニュー（`編集` / `表示` / `ウインドウ`）と保存・開くパネルも日本語になる。
+  CLI のサブコマンド出力・JSON・stderr ログはエージェント向け契約として英語のまま。
 - **検証:** ウィンドウ単体キャプチャ（合成テスト画像のみ、デスクトップは含まない）で空状態・エディタ・設定を確認。
   Rect 描画 → Undo → Redo、Text の複数行入力、範囲オーバーレイ、ズーム、OCR、Pin を実機確認済み。
   選択の移動/リサイズと Pan のマウスドラッグは引き続き未検証。

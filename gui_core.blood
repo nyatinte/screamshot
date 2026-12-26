@@ -94,23 +94,23 @@ pub struct GuiState {
 
 pub fn tool_name(t: Tool) -> str {
     match t {
-        .Select => "Select"
-        .Pan => "Pan"
-        .Rect => "Rectangle"
-        .Ellipse => "Ellipse"
-        .Line => "Line"
-        .Arrow => "Arrow"
-        .Text => "Text"
-        .Highlight => "Highlighter"
-        .Freehand => "Freehand"
-        .Spotlight => "Spotlight"
-        .Blur => "Blur"
-        .Pixelate => "Pixelate"
-        .Ruler => "Ruler"
-        .Picker => "Color picker"
-        .Magnifier => "Magnifier"
-        .Overlay => "Image overlay"
-        .Crop => "Crop canvas"
+        .Select => "選択"
+        .Pan => "パン"
+        .Rect => "矩形"
+        .Ellipse => "楕円"
+        .Line => "直線"
+        .Arrow => "矢印"
+        .Text => "テキスト"
+        .Highlight => "ハイライト"
+        .Freehand => "フリーハンド"
+        .Spotlight => "スポットライト"
+        .Blur => "ぼかし"
+        .Pixelate => "モザイク"
+        .Ruler => "定規"
+        .Picker => "スポイト"
+        .Magnifier => "ルーペ"
+        .Overlay => "画像オーバーレイ"
+        .Crop => "切り抜き"
     }
 }
 
@@ -334,7 +334,7 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
     let full = match render_full(s) {
         .Some(img) => img,
         .None => {
-            s.status = "Nothing to save yet."
+            s.status = "保存する画像がありません。"
             return false
         },
     }
@@ -345,7 +345,7 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
         image.resize(full, half_w, half_h) catch {
             _ => {
-                s.status = "Save failed: Retina 1x resize failed."
+                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
                 return false
             },
         }
@@ -357,22 +357,22 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
     let encoded = match sanguine.encode_image(rendered, fmt, quality) {
         .Ok(b) => b,
         .Err(_) => {
-            s.status = "Save failed: encoding failed."
+            s.status = "保存に失敗しました: エンコードに失敗しました。"
             return false
         },
     }
     if !ensure_parent_dir(path) {
-        s.status = "Save failed: could not create the parent directory for ${path}."
+        s.status = "保存に失敗しました: ${path} の保存先フォルダを作成できません。"
         return false
     }
     let byte_count = encoded.len()
     std.sys.Fs.write(path, encoded) catch {
         _ => {
-            s.status = "Save failed: could not write ${path}."
+            s.status = "保存に失敗しました: ${path} に書き込めません。"
             return false
         },
     }
-    s.status = "Saved ${sanguine.cli.format_name(fmt)} to ${path}"
+    s.status = "${sanguine.cli.format_name(fmt)} を ${path} に保存しました"
     std.sys.Stdio.eprintln("sanguine[gui]: save ok=1 path=${path} bytes=${byte_count} width=${saved_w} height=${saved_h}")
     true
 }
@@ -381,7 +381,7 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
     let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
-            s.status = "Save failed: HOME is not set."
+            s.status = "保存に失敗しました: HOME が設定されていません。"
             return false
         },
     }
@@ -392,7 +392,7 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
     let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
-            s.status = "Save As failed: HOME is not set."
+            s.status = "名前を付けて保存に失敗しました: HOME が設定されていません。"
             return false
         },
     }
@@ -402,15 +402,15 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
     let n = sanguine.SanguineOs.save_panel(name_b, mut buf)
     if n <= 0i64 {
         if n == 0i64 {
-            s.status = "Save As cancelled."
+            s.status = "名前を付けて保存をキャンセルしました。"
         } else {
-            s.status = "Save As failed: panel error."
+            s.status = "名前を付けて保存に失敗しました: パネルエラー。"
         }
         return false
     }
     let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch {
         _ => {
-            s.status = "Save As failed: invalid path."
+            s.status = "名前を付けて保存に失敗しました: パスが不正です。"
             return false
         },
     }
@@ -422,24 +422,24 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguin
     let rendered = match render_full(s) {
         .Some(img) => img,
         .None => {
-            s.status = "Nothing to copy yet."
+            s.status = "コピーする画像がありません。"
             return false
         },
     }
     let png = match sanguine.encode_image(rendered, .Png, 90u32) {
         .Ok(b) => b,
         .Err(_) => {
-            s.status = "Copy failed: PNG encoding failed."
+            s.status = "コピーに失敗しました: PNG エンコードに失敗しました。"
             return false
         },
     }
     let n = png.len()
     if sanguine.copy_png_to_clipboard(png) {
-        s.status = "Copied annotated PNG (${n} bytes) to the clipboard."
+        s.status = "注釈付き PNG（${n} バイト）をクリップボードにコピーしました。"
         std.sys.Stdio.eprintln("sanguine[gui]: copy ok=1 bytes=${n}")
         true
     } else {
-        s.status = "Copy failed: could not write PNG to the clipboard."
+        s.status = "コピーに失敗しました: クリップボードに PNG を書き込めませんでした。"
         std.sys.Stdio.eprintln("sanguine[gui]: copy ok=0")
         false
     }
@@ -449,24 +449,24 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
     let rendered = match render_full(s) {
         .Some(img) => img,
         .None => {
-            s.status = "Nothing to pin yet."
+            s.status = "ピン留めする画像がありません。"
             return false
         },
     }
     let png = match sanguine.encode_image(rendered, .Png, 90u32) {
         .Ok(b) => b,
         .Err(_) => {
-            s.status = "Pin failed: PNG encoding failed."
+            s.status = "ピン留めに失敗しました: PNG エンコードに失敗しました。"
             return false
         },
     }
     let id = sanguine.SanguineOs.pin_png(png)
     if id > 0i64 {
-        s.status = "Pinned image #${id}. Drag to move; scroll to resize."
+        s.status = "画像をピン留めしました #${id}。ドラッグで移動、スクロールでサイズ変更。"
         std.sys.Stdio.eprintln("sanguine[gui]: pin ok=1 id=${id}")
         true
     } else {
-        s.status = "Pin failed: could not create the pin window."
+        s.status = "ピン留めに失敗しました: ピンウィンドウを作成できませんでした。"
         std.sys.Stdio.eprintln("sanguine[gui]: pin ok=0")
         false
     }
@@ -476,20 +476,20 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
     let rendered = match render_full(s) {
         .Some(img) => img,
         .None => {
-            s.status = "OCR: no image in the editor."
+            s.status = "OCR: エディタに画像がありません。"
             return false
         },
     }
     let png = match sanguine.encode_image(rendered, .Png, 90u32) {
         .Ok(b) => b,
         .Err(_) => {
-            s.status = "OCR failed: PNG encoding failed."
+            s.status = "OCR に失敗しました: PNG エンコードに失敗しました。"
             return false
         },
     }
     let result = sanguine.recognize(png) catch {
         _ => {
-            s.status = "OCR failed: Vision could not read this image."
+            s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
             return false
         },
     }
@@ -506,12 +506,12 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
     let has_qr = result.qr.len() > 0u64
     if text.len() > 0u64 {
         let short = if text.len() > 140u64 { text[0u64..std.text.floor_char_boundary(text, 140u64)].clone() } else { text.clone() }
-        s.status = if copied { "OCR → clipboard: ${short}" } else { "OCR: ${short}" }
+        s.status = if copied { "OCR → クリップボード: ${short}" } else { "OCR: ${short}" }
     } else if has_qr {
         let first = result.qr[0u64].clone()
-        s.status = if copied { "QR → clipboard: ${first}" } else { "QR: ${first}" }
+        s.status = if copied { "QR → クリップボード: ${first}" } else { "QR: ${first}" }
     } else {
-        s.status = "OCR: no text or QR code found."
+        s.status = "OCR: テキストも QR コードも見つかりませんでした。"
     }
     std.sys.Stdio.eprintln("sanguine[gui]: ocr ok=1 text_len=${text.len()} qr=${result.qr.len()}")
     true
@@ -519,26 +519,26 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 
 fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     let prev = s.undo_stack.pop() catch { _ => return }
-    if false { s.status = "Nothing to undo." }
+    if false { s.status = "元に戻す操作はありません。" }
     s.redo_stack.push(s.ops.clone())
     s.ops = move prev
     s.selected = -1i64
     s.editing_text = false
     s.drag_kind = 0u8
     refresh(mut s)
-    s.status = "Undo."
+    s.status = "元に戻しました。"
 }
 
 fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     let next = s.redo_stack.pop() catch { _ => return }
-    if false { s.status = "Nothing to redo." }
+    if false { s.status = "やり直す操作はありません。" }
     s.undo_stack.push(s.ops.clone())
     s.ops = move next
     s.selected = -1i64
     s.editing_text = false
     s.drag_kind = 0u8
     refresh(mut s)
-    s.status = "Redo."
+    s.status = "やり直しました。"
 }
 
 // ---- Capture history ---------------------------------------------------------------
@@ -592,12 +592,12 @@ fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.Sa
     s.pan_x = 0.0f64
     s.pan_y = 0.0f64
     refresh(mut s)
-    s.status = "Restored ${e.name} (${idx + 1u64}/${s.history.len()})."
+    s.status = "${e.name} を復元しました（${idx + 1u64}/${s.history.len()}）。"
 }
 
 fn prev_history(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     if s.hist_index == 0u64 {
-        s.status = "Already at the oldest capture."
+        s.status = "すでに最も古い撮影です。"
         return
     }
     sync_history_current(mut s)
@@ -606,7 +606,7 @@ fn prev_history(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
 
 fn next_history(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     if s.hist_index + 1u64 >= s.history.len() {
-        s.status = "Already at the newest capture."
+        s.status = "すでに最新の撮影です。"
         return
     }
     sync_history_current(mut s)
@@ -635,7 +635,7 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
     let iw = w.round().to_i64()
     let ih = h.round().to_i64()
     if ix < 0i64 || iy < 0i64 || iw < 4i64 || ih < 4i64 || ix + iw > s.base.w.to_i64() || iy + ih > s.base.h.to_i64() {
-        s.status = "Crop ignored: selection is outside the image."
+        s.status = "切り抜きを無視しました: 選択範囲が画像の外です。"
         return
     }
     let cropped = sanguine.crop_image(s.base, ix.to_u32(), iy.to_u32(), iw.to_u32(), ih.to_u32())
@@ -644,7 +644,7 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
     s.ops = ops2
     after_canvas_change(mut s)
     s.tool = .Select
-    s.status = "Cropped to ${iw}x${ih} px. Tool: Select."
+    s.status = "${iw}x${ih} px に切り抜きました。ツール: 選択。"
 }
 
 fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
@@ -663,7 +663,7 @@ fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, sangui
         s.ops = ops2
     }
     after_canvas_change(mut s)
-    s.status = if clockwise { "Rotated 90° clockwise." } else { "Rotated 90° counterclockwise." }
+    s.status = if clockwise { "右に 90° 回転しました。" } else { "左に 90° 回転しました。" }
 }
 
 fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
@@ -674,7 +674,7 @@ fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.S
     let nh = (oh * factor).round().max(8.0f64).min(16384.0f64)
     let resized = image.resize(s.base.clone(), nw.to_u32(), nh.to_u32()) catch {
         _ => {
-            s.status = "Resize failed."
+            s.status = "リサイズに失敗しました。"
             return
         },
     }
@@ -682,7 +682,7 @@ fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.S
     s.base = resized
     s.ops = ops2
     after_canvas_change(mut s)
-    s.status = "Resized to ${nw.to_u32()}x${nh.to_u32()} px."
+    s.status = "${nw.to_u32()}x${nh.to_u32()} px にリサイズしました。"
 }
 
 fn append_capture(mut s: GuiState, move extra: image.Image) needs { ui.WindowHost, sanguine.SanguineOs } {

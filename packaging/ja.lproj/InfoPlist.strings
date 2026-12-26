@@ -1,0 +1,3 @@
+/* Sanguine: Japanese localization marker so system menus and panels use Japanese. */
+CFBundleDisplayName = "Sanguine";
+CFBundleName = "Sanguine";
