@@ -1,0 +1,18 @@
+{
+  "fullscreen": {
+    "ok": true,
+    "trials": 10,
+    "median_ms": 132.64,
+    "min_ms": 115.34,
+    "p95_ms": 151.91,
+    "median_png_bytes": 1778058
+  },
+  "area_800x600": {
+    "ok": true,
+    "trials": 10,
+    "median_ms": 82.96,
+    "min_ms": 80.58,
+    "p95_ms": 85.78,
+    "median_png_bytes": 489699
+  }
+}

@@ -1,0 +1,84 @@
+# Bloodshot
+
+**Blood で書く、macOS スクリーンショット & アノテーションツール。**
+[Shottr](https://shottr.cc/) の体験をリスペクトしつつ、[Blood](https://github.com/anomalyco/blood) でフルスクラッチに再実装して、
+パフォーマンスとカスタマイズ性を突き詰めるためのプロジェクト。
+
+- **名前の由来:** **Blood** + **shot**（screenshot）。画面を見つめ続けた「bloodshot eyes」の洒落でもある。
+- **パッケージ名 / 実行ファイル:** `bloodshot`
+- **バージョン:** 0.1.0（2026-12-26 時点はスキャフォールド + 初期計測済み。キャプチャ本体はこれから）
+
+## なぜ作るか
+
+Shottr は 2MB 級の配布サイズで 17ms で画面を掴み、~165ms で見せる、非常に良くできたネイティブアプリ。
+その体験の「速さ」と「道具としての気持ちよさ」を保ちながら、次の 2 点で超える。
+
+1. **パフォーマンス** — ホットパス（キャプチャ → 注釈ラスタライズ → PNG/JPEG エンコード → 保存/コピー）を
+   Blood のゼロ RC・SIMD・並列処理で自前実装し、ベンチマークで毎回測る。OS 側の固定費（ScreenCaptureKit / Vision）は
+   薄い FFI で叩き、それ以外の層を最適化する。
+2. **カスタマイズ性** — 設定ファイル、ホットキー、テンプレート、注釈プリセット、パイプラインの挙動を
+   ユーザーがコード（Blood）として読み書き・差し替えできる。ビルドし直せば自分仕様の Shottr になる。
+
+## いまの状態（2026-12-26）
+
+- [x] プロジェクト命名・リポジトリ作成（Blood package `bloodshot`、依存: `image`）
+- [x] **機能探索:** Shottr の機能インベントリ → [`docs/features.md`](docs/features.md)
+- [x] **初期計測:** Shottr.app / macOS `screencapture` / Blood image pipeline → [`docs/measurements/2026-12-26.md`](docs/measurements/2026-12-26.md)
+- [x] 再現可能なベンチ: `bench/image_bench.blood` + `bench/run.sh` + `bench/capture_probe.py`
+- [ ] M1: フルスクリーンキャプチャ → エディタ表示 → PNG 保存/コピーの縦通し（これから）
+
+## クイックスタート
+
+```sh
+cd ~/Developer/bloodshot
+blood check
+blood test
+blood run                         # → "bloodshot 0.1.0 — a screenshot tool written in Blood"
+blood bench --samples 5           # image pipeline baseline（約 6 秒）
+./bench/run.sh 2026-12-26         # 日付付き JSON を bench/results/ に保存
+python3 bench/capture_probe.py    # macOS screencapture の実測（Screen Recording 権限が必要）
+```
+
+必要なもの: macOS 15+ arm64（このマシンは macOS 27.0.1 / Apple M5）、Blood 0.0.22。
+`blood` が見つからない場合は `export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"`。
+
+## リポジトリ構成
+
+```
+bloodshot/
+├── package.blood          # Package { name: "bloodshot", entry: "bloodshot.main", deps: [image] }
+├── package.lock
+├── main.blood             # エントリ（いまは banner のみ）+ test
+├── bench/
+│   ├── image_bench.blood  # blood bench が拾う bench_* 関数（3420x2214 / 1600x1200）
+│   ├── run.sh             # bench を日付付き JSON で保存
+│   ├── capture_probe.py   # screencapture のレイテンシ実測
+│   └── results/           # 計測結果（JSON）
+├── docs/
+│   ├── features.md        # 機能探索: Shottr 機能インベントリと Bloodshot 実装メモ
+│   └── measurements/
+│       └── 2026-12-26.md  # 初期計測レポート
+├── AGENTS.md              # エージェント向け作業ルール
+└── README.md
+```
+
+## 設計の柱（たたき台）
+
+- **OS に近い部分だけ FFI、それ以外は全部 Blood。** 画面キャプチャ（ScreenCaptureKit）、OCR/QR（Vision）、
+  グローバルホットキー、クリップボード、メニューバー常駐は Objective-C ブリッジ経由。画像処理・注釈・合成・設定・
+  テンプレートは Blood パッケージとして書く。
+- **非破壊レイヤー。** 注釈はベクタのモデルとして保持し、表示・書き出し時にラスタライズする。Rasterize（Merge）は明示操作。
+- **測ってから速くする。** 新しいパイプライン段階には `bench_*` を足し、`blood bench --save/--compare` で前後比較する。
+- **設定はコード。** 既定値は Blood の定数・構造体で持ち、ユーザー設定ファイル（TOML など）で上書き。
+  最終的にはパイプラインのフックをユーザーが Blood で書ける余地を残す。
+- **日本語ドキュメント、英語コード。** 識別子・コミットメッセージは英語、設計メモは日本語。
+
+## 次の一手
+
+1. **M1（縦通し）:** `pkg/objc` で ScreenCaptureKit を呼ぶ最小キャプチャ + `pkg/ui` のウィンドウ + PNG 保存/クリップボード。
+   この時点で「capture → show」の実測を追加し、Shottr の 17ms / ~165ms と比べる。
+2. `pkg/ui` / `pkg/objc` のできること・できないことを小さなスパイクで確認（全画面オーバーレイ、マルチディスプレイ、常時最前面ピン）。
+3. 注釈モデルとラスタライザの設計（[`docs/features.md`](docs/features.md) の M2）。
+
+詳細な機能一覧・フェーズ分けは [`docs/features.md`](docs/features.md)、計測の生データと解釈は
+[`docs/measurements/2026-12-26.md`](docs/measurements/2026-12-26.md) を参照。
