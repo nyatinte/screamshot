@@ -2058,6 +2058,97 @@ fn shadow_active(s: GuiState) -> bool {
     bg_active(s) && shadow
 }
 
+// Floating hover tooltip drawn in an overlay layer over everything else. Anchored to the
+// hovered icon/swatch, centered horizontally and clamped to the window; placed above the
+// anchor when there is room, otherwise below. Layout coordinates are window-content points:
+// tool row center y=66, action row y=116, style swatches y=192; columns are 41 pt apart.
+fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
+    if s.hover_tool < 0i64 && s.hover_action < 0i64 {
+        return
+    }
+    let sym = "circle"
+    let name = ""
+    let key = ""
+    let desc = ""
+    let anchor_x = 42.0f32
+    let anchor_y = 66.0f32
+    if s.hover_action >= 10i64 {
+        let (a_sym, a_name, a_key, a_desc) = action_help(s.hover_action)
+        sym = a_sym
+        name = a_name
+        key = a_key
+        desc = a_desc
+        anchor_x = 80.0 + 24.0 * (s.hover_action - 10i64).to_f32()
+        anchor_y = 192.0
+    } else if s.hover_action >= 0i64 {
+        let (a_sym, a_name, a_key, a_desc) = action_help(s.hover_action)
+        sym = a_sym
+        name = a_name
+        key = a_key
+        desc = a_desc
+        anchor_x = 42.0 + 41.0 * s.hover_action.to_f32()
+        anchor_y = 116.0
+    } else {
+        let ht = tool_from_index(s.hover_tool)
+        sym = tool_symbol(ht)
+        name = tool_name(ht)
+        key = tool_shortcut(ht)
+        desc = tool_hint(ht)
+        anchor_x = 42.0 + 41.0 * s.hover_tool.to_f32()
+        anchor_y = 66.0
+    }
+    let tip_w = 520.0f32
+    // One line of description is ~52 pt tall, two lines ~68 pt; used only to place the
+    // tooltip above the anchor (the panel itself hugs its content).
+    let tip_h = if desc.len() > 120u64 { 68.0f32 } else { 52.0f32 }
+    let tip_x = anchor_x - tip_w * 0.5
+    if tip_x < 12.0f32 { tip_x = 12.0f32 }
+    if tip_x + tip_w > 1388.0f32 { tip_x = 1388.0f32 - tip_w }
+    // 26 pt = 20 pt half button + 6 pt gap. Prefer above; row-1 tools have no room above and
+    // fall back below the icon.
+    let above = anchor_y - 26.0f32 - tip_h
+    let tip_y = if above >= 8.0f32 { above } else { anchor_y + 26.0f32 }
+
+    let tip_text = ui.Color.from_rgb(0xe7e7ecu32, 1.0)
+    let tip_muted = ui.Color.from_rgb(0xa1a1aau32, 1.0)
+    let tip_accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
+    let tip_st = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x17171bu32, 1.0))
+        radius: 10.0
+        border_w: 1.0
+        border: .Some(ui.Color.from_rgb(0x3a3a43u32, 1.0))
+        pad: ui.Insets.xy(12.0, 8.0)
+        shadow_blur: 16.0
+        shadow_dy: 6.0
+        shadow_alpha: 0.4
+    })
+    let tip_name_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), color: .Some(tip_text) })
+    let tip_desc_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(tip_muted) })
+    let tip_key_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(tip_text) })
+    let tip_key_box = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x25252bu32, 1.0)), radius: 5.0, pad: ui.Insets.xy(6.0, 2.0) })
+    let layer_st = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("tooltip_layer", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
+        v.spacer("tt_top", .Fill, .Fixed { pt: tip_y })
+        v.row("tt_row", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            v.spacer("tt_left", .Fixed { pt: tip_x }, .Fill)
+            v.col("tt_panel", ui.Box { w: .Fixed { pt: tip_w }, h: .Hug, gap: 4.0, align: .Start, style: tip_st }) { mut v =>
+                v.row("tt_head", ui.Box { gap: 6.0, align: .Center, w: .Hug, h: .Hug }) { mut v =>
+                    v.system_symbol("tt_icon", sym, 16.0, 13.5, ui.FACE_MEDIUM, ui.IconTint.Color { color: tip_accent })
+                    v.text("tt_name", name, tip_name_st)
+                    if key.len() > 0u64 {
+                        v.row("tt_key_box", ui.Box { w: .Hug, h: .Hug, align: .Center, style: tip_key_box }) { mut v =>
+                            v.text("tt_key", key, tip_key_st)
+                        }
+                    }
+                }
+                v.text("tt_desc", desc, tip_desc_st)
+            }
+            v.spacer("tt_right", .Fill, .Fill)
+        }
+        v.spacer("tt_bottom", .Fill, .Fill)
+    }
+}
+
 fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let surface = ui.Color.from_rgb(0x18181bu32, 1.0)
     let chip_bg = ui.Color.from_rgb(0x141417u32, 1.0)
@@ -2130,38 +2221,27 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     }
 
     // Hover/active help strip: shows the hovered tool or action, otherwise the active tool.
-    let help_symbol = "circle"
-    let help_name = ""
-    let help_key = ""
-    let help_desc = ""
+    // The always-on help strip describes the active tool; hovered icons and swatches show a
+    // floating tooltip next to the pointer instead (see hover_tooltip_overlay).
+    let help_symbol = tool_symbol(s.tool)
+    let help_name = tool_name(s.tool)
+    let help_key = tool_shortcut(s.tool)
+    let help_desc = tool_hint(s.tool)
     let help_color = muted
-    if s.hover_action >= 0i64 {
-        let (sym, nm, ky, ds) = action_help(s.hover_action)
-        help_symbol = sym
-        help_name = nm
-        help_key = ky
-        help_desc = ds
-        help_color = accent
-    } else {
-        let ht = if s.hover_tool >= 0i64 { tool_from_index(s.hover_tool) } else { s.tool }
-        help_symbol = tool_symbol(ht)
-        help_name = tool_name(ht)
-        help_key = tool_shortcut(ht)
-        help_desc = tool_hint(ht)
-        if s.hover_tool >= 0i64 {
-            help_color = accent
-        }
-    }
+    // The help strip keeps its height but is blank while a hover tooltip is visible, so the
+    // tooltip never overlaps a second copy of the description behind it.
     v.row("helpbar", ui.Box { w: .Fill, gap: 8.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
-        v.row("helpbar_inner", ui.Box { w: .Hug, gap: 8.0, align: .Center, style: help_st }) { mut v =>
-            v.system_symbol("help_icon", help_symbol, 16.0, 13.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: help_color })
-            v.text("help_name", help_name, help_name_st)
-            if help_key.len() > 0u64 {
-                v.row("help_key_box", ui.Box { w: .Hug, h: .Hug, align: .Center, style: help_key_box }) { mut v =>
-                    v.text("help_key", help_key, help_key_st)
+        if s.hover_tool < 0i64 && s.hover_action < 0i64 {
+            v.row("helpbar_inner", ui.Box { w: .Hug, gap: 8.0, align: .Center, style: help_st }) { mut v =>
+                v.system_symbol("help_icon", help_symbol, 16.0, 13.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: help_color })
+                v.text("help_name", help_name, help_name_st)
+                if help_key.len() > 0u64 {
+                    v.row("help_key_box", ui.Box { w: .Hug, h: .Hug, align: .Center, style: help_key_box }) { mut v =>
+                        v.text("help_key", help_key, help_key_st)
+                    }
                 }
+                v.text("help_desc", help_desc, help_desc_st)
             }
-            v.text("help_desc", help_desc, help_desc_st)
         }
     }
 
@@ -2451,12 +2531,17 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
 fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
     let bg = ui.Color.from_rgb(0x0d0d10u32, 1.0)
     let root = v.style(ui.Style { bg: .Some(bg), pad: ui.Insets { left: 18.0, top: 44.0, right: 18.0, bottom: 12.0 } })
-    v.col("root", ui.Box { h: .Fill, gap: 6.0, style: root }) { mut v =>
-        add_shortcuts(mut v)
-        if s.screen == 1u8 {
-            prefs_body(s, mut v)
-        } else {
-            editor_body(s, mut v)
+    v.stack("root_stack", ui.Box.fill()) { mut v =>
+        v.col("root", ui.Box { h: .Fill, gap: 6.0, style: root }) { mut v =>
+            add_shortcuts(mut v)
+            if s.screen == 1u8 {
+                prefs_body(s, mut v)
+            } else {
+                editor_body(s, mut v)
+            }
+        }
+        if s.screen == 0u8 {
+            hover_tooltip_overlay(s, mut v)
         }
     }
 }
