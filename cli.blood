@@ -1,0 +1,570 @@
+namespace sanguine.cli
+
+// ---- Exit codes and error codes (docs/cli-and-agent.md contract) ----------------
+
+pub const EXIT_OK: u8 = 0u8
+pub const EXIT_FAILURE: u8 = 1u8
+pub const EXIT_USAGE: u8 = 2u8
+pub const EXIT_PERMISSION: u8 = 3u8
+
+pub const CODE_USAGE: str = "usage"
+pub const CODE_PERMISSION: str = "permission_denied"
+pub const CODE_CAPTURE: str = "capture_failed"
+pub const CODE_ENCODE: str = "encode_failed"
+pub const CODE_IO: str = "io_failed"
+
+// ---- Help text ------------------------------------------------------------------
+
+pub fn top_help() -> str {
+    "sanguine 0.1.0 - macOS screenshot tool written in Blood\n\nUSAGE:\n    sanguine                              Open the capture window (GUI)\n    sanguine capture --fullscreen --out <path> [options]\n    sanguine --help                       Show this help\n    sanguine capture --help               Show capture options\n\nCAPTURE OPTIONS:\n    --fullscreen            Capture the main display (required)\n    --out <path>            Output file path (required)\n    --format png|jpeg|webp  Output format (default: inferred from --out, else png)\n    --quality 1-100         JPEG quality (default: 90; ignored for png/webp)\n    --json                  Print exactly one JSON object to stdout\n\nEXIT CODES:\n    0  success\n    1  runtime failure (capture_failed / encode_failed / io_failed)\n    2  usage error (usage)\n    3  Screen Recording permission denied (permission_denied)\n\nLogs and errors go to stderr. The GUI and CLI share the same capture/encode core.\n"
+}
+
+pub fn capture_help() -> str {
+    "sanguine capture - capture the full screen headlessly\n\nUSAGE:\n    sanguine capture --fullscreen --out <path> [--format png|jpeg|webp] [--quality 1-100] [--json]\n\nOPTIONS:\n    --fullscreen            Capture the main display (required in M1)\n    --out <path>            Output file path (required); --format wins over its extension\n    --format png|jpeg|webp  Output format. Default: inferred from --out (.png/.jpg/.jpeg/.webp), else png\n    --quality 1-100         JPEG quality (default: 90; ignored for png/webp; out of range is a usage error)\n    --json                  Print exactly one JSON object to stdout on success and failure\n\n    --out=<path>, --format=<fmt> and --quality=<n> are also accepted.\n\nSUCCESS JSON:\n    {\"ok\":true,\"path\":\"...\",\"format\":\"png\",\"width\":3420,\"height\":2214,\n     \"bytes\":123456,\"timings_ms\":{\"capture\":15.0,\"encode\":55.0,\"total\":70.0}}\n\nFAILURE JSON (--json):\n    {\"ok\":false,\"error\":{\"code\":\"permission_denied\",\"message\":\"...\",\"hint\":\"...\"}}\n\nEXIT CODES:\n    0  success\n    1  runtime failure (capture_failed / encode_failed / io_failed)\n    2  usage error (usage)\n    3  Screen Recording permission denied (permission_denied)\n\nEXAMPLES:\n    sanguine capture --fullscreen --out /tmp/shot.png --json\n    sanguine capture --fullscreen --out /tmp/shot.jpg --format jpeg --quality 80 --json\n    sanguine capture --fullscreen --out /tmp/shot.webp --format webp --json\n"
+}
+
+// ---- Pure parsing / format inference (unit-tested without TCC) ------------------
+
+pub struct CaptureOptions {
+    pub fullscreen: bool = false
+    pub out: Option<str> = .None
+    pub format: Option<sanguine.OutputFormat> = .None
+    pub quality: u32 = 90u32
+    pub json: bool = false
+}
+
+pub struct UsageError {
+    pub message: str
+    pub hint: str
+    pub json: bool
+}
+
+pub enum ParseOutcome {
+    Help
+    Run(CaptureOptions)
+    Error(UsageError)
+}
+
+fn has_arg(args: [str], needle: str) -> bool {
+    for arg in args {
+        if arg == needle {
+            return true
+        }
+    }
+    false
+}
+
+pub fn parse_format_value(raw: str) -> Option<sanguine.OutputFormat> {
+    let low = std.text.ascii_lower_str(raw)
+    if low == "png" {
+        return .Some(.Png)
+    }
+    if low == "jpeg" {
+        return .Some(.Jpeg)
+    }
+    if low == "webp" {
+        return .Some(.Webp)
+    }
+    .None
+}
+
+/// Infers the output format from the path's extension. Unknown or missing extensions
+/// default to PNG, matching docs/cli-and-agent.md.
+pub fn format_for_path(path: str) -> sanguine.OutputFormat {
+    let ext = std.path.extension_in(std.path.PathFlavor.Posix, path) catch { _ => return .Png }
+    let low = std.text.ascii_lower_str(ext)
+    if low == "jpg" || low == "jpeg" {
+        return .Jpeg
+    }
+    if low == "webp" {
+        return .Webp
+    }
+    .Png
+}
+
+pub fn format_name(format: sanguine.OutputFormat) -> str {
+    match format {
+        .Png => "png",
+        .Jpeg => "jpeg",
+        .Webp => "webp",
+    }
+}
+
+fn usage_error(message: str, hint: str, json: bool) -> ParseOutcome {
+    .Error(UsageError { message: message.clone(), hint: hint.clone(), json })
+}
+
+/// Parses the options following `sanguine capture`. Pure: no I/O, no capture.
+pub fn parse_capture_args(args: [str]) -> ParseOutcome {
+    if has_arg(args, "--help") || has_arg(args, "-h") {
+        return .Help
+    }
+    let json_seen = has_arg(args, "--json")
+    let opts = CaptureOptions { json: json_seen }
+    let hint = "Run 'sanguine capture --help' for usage."
+    let i = 0u64
+    while i < args.len() {
+        let arg = args[i]
+        if arg == "--fullscreen" {
+            opts.fullscreen = true
+            i += 1u64
+            continue
+        }
+        if arg == "--json" {
+            opts.json = true
+            i += 1u64
+            continue
+        }
+        if arg == "--out" {
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
+                return usage_error("missing value for --out <path>", hint, json_seen)
+            }
+            let value = args[i + 1u64]
+            if value.len() == 0u64 {
+                return usage_error("--out requires a non-empty path", hint, json_seen)
+            }
+            opts.out = .Some(value.clone())
+            i += 2u64
+            continue
+        }
+        if arg.starts_with("--out=") {
+            let value = std.text.strip_prefix(arg, "--out=") catch { _ => "" }
+            if value.len() == 0u64 {
+                return usage_error("--out requires a non-empty path", hint, json_seen)
+            }
+            opts.out = .Some(value)
+            i += 1u64
+            continue
+        }
+        if arg == "--format" {
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
+                return usage_error("missing value for --format png|jpeg|webp", hint, json_seen)
+            }
+            let raw = args[i + 1u64]
+            let parsed = parse_format_value(raw)
+            if parsed is .None {
+                return usage_error("unsupported --format '${raw}' (expected png, jpeg or webp)", hint, json_seen)
+            }
+            opts.format = parsed
+            i += 2u64
+            continue
+        }
+        if arg.starts_with("--format=") {
+            let raw = std.text.strip_prefix(arg, "--format=") catch { _ => "" }
+            let parsed = parse_format_value(raw)
+            if parsed is .None {
+                return usage_error("unsupported --format '${raw}' (expected png, jpeg or webp)", hint, json_seen)
+            }
+            opts.format = parsed
+            i += 1u64
+            continue
+        }
+        if arg == "--quality" {
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
+                return usage_error("missing value for --quality <1-100>", hint, json_seen)
+            }
+            let raw = args[i + 1u64]
+            match parse_quality(raw) {
+                .Some(q) => opts.quality = q,
+                .None => return usage_error("--quality must be an integer between 1 and 100", hint, json_seen),
+            }
+            i += 2u64
+            continue
+        }
+        if arg.starts_with("--quality=") {
+            let raw = std.text.strip_prefix(arg, "--quality=") catch { _ => "" }
+            match parse_quality(raw) {
+                .Some(q) => opts.quality = q,
+                .None => return usage_error("--quality must be an integer between 1 and 100", hint, json_seen),
+            }
+            i += 1u64
+            continue
+        }
+        if arg.starts_with("-") {
+            return usage_error("unknown option '${arg}'", hint, json_seen)
+        }
+        return usage_error("unexpected argument '${arg}'", hint, json_seen)
+    }
+    if !opts.fullscreen {
+        return usage_error("missing required option --fullscreen", "Run 'sanguine capture --fullscreen --out <path>'. See 'sanguine capture --help'.", json_seen)
+    }
+    match opts.out {
+        .None => return usage_error("missing required option --out <path>", "Run 'sanguine capture --fullscreen --out <path>'. See 'sanguine capture --help'.", json_seen)
+        .Some(path) => if path.len() == 0u64 { return usage_error("--out requires a non-empty path", hint, json_seen) },
+    }
+    .Run(opts)
+}
+
+fn parse_quality(raw: str) -> Option<u32> {
+    let q = std.num.parse_u64(raw) catch { _ => return .None }
+    if q < 1u64 || q > 100u64 {
+        return .None
+    }
+    .Some(q.to_u32())
+}
+
+// ---- JSON response shapes --------------------------------------------------------
+
+@derive(std.Json)
+struct TimingsMs {
+    capture: f64
+    encode: f64
+    total: f64
+}
+
+@derive(std.Json)
+struct SuccessResponse {
+    ok: bool
+    path: str
+    format: str
+    width: u32
+    height: u32
+    bytes: u64
+    timings_ms: TimingsMs
+}
+
+@derive(std.Json)
+struct ErrorBody {
+    code: str
+    message: str
+    hint: str
+}
+
+@derive(std.Json)
+struct ErrorResponse {
+    ok: bool
+    error: ErrorBody
+}
+
+// ---- Output helpers --------------------------------------------------------------
+
+pub fn write_out(s: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(s) catch { _ => () }
+}
+
+fn elapsed_ms(start_ns: u64, end_ns: u64) -> f64 {
+    if end_ns <= start_ns {
+        return 0.0
+    }
+    (end_ns - start_ns).to_f64() / 1_000_000.0
+}
+
+fn emit_error(code: str, message: str, hint: str, exit_code: u8, json: bool) -> u8 needs { std.sys.Stdio } {
+    if json {
+        let resp = ErrorResponse { ok: false, error: ErrorBody { code: code.clone(), message: message.clone(), hint: hint.clone() } }
+        let text = std.json.encode(resp)
+        write_out("${text}\n")
+    }
+    std.sys.Stdio.eprintln("sanguine: ${message}")
+    if hint.len() > 0u64 {
+        std.sys.Stdio.eprintln("hint: ${hint}")
+    }
+    exit_code
+}
+
+fn emit_usage(err: UsageError) -> u8 needs { std.sys.Stdio } {
+    emit_error(CODE_USAGE, err.message, err.hint, EXIT_USAGE, err.json)
+}
+
+// ---- Capture execution -----------------------------------------------------------
+
+fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineOs } {
+    let json = opts.json
+    let quality = opts.quality
+    let requested_format = opts.format
+    let path = match opts.out {
+        .Some(path) => path,
+        .None => return emit_error(CODE_USAGE, "missing required option --out <path>", "Run 'sanguine capture --fullscreen --out <path>'.", EXIT_USAGE, json),
+    }
+    let format = match requested_format {
+        .Some(format) => format,
+        .None => format_for_path(path),
+    }
+    let fmt_name = format_name(format)
+
+    let cap_start = std.perf.now_ns()
+    let shot = sanguine.capture_fullscreen() catch {
+        sanguine.CaptureError.PermissionDenied => {
+            return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で Sanguine（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
+        },
+        sanguine.CaptureError.Failed => {
+            return emit_error(CODE_CAPTURE, "fullscreen capture failed", "Make sure the display is awake and Screen Recording is allowed, then retry.", EXIT_FAILURE, json)
+        },
+    }
+    let cap_end = std.perf.now_ns()
+    let capture_ms = elapsed_ms(cap_start, cap_end)
+    let width = shot.width
+    let height = shot.height
+    let encoded = match sanguine.encode_rgba(shot.rgba, width, height, format, quality) {
+        .Ok(bytes) => bytes,
+        .Err(_) => return emit_error(CODE_ENCODE, "failed to encode ${fmt_name} output", "Retry with --format png; if the problem persists, report the captured resolution.", EXIT_FAILURE, json),
+    }
+    let byte_count = encoded.len()
+    std.sys.Fs.write(path, encoded) catch { _ =>
+        return emit_error(CODE_IO, "failed to write output file: ${path}", "Check that the parent directory exists and is writable.", EXIT_FAILURE, json)
+    }
+    let enc_end = std.perf.now_ns()
+    let encode_ms = elapsed_ms(cap_end, enc_end)
+    let total_ms = capture_ms + encode_ms
+    if json {
+        let resp = SuccessResponse {
+            ok: true,
+            path: path.clone(),
+            format: fmt_name,
+            width,
+            height,
+            bytes: byte_count,
+            timings_ms: TimingsMs { capture: capture_ms, encode: encode_ms, total: total_ms },
+        }
+        let text = std.json.encode(resp)
+        write_out("${text}\n")
+    } else {
+        write_out("sanguine: captured ${width}x${height} ${std.text.ascii_upper_str(fmt_name)} -> ${path}\n")
+        write_out("sanguine: capture ${capture_ms} ms, encode ${encode_ms} ms, total ${total_ms} ms, ${byte_count} bytes\n")
+    }
+    EXIT_OK
+}
+
+/// `args` is the slice after the `capture` subcommand (does not include the program or
+/// `capture`). Returns the process exit code: 0/1/2/3.
+pub fn run_capture(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineOs } {
+    match parse_capture_args(args) {
+        .Help => {
+            write_out(capture_help())
+            EXIT_OK
+        },
+        .Error(err) => emit_usage(err),
+        .Run(opts) => execute_capture(opts),
+    }
+}
+
+pub fn usage_error_exit(message: str, hint: str, json: bool) -> u8 needs { std.sys.Stdio } {
+    emit_error(CODE_USAGE, message, hint, EXIT_USAGE, json)
+}
+
+// ---- Pure unit tests (no TCC, no filesystem, no window) --------------------------
+
+fn expect_run(args: [str]) -> CaptureOptions {
+    match parse_capture_args(args) {
+        .Run(opts) => opts,
+        .Help => {
+            assert false
+            CaptureOptions {}
+        },
+        .Error(_) => {
+            assert false
+            CaptureOptions {}
+        },
+    }
+}
+
+fn expect_error(args: [str]) -> UsageError {
+    match parse_capture_args(args) {
+        .Error(err) => err,
+        _ => {
+            assert false
+            UsageError { message: "", hint: "", json: false }
+        },
+    }
+}
+
+fn tiny_rgba(w: u32, h: u32) -> Vec<u8> {
+    let ww = w.to_u64()
+    let hh = h.to_u64()
+    let px = Vec.zeroed_u8(ww * hh * 4u64)
+    for y in 0..hh {
+        for x in 0..ww {
+            let i = (y * ww + x) * 4u64
+            px[i] = (x * 255u64 / ww).to_u8()
+            px[i + 1u64] = (y * 255u64 / hh).to_u8()
+            px[i + 2u64] = ((x ^ y) * 37u64).to_u8()
+            px[i + 3u64] = 255u8
+        }
+    }
+    px
+}
+
+test "capture args: minimal run and defaults" {
+    let opts = expect_run(["--fullscreen", "--out", "/tmp/shot.png"])
+    assert opts.fullscreen
+    assert !opts.json
+    assert opts.quality == 90u32
+    assert opts.format is .None
+    match opts.out {
+        .Some(p) => assert p == "/tmp/shot.png",
+        .None => assert false,
+    }
+    assert format_for_path("/tmp/shot.png") == sanguine.OutputFormat.Png
+}
+
+test "capture args: explicit format, quality, json and equals forms" {
+    let opts = expect_run(["--out=/tmp/a.bin", "--fullscreen", "--format=jpeg", "--quality=80", "--json"])
+    assert opts.fullscreen && opts.json && opts.quality == 80u32
+    match opts.format {
+        .Some(f) => assert f == sanguine.OutputFormat.Jpeg,
+        .None => assert false,
+    }
+    let opts2 = expect_run(["--fullscreen", "--out", "/tmp/x.webp", "--format", "webp"])
+    match opts2.format {
+        .Some(f) => assert f == sanguine.OutputFormat.Webp,
+        .None => assert false,
+    }
+    assert opts2.quality == 90u32
+}
+
+test "capture args: help wins over validation" {
+    assert parse_capture_args(["--help"]) is .Help
+    assert parse_capture_args(["--fullscreen", "--out", "/tmp/a.png", "-h"]) is .Help
+    assert parse_capture_args(["--bogus", "--help"]) is .Help
+}
+
+test "format inference and accepted --format values" {
+    assert format_for_path("/tmp/a.jpg") == sanguine.OutputFormat.Jpeg
+    assert format_for_path("/tmp/a.jpeg") == sanguine.OutputFormat.Jpeg
+    assert format_for_path("/tmp/a.JPEG") == sanguine.OutputFormat.Jpeg
+    assert format_for_path("/tmp/a.webp") == sanguine.OutputFormat.Webp
+    assert format_for_path("/tmp/a.WEBP") == sanguine.OutputFormat.Webp
+    assert format_for_path("/tmp/a.png") == sanguine.OutputFormat.Png
+    assert format_for_path("/tmp/a.gif") == sanguine.OutputFormat.Png
+    assert format_for_path("/tmp/a") == sanguine.OutputFormat.Png
+    assert format_for_path("/tmp/dir.with.dots/shot") == sanguine.OutputFormat.Png
+    assert parse_format_value("png") is .Some
+    assert parse_format_value("JPEG") is .Some
+    assert parse_format_value("WebP") is .Some
+    assert parse_format_value("jpg") is .None
+    assert parse_format_value("gif") is .None
+    assert parse_format_value("") is .None
+}
+
+test "usage errors: missing required options and unsupported values" {
+    let e1 = expect_error(["--fullscreen", "--json"])
+    assert e1.json && e1.message.contains("--out")
+    let e2 = expect_error(["--out", "/tmp/a.png", "--json"])
+    assert e2.json && e2.message.contains("--fullscreen")
+    let e3 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--format", "gif", "--json"])
+    assert e3.json && e3.message.contains("unsupported --format")
+    let e4 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--format", "jpg"])
+    assert e4.message.contains("unsupported --format")
+    let e5 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--quality", "0", "--json"])
+    assert e5.json && e5.message.contains("--quality")
+    let e6 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--quality", "101"])
+    assert e6.message.contains("--quality")
+    let e7 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--quality", "abc"])
+    assert e7.message.contains("--quality")
+    let e8 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--bogus"])
+    assert e8.message.contains("unknown option")
+    let e9 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "extra"])
+    assert e9.message.contains("unexpected argument")
+    let e10 = expect_error(["--fullscreen", "--out"])
+    assert e10.message.contains("--out")
+    let e11 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--format"])
+    assert e11.message.contains("--format")
+}
+
+test "JSON contract: success and failure shapes" {
+    let ok = SuccessResponse {
+        ok: true,
+        path: "/tmp/shot.png".clone(),
+        format: "png".clone(),
+        width: 3420u32,
+        height: 2214u32,
+        bytes: 1234u64,
+        timings_ms: TimingsMs { capture: 1.5, encode: 2.25, total: 3.75 },
+    }
+    let text = std.json.encode(ok)
+    assert text.contains("\"ok\":true")
+    assert text.contains("\"path\":\"/tmp/shot.png\"")
+    assert text.contains("\"format\":\"png\"")
+    assert text.contains("\"width\":3420")
+    assert text.contains("\"height\":2214")
+    assert text.contains("\"bytes\":1234")
+    assert text.contains("\"timings_ms\":{\"capture\":1.5,\"encode\":2.25,\"total\":3.75}")
+    let err = ErrorResponse {
+        ok: false,
+        error: ErrorBody { code: "usage".clone(), message: "bad option".clone(), hint: "run help".clone() },
+    }
+    let etext = std.json.encode(err)
+    assert etext.contains("\"ok\":false")
+    assert etext.contains("\"code\":\"usage\"")
+    assert etext.contains("\"message\":\"bad option\"")
+    assert etext.contains("\"hint\":\"run help\"")
+}
+
+test "shared encode core: RGBA -> PNG/JPEG/WebP" {
+    let w = 16u32
+    let h = 12u32
+    let rgba = tiny_rgba(w, h)
+    let png = match sanguine.encode_rgba(rgba, w, h, .Png, 90u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            assert false
+            Vec.new<u8>()
+        },
+    }
+    let jpg = match sanguine.encode_rgba(rgba, w, h, .Jpeg, 90u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            assert false
+            Vec.new<u8>()
+        },
+    }
+    let webp = match sanguine.encode_rgba(rgba, w, h, .Webp, 90u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            assert false
+            Vec.new<u8>()
+        },
+    }
+    assert png.len() > 8u64 && png[0] == 0x89u8 && png[1] == 'P'
+    assert jpg.len() > 2u64 && jpg[0] == 0xffu8 && jpg[1] == 0xd8u8
+    assert webp.len() > 12u64 && webp[0] == 'R' && webp[1] == 'I' && webp[8] == 'W'
+    let caps = image.Caps.default()
+    let p_hdr = match image.probe(png, caps) {
+        .Some(header) => header,
+        .None => {
+            assert false
+            return
+        },
+    }
+    assert p_hdr.w == w && p_hdr.h == h && p_hdr.format == image.Format.Png
+    let j_hdr = match image.probe(jpg, caps) {
+        .Some(header) => header,
+        .None => {
+            assert false
+            return
+        },
+    }
+    assert j_hdr.w == w && j_hdr.h == h && j_hdr.format == image.Format.Jpeg
+    let w_hdr = match image.probe(webp, caps) {
+        .Some(header) => header,
+        .None => {
+            assert false
+            return
+        },
+    }
+    assert w_hdr.w == w && w_hdr.h == h && w_hdr.format == image.Format.Webp
+    let q40 = match sanguine.encode_rgba(rgba, w, h, .Jpeg, 40u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            assert false
+            Vec.new<u8>()
+        },
+    }
+    let q95 = match sanguine.encode_rgba(rgba, w, h, .Jpeg, 95u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            assert false
+            Vec.new<u8>()
+        },
+    }
+    assert q40.len() != q95.len()
+}
+
+test "shared encode core rejects malformed dimensions and inputs" {
+    assert sanguine.encode_rgba([], 0u32, 0u32, .Png, 90u32) is .Err
+    assert sanguine.encode_rgba([1u8, 2u8, 3u8], 4u32, 4u32, .Png, 90u32) is .Err
+    let rgba = tiny_rgba(3u32, 3u32)
+    assert sanguine.encode_rgba(rgba, 3u32, 3u32, .Jpeg, 101u32).is_err()
+    assert sanguine.encode_rgba(rgba, 3u32, 3u32, .Jpeg, 0u32).is_err()
+    assert sanguine.encode_rgba(rgba, 3u32, 3u32, .Png, 0u32).is_ok()
+}

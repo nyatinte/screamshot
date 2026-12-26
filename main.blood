@@ -2,14 +2,38 @@ namespace sanguine
 
 pub const VERSION: str = "0.1.0"
 
-pub fn banner() -> str {
-    "sanguine $VERSION — a screenshot tool written in Blood\n"
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    provide { ui.WindowHost, SanguineOs } {
+        let args = std.os.args()
+        if args.len() == 0u64 {
+            return gui.run()
+        }
+        let cmd = args[0u64].clone()
+        if cmd == "--help" || cmd == "-h" {
+            cli.write_out(cli.top_help())
+            return cli.EXIT_OK
+        }
+        if cmd == "--version" {
+            cli.write_out("sanguine $VERSION\n")
+            return cli.EXIT_OK
+        }
+        if cmd == "capture" {
+            let tail = args.slice(1u64, args.len())
+            return cli.run_capture(tail)
+        }
+        let json_requested = {
+            let found = false
+            for arg in args {
+                if arg == "--json" {
+                    found = true
+                }
+            }
+            found
+        }
+        cli.usage_error_exit("unknown command '${cmd}'", "Run 'sanguine --help' for usage.", json_requested)
+    }
 }
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out(banner())?
-}
-
-test "banner carries the version" {
-    assert banner().starts_with("sanguine 0.1.0")
+test "version constant is 0.1.0" {
+    assert VERSION == "0.1.0"
 }

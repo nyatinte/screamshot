@@ -2,5 +2,17 @@ Package {
     name: "sanguine"
     version: "0.1.0"
     entry: "sanguine.main"
-    deps: [Dep { name: "image", source: .Blood }]
+    deps: [
+        Dep { name: "image", source: .Blood }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+    ffi: Ffi {
+        symbols: ["sg_*"]
+        macos: Link {
+            c_sources: ["native/sanguine_mac.m"]
+            include_dirs: ["native"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["Foundation", "AppKit", "ScreenCaptureKit", "CoreGraphics"]
+        }
+    }
 }

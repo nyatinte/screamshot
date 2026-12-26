@@ -1,0 +1,224 @@
+namespace sanguine.gui
+
+/// Messages from the minimal M1 editor surface. Capture is the same shared core the CLI
+/// uses; Save/Copy encode the captured frame to PNG via the shared encode core.
+@derive(Copy, Eq)
+pub enum GuiMsg {
+    Capture
+    Save
+    Copy
+}
+
+/// State owned by the single M1 window. `shot` is the raw capture used by the encode core;
+/// `image` is the GPU texture uploaded for display. Both come from the same RGBA buffer.
+struct GuiState {
+    host: u64
+    image: ui.ImageId = ui.ImageId.none()
+    shot: sanguine.Shot = sanguine.Shot { rgba: [], width: 0u32, height: 0u32 }
+    image_w: f32 = 0.0
+    image_h: f32 = 0.0
+    status: str = "Ready. Click Capture Fullscreen or press Cmd+R."
+    capture_start_ns: u64 = 0u64
+    capture_ms: f64 = 0.0
+    pending_display: bool = false
+}
+
+pub fn elapsed_ms(start_ns: u64, end_ns: u64) -> f64 {
+    if end_ns <= start_ns {
+        return 0.0
+    }
+    (end_ns - start_ns).to_f64() / 1_000_000.0
+}
+
+fn fit_size(w: u32, h: u32) -> (f32, f32) {
+    let wf = w.to_f32()
+    let hf = h.to_f32()
+    if wf <= 0.0 || hf <= 0.0 {
+        return (0.0, 0.0)
+    }
+    let scale_w = 1024.0 / wf
+    let scale_h = 660.0 / hf
+    let scale = if scale_w < scale_h { scale_w } else { scale_h }
+    (wf * scale, hf * scale)
+}
+
+fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let bg = ui.Color.srgb(17u8, 19u8, 24u8, 1.0)
+    let root = v.style(ui.Style { bg: .Some(bg), pad: ui.Insets { left: 16.0, top: 44.0, right: 16.0, bottom: 16.0 } })
+    v.col("root", ui.Box { gap: 10.0, style: root }) { mut v =>
+        v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            v.button("capture", "Capture Fullscreen  (Cmd+R)", .Capture)
+            v.button("save", "Save PNG  (Cmd+S)", .Save)
+            v.button("copy", "Copy PNG  (Cmd+C)", .Copy)
+        }
+        v.text("help", "Cmd+R: capture full screen  |  Cmd+S: save PNG to ~/Pictures/Sanguine  |  Cmd+C: copy PNG", ui.StyleId.none())
+        v.text("status", s.status, ui.StyleId.none())
+        if s.image.is_none() {
+            v.text("empty", "No capture yet. Use the button above to capture the full screen.", ui.StyleId.none())
+        } else {
+            v.image("shot", ui.Size { w: s.image_w, h: s.image_h }, s.image)
+        }
+        v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods { cmd: true }, .Capture)
+        v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods { cmd: true }, .Save)
+        v.key(ui.KeyIn.Char { ch: 'c' }, ui.Mods { cmd: true }, .Copy)
+    }
+}
+
+fn on_capture(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.SanguineOs } {
+    let cap_start = std.perf.now_ns()
+    let shot = sanguine.capture_fullscreen() catch {
+        sanguine.CaptureError.PermissionDenied => {
+            s.status = "Capture failed: Screen Recording permission is required. Allow Sanguine in System Settings -> Privacy & Security -> Screen Recording."
+            std.sys.Stdio.eprintln("sanguine[gui]: capture_failed code=permission_denied")
+            return
+        },
+        sanguine.CaptureError.Failed => {
+            s.status = "Capture failed: the screen could not be captured. Check that the display is awake and retry."
+            std.sys.Stdio.eprintln("sanguine[gui]: capture_failed code=capture_failed")
+            return
+        },
+    }
+    let cap_end = std.perf.now_ns()
+    let w = shot.width
+    let h = shot.height
+    let cap_ms = elapsed_ms(cap_start, cap_end)
+    let old_image = s.image
+    if !old_image.is_none() {
+        let _ = ui.WindowHost.release_image(s.host, old_image.raw.to_u64())
+    }
+    let id = ui.WindowHost.image(s.host, 0u64, shot.rgba, w.to_u64(), h.to_u64())
+    let upload_end = std.perf.now_ns()
+    if id == 0u64 {
+        s.image = ui.ImageId.none()
+        s.shot = sanguine.Shot { rgba: [], width: 0u32, height: 0u32 }
+        s.image_w = 0.0
+        s.image_h = 0.0
+        s.pending_display = false
+        s.status = "Capture failed: the captured frame could not be uploaded for display."
+        std.sys.Stdio.eprintln("sanguine[gui]: capture_failed code=upload_failed capture_ms=${cap_ms}")
+        return
+    }
+    let (view_w, view_h) = fit_size(w, h)
+    s.image = ui.ImageId { raw: id.to_u32() }
+    s.image_w = view_w
+    s.image_h = view_h
+    s.shot = move shot
+    s.capture_start_ns = cap_start
+    s.capture_ms = cap_ms
+    s.pending_display = true
+    s.status = "Captured ${w}x${h} px in ${cap_ms} ms. Cmd+S saves PNG; Cmd+C copies PNG."
+    std.sys.Stdio.eprintln("sanguine[gui]: capture ms=${cap_ms} upload_ms=${elapsed_ms(cap_end, upload_end)} width=${w} height=${h}")
+}
+
+fn on_save(mut s: GuiState) needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    if s.shot.width == 0u32 {
+        s.status = "Nothing to save yet. Capture the full screen first."
+        std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=no_image")
+        return
+    }
+    let start = std.perf.now_ns()
+    let home = match std.sys.Env.var_non_empty("HOME") {
+        .Some(home) => home,
+        .None => {
+            s.status = "Save failed: HOME is not set; cannot locate ~/Pictures/Sanguine."
+            std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=no_home")
+            return
+        },
+    }
+    let dir = std.path.join(home, "Pictures/Sanguine")
+    let dir_exists = std.sys.Fs.exists(dir) catch { _ => {
+        s.status = "Save failed: could not inspect ${dir}."
+        std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=stat_failed path=${dir}")
+        return
+    } }
+    if !dir_exists {
+        std.sys.Fs.make_dir_all(dir) catch { _ => {
+            s.status = "Save failed: could not create ${dir}."
+            std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=mkdir path=${dir}")
+            return
+        } }
+    }
+    let wall = std.time.wall_ns()
+    let stamp = wall / 1_000_000i64
+    let path = std.path.join(dir, "sanguine-${stamp}.png")
+    let png = match sanguine.encode_rgba(s.shot.rgba, s.shot.width, s.shot.height, .Png, 90u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            s.status = "Save failed: PNG encoding failed."
+            std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=encode_failed")
+            return
+        },
+    }
+    let byte_count = png.len()
+    std.sys.Fs.write(path, png) catch { _ => {
+        s.status = "Save failed: could not write ${path}."
+        std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=write_failed path=${path}")
+        return
+    } }
+    let end = std.perf.now_ns()
+    let ms = elapsed_ms(start, end)
+    s.status = "Saved PNG (${byte_count} bytes) to ${path} in ${ms} ms."
+    std.sys.Stdio.eprintln("sanguine[gui]: save ms=${ms} bytes=${byte_count} path=${path}")
+}
+
+fn on_copy(mut s: GuiState) needs { std.sys.Stdio, sanguine.SanguineOs } {
+    if s.shot.width == 0u32 {
+        s.status = "Nothing to copy yet. Capture the full screen first."
+        std.sys.Stdio.eprintln("sanguine[gui]: copy_failed code=no_image")
+        return
+    }
+    let start = std.perf.now_ns()
+    let png = match sanguine.encode_rgba(s.shot.rgba, s.shot.width, s.shot.height, .Png, 90u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            s.status = "Copy failed: PNG encoding failed."
+            std.sys.Stdio.eprintln("sanguine[gui]: copy_failed code=encode_failed")
+            return
+        },
+    }
+    let byte_count = png.len()
+    let copied = sanguine.copy_png_to_clipboard(png)
+    let end = std.perf.now_ns()
+    let ms = elapsed_ms(start, end)
+    if copied {
+        s.status = "Copied PNG (${byte_count} bytes) to the clipboard in ${ms} ms."
+        std.sys.Stdio.eprintln("sanguine[gui]: copy ms=${ms} bytes=${byte_count} ok=true")
+    } else {
+        s.status = "Copy failed: the PNG could not be written to the clipboard."
+        std.sys.Stdio.eprintln("sanguine[gui]: copy_failed code=clipboard_failed ms=${ms}")
+    }
+}
+
+/// Opens the minimal Sanguine editor window and blocks on its UI loop. Returns 0 on clean
+/// close and 2 if the window could not be opened.
+pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
+    let sh = ui.Window.open(1120.0, 860.0, "Sanguine", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+    if !sh.is_open() {
+        std.sys.Stdio.eprintln("sanguine[gui]: failed to open window")
+        return 2u8
+    }
+    defer sh.close()
+    let host = sh.host_handle()
+    let scene = ui.Scene.new<GuiMsg>(1120.0, 860.0)
+    let state = GuiState { host }
+    let display_logged_ns = 0u64
+    std.sys.Stdio.eprintln("sanguine[gui]: window_open host=${host}")
+    ui.Window.run_with(mut sh, mut scene, mut state, 16u64, |s, mut v| {
+        draw(s, mut v)
+        if s.pending_display && s.capture_start_ns != display_logged_ns {
+            display_logged_ns = s.capture_start_ns
+            let now = std.perf.now_ns()
+            let shown_ms = elapsed_ms(s.capture_start_ns, now)
+            std.sys.Stdio.eprintln("sanguine[gui]: shown ms=${shown_ms} capture_ms=${s.capture_ms} width=${s.shot.width} height=${s.shot.height}")
+        }
+    }, |mut s, move msg, move cmds| {
+        match msg {
+            .Capture => on_capture(mut s),
+            .Save => on_save(mut s),
+            .Copy => on_copy(mut s),
+        }
+        move cmds
+    })
+    std.sys.Stdio.eprintln("sanguine[gui]: window_closed")
+    0u8
+}
