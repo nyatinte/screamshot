@@ -176,7 +176,6 @@ fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_op
 fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
     if !ensure_worker(mut s) { return }
     set_main_visible(false)
-    sleep_ms(60u64)
     if delay_s > 0u32 {
         sleep_ms(delay_s.to_u64() * 1000u64)
     }

@@ -50,7 +50,7 @@
 
 > **M1 の既知制約は解消:** GUI のキャプチャは専用ワーカー実行（`/tmp/sanguine-capture-worker-<uid>`）に分離したため、
 > **GUI 起動中でも同じ実行パスの CLI がキャプチャできる**（実測確認済み）。並列 CLI 同士は依然として排他。
-> 代償として GUI キャプチャは ~1 秒前後に遅くなっている（CLI は ~0.15–0.21 秒のまま）。
+> GUI キャプチャはワーカー分離方式のまま、hide の過剰な待ちを削って **~0.26 秒**（hotkey→capture ログ中央値）に短縮した（CLI は ~0.11–0.18 秒）。
 
 ## UI（Shottr 参考のリニューアル）
 
@@ -182,15 +182,17 @@ GUI の Preferences（Settings ボタン / メニューバー / `sanguine://sett
 - エンコード改善: CLI PNG encode 98.8 → **53.0 ms**（total 206.9 → **156.4 ms**）、JPEG encode 43.5 → **21.2 ms**、
   WebP encode 42.8 → 39.3 ms。`bench_encode_rgba_png` 72.4 → **52.8 ms**、JPEG 31.3 → **11.0 ms**、WebP 34.7 → **13.9 ms**。
 - 新規: `bench_annotate_flatten`（20 図形、3420×2214）**4.44 ms**、`bench_scroll_stitch`（10 strips → 3420×4920）**5.20 ms**。
-- GUI キャプチャは自ウィンドウ除外のため **~1 秒前後**（M1 は 56.8 ms）に退行。詳細と注意は
-  [`docs/measurements/2026-12-26-v1.md`](docs/measurements/2026-12-26-v1.md)。
+- GUI キャプチャは自ウィンドウ除外のため ~1 秒に退行していたが、hide の固定 0.4 秒 pump と 60ms settle を外し、
+  実測 **hotkey→capture ログ 0.21–0.37 秒（中央値 0.26 秒）** に短縮（M1 は 56.8 ms）。詳細は
+  [`docs/measurements/2026-12-26-v1.md`](docs/measurements/2026-12-26-v1.md) と
+  [`docs/measurements/2026-12-27-spot.md`](docs/measurements/2026-12-27-spot.md)。
 - **ミューテーションテスト:** [mizchi/mutator](https://github.com/mizchi/mutator) の外部ランナーとして Blood 用アダプタ
   [`scripts/mutator_blood.py`](scripts/mutator_blood.py) を実装。`make mutation` で `viewport.blood` / `scroll.blood` を対象に実行できる。
   2026-12-27 の結果は **72 候補 / 41 kill / 31 等価（非等価の生存 0）**。追加テスト 8 本で 19 個を新たに kill した。
   詳細と限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。
 - **Shottr との比較:** 直接の head-to-head は未計測。2026-12-27 のスポット計測では、
-  GUI の hotkey→capture ログが **0.75–1.03 秒**（worker capture 180–460ms + hide pump 0.4s）で、
-  Shottr の公称「17ms grab / ~165ms show」より遅い。一方、エンコード（PNG 51ms / JPEG 10ms / WebP 14ms）、
+  GUI の hotkey→capture ログが最適化後 **0.21–0.37 秒**（中央値 0.26 秒。worker capture 128–245ms）で、
+  Shottr の公称「17ms grab / ~165ms show」よりまだ遅い（旧 0.75–1.03 秒から約 3 倍高速化）。一方、エンコード（PNG 51ms / JPEG 10ms / WebP 14ms）、
   注釈 20 図形 3.5ms、スクロール結合 5.2ms などのバックエンドと CLI は速い。
   **「ベンチマーク的に Shottr より良い」とはまだ言えない**。詳細は
   [`docs/measurements/2026-12-27-spot.md`](docs/measurements/2026-12-27-spot.md)。

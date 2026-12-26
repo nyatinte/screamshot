@@ -82,13 +82,15 @@ int32_t sg_set_main_visible(int32_t visible) {
             // ScreenCaptureKit frames. The worker runs in a separate process, so it is
             // not hidden by this.
             [NSApp hide:nil];
-            // Pump the run loop so the hide request is committed before the blocking
-            // ScreenCaptureKit call in the worker process.
-            [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.4]];
+            // No long pump here: the capture worker is spawned in a separate process and its
+            // ScreenCaptureKit frame is sampled ~150 ms later, by which time [NSApp hide:]
+            // has taken effect. (The old fixed 0.4 s pump was the main hotkey->capture cost;
+            // measurements showed a 0–5 ms pump still yields clean frames.)
+            [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];
         } else {
             // Unhide asynchronously: the Blood callback is still inside the UI event
             // handler, and unhiding synchronously from here did not restore the window.
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
                 [NSApp unhide:nil];
                 // Do not steal key/front from an active area/window picker overlay.
                 if (g_picker_active) return;
