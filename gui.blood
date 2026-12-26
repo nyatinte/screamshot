@@ -284,40 +284,6 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.Window
     }
 }
 
-fn pick_overlay_asset(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Fs } {
-    let buf = Vec.zeroed_u8(4096u64)
-    let n = sanguine.SanguineOs.open_panel(mut buf)
-    if n <= 0i64 {
-        if n == 0i64 {
-            s.status = "画像オーバーレイをキャンセルしました。"
-        } else {
-            s.status = "画像オーバーレイに失敗しました: パネルエラー。"
-        }
-        return
-    }
-    let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch {
-        _ => {
-            s.status = "画像オーバーレイに失敗しました: パスが不正です。"
-            return
-        },
-    }
-    let bytes = std.sys.Fs.read(path) catch {
-        _ => {
-            s.status = "画像オーバーレイに失敗しました: ${path} を読み込めません。"
-            return
-        },
-    }
-    let img = sanguine.decode_image(bytes) catch {
-        _ => {
-            s.status = "画像オーバーレイに失敗しました: ${path} は未対応の画像です。"
-            return
-        },
-    }
-    sanguine.add_overlay(mut s.overlay_assets, path.clone(), move img)
-    s.overlay_src = path.clone()
-    s.status = "画像オーバーレイを準備しました: ${path}。画像上をドラッグして配置してください（画像ツールをもう一度押すと変更できます）。"
-}
-
 fn do_open(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let buf = Vec.zeroed_u8(4096u64)
     let n = sanguine.SanguineOs.open_panel(mut buf)
@@ -707,8 +673,6 @@ fn default_op_for(s: GuiState, tool: Tool, x: f64, y: f64) -> sanguine.AnnOp {
         .Blur => sanguine.AnnOp { kind: .Blur, x, y, w: 0.0, h: 0.0, radius: ann.blur_radius.to_f64() },
         .Pixelate => sanguine.AnnOp { kind: .Pixelate, x, y, w: 0.0, h: 0.0, block: ann.pixelate_block.to_f64() },
         .Ruler => sanguine.AnnOp { kind: .Ruler, x, y, w: 0.0, h: 0.0, color: ann.ruler_color.clone(), width: ann.width, font_size: ann.font_size.to_f64(), opacity: ann.opacity },
-        .Magnifier => sanguine.AnnOp { kind: .Magnifier, x, y, w: 0.0, h: 0.0, color, width: 3.0, opacity: ann.opacity, src_x: x, src_y: y, zoom: 2.0 },
-        .Overlay => sanguine.AnnOp { kind: .Overlay, x, y, w: 0.0, h: 0.0, src: s.overlay_src.clone(), opacity: ann.opacity },
         .Select | .Pan | .Picker | .Crop => sanguine.AnnOp { kind: .Rect, x, y },
     }
 }
@@ -1509,9 +1473,7 @@ fn tool_index(t: Tool) -> i64 {
         .Pixelate => 11i64
         .Ruler => 12i64
         .Picker => 13i64
-        .Magnifier => 14i64
-        .Overlay => 15i64
-        .Crop => 16i64
+        .Crop => 14i64
     }
 }
 
@@ -1531,8 +1493,6 @@ fn tool_from_index(i: i64) -> Tool {
         11i64 => .Pixelate
         12i64 => .Ruler
         13i64 => .Picker
-        14i64 => .Magnifier
-        15i64 => .Overlay
         _ => .Crop
     }
 }
@@ -1553,8 +1513,6 @@ fn tool_shortcut(t: Tool) -> str {
         .Pixelate => "M"
         .Ruler => "U"
         .Picker => "I"
-        .Magnifier => "Z"
-        .Overlay => "O"
         .Crop => "C"
     }
 }
@@ -1574,14 +1532,11 @@ fn shortcut_tool(ch: u32) -> Option<Tool> {
     if ch == 109u32 || ch == 77u32 { return .Some(.Pixelate) }
     if ch == 117u32 || ch == 85u32 { return .Some(.Ruler) }
     if ch == 105u32 || ch == 73u32 { return .Some(.Picker) }
-    if ch == 122u32 || ch == 90u32 { return .Some(.Magnifier) }
-    if ch == 111u32 || ch == 79u32 { return .Some(.Overlay) }
     if ch == 99u32 || ch == 67u32 { return .Some(.Crop) }
     .None
 }
 
 fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
-    let was_overlay = s.tool is .Overlay
     let had_crop = s.crop_pending
     s.tool = tool
     s.editing_text = false
@@ -1591,11 +1546,7 @@ fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.Sang
         s.drag_kind = 0u8
         refresh(mut s)
     }
-    if tool is .Overlay && (!was_overlay || s.overlay_src.len() == 0u64) {
-        pick_overlay_asset(mut s)
-    } else {
-        s.status = "ツール: ${tool_name(tool)} (${tool_shortcut(tool)})。${tool_hint(tool)}"
-    }
+    s.status = "ツール: ${tool_name(tool)} (${tool_shortcut(tool)})。${tool_hint(tool)}"
 }
 
 fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
@@ -1626,8 +1577,6 @@ fn tool_tip(t: Tool) -> str {
         .Pixelate => "ドラッグでモザイク"
         .Ruler => "ドラッグで長さを計測"
         .Picker => "クリックで色を取得"
-        .Magnifier => "ドラッグで拡大表示"
-        .Overlay => "画像を重ねて配置"
         .Crop => "ドラッグ → Enter で切り抜き"
     }
 }
@@ -1803,7 +1752,7 @@ fn tool_hint(t: Tool) -> str {
     match t {
         .Select => "注釈をクリックして選択。ドラッグで移動、右下のハンドルでリサイズ、矢印キーで 1px（Shift で 10px）微調整できます。"
         .Pan => "ドラッグで拡大表示を移動します。ズームは「縮小」「全体」「100%」「拡大」ボタン、または ⌘- / ⌘0 / ⌘1 で変更できます。"
-        .Rect | .Ellipse | .Line | .Arrow | .Highlight | .Freehand | .Spotlight | .Blur | .Pixelate | .Ruler | .Magnifier | .Overlay => "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
+        .Rect | .Ellipse | .Line | .Arrow | .Highlight | .Freehand | .Spotlight | .Blur | .Pixelate | .Ruler => "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
         .Text => "画像上をクリックして入力します（Enter で改行、Esc で確定）。"
         .Picker => "画像内をクリックして色を取得します（クリップボードにコピー）。"
         .Crop => "領域をドラッグして Enter で切り抜きます（Esc でキャンセル、矢印で 1px、Shift で 10px 微調整）。"
@@ -1842,8 +1791,6 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Char { ch: 'm' }, ui.Mods {}, .ShortcutTool { tool: .Pixelate })
     v.key(ui.KeyIn.Char { ch: 'u' }, ui.Mods {}, .ShortcutTool { tool: .Ruler })
     v.key(ui.KeyIn.Char { ch: 'i' }, ui.Mods {}, .ShortcutTool { tool: .Picker })
-    v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods {}, .ShortcutTool { tool: .Magnifier })
-    v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods {}, .ShortcutTool { tool: .Overlay })
     v.key(ui.KeyIn.Char { ch: 'c' }, ui.Mods {}, .ShortcutTool { tool: .Crop })
     v.key(ui.KeyIn.Hotkey { id: 1u32 }, ui.Mods {}, .Capture)
     v.key(ui.KeyIn.Hotkey { id: 2u32 }, ui.Mods {}, .Area)
@@ -1881,8 +1828,6 @@ fn tool_symbol(t: Tool) -> str {
         .Pixelate => "square.grid.3x3.fill"
         .Ruler => "ruler"
         .Picker => "eyedropper"
-        .Magnifier => "magnifyingglass"
-        .Overlay => "photo.on.rectangle"
         .Crop => "crop"
     }
 }
@@ -2244,8 +2189,6 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             tool_icon_btn(mut v, "t_pix", .Pixelate, s.tool is .Pixelate)
             tool_icon_btn(mut v, "t_ruler", .Ruler, s.tool is .Ruler)
             tool_icon_btn(mut v, "t_pick", .Picker, s.tool is .Picker)
-            tool_icon_btn(mut v, "t_loupe", .Magnifier, s.tool is .Magnifier)
-            tool_icon_btn(mut v, "t_overlay", .Overlay, s.tool is .Overlay)
             tool_icon_btn(mut v, "t_crop", .Crop, s.tool is .Crop)
         }
     }

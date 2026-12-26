@@ -19,8 +19,6 @@ pub enum Tool {
     Pixelate
     Ruler
     Picker
-    Magnifier
-    Overlay
     Crop
 }
 
@@ -36,11 +34,7 @@ pub struct HistEntry {
 pub struct GuiState {
     pub host: u64 = 0u64
     pub worker: str = ""
-    /// Path of the image inserted by the Overlay tool (chosen via the Open panel).
-    pub overlay_src: str = ""
-    /// Decoded overlay images keyed by path; render_full passes this to render_doc.
-    pub overlay_assets: sanguine.Assets = sanguine.Assets {}
-    // hover help: -1 = none; otherwise tool index (0..16) or action index (0..9)
+    // hover tooltip: -1 = none; otherwise tool index (0..14) or action index (0..10 / 20..28)
     pub hover_tool: i64 = -1i64
     pub hover_action: i64 = -1i64
     pub cfg: sanguine.settings.Config = sanguine.settings.Config {}
@@ -111,8 +105,6 @@ pub fn tool_name(t: Tool) -> str {
         .Pixelate => "モザイク"
         .Ruler => "定規"
         .Picker => "スポイト"
-        .Magnifier => "ルーペ"
-        .Overlay => "画像オーバーレイ"
         .Crop => "切り抜き"
     }
 }
@@ -257,7 +249,7 @@ fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
         return
     }
     let doc = sanguine.Doc { ops: s.ops.clone(), backdrop: s.backdrop.clone() }
-    let rendered = sanguine.render_doc(doc, s.base, s.overlay_assets)
+    let rendered = sanguine.render_doc(doc, s.base, sanguine.Assets {})
     let margin = if s.backdrop.enabled { s.backdrop.margin } else { 0u32 }
     s.out_w = rendered.w
     s.out_h = rendered.h
@@ -300,7 +292,7 @@ fn render_full(s: GuiState) -> Option<image.Image> needs { sanguine.SanguineOs }
         return .None
     }
     let doc = sanguine.Doc { ops: s.ops.clone(), backdrop: s.backdrop.clone() }
-    .Some(sanguine.render_doc(doc, s.base, s.overlay_assets))
+    .Some(sanguine.render_doc(doc, s.base, sanguine.Assets {}))
 }
 
 fn timestamp_parts() -> (str, str, u64) needs { std.sys.Clock } {
