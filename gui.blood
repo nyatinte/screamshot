@@ -1608,29 +1608,53 @@ fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHo
     }
 }
 
+// Short one-line descriptions for the floating hover tooltip (the help strip keeps the full
+// tool_hint text).
+fn tool_tip(t: Tool) -> str {
+    match t {
+        .Select => "クリックで選択、ドラッグで移動・リサイズ"
+        .Pan => "ドラッグで表示を移動"
+        .Rect => "ドラッグで矩形を描画"
+        .Ellipse => "ドラッグで楕円を描画"
+        .Line => "ドラッグで直線を描画"
+        .Arrow => "ドラッグで矢印を描画"
+        .Text => "クリックでテキストを入力"
+        .Highlight => "ドラッグでハイライト"
+        .Freehand => "ドラッグで自由に描画"
+        .Spotlight => "ドラッグで周囲を暗く"
+        .Blur => "ドラッグでぼかす"
+        .Pixelate => "ドラッグでモザイク"
+        .Ruler => "ドラッグで長さを計測"
+        .Picker => "クリックで色を取得"
+        .Magnifier => "ドラッグで拡大表示"
+        .Overlay => "画像を重ねて配置"
+        .Crop => "ドラッグ → Enter で切り抜き"
+    }
+}
+
 fn action_help(action: i64) -> (str, str, str, str) {
     match action {
-        0i64 => ("folder", "画像を開く", "⌘O", "画像ファイルを開いて編集します。")
-        1i64 => ("square.and.arrow.down", "保存", "⌘S", "設定の保存先と形式で保存します。")
-        2i64 => ("square.and.arrow.down.on.square", "名前を付けて保存", "⌘⇧S", "保存先と形式を選んで保存します。")
-        3i64 => ("doc.on.doc", "コピー", "⌘C", "注釈付きの画像を PNG でクリップボードにコピーします。")
-        4i64 => ("pin", "ピン留め", "⌘⇧P", "画像を最前面のウィンドウとしてピン留めします。")
-        5i64 => ("text.viewfinder", "OCR / QR 読み取り", "⌘⇧O", "画像内のテキストと QR コードを読み取ります。")
-        6i64 => ("scissors", "背景を透明化", "⌘⇧B", "メインの被写体を検出して背景を透明にし、被写体の範囲に切り抜きます。PNG / WebP で保存すると透過が保たれます。")
-        7i64 => ("arrow.uturn.backward", "元に戻す", "⌘Z", "直前の注釈操作を取り消します。")
-        8i64 => ("arrow.uturn.forward", "やり直す", "⌘⇧Z", "取り消した操作をやり直します。")
-        9i64 => ("trash", "削除", "⌫", "選択中の注釈を削除します。")
-        10i64 => ("gearshape", "設定", "⌘,", "設定画面（一般 / ホットキー / 保存 / 詳細）を開きます。")
-        11i64 => ("square.and.arrow.down", "保存形式", "", "クリックで保存形式（拡張子）を PNG → JPEG → WebP と切り替えます。")
-        20i64 => ("circle.fill", "色: 赤", "", "選択中の注釈、または新しく描く注釈の色を赤 (#ff3b30) にします。")
-        21i64 => ("circle.fill", "色: オレンジ", "", "選択中の注釈、または新しく描く注釈の色をオレンジ (#ff9500) にします。")
-        22i64 => ("circle.fill", "色: 黄", "", "選択中の注釈、または新しく描く注釈の色を黄 (#ffd60a) にします。")
-        23i64 => ("circle.fill", "色: 緑", "", "選択中の注釈、または新しく描く注釈の色を緑 (#34c759) にします。")
-        24i64 => ("circle.fill", "色: 青", "", "選択中の注釈、または新しく描く注釈の色を青 (#0a84ff) にします。")
-        25i64 => ("circle.fill", "色: 藍", "", "選択中の注釈、または新しく描く注釈の色を藍 (#5e5ce6) にします。")
-        26i64 => ("circle.fill", "色: 紫", "", "選択中の注釈、または新しく描く注釈の色を紫 (#bf5af2) にします。")
-        27i64 => ("circle.fill", "色: 白", "", "選択中の注釈、または新しく描く注釈の色を白 (#ffffff) にします。")
-        28i64 => ("circle.fill", "色: 黒", "", "選択中の注釈、または新しく描く注釈の色を黒 (#000000) にします。")
+        0i64 => ("folder", "画像を開く", "⌘O", "画像を開いて編集")
+        1i64 => ("square.and.arrow.down", "保存", "⌘S", "保存先へ保存")
+        2i64 => ("square.and.arrow.down.on.square", "名前を付けて保存", "⌘⇧S", "保存先と形式を選んで保存")
+        3i64 => ("doc.on.doc", "コピー", "⌘C", "PNG でコピー")
+        4i64 => ("pin", "ピン留め", "⌘⇧P", "最前面にピン留め")
+        5i64 => ("text.viewfinder", "OCR / QR 読み取り", "⌘⇧O", "テキストと QR を読み取り")
+        6i64 => ("scissors", "背景を透明化", "⌘⇧B", "被写体を残して背景を透明化")
+        7i64 => ("arrow.uturn.backward", "元に戻す", "⌘Z", "注釈操作を元に戻す")
+        8i64 => ("arrow.uturn.forward", "やり直す", "⌘⇧Z", "やり直す")
+        9i64 => ("trash", "削除", "⌫", "選択中の注釈を削除")
+        10i64 => ("gearshape", "設定", "⌘,", "設定を開く")
+        11i64 => ("square.and.arrow.down", "保存形式", "", "保存形式を PNG → JPEG → WebP と切替")
+        20i64 => ("circle.fill", "色: 赤", "", "色を赤にする")
+        21i64 => ("circle.fill", "色: オレンジ", "", "色をオレンジにする")
+        22i64 => ("circle.fill", "色: 黄", "", "色を黄にする")
+        23i64 => ("circle.fill", "色: 緑", "", "色を緑にする")
+        24i64 => ("circle.fill", "色: 青", "", "色を青にする")
+        25i64 => ("circle.fill", "色: 藍", "", "色を藍にする")
+        26i64 => ("circle.fill", "色: 紫", "", "色を紫にする")
+        27i64 => ("circle.fill", "色: 白", "", "色を白にする")
+        28i64 => ("circle.fill", "色: 黒", "", "色を黒にする")
         _ => ("circle", "", "", ""),
     }
 }
@@ -2105,52 +2129,59 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         sym = tool_symbol(ht)
         name = tool_name(ht)
         key = tool_shortcut(ht)
-        desc = tool_hint(ht)
+        desc = tool_tip(ht)
         anchor_x = 42.0 + 41.0 * s.hover_tool.to_f32()
         anchor_y = 66.0
     }
-    let tip_w = 520.0f32
-    // One line of description is ~52 pt tall, two lines ~68 pt; used only to place the
-    // tooltip above the anchor (the panel itself hugs its content).
-    let tip_h = if desc.len() > 120u64 { 68.0f32 } else { 52.0f32 }
+    let tip_w = 400.0f32
+    let tip_h = 30.0f32
     let tip_x = anchor_x - tip_w * 0.5
     if tip_x < 12.0f32 { tip_x = 12.0f32 }
     if tip_x + tip_w > 1388.0f32 { tip_x = 1388.0f32 - tip_w }
-    // 26 pt = 20 pt half button + 6 pt gap. Prefer above; row-1 tools have no room above and
-    // fall back below the icon.
+    // 26 pt = 20 pt half button + 6 pt gap. With a 30 pt single-line chip there is room above
+    // every row (tool row sits at y=10..40, action row at y=60..90, swatches at y=136..166).
     let above = anchor_y - 26.0f32 - tip_h
     let tip_y = if above >= 8.0f32 { above } else { anchor_y + 26.0f32 }
+    // Row-1 tooltips sit in the top margin; keep them clear of the window traffic lights.
+    if tip_y < 44.0f32 && tip_x < 76.0f32 {
+        tip_x = 76.0f32
+    }
 
-    let tip_text = ui.Color.from_rgb(0xe7e7ecu32, 1.0)
-    let tip_muted = ui.Color.from_rgb(0xa1a1aau32, 1.0)
+    let tip_text = ui.Color.from_rgb(0xe9e9efu32, 1.0)
+    let tip_muted = ui.Color.from_rgb(0xa6a6b0u32, 1.0)
     let tip_accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
     let tip_st = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(0x17171bu32, 1.0))
-        radius: 10.0
+        bg: .Some(ui.Color.from_rgb(0x1c1c21u32, 1.0).with_alpha(0.82))
+        radius: 8.0
         border_w: 1.0
-        border: .Some(ui.Color.from_rgb(0x3a3a43u32, 1.0))
-        pad: ui.Insets.xy(12.0, 8.0)
-        shadow_blur: 16.0
-        shadow_dy: 6.0
-        shadow_alpha: 0.4
+        border: .Some(ui.Color.from_rgb(0xffffffu32, 1.0).with_alpha(0.10))
+        pad: ui.Insets.xy(10.0, 6.0)
+        shadow_blur: 10.0
+        shadow_dy: 4.0
+        shadow_alpha: 0.18
     })
-    let tip_name_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), color: .Some(tip_text) })
-    let tip_desc_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(tip_muted) })
-    let tip_key_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(tip_text) })
-    let tip_key_box = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x25252bu32, 1.0)), radius: 5.0, pad: ui.Insets.xy(6.0, 2.0) })
-    let layer_st = v.style(ui.Style { overlay: true, blocks_input: false })
+    let tip_name_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD), color: .Some(tip_text) })
+    let tip_desc_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(tip_muted) })
+    let tip_key_st = v.style(ui.Style { font: ui.Font.sized(9.5, ui.FACE_SEMIBOLD), color: .Some(tip_text) })
+    let tip_key_box = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xffffffu32, 1.0).with_alpha(0.08)), radius: 4.0, pad: ui.Insets.xy(5.0, 1.5) })
+    // Soft entrance: fade 0 -> 1 while drifting up 4 pt; fade out on leave.
+    let layer_st = v.style(ui.Style {
+        overlay: true
+        blocks_input: false
+        fade_enter: true
+        fade_exit: true
+        enter_dy: 4.0
+    })
     v.col("tooltip_layer", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
         v.spacer("tt_top", .Fill, .Fixed { pt: tip_y })
         v.row("tt_row", ui.Box { w: .Fill, h: .Hug }) { mut v =>
             v.spacer("tt_left", .Fixed { pt: tip_x }, .Fill)
-            v.col("tt_panel", ui.Box { w: .Fixed { pt: tip_w }, h: .Hug, gap: 4.0, align: .Start, style: tip_st }) { mut v =>
-                v.row("tt_head", ui.Box { gap: 6.0, align: .Center, w: .Hug, h: .Hug }) { mut v =>
-                    v.system_symbol("tt_icon", sym, 16.0, 13.5, ui.FACE_MEDIUM, ui.IconTint.Color { color: tip_accent })
-                    v.text("tt_name", name, tip_name_st)
-                    if key.len() > 0u64 {
-                        v.row("tt_key_box", ui.Box { w: .Hug, h: .Hug, align: .Center, style: tip_key_box }) { mut v =>
-                            v.text("tt_key", key, tip_key_st)
-                        }
+            v.row("tt_panel", ui.Box { w: .Fixed { pt: tip_w }, h: .Hug, gap: 6.0, align: .Center, style: tip_st }) { mut v =>
+                v.system_symbol("tt_icon", sym, 15.0, 12.5, ui.FACE_MEDIUM, ui.IconTint.Color { color: tip_accent })
+                v.text("tt_name", name, tip_name_st)
+                if key.len() > 0u64 {
+                    v.row("tt_key_box", ui.Box { w: .Hug, h: .Hug, align: .Center, style: tip_key_box }) { mut v =>
+                        v.text("tt_key", key, tip_key_st)
                     }
                 }
                 v.text("tt_desc", desc, tip_desc_st)
