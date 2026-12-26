@@ -1,222 +1,1660 @@
 namespace sanguine.gui
 
-/// Messages from the minimal M1 editor surface. Capture is the same shared core the CLI
-/// uses; Save/Copy encode the captured frame to PNG via the shared encode core.
-@derive(Copy, Eq)
+// Native-backed GUI editor for Sanguine v1.0. The same annotation model/rasterizer and
+// capture core as the CLI are used; this file owns editor state transitions, input
+// handling, Preferences, URL actions, menu/hotkey actions and capture overlays.
+
+@derive(Eq)
 pub enum GuiMsg {
     Capture
+    Area
+    Window
+    Scroll
+    Delayed
+    Repeat
     Save
+    SaveAs
     Copy
+    Pin
+    Ocr
+    Open
+    Undo
+    Redo
+    Delete
+    Front
+    Duplicate
+    RotateCw
+    RotateCcw
+    ResizeHalf
+    ResizeDouble
+    AddCapture
+    PrevCapture
+    NextCapture
+    ToggleSettings
+    CloseSettings
+    SetPrefsTab { tab: u8 }
+    SetField { field: u8, value: str }
+    PrefToggle { field: u8 }
+    PrefCycle { field: u8 }
+    ApplyPrefs
+    ReloadPrefs
+    Tool { tool: Tool }
+    ColorCycle
+    WidthDown
+    WidthUp
+    FillToggle
+    OpacityDown
+    OpacityUp
+    SizeDown
+    SizeUp
+    BgToggle
+    BgMode
+    MarginDown
+    MarginUp
+    RadiusDown
+    RadiusUp
+    ShadowToggle
+    Pointer { phase: u8, x: f32, y: f32, shift: bool }
+    TextInput { text: str }
+    KeyInput { key: ui.KeyIn, shift: bool, opt: bool, ctrl: bool }
+    Url
 }
 
-/// State owned by the single M1 window. `shot` is the raw capture used by the encode core;
-/// `image` is the GPU texture uploaded for display. Both come from the same RGBA buffer.
-struct GuiState {
-    host: u64
-    image: ui.ImageId = ui.ImageId.none()
-    shot: sanguine.Shot = sanguine.Shot { rgba: [], width: 0u32, height: 0u32 }
-    image_w: f32 = 0.0
-    image_h: f32 = 0.0
-    status: str = "Ready. Click Capture Fullscreen or press Cmd+R."
-    capture_start_ns: u64 = 0u64
-    capture_ms: f64 = 0.0
-    pending_display: bool = false
+fn now_ms() -> u64 {
+    std.perf.now_ns() / 1_000_000u64
 }
 
-pub fn elapsed_ms(start_ns: u64, end_ns: u64) -> f64 {
-    if end_ns <= start_ns {
-        return 0.0
+fn sleep_ms(ms: u64) needs { std.sys.Clock } {
+    if ms > 0u64 {
+        std.time.sleep(std.time.millis(ms.to_i64()))
     }
-    (end_ns - start_ns).to_f64() / 1_000_000.0
 }
 
-fn fit_size(w: u32, h: u32) -> (f32, f32) {
-    let wf = w.to_f32()
-    let hf = h.to_f32()
-    if wf <= 0.0 || hf <= 0.0 {
-        return (0.0, 0.0)
+fn backdrop_from_cfg(cfg: sanguine.settings.Config) -> sanguine.Backdrop {
+    sanguine.Backdrop {
+        enabled: cfg.annotation.backdrop_enabled,
+        mode: .Gradient,
+        color: cfg.annotation.backdrop_color.clone(),
+        color2: cfg.annotation.backdrop_color2.clone(),
+        margin: cfg.annotation.backdrop_margin,
+        radius: cfg.annotation.backdrop_radius,
+        shadow: cfg.annotation.backdrop_shadow,
     }
-    let scale_w = 1024.0 / wf
-    let scale_h = 660.0 / hf
-    let scale = if scale_w < scale_h { scale_w } else { scale_h }
-    (wf * scale, hf * scale)
+}
+
+fn carbon_mods(h: sanguine.settings.Hotkey) -> u32 {
+    let m: u32 = 0u32
+    if h.cmd { m |= 0x0100u32 }
+    if h.shift { m |= 0x0200u32 }
+    if h.opt { m |= 0x0800u32 }
+    if h.ctrl { m |= 0x1000u32 }
+    m
+}
+
+fn reg_hotkey(slot: i32, text: str) needs { sanguine.SanguineOs } {
+    match sanguine.settings.parse_hotkey(text) {
+        .Some(h) => {
+            let _ = sanguine.SanguineOs.register_hotkey(slot, h.key_code, carbon_mods(h))
+        },
+        .None => (),
+    }
+}
+
+fn register_hotkeys(s: GuiState) needs { sanguine.SanguineOs } {
+    reg_hotkey(1i32, s.cfg.hotkeys.fullscreen)
+    reg_hotkey(2i32, s.cfg.hotkeys.area)
+    reg_hotkey(3i32, s.cfg.hotkeys.window)
+    reg_hotkey(4i32, s.cfg.hotkeys.scroll)
+}
+
+fn set_main_visible(visible: bool) needs { sanguine.SanguineOs } {
+    let _ = sanguine.SanguineOs.set_main_visible(if visible { 1i32 } else { 0i32 })
+}
+
+fn ensure_worker(mut s: GuiState) -> bool needs { sanguine.SanguineOs } {
+    if s.worker.len() > 0u64 {
+        return true
+    }
+    match sanguine.worker_executable() {
+        .Some(w) => {
+            s.worker = w
+            true
+        },
+        .None => {
+            s.status = "Capture failed: could not prepare the capture worker (is /tmp writable?)."
+            false
+        },
+    }
+}
+
+fn worker_shot(mut s: GuiState, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<sanguine.Shot, sanguine.CaptureError> needs { sanguine.SanguineOs, std.sys.Fs } {
+    if !ensure_worker(mut s) {
+        return .Err(.Failed)
+    }
+    sanguine.worker_capture(s.worker, mode, x, y, w, h)
+}
+
+fn capture_failed_status(mut s: GuiState, err: sanguine.CaptureError, what: str) {
+    match err {
+        .PermissionDenied => {
+            s.status = "${what} capture failed: Screen Recording permission is required. Allow Sanguine (or the launching terminal) in System Settings → Privacy & Security → Screen Recording."
+        },
+        .Failed => {
+            s.status = "${what} capture failed: the screen could not be captured. Check the display and retry."
+        },
+        .NoLastArea => {
+            s.status = "Repeat capture failed: no last area is stored. Capture an area first."
+        },
+    }
+}
+
+fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_ops: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    sync_history_current(mut s)
+    s.base = base
+    s.has_base = true
+    if !keep_ops {
+        s.ops = []
+        s.backdrop = backdrop_from_cfg(s.cfg)
+    }
+    s.selected = -1i64
+    s.editing_text = false
+    s.drag_kind = 0u8
+    after_canvas_change(mut s)
+    push_history(mut s, name.clone())
+}
+
+fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
+    if !ensure_worker(mut s) { return }
+    set_main_visible(false)
+    sleep_ms(60u64)
+    if delay_s > 0u32 {
+        sleep_ms(delay_s.to_u64() * 1000u64)
+    }
+    let shot = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
+        .Ok(sh) => sh,
+        .Err(e) => {
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            capture_failed_status(mut s, e, "Fullscreen")
+            return
+        },
+    }
+    set_main_visible(true)
+    let _ = sanguine.SanguineOs.activate_app()
+    let img = sanguine.shot_to_image(move shot)
+    load_new_document(mut s, img, name, false)
+    s.status = "Captured ${s.base.w}x${s.base.h} px. Tool: Select — pick a tool or edit annotations."
+}
+
+fn do_repeat(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
+    if !ensure_worker(mut s) { return }
+    set_main_visible(false)
+    sleep_ms(80u64)
+    let shot = match sanguine.worker_capture(s.worker, "repeat", 0.0, 0.0, 0.0, 0.0) {
+        .Ok(sh) => sh,
+        .Err(e) => {
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            capture_failed_status(mut s, e, "Repeat")
+            return
+        },
+    }
+    set_main_visible(true)
+    let _ = sanguine.SanguineOs.activate_app()
+    let img = sanguine.shot_to_image(move shot)
+    load_new_document(mut s, img, "Repeat capture", false)
+    s.status = "Repeated last area (${s.base.w}x${s.base.h} px)."
+}
+
+fn crop_shot(move frozen: sanguine.Shot, x: u32, y: u32, w: u32, h: u32) -> sanguine.Shot {
+    let img = sanguine.shot_to_image(move frozen)
+    let cropped = sanguine.crop_image(img, x, y, w, h)
+    sanguine.Shot { rgba: cropped.pixels, width: cropped.w, height: cropped.h }
+}
+
+fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32)> needs { sanguine.SanguineOs } {
+    let meta: [u8; 16] = [0u8; 16]
+    let rc = sanguine.SanguineOs.pick_region(frozen.rgba, frozen.width, frozen.height, mode, mut meta)
+    if rc != 0i32 {
+        return .None
+    }
+    .Some((std.bytes.load_u32_le(meta, 0), std.bytes.load_u32_le(meta, 4), std.bytes.load_u32_le(meta, 8), std.bytes.load_u32_le(meta, 12)))
+}
+
+fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    if !ensure_worker(mut s) { return }
+    set_main_visible(false)
+    sleep_ms(90u64)
+    let frozen = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
+        .Ok(sh) => sh,
+        .Err(e) => {
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            capture_failed_status(mut s, e, "Selection")
+            return
+        },
+    }
+    set_main_visible(true)
+    let picked = pick_rect(frozen, mode)
+    match picked {
+        .None => {
+            set_main_visible(true)
+            s.status = if mode == 1i32 { "Window capture cancelled." } else { "Area capture cancelled." }
+        },
+        .Some(r) => {
+            let fw = frozen.width
+            let fh = frozen.height
+            if r.0 + r.2 > fw || r.1 + r.3 > fh || r.2 == 0u32 || r.3 == 0u32 {
+                set_main_visible(true)
+                s.status = "Capture failed: invalid selection."
+                return
+            }
+            if mode == 0i32 {
+                let _ = sanguine.save_last_area(r.0, r.1, r.2, r.3)
+            }
+            let shot = crop_shot(frozen, r.0, r.1, r.2, r.3)
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            let img = sanguine.shot_to_image(move shot)
+            load_new_document(mut s, img, name, false)
+            s.status = "Captured ${s.base.w}x${s.base.h} px from the screen."
+        },
+    }
+}
+
+fn do_open(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let buf = Vec.zeroed_u8(4096u64)
+    let n = sanguine.SanguineOs.open_panel(mut buf)
+    if n <= 0i64 {
+        if n == 0i64 { s.status = "Open cancelled." } else { s.status = "Open failed: panel error." }
+        return
+    }
+    let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch {
+        _ => {
+            s.status = "Open failed: invalid path."
+            return
+        },
+    }
+    let bytes = std.sys.Fs.read(path) catch {
+        _ => {
+            s.status = "Open failed: could not read ${path}."
+            return
+        },
+    }
+    let img = sanguine.decode_image(bytes) catch {
+        _ => {
+            s.status = "Open failed: ${path} is not a supported image."
+            return
+        },
+    }
+    let name = std.path.file_name_in(std.path.PathFlavor.Posix, path) ?? path.clone()
+    load_new_document(mut s, img, name, false)
+    s.status = "Opened ${path} (${s.base.w}x${s.base.h} px)."
+}
+
+fn do_add_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
+    if !ensure_worker(mut s) { return }
+    set_main_visible(false)
+    sleep_ms(80u64)
+    let shot = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
+        .Ok(sh) => sh,
+        .Err(e) => {
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            capture_failed_status(mut s, e, "Add capture")
+            return
+        },
+    }
+    set_main_visible(true)
+    let _ = sanguine.SanguineOs.activate_app()
+    let img = sanguine.shot_to_image(move shot)
+    if !s.has_base {
+        load_new_document(mut s, img, "Added capture", false)
+    } else {
+        sync_history_current(mut s)
+        append_capture(mut s, img)
+        push_history(mut s, "Added capture")
+    }
+    s.status = "Added capture below the current canvas (${s.base.w}x${s.base.h} px)."
+}
+
+fn load_clipboard_image(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
+    let buf = Vec.zeroed_u8(64u64 * 1024u64 * 1024u64)
+    let n = sanguine.SanguineOs.clipboard_read_png(mut buf)
+    if n <= 0i64 {
+        s.status = "Clipboard load failed: no PNG/TIFF image on the clipboard."
+        return
+    }
+    if n.to_u64() > buf.len() {
+        s.status = "Clipboard load failed: image is too large."
+        return
+    }
+    let bytes = buf.slice(0u64, n.to_u64())
+    let img = sanguine.decode_image(bytes) catch {
+        _ => {
+            s.status = "Clipboard load failed: image could not be decoded."
+            return
+        },
+    }
+    load_new_document(mut s, img, "Clipboard image", false)
+    s.status = "Loaded clipboard image (${s.base.w}x${s.base.h} px)."
+}
+
+fn drop_last_frame(mut frames: Vec<sanguine.ScrollFrame>) -> bool {
+    frames.pop() catch { _ => return false }
+    true
+}
+
+fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
+    if !ensure_worker(mut s) { return }
+    set_main_visible(false)
+    sleep_ms(90u64)
+    let frozen = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
+        .Ok(sh) => sh,
+        .Err(e) => {
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            capture_failed_status(mut s, e, "Scroll")
+            return
+        },
+    }
+    let picked = pick_rect(frozen, 0i32)
+    let rect = match picked {
+        .Some(r) => r,
+        .None => {
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            s.status = "Scroll capture cancelled."
+            return
+        },
+    }
+    if rect.2 < 16u32 || rect.3 < 32u32 {
+        set_main_visible(true)
+        let _ = sanguine.SanguineOs.activate_app()
+        s.status = "Scroll capture: selection is too small."
+        return
+    }
+    let fw = frozen.width
+    let fh = frozen.height
+    if rect.0 + rect.2 > fw || rect.1 + rect.3 > fh {
+        set_main_visible(true)
+        let _ = sanguine.SanguineOs.activate_app()
+        s.status = "Scroll capture: invalid selection."
+        return
+    }
+    let center_x = rect.0.to_f64() + rect.2.to_f64() * 0.5f64
+    let center_y = rect.1.to_f64() + rect.3.to_f64() * 0.5f64
+    let _ = sanguine.SanguineOs.scroll_prepare_px(center_x, center_y, fw.to_f64(), fh.to_f64())
+    sleep_ms(120u64)
+    // First frame after activating the target window.
+    let first_full = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
+        .Ok(sh) => sh,
+        .Err(e) => {
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            capture_failed_status(mut s, e, "Scroll")
+            return
+        },
+    }
+    let first = crop_shot(first_full, rect.0, rect.1, rect.2, rect.3)
+    let last_pixels = first.rgba.clone()
+    let frames: Vec<sanguine.ScrollFrame> = [sanguine.ScrollFrame { w: first.width, h: first.height, pixels: first.rgba }]
+    let overlap = max_u32(min_u32(s.cfg.scroll.overlap_min, rect.3 / 2u32), 2u32)
+    let opt = sanguine.ScrollOptions { max_height: s.cfg.scroll.max_height, min_overlap: overlap }
+    let step_px = max_u32(min_u32(s.cfg.scroll.step_px, rect.3 / 2u32), 16u32)
+    let settle = s.cfg.scroll.settle_ms
+    let step_i = 0u32
+    let stop_reason = "limit"
+    let prev_h = first.height
+    let last_pixels = last_pixels
+    while step_i < 32u32 {
+        let _ = sanguine.SanguineOs.scroll_by_pixels(step_px.to_i32())
+        sleep_ms((settle + 80u32).to_u64())
+        let full = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
+            .Ok(sh) => sh,
+            .Err(_) => {
+                stop_reason = "capture"
+                break
+            },
+        }
+        let frame = crop_shot(full, rect.0, rect.1, rect.2, rect.3)
+        if frame.rgba == last_pixels {
+            stop_reason = "bottom"
+            break
+        }
+        frames.push(sanguine.ScrollFrame { w: frame.width, h: frame.height, pixels: frame.rgba })
+        match sanguine.stitch_vertical(frames, opt) {
+            .Ok(st) => {
+                if st.h <= prev_h {
+                    stop_reason = "bottom"
+                    break
+                }
+                prev_h = st.h
+                if st.h >= s.cfg.scroll.max_height {
+                    stop_reason = "cap"
+                    break
+                }
+            },
+            .Err(_) => {
+                let _ = drop_last_frame(mut frames)
+                stop_reason = "no_overlap"
+                break
+            },
+        }
+        step_i += 1u32
+    }
+    // Capture until identical frames / cap; compute the final stitch.
+    // (The loop above keeps scrolling; we break on no movement or errors.)
+    let result = sanguine.stitch_vertical(frames, opt)
+    set_main_visible(true)
+    let _ = sanguine.SanguineOs.activate_app()
+    match result {
+        .Ok(st) => {
+            let shot = sanguine.Shot { rgba: st.pixels, width: st.w, height: st.h }
+            let img = sanguine.shot_to_image(move shot)
+            load_new_document(mut s, img, "Scroll capture", false)
+            let n = frames.len()
+            if n <= 1u64 {
+                s.status = "Scroll capture finished, but no scrolling was detected (check Accessibility permission for scroll events)."
+            } else if stop_reason == "no_overlap" {
+                s.status = "Scroll capture stopped: the next frame did not overlap (sticky headers or a large scroll step). Stitched ${n} frames → ${s.base.w}x${s.base.h} px."
+            } else if stop_reason == "cap" {
+                s.status = "Scroll capture reached scroll.max_height = ${s.cfg.scroll.max_height} px; stitched ${n} frames → ${s.base.w}x${s.base.h} px."
+            } else {
+                s.status = "Scroll capture stitched ${n} frames → ${s.base.w}x${s.base.h} px."
+            }
+        },
+        .Err(e) => {
+            s.status = "Scroll capture failed: could not stitch frames (${scroll_error_text(e)})."
+        },
+    }
+}
+
+fn scroll_error_text(e: sanguine.ScrollError) -> str {
+    match e {
+        .NoFrames => "no frames"
+        .InvalidOptions => "invalid options"
+        .InvalidDimensions => "invalid dimensions"
+        .InvalidBufferLength => "invalid buffer length"
+        .WidthMismatch => "width mismatch"
+        .NoOverlap => "no overlap between frames"
+    }
+}
+
+// ---- URL actions -------------------------------------------------------------------
+
+fn take_pending_url() -> Option<str> needs { sanguine.SanguineOs } {
+    let buf = Vec.zeroed_u8(8192u64)
+    let n = sanguine.SanguineOs.take_url(mut buf)
+    if n <= 0i64 {
+        return .None
+    }
+    if n.to_u64() > buf.len() {
+        return .None
+    }
+    let u = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch { _ => return .None }
+    .Some(u)
+}
+
+fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+    let url = match take_pending_url() {
+        .Some(u) => u,
+        .None => return,
+    }
+    let req = match sanguine.url.parse_url(url) {
+        .Ok(r) => r,
+        .Err(e) => {
+            s.status = "URL error: ${sanguine.url.UrlError.describe(e)}"
+            return
+        },
+    }
+    let then = req.then.clone()
+    match req.action {
+        .GrabFullscreen => do_fullscreen(mut s, 0u32, "URL fullscreen"),
+        .GrabArea => do_selection_capture(mut s, 0i32, "URL area"),
+        .GrabWindow => do_selection_capture(mut s, 1i32, "URL window"),
+        .GrabScrolling => do_scroll_capture(mut s),
+        .GrabDelayed { seconds } => {
+            let d = match seconds { .Some(v) => v, .None => s.cfg.general.delay_seconds }
+            do_fullscreen(mut s, d, "URL delayed capture")
+        },
+        .GrabRepeat => do_repeat(mut s),
+        .GrabAppend => do_add_capture(mut s),
+        .Ocr => {
+            let _ = ocr_current(mut s)
+        },
+        .Show => {
+            s.screen = 0u8
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            s.status = "Sanguine is ready."
+        },
+        .Settings => {
+            s.screen = 1u8
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            s.status = "Preferences opened from URL."
+        },
+        .LoadClipboard => {
+            load_clipboard_image(mut s)
+            s.screen = 0u8
+        },
+    }
+    if req.action is .Ocr {
+        let _ = then
+        set_main_visible(true)
+        let _ = sanguine.SanguineOs.activate_app()
+        return
+    }
+    if req.action is .Settings {
+        let _ = then
+        s.screen = 1u8
+        s.prefs_tab = 0u8
+        set_main_visible(true)
+        let _ = sanguine.SanguineOs.activate_app()
+        return
+    }
+    if req.action is .Show {
+        let _ = then
+        s.screen = 0u8
+        set_main_visible(true)
+        let _ = sanguine.SanguineOs.activate_app()
+        return
+    }
+    // Apply then= actions. `edit` means keep/show the editor.
+    let edit_seen = false
+    let n = then.len()
+    let i: u64 = 0u64
+    while i < n {
+        match then[i] {
+            .Copy => { let _ = copy_current(mut s) }
+            .Save => { let _ = save_default(mut s) }
+            .Pin => { let _ = pin_current(mut s) }
+            .Edit => { edit_seen = true }
+        }
+        i += 1u64
+    }
+    if n == 0u64 || edit_seen {
+        s.screen = 0u8
+        set_main_visible(true)
+        let _ = sanguine.SanguineOs.activate_app()
+    } else {
+        set_main_visible(false)
+    }
+}
+
+// ---- Clipboard text copy (OCR/color picker) ----------------------------------------
+
+fn copy_text(text: str) -> bool needs { sanguine.SanguineOs } {
+    let b = std.bytes.of_str(text)
+    sanguine.SanguineOs.clipboard_set_text(b) == 0i32
+}
+
+// ---- Pointer / text / key editing --------------------------------------------------
+
+fn to_output(s: GuiState, x: f32, y: f32) -> (f64, f64) {
+    if s.view_w <= 0.0f32 || s.view_h <= 0.0f32 {
+        return (0.0f64, 0.0f64)
+    }
+    (x.to_f64() * s.out_w.to_f64() / s.view_w.to_f64(), y.to_f64() * s.out_h.to_f64() / s.view_h.to_f64())
+}
+
+fn to_base(s: GuiState, ox: f64, oy: f64) -> (f64, f64) {
+    (ox - s.margin.to_f64(), oy - s.margin.to_f64())
+}
+
+fn op_hit(op: sanguine.AnnOp, bx: f64, by: f64, pad: f64) -> bool {
+    let b = sanguine.bounds(op)
+    if op.kind is .Picker {
+        return (bx - b.0).abs() <= pad && (by - b.1).abs() <= pad
+    }
+    bx >= b.0 - pad && bx <= b.0 + b.2 + pad && by >= b.1 - pad && by <= b.1 + b.3 + pad
+}
+
+fn hit_test(s: GuiState, bx: f64, by: f64) -> i64 {
+    let i = s.ops.len()
+    while i > 0u64 {
+        i -= 1u64
+        if op_hit(s.ops[i], bx, by, 10.0f64) {
+            return i.to_i64()
+        }
+    }
+    -1i64
+}
+
+fn default_op_for(s: GuiState, tool: Tool, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = s.cfg.annotation
+    let color = ann.color.clone()
+    let fill = if ann.fill { sanguine.format_color(sanguine.with_alpha(sanguine.parse_color(color) ?? 0xff3b30ffu32, 0x55u8), true) } else { "".clone() }
+    match tool {
+        .Rect => sanguine.AnnOp { kind: .Rect, x, y, w: 0.0, h: 0.0, color, fill, width: ann.width, opacity: ann.opacity },
+        .Ellipse => sanguine.AnnOp { kind: .Ellipse, x, y, w: 0.0, h: 0.0, color, fill, width: ann.width, opacity: ann.opacity },
+        .Line => sanguine.AnnOp { kind: .Line, x, y, w: 0.0, h: 0.0, color, width: ann.width, opacity: ann.opacity },
+        .Arrow => sanguine.AnnOp { kind: .Arrow, x, y, w: 0.0, h: 0.0, color, width: ann.width, opacity: ann.opacity },
+        .Text => sanguine.AnnOp { kind: .Text, x, y, w: 0.0, h: 0.0, color, font_size: ann.font_size.to_f64(), opacity: ann.opacity },
+        .Highlight => sanguine.AnnOp { kind: .Highlight, x, y, w: 0.0, h: 0.0, color: ann.highlighter_color.clone(), opacity: ann.highlighter_opacity },
+        .Freehand => sanguine.AnnOp { kind: .Freehand, x, y, color, width: ann.width, opacity: ann.opacity, points: [sanguine.Pt { x, y }] },
+        .Spotlight => sanguine.AnnOp { kind: .Spotlight, x, y, w: 0.0, h: 0.0, color: "#000000".clone(), opacity: ann.spotlight_opacity },
+        .Blur => sanguine.AnnOp { kind: .Blur, x, y, w: 0.0, h: 0.0, radius: ann.blur_radius.to_f64() },
+        .Pixelate => sanguine.AnnOp { kind: .Pixelate, x, y, w: 0.0, h: 0.0, block: ann.pixelate_block.to_f64() },
+        .Ruler => sanguine.AnnOp { kind: .Ruler, x, y, w: 0.0, h: 0.0, color: ann.ruler_color.clone(), width: ann.width, font_size: ann.font_size.to_f64(), opacity: ann.opacity },
+        .Magnifier => sanguine.AnnOp { kind: .Magnifier, x, y, w: 0.0, h: 0.0, color, width: 3.0, opacity: ann.opacity, src_x: x, src_y: y, zoom: 2.0 },
+        .Overlay => sanguine.AnnOp { kind: .Overlay, x, y, w: 0.0, h: 0.0, src: "".clone(), opacity: ann.opacity },
+        .Select | .Picker | .Crop => sanguine.AnnOp { kind: .Rect, x, y },
+    }
+}
+
+fn update_text_bounds(mut op: sanguine.AnnOp) needs { sanguine.SanguineOs } {
+    let (w, h) = sanguine.measure_text(op.text, op.font_size)
+    op.w = w
+    op.h = h
+}
+
+fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
+        return
+    }
+    let old = s.ops[idx].text.clone()
+    s.ops[idx].text = "${old}${text}"
+    update_text_bounds(mut s.ops[idx])
+    refresh(mut s)
+}
+
+fn backspace_text(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
+        return
+    }
+    let old = s.ops[idx].text.clone()
+    if old.len() == 0u64 {
+        return
+    }
+    let cut = std.text.floor_char_boundary(old, old.len() - 1u64)
+    s.ops[idx].text = old[0u64..cut].clone()
+    update_text_bounds(mut s.ops[idx])
+    refresh(mut s)
+}
+
+fn delete_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => {
+        s.status = "Nothing selected."
+        return
+    } }
+    begin_undo(mut s)
+    s.ops.remove(idx) catch { _ => return }
+    s.selected = -1i64
+    s.editing_text = false
+    s.drag_kind = 0u8
+    refresh(mut s)
+    s.status = "Deleted annotation."
+}
+
+fn bring_front(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    if idx + 1u64 >= s.ops.len() {
+        return
+    }
+    begin_undo(mut s)
+    let op = s.ops[idx].clone()
+    s.ops.remove(idx) catch { _ => return }
+    s.ops.push(op)
+    s.selected = s.ops.len().to_i64() - 1i64
+    refresh(mut s)
+    s.status = "Brought annotation to front."
+}
+
+fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    begin_undo(mut s)
+    let op = sanguine.translate(s.ops[idx].clone(), 16.0f64, 16.0f64)
+    s.ops.push(op)
+    s.selected = s.ops.len().to_i64() - 1i64
+    refresh(mut s)
+    s.status = "Duplicated annotation."
+}
+
+fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base {
+        return
+    }
+    if phase == 3u8 {
+        if s.drag_kind == 1u8 {
+            s.ops.pop() catch { _ => return }
+            s.undo_stack.pop() catch { _ => return }
+            s.selected = -1i64
+        } else if s.drag_kind == 2u8 || s.drag_kind == 3u8 {
+            s.ops = s.drag_undo_ops.clone()
+            s.undo_stack.pop() catch { _ => return }
+        }
+        s.drag_kind = 0u8
+        s.status = "Drag cancelled."
+        refresh(mut s)
+        return
+    }
+    let (ox, oy) = to_output(s, x, y)
+    let (bx, by) = to_base(s, ox, oy)
+    if phase == 0u8 {
+        // down
+        if s.editing_text {
+            s.editing_text = false
+        }
+        // Resize handle of the selected annotation (bottom-right).
+        if s.selected >= 0i64 {
+            let idx = s.selected.to_u64()
+            if idx < s.ops.len() {
+                let b = sanguine.bounds(s.ops[idx])
+                let hx = s.margin.to_f64() + b.0 + b.2
+                let hy = s.margin.to_f64() + b.1 + b.3
+                if (ox - hx).abs() <= 22.0f64 && (oy - hy).abs() <= 22.0f64 {
+                    begin_undo(mut s)
+                    s.drag_kind = 3u8
+                    s.drag_index = idx
+                    s.drag_start_op = s.ops[idx].clone()
+                    s.drag_start_x = bx
+                    s.drag_start_y = by
+                    s.editing_text = false
+                    return
+                }
+            }
+        }
+        if s.tool is .Select {
+            let hit = hit_test(s, bx, by)
+            if hit >= 0i64 {
+                let idx = hit.to_u64()
+                begin_undo(mut s)
+                s.selected = hit
+                s.drag_kind = 2u8
+                s.drag_index = idx
+                s.drag_start_op = s.ops[idx].clone()
+                s.drag_start_x = bx
+                s.drag_start_y = by
+                s.editing_text = false
+                refresh(mut s)
+                s.status = "Selected ${tool_name(s.tool)} annotation (drag to move, corner handle to resize)."
+            } else {
+                s.selected = -1i64
+                s.editing_text = false
+                s.drag_kind = 0u8
+                refresh(mut s)
+                s.status = "Tool: Select."
+            }
+            return
+        }
+        if s.tool is .Picker {
+            let bi_x = bx.round().to_i64()
+            let bi_y = by.round().to_i64()
+            if bi_x >= 0i64 && bi_y >= 0i64 && bi_x < s.base.w.to_i64() && bi_y < s.base.h.to_i64() {
+                let i = (bi_y.to_u64() * s.base.w.to_u64() + bi_x.to_u64()) * 4u64
+                let rgba = (s.base.pixels[i].to_u32() << 24u32) | (s.base.pixels[i + 1u64].to_u32() << 16u32) | (s.base.pixels[i + 2u64].to_u32() << 8u32) | s.base.pixels[i + 3u64].to_u32()
+                let hex = sanguine.format_color(rgba, false)
+                s.cfg.annotation.color = hex.clone()
+                s.cfg_dirty = true
+                let _ = copy_text(hex.clone())
+                s.status = "Picked ${hex} (copied to clipboard; default annotation colour updated)."
+            } else {
+                s.status = "Picker: click inside the image."
+            }
+            return
+        }
+        if s.tool is .Crop {
+            s.selected = -1i64
+            s.editing_text = false
+            s.drag_kind = 4u8
+            s.drag_start_x = bx
+            s.drag_start_y = by
+            s.status = "Crop: drag a rectangle, then release."
+            return
+        }
+        if s.tool is .Text {
+            begin_undo(mut s)
+            let op = default_op_for(s, .Text, bx, by)
+            s.ops.push(op)
+            let idx = s.ops.len() - 1u64
+            s.selected = idx.to_i64()
+            s.editing_text = true
+            s.drag_kind = 0u8
+            refresh(mut s)
+            s.status = "Text: type (Enter = newline, Esc = finish)."
+            return
+        }
+        // Shape-creating tools.
+        begin_undo(mut s)
+        let op = default_op_for(s, s.tool, bx, by)
+        s.ops.push(op)
+        let idx = s.ops.len() - 1u64
+        s.selected = idx.to_i64()
+        s.drag_index = idx
+        s.drag_start_op = s.ops[idx].clone()
+        s.drag_kind = 1u8
+        s.drag_start_x = bx
+        s.drag_start_y = by
+        s.editing_text = false
+        refresh(mut s)
+        s.status = "Drawing ${tool_name(s.tool)}: drag to size."
+        return
+    }
+    if phase == 1u8 {
+        // move
+        if s.drag_kind == 1u8 {
+            let idx = s.drag_index
+            if idx >= s.ops.len() { return }
+            let kind = s.ops[idx].kind
+            if kind is .Freehand {
+                let pts = s.ops[idx].points.len()
+                if pts == 0u64 || (s.ops[idx].points[pts - 1u64].x - bx).abs() + (s.ops[idx].points[pts - 1u64].y - by).abs() > 1.5f64 {
+                    s.ops[idx].points.push(sanguine.Pt { x: bx, y: by })
+                    refresh(mut s)
+                }
+                return
+            }
+            if kind is .Line || kind is .Arrow || kind is .Ruler {
+                s.ops[idx].x = s.drag_start_x
+                s.ops[idx].y = s.drag_start_y
+                s.ops[idx].w = bx - s.drag_start_x
+                s.ops[idx].h = by - s.drag_start_y
+            } else {
+                let x0 = s.drag_start_x.min(bx)
+                let y0 = s.drag_start_y.min(by)
+                s.ops[idx].x = x0
+                s.ops[idx].y = y0
+                s.ops[idx].w = (bx - s.drag_start_x).abs()
+                s.ops[idx].h = (by - s.drag_start_y).abs()
+            }
+            refresh(mut s)
+            s.status = "${tool_name(s.tool)}: ${s.ops[idx].w.round().to_u64()} × ${s.ops[idx].h.round().to_u64()} px"
+            return
+        }
+        if s.drag_kind == 4u8 {
+            let x0 = s.drag_start_x.min(bx)
+            let y0 = s.drag_start_y.min(by)
+            s.status = "Crop: ${(bx - s.drag_start_x).abs().round().to_u64()} × ${(by - s.drag_start_y).abs().round().to_u64()} px"
+            return
+        }
+        if s.drag_kind == 2u8 {
+            let idx = s.drag_index
+            if idx >= s.ops.len() { return }
+            let dx = bx - s.drag_start_x
+            let dy = by - s.drag_start_y
+            s.ops[idx] = sanguine.translate(s.drag_start_op.clone(), dx, dy)
+            refresh(mut s)
+            s.status = "Moved annotation by ${dx.round().to_i64()}, ${dy.round().to_i64()} px."
+            return
+        }
+        if s.drag_kind == 3u8 {
+            let idx = s.drag_index
+            if idx >= s.ops.len() { return }
+            let b = sanguine.bounds(s.drag_start_op.clone())
+            let nw = (bx - b.0).max(4.0f64)
+            let nh = (by - b.1).max(4.0f64)
+            s.ops[idx] = sanguine.resize_op(s.drag_start_op.clone(), b.0, b.1, b.2, b.3, b.0, b.1, nw, nh)
+            refresh(mut s)
+            s.status = "Resized annotation to ${nw.round().to_u64()} × ${nh.round().to_u64()} px."
+            return
+        }
+        return
+    }
+    if phase == 2u8 {
+        // up
+        if s.drag_kind == 1u8 {
+            let idx = s.drag_index
+            if idx < s.ops.len() {
+                let b = sanguine.bounds(s.ops[idx])
+                let too_small = if s.ops[idx].kind is .Line || s.ops[idx].kind is .Arrow || s.ops[idx].kind is .Ruler {
+                    b.2.abs() + b.3.abs() < 2.0f64
+                } else if s.ops[idx].kind is .Freehand {
+                    s.ops[idx].points.len() < 2u64
+                } else {
+                    b.2 < 2.0f64 || b.3 < 2.0f64
+                }
+                if too_small {
+                    s.ops.remove(idx) catch { _ => return }
+                    s.undo_stack.pop() catch { _ => return }
+                    s.selected = -1i64
+                }
+                refresh(mut s)
+            }
+            s.drag_kind = 0u8
+            s.status = "${tool_name(s.tool)} annotation added."
+            return
+        }
+        if s.drag_kind == 4u8 {
+            let x0 = s.drag_start_x.min(bx)
+            let y0 = s.drag_start_y.min(by)
+            let w = (bx - s.drag_start_x).abs()
+            let h = (by - s.drag_start_y).abs()
+            s.drag_kind = 0u8
+            if w >= 4.0f64 && h >= 4.0f64 {
+                crop_canvas(mut s, x0, y0, w, h)
+            } else {
+                s.status = "Crop cancelled: drag a larger rectangle."
+            }
+            return
+        }
+        if s.drag_kind == 2u8 {
+            s.drag_kind = 0u8
+            s.status = "Moved annotation."
+            return
+        }
+        if s.drag_kind == 3u8 {
+            s.drag_kind = 0u8
+            s.status = "Resized annotation."
+            return
+        }
+    }
+}
+
+fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if s.editing_text {
+        match key {
+            .Space => append_char(mut s, " "),
+            .Enter => append_char(mut s, "\n"),
+            .Backspace => backspace_text(mut s),
+            .Escape => {
+                s.editing_text = false
+                s.status = "Finished text (Enter = newline)."
+            },
+            _ => (),
+        }
+        return
+    }
+    match key {
+        .Escape => {
+            s.selected = -1i64
+            s.tool = .Select
+            s.status = "Tool: Select."
+            refresh(mut s)
+        },
+        .Backspace | .Delete => delete_selected(mut s),
+        .Left => nudge_selected(mut s, if shift { -10.0 } else { -1.0 }, 0.0),
+        .Right => nudge_selected(mut s, if shift { 10.0 } else { 1.0 }, 0.0),
+        .Up => nudge_selected(mut s, 0.0, if shift { -10.0 } else { -1.0 }),
+        .Down => nudge_selected(mut s, 0.0, if shift { 10.0 } else { 1.0 }),
+        _ => (),
+    }
+}
+
+fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    begin_undo(mut s)
+    s.ops[idx] = sanguine.translate(s.ops[idx].clone(), dx, dy)
+    refresh(mut s)
+    s.status = "Nudged annotation by ${dx.to_i64()}, ${dy.to_i64()} px."
+}
+
+// ---- Properties and Preferences ----------------------------------------------------
+
+fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
+    match selected_index(s) {
+        .Some(idx) => {
+            if idx >= s.ops.len() { return }
+            begin_undo(mut s)
+            match which {
+                0u8 => { // color cycle
+                    let next = if up { cycle_color(s.ops[idx].color.clone(), false) } else { cycle_color(s.ops[idx].color.clone(), true) }
+                    s.ops[idx].color = next.clone()
+                    if s.ops[idx].fill.len() > 0u64 {
+                        let c = sanguine.parse_color(next) ?? 0xff3b30ffu32
+                        s.ops[idx].fill = sanguine.format_color(sanguine.with_alpha(c, 0x55u8), true)
+                    }
+                },
+                1u8 => s.ops[idx].width = width_cycle(s.ops[idx].width, up),
+                2u8 => s.ops[idx].opacity = opacity_cycle(s.ops[idx].opacity, up),
+                3u8 => {
+                    if s.ops[idx].kind is .Text || s.ops[idx].kind is .Ruler {
+                        s.ops[idx].font_size = font_cycle(s.ops[idx].font_size, up)
+                        if s.ops[idx].kind is .Text { update_text_bounds(mut s.ops[idx]) }
+                    }
+                },
+                _ => (),
+            }
+            refresh(mut s)
+            s.status = "Updated selected annotation."
+        },
+        .None => {
+            if up {
+                match which {
+                    0u8 => s.cfg.annotation.color = cycle_color(s.cfg.annotation.color.clone(), false),
+                    1u8 => s.cfg.annotation.width = width_cycle(s.cfg.annotation.width, true),
+                    2u8 => s.cfg.annotation.opacity = opacity_cycle(s.cfg.annotation.opacity, true),
+                    3u8 => s.cfg.annotation.font_size = font_cycle(s.cfg.annotation.font_size.to_f64(), true).to_u32(),
+                    _ => (),
+                }
+            } else {
+                match which {
+                    0u8 => s.cfg.annotation.color = cycle_color(s.cfg.annotation.color.clone(), true),
+                    1u8 => s.cfg.annotation.width = width_cycle(s.cfg.annotation.width, false),
+                    2u8 => s.cfg.annotation.opacity = opacity_cycle(s.cfg.annotation.opacity, false),
+                    3u8 => s.cfg.annotation.font_size = font_cycle(s.cfg.annotation.font_size.to_f64(), false).to_u32(),
+                    _ => (),
+                }
+            }
+            s.cfg_dirty = true
+            s.status = "Updated default annotation style (Apply & Save in Preferences to persist)."
+        },
+    }
+}
+
+fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    match selected_index(s) {
+        .Some(idx) => {
+            if idx >= s.ops.len() { return }
+            begin_undo(mut s)
+            if s.ops[idx].fill.len() > 0u64 {
+                s.ops[idx].fill = ""
+            } else {
+                let c = sanguine.parse_color(s.ops[idx].color.clone()) ?? 0xff3b30ffu32
+                s.ops[idx].fill = sanguine.format_color(sanguine.with_alpha(c, 0x55u8), true)
+            }
+            refresh(mut s)
+            s.status = "Toggled fill on selected annotation."
+        },
+        .None => {
+            s.cfg.annotation.fill = !s.cfg.annotation.fill
+            s.cfg_dirty = true
+            s.status = "Toggled default fill (Apply & Save in Preferences to persist)."
+        },
+    }
+}
+
+fn pref_key(field: u8) -> Option<str> {
+    match field {
+        0u8 => .Some("save.dir")
+        1u8 => .Some("save.template")
+        2u8 => .Some("hotkeys.fullscreen")
+        3u8 => .Some("hotkeys.area")
+        4u8 => .Some("hotkeys.window")
+        5u8 => .Some("hotkeys.scroll")
+        _ => .None,
+    }
+}
+
+fn set_pref_field(mut s: GuiState, field: u8, value: str) {
+    let key = match pref_key(field) {
+        .Some(k) => k,
+        .None => return,
+    }
+    if sanguine.settings.set_value(mut s.cfg, key.clone(), value.clone()) {
+        s.cfg_dirty = true
+        s.status = "Setting updated: ${key}. Click Apply & Save."
+    } else {
+        s.status = "Invalid value for ${key}: '${value}'."
+    }
+}
+
+fn toggle_pref(mut s: GuiState, field: u8) {
+    match field {
+        10u8 => s.cfg.general.after_capture_show = !s.cfg.general.after_capture_show,
+        11u8 => s.cfg.general.after_capture_copy = !s.cfg.general.after_capture_copy,
+        12u8 => s.cfg.general.after_capture_save = !s.cfg.general.after_capture_save,
+        13u8 => s.cfg.general.hide_preview = !s.cfg.general.hide_preview,
+        14u8 => s.cfg.general.ocr_strip_newlines = !s.cfg.general.ocr_strip_newlines,
+        15u8 => s.cfg.save.retina_1x = !s.cfg.save.retina_1x,
+        16u8 => s.cfg.annotation.fill = !s.cfg.annotation.fill,
+        17u8 => s.cfg.annotation.backdrop_enabled = !s.cfg.annotation.backdrop_enabled,
+        18u8 => s.cfg.annotation.backdrop_shadow = !s.cfg.annotation.backdrop_shadow,
+        _ => return,
+    }
+    s.cfg_dirty = true
+    s.status = "Setting toggled. Click Apply & Save."
+}
+
+fn cycle_u32(v: u32, vals: [u32; 6], n: u64, up: bool) -> u32 {
+    let i: u64 = 0u64
+    while i < n {
+        if vals[i] == v {
+            if up { return vals[min_u64(i + 1u64, n - 1u64)] }
+            return vals[if i == 0u64 { 0u64 } else { i - 1u64 }]
+        }
+        i += 1u64
+    }
+    vals[0u64]
+}
+
+fn cycle_f64s(v: f64, vals: [f64; 6], n: u64, up: bool) -> f64 {
+    let i: u64 = 0u64
+    while i < n {
+        if (vals[i] - v).abs() < 0.02f64 {
+            if up { return vals[min_u64(i + 1u64, n - 1u64)] }
+            return vals[if i == 0u64 { 0u64 } else { i - 1u64 }]
+        }
+        i += 1u64
+    }
+    vals[0u64]
+}
+
+fn cycle_pref(mut s: GuiState, field: u8) {
+    match field {
+        20u8 => {
+            s.cfg.save.format = if s.cfg.save.format == "png" { "jpeg".clone() } else if s.cfg.save.format == "jpeg" { "webp".clone() } else { "png".clone() }
+        },
+        21u8 => s.cfg.save.jpeg_quality = cycle_u32(s.cfg.save.jpeg_quality, [70u32, 80u32, 85u32, 90u32, 95u32, 100u32], 6u64, true),
+        22u8 => s.cfg.general.delay_seconds = cycle_u32(s.cfg.general.delay_seconds, [1u32, 3u32, 5u32, 10u32, 15u32, 30u32], 6u64, true),
+        23u8 => s.cfg.scroll.max_height = cycle_u32(s.cfg.scroll.max_height, [10000u32, 20000u32, 30000u32, 50000u32, 80000u32, 100000u32], 6u64, true),
+        24u8 => s.cfg.scroll.step_px = cycle_u32(s.cfg.scroll.step_px, [200u32, 300u32, 400u32, 600u32, 800u32, 1000u32], 6u64, true),
+        25u8 => s.cfg.scroll.settle_ms = cycle_u32(s.cfg.scroll.settle_ms, [50u32, 100u32, 150u32, 250u32, 400u32, 600u32], 6u64, true),
+        26u8 => s.cfg.scroll.overlap_min = cycle_u32(s.cfg.scroll.overlap_min, [8u32, 16u32, 24u32, 32u32, 48u32, 64u32], 6u64, true),
+        27u8 => s.cfg.annotation.color = cycle_color(s.cfg.annotation.color.clone(), false),
+        29u8 => s.cfg.annotation.width = cycle_f64s(s.cfg.annotation.width, [2.0, 4.0, 6.0, 8.0, 12.0, 16.0], 6u64, true),
+        30u8 => s.cfg.annotation.opacity = cycle_f64s(s.cfg.annotation.opacity, [0.2, 0.4, 0.6, 0.8, 1.0, 1.0], 5u64, true),
+        31u8 => s.cfg.annotation.font_size = cycle_f64s(s.cfg.annotation.font_size.to_f64(), [16.0, 24.0, 32.0, 40.0, 48.0, 64.0], 6u64, true).to_u32(),
+        32u8 => s.cfg.annotation.highlighter_color = cycle_color(s.cfg.annotation.highlighter_color.clone(), false),
+        33u8 => s.cfg.annotation.highlighter_opacity = cycle_f64s(s.cfg.annotation.highlighter_opacity, [0.2, 0.3, 0.4, 0.5, 0.6, 0.8], 6u64, true),
+        34u8 => s.cfg.annotation.spotlight_opacity = cycle_f64s(s.cfg.annotation.spotlight_opacity, [0.3, 0.4, 0.55, 0.7, 0.8, 0.9], 6u64, true),
+        35u8 => s.cfg.annotation.blur_radius = cycle_u32(s.cfg.annotation.blur_radius, [4u32, 8u32, 12u32, 16u32, 24u32, 32u32], 6u64, true),
+        36u8 => s.cfg.annotation.pixelate_block = cycle_u32(s.cfg.annotation.pixelate_block, [6u32, 8u32, 12u32, 16u32, 24u32, 32u32], 6u64, true),
+        37u8 => s.cfg.annotation.ruler_color = cycle_color(s.cfg.annotation.ruler_color.clone(), false),
+        38u8 => s.cfg.annotation.backdrop_color = cycle_color(s.cfg.annotation.backdrop_color.clone(), false),
+        39u8 => s.cfg.annotation.backdrop_color2 = cycle_color(s.cfg.annotation.backdrop_color2.clone(), false),
+        40u8 => s.cfg.annotation.backdrop_margin = cycle_u32(s.cfg.annotation.backdrop_margin, [0u32, 16u32, 24u32, 32u32, 48u32, 64u32], 6u64, true),
+        41u8 => s.cfg.annotation.backdrop_radius = cycle_u32(s.cfg.annotation.backdrop_radius, [0u32, 8u32, 16u32, 24u32, 32u32, 48u32], 6u64, true),
+        _ => return,
+    }
+    s.cfg_dirty = true
+    s.status = "Setting changed. Click Apply & Save."
+}
+
+fn apply_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, sanguine.SanguineOs } {
+    if sanguine.settings.save_config(s.cfg) {
+        s.cfg_dirty = false
+        register_hotkeys(s)
+        s.status = "Settings saved to ${s.cfg_path}; hotkeys re-registered."
+    } else {
+        s.status = "Could not write settings file ${s.cfg_path}."
+    }
+}
+
+fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, sanguine.SanguineOs } {
+    match sanguine.settings.try_load_config() {
+        .Ok(c) => {
+            s.cfg = c
+            s.cfg_dirty = false
+            register_hotkeys(s)
+            s.status = "Settings reloaded from ${s.cfg_path}."
+        },
+        .Err(e) => {
+            s.status = "Reload failed: ${sanguine.settings.ConfigError.describe(e)}"
+        },
+    }
+}
+
+fn backdrop_toggle(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base { return }
+    s.backdrop.enabled = !s.backdrop.enabled
+    if s.backdrop.enabled && s.backdrop.margin == 0u32 {
+        s.backdrop.margin = 24u32
+    }
+    refresh(mut s)
+    s.status = if s.backdrop.enabled { "sanguine.Backdrop enabled." } else { "sanguine.Backdrop disabled." }
+}
+
+fn backdrop_mode(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base { return }
+    s.backdrop.mode = if s.backdrop.mode is .Gradient { .Solid } else { .Gradient }
+    refresh(mut s)
+    s.status = if s.backdrop.mode is .Gradient { "sanguine.Backdrop: gradient." } else { "sanguine.Backdrop: solid." }
+}
+
+fn backdrop_margin(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base { return }
+    let m = s.backdrop.margin.to_i64() + (if up { 8i64 } else { -8i64 })
+    s.backdrop.margin = clamp_i(m, 0i64, 500i64).to_u32()
+    refresh(mut s)
+    s.status = "sanguine.Backdrop margin: ${s.backdrop.margin} px."
+}
+
+fn backdrop_radius(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base { return }
+    let r = s.backdrop.radius.to_i64() + (if up { 4i64 } else { -4i64 })
+    s.backdrop.radius = clamp_i(r, 0i64, 200i64).to_u32()
+    refresh(mut s)
+    s.status = "sanguine.Backdrop radius: ${s.backdrop.radius} px."
+}
+
+fn backdrop_shadow(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base { return }
+    s.backdrop.shadow = !s.backdrop.shadow
+    refresh(mut s)
+    s.status = if s.backdrop.shadow { "sanguine.Backdrop shadow on." } else { "sanguine.Backdrop shadow off." }
+}
+
+// ---- Message dispatch --------------------------------------------------------------
+
+fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    if s.cfg.general.after_capture_copy {
+        let _ = copy_current(mut s)
+    }
+    if s.cfg.general.after_capture_save {
+        let _ = save_default(mut s)
+    }
+    if s.cfg.general.hide_preview || !s.cfg.general.after_capture_show {
+        set_main_visible(false)
+    }
+}
+
+fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    match move msg {
+        .Capture => {
+            do_fullscreen(mut s, 0u32, "Fullscreen capture")
+            apply_after_capture(mut s)
+        },
+        .Area => {
+            do_selection_capture(mut s, 0i32, "Area capture")
+            apply_after_capture(mut s)
+        },
+        .Window => {
+            do_selection_capture(mut s, 1i32, "Window capture")
+            apply_after_capture(mut s)
+        },
+        .Scroll => {
+            do_scroll_capture(mut s)
+            apply_after_capture(mut s)
+        },
+        .Delayed => {
+            let d = s.cfg.general.delay_seconds
+            do_fullscreen(mut s, d, "Delayed capture")
+            apply_after_capture(mut s)
+        },
+        .Repeat => {
+            do_repeat(mut s)
+            apply_after_capture(mut s)
+        },
+        .Save => { let _ = save_default(mut s) },
+        .SaveAs => { let _ = save_as(mut s) },
+        .Copy => { let _ = copy_current(mut s) },
+        .Pin => { let _ = pin_current(mut s) },
+        .Ocr => { let _ = ocr_current(mut s) },
+        .Open => do_open(mut s),
+        .Undo => undo(mut s),
+        .Redo => redo(mut s),
+        .Delete => delete_selected(mut s),
+        .Front => bring_front(mut s),
+        .Duplicate => duplicate_selected(mut s),
+        .RotateCw => rotate_canvas(mut s, true),
+        .RotateCcw => rotate_canvas(mut s, false),
+        .ResizeHalf => resize_canvas(mut s, 0.5f64),
+        .ResizeDouble => resize_canvas(mut s, 2.0f64),
+        .AddCapture => do_add_capture(mut s),
+        .PrevCapture => prev_history(mut s),
+        .NextCapture => next_history(mut s),
+        .ToggleSettings => {
+            s.screen = 1u8
+            s.prefs_tab = 0u8
+            s.status = "Preferences. Apply & Save writes ${s.cfg_path}."
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+        },
+        .CloseSettings => {
+            s.screen = 0u8
+            s.status = "Back in the editor."
+        },
+        .SetPrefsTab { tab } => {
+            if tab <= 3u8 {
+                s.prefs_tab = tab
+            }
+        },
+        .SetField { field, value } => set_pref_field(mut s, field, value),
+        .PrefToggle { field } => toggle_pref(mut s, field),
+        .PrefCycle { field } => cycle_pref(mut s, field),
+        .ApplyPrefs => apply_prefs(mut s),
+        .ReloadPrefs => reload_prefs(mut s),
+        .Tool { tool } => {
+            s.tool = tool
+            s.editing_text = false
+            if !(tool is .Select) {
+                s.selected = -1i64
+                s.drag_kind = 0u8
+                refresh(mut s)
+            }
+            s.status = "Tool: ${tool_name(tool)}. ${tool_hint(tool)}"
+        },
+        .ColorCycle => mutate_selected_or_default(mut s, 0u8, true, 0.0f64),
+        .WidthDown => mutate_selected_or_default(mut s, 1u8, false, 0.0f64),
+        .WidthUp => mutate_selected_or_default(mut s, 1u8, true, 0.0f64),
+        .FillToggle => toggle_fill(mut s),
+        .OpacityDown => mutate_selected_or_default(mut s, 2u8, false, 0.0f64),
+        .OpacityUp => mutate_selected_or_default(mut s, 2u8, true, 0.0f64),
+        .SizeDown => mutate_selected_or_default(mut s, 3u8, false, 0.0f64),
+        .SizeUp => mutate_selected_or_default(mut s, 3u8, true, 0.0f64),
+        .BgToggle => backdrop_toggle(mut s),
+        .BgMode => backdrop_mode(mut s),
+        .MarginDown => backdrop_margin(mut s, false),
+        .MarginUp => backdrop_margin(mut s, true),
+        .RadiusDown => backdrop_radius(mut s, false),
+        .RadiusUp => backdrop_radius(mut s, true),
+        .ShadowToggle => backdrop_shadow(mut s),
+        .Pointer { phase, x, y, shift } => pointer_event(mut s, phase, x, y, shift),
+        .TextInput { text } => {
+            if s.editing_text {
+                append_char(mut s, text)
+            }
+        },
+        .KeyInput { key, shift, opt, ctrl } => key_event(mut s, key, shift),
+        .Url => handle_url(mut s),
+    }
+}
+
+fn tool_hint(t: Tool) -> str {
+    match t {
+        .Select => "Click an annotation to select; drag to move; drag its corner handle to resize; arrows nudge 1px (Shift 10px)."
+        .Rect | .Ellipse | .Line | .Arrow | .Highlight | .Freehand | .Spotlight | .Blur | .Pixelate | .Ruler | .Magnifier | .Overlay => "Drag on the image to draw. Click the tool then drag."
+        .Text => "Click on the image and type (Enter newline, Esc finish)."
+        .Picker => "Click inside the image to pick a colour (copied to clipboard)."
+        .Crop => "Drag a rectangle; release to crop the canvas and annotations."
+    }
+}
+
+// ---- Shortcuts ---------------------------------------------------------------------
+
+fn add_shortcuts(mut v: ui.View<GuiMsg>) {
+    v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods { cmd: true }, .Save)
+    v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods { cmd: true, shift: true }, .SaveAs)
+    v.key(ui.KeyIn.Char { ch: 'c' }, ui.Mods { cmd: true }, .Copy)
+    v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods { cmd: true }, .Undo)
+    v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods { cmd: true, shift: true }, .Redo)
+    v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true }, .Open)
+    v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods { cmd: true }, .Capture)
+    v.key(ui.KeyIn.Hotkey { id: 1u32 }, ui.Mods {}, .Capture)
+    v.key(ui.KeyIn.Hotkey { id: 2u32 }, ui.Mods {}, .Area)
+    v.key(ui.KeyIn.Hotkey { id: 3u32 }, ui.Mods {}, .Window)
+    v.key(ui.KeyIn.Hotkey { id: 4u32 }, ui.Mods {}, .Scroll)
+    v.key(ui.KeyIn.Hotkey { id: 5u32 }, ui.Mods {}, .Delayed)
+    v.key(ui.KeyIn.Hotkey { id: 6u32 }, ui.Mods {}, .Repeat)
+    v.key(ui.KeyIn.Hotkey { id: 7u32 }, ui.Mods {}, .PrevCapture)
+    v.key(ui.KeyIn.Hotkey { id: 8u32 }, ui.Mods {}, .NextCapture)
+    v.key(ui.KeyIn.Hotkey { id: 9u32 }, ui.Mods {}, .ToggleSettings)
+    v.key(ui.KeyIn.Hotkey { id: 11u32 }, ui.Mods {}, .Open)
+    v.key(ui.KeyIn.Hotkey { id: 12u32 }, ui.Mods {}, .Save)
+    v.key(ui.KeyIn.Hotkey { id: 13u32 }, ui.Mods {}, .SaveAs)
+    v.key(ui.KeyIn.Hotkey { id: 14u32 }, ui.Mods {}, .Copy)
+    v.key(ui.KeyIn.Hotkey { id: 15u32 }, ui.Mods {}, .Pin)
+    v.key(ui.KeyIn.Hotkey { id: 16u32 }, ui.Mods {}, .Ocr)
+    v.key(ui.KeyIn.Hotkey { id: 200u32 }, ui.Mods {}, .Url)
+}
+
+// ---- Drawing: editor and Preferences ------------------------------------------------
+
+fn tool_btn(mut v: ui.View<GuiMsg>, key: str, label: str, tool: Tool, active_st: ui.StyleId, active: bool) {
+    if active {
+        v.button_styled(key, label, active_st, GuiMsg.Tool { tool })
+    } else {
+        v.button(key, label, GuiMsg.Tool { tool })
+    }
+}
+
+fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let active = v.style(ui.Style { bg: .Some(ui.Color.srgb(37u8, 99u8, 235u8, 1.0)), color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)) })
+    v.row("tools", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+        tool_btn(mut v, "t_select", "Sel", .Select, active, s.tool is .Select)
+        tool_btn(mut v, "t_rect", "Rect", .Rect, active, s.tool is .Rect)
+        tool_btn(mut v, "t_ellipse", "Oval", .Ellipse, active, s.tool is .Ellipse)
+        tool_btn(mut v, "t_line", "Line", .Line, active, s.tool is .Line)
+        tool_btn(mut v, "t_arrow", "Arrow", .Arrow, active, s.tool is .Arrow)
+        tool_btn(mut v, "t_text", "Text", .Text, active, s.tool is .Text)
+        tool_btn(mut v, "t_hl", "Mark", .Highlight, active, s.tool is .Highlight)
+        tool_btn(mut v, "t_free", "Draw", .Freehand, active, s.tool is .Freehand)
+        tool_btn(mut v, "t_spot", "Spot", .Spotlight, active, s.tool is .Spotlight)
+        tool_btn(mut v, "t_blur", "Blur", .Blur, active, s.tool is .Blur)
+        tool_btn(mut v, "t_pix", "Pixel", .Pixelate, active, s.tool is .Pixelate)
+        tool_btn(mut v, "t_ruler", "Ruler", .Ruler, active, s.tool is .Ruler)
+        tool_btn(mut v, "t_pick", "Pick", .Picker, active, s.tool is .Picker)
+        tool_btn(mut v, "t_loupe", "Loupe", .Magnifier, active, s.tool is .Magnifier)
+        tool_btn(mut v, "t_overlay", "Image", .Overlay, active, s.tool is .Overlay)
+        tool_btn(mut v, "t_crop", "Crop", .Crop, active, s.tool is .Crop)
+    }
+    v.row("actions", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+        v.button("open", "Open", .Open)
+        v.button("save", "Save", .Save)
+        v.button("saveas", "Save As", .SaveAs)
+        v.button("copy", "Copy", .Copy)
+        v.button("pin", "Pin", .Pin)
+        v.button("undo", "Undo", .Undo)
+        v.button("redo", "Redo", .Redo)
+        v.button("del", "Delete", .Delete)
+        v.button("front", "Front", .Front)
+        v.button("dup", "Dup", .Duplicate)
+    }
+    v.row("canvasrow", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+        v.button("rotcw", "Rot L", .RotateCcw)
+        v.button("rotccw", "Rot R", .RotateCw)
+        v.button("half", "Half", .ResizeHalf)
+        v.button("double", "2x", .ResizeDouble)
+        v.button("addcap", "Add Cap", .AddCapture)
+        v.button("prev", "Prev", .PrevCapture)
+        v.button("next", "Next", .NextCapture)
+        v.button("ocr", "OCR", .Ocr)
+        v.button("settings", "Settings", .ToggleSettings)
+    }
+    v.row("props", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+        v.button("color", "Color", .ColorCycle)
+        v.button("wminus", "W-", .WidthDown)
+        v.button("wplus", "W+", .WidthUp)
+        v.button("fill", "Fill", .FillToggle)
+        v.button("opminus", "Op-", .OpacityDown)
+        v.button("opplus", "Op+", .OpacityUp)
+        v.button("szminus", "Size-", .SizeDown)
+        v.button("szplus", "Size+", .SizeUp)
+        v.button("bg", "Bg", .BgToggle)
+        v.button("bgmode", "Mode", .BgMode)
+        v.button("mminus", "Margin-", .MarginDown)
+        v.button("mplus", "Margin+", .MarginUp)
+        v.button("rminus", "Radius-", .RadiusDown)
+        v.button("rplus", "Radius+", .RadiusUp)
+        v.button("shadow", "Shadow", .ShadowToggle)
+    }
+    if !s.has_base {
+        v.text("empty", "No capture yet. Use the menu-bar icon or ⌘R (fullscreen), or a tool then capture area/window/scrolling. OCR and annotation tools work as soon as an image is loaded.", ui.StyleId.none())
+        v.text("status", "Tool: ${tool_name(s.tool)}  ·  ${s.status}", ui.StyleId.none())
+    } else {
+        v.stack("canvas", ui.Box { w: .Fixed { pt: s.view_w }, h: .Fixed { pt: s.view_h } }) { mut v =>
+            v.image("preview", ui.Size { w: s.view_w, h: s.view_h }, s.preview_id)
+        }
+        v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+            let x = ev.x
+            let y = ev.y
+            let mods = ev.mods
+            match move ev.kind {
+                .Down { .. } => .Send(GuiMsg.Pointer { phase: 0u8, x, y, shift: mods.shift }),
+                .Move => .Send(GuiMsg.Pointer { phase: 1u8, x, y, shift: mods.shift }),
+                .Up { .. } => .Send(GuiMsg.Pointer { phase: 2u8, x, y, shift: mods.shift }),
+                .Cancel => .Send(GuiMsg.Pointer { phase: 3u8, x: 0.0, y: 0.0, shift: false }),
+                .Text { text } => .Send(GuiMsg.TextInput { text: move text }),
+                .Key { key, .. } => {
+                    if mods.cmd || mods.ctrl {
+                        .Pass
+                    } else {
+                        .Send(GuiMsg.KeyInput { key: move key, shift: mods.shift, opt: mods.opt, ctrl: mods.ctrl })
+                    }
+                },
+                _ => .Pass,
+            }
+        })
+        let sel = if s.selected >= 0i64 { " · selected #${s.selected + 1i64}" } else { "" }
+        let edit = if s.editing_text { " · [editing text]" } else { "" }
+        v.text("status", "Tool: ${tool_name(s.tool)}${sel}${edit}  ·  ${s.status}", ui.StyleId.none())
+    }
+}
+
+fn pref_toggle_btn(mut v: ui.View<GuiMsg>, key: str, label: str, on: bool, field: u8) {
+    if on {
+        v.button(key, "${label}: ON", GuiMsg.PrefToggle { field })
+    } else {
+        v.button(key, "${label}: OFF", GuiMsg.PrefToggle { field })
+    }
+}
+
+fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let active = v.style(ui.Style { bg: .Some(ui.Color.srgb(37u8, 99u8, 235u8, 1.0)), color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)) })
+    v.row("pref_tabs", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+        if s.prefs_tab == 0u8 { v.button_styled("tab0", "General", active, GuiMsg.SetPrefsTab { tab: 0u8 }) } else { v.button("tab0", "General", GuiMsg.SetPrefsTab { tab: 0u8 }) }
+        if s.prefs_tab == 1u8 { v.button_styled("tab1", "Hotkeys", active, GuiMsg.SetPrefsTab { tab: 1u8 }) } else { v.button("tab1", "Hotkeys", GuiMsg.SetPrefsTab { tab: 1u8 }) }
+        if s.prefs_tab == 2u8 { v.button_styled("tab2", "Save", active, GuiMsg.SetPrefsTab { tab: 2u8 }) } else { v.button("tab2", "Save", GuiMsg.SetPrefsTab { tab: 2u8 }) }
+        if s.prefs_tab == 3u8 { v.button_styled("tab3", "Advanced", active, GuiMsg.SetPrefsTab { tab: 3u8 }) } else { v.button("tab3", "Advanced", GuiMsg.SetPrefsTab { tab: 3u8 }) }
+    }
+    if s.prefs_tab == 0u8 {
+        v.text("pref_title", "General — after-capture behaviour, preview and OCR", ui.StyleId.none())
+        v.row("gen1", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            pref_toggle_btn(mut v, "g_show", "Show editor after capture", s.cfg.general.after_capture_show, 10u8)
+            pref_toggle_btn(mut v, "g_copy", "Copy after capture", s.cfg.general.after_capture_copy, 11u8)
+            pref_toggle_btn(mut v, "g_save", "Save after capture", s.cfg.general.after_capture_save, 12u8)
+        }
+        v.row("gen2", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            pref_toggle_btn(mut v, "g_hide", "Hide preview", s.cfg.general.hide_preview, 13u8)
+            pref_toggle_btn(mut v, "g_strip", "OCR strip newlines", s.cfg.general.ocr_strip_newlines, 14u8)
+            v.button("g_delay", "Delayed capture seconds: ${s.cfg.general.delay_seconds}", GuiMsg.PrefCycle { field: 22u8 })
+        }
+        v.text("gen_hint", "All values live in the config file; Apply & Save writes it. Capture shortcuts are global; OCR newline handling also affects `sanguine ocr`.", ui.StyleId.none())
+    } else if s.prefs_tab == 1u8 {
+        v.text("pref_title", "Hotkeys — global capture shortcuts (applied on Apply & Save)", ui.StyleId.none())
+        v.row("hk1", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            v.text("hk1_l", "Fullscreen", ui.StyleId.none())
+            v.field("hk1_f", "", s.cfg.hotkeys.fullscreen, ui.FieldSpec { w: .Fixed(300.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 2u8, value: move value })
+        }
+        v.row("hk2", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            v.text("hk2_l", "Area", ui.StyleId.none())
+            v.field("hk2_f", "", s.cfg.hotkeys.area, ui.FieldSpec { w: .Fixed(300.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 3u8, value: move value })
+        }
+        v.row("hk3", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            v.text("hk3_l", "Window", ui.StyleId.none())
+            v.field("hk3_f", "", s.cfg.hotkeys.window, ui.FieldSpec { w: .Fixed(300.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 4u8, value: move value })
+        }
+        v.row("hk4", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            v.text("hk4_l", "Scrolling", ui.StyleId.none())
+            v.field("hk4_f", "", s.cfg.hotkeys.scroll, ui.FieldSpec { w: .Fixed(300.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 5u8, value: move value })
+        }
+        v.text("hk_hint", "Format: modifiers + key, e.g. cmd+shift+3, cmd+shift+4, cmd+shift+5, cmd+shift+6, opt+f1. Modifiers: cmd, shift, opt, ctrl. The same values can be set with `sanguine config set hotkeys.area 'cmd+shift+4'`.", ui.StyleId.none())
+    } else if s.prefs_tab == 2u8 {
+        v.text("pref_title", "Save — folder, filename template, format and resolution", ui.StyleId.none())
+        v.row("sv1", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            v.text("sv1_l", "Save folder", ui.StyleId.none())
+            v.field("sv1_f", "", s.cfg.save.dir, ui.FieldSpec { w: .Fixed(600.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 0u8, value: move value })
+        }
+        v.row("sv2", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            v.text("sv2_l", "Filename template", ui.StyleId.none())
+            v.field("sv2_f", "", s.cfg.save.template, ui.FieldSpec { w: .Fixed(600.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 1u8, value: move value })
+        }
+        v.row("sv3", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            v.button("sv_fmt", "Format: ${s.cfg.save.format}", GuiMsg.PrefCycle { field: 20u8 })
+            v.button("sv_q", "JPEG quality: ${s.cfg.save.jpeg_quality}", GuiMsg.PrefCycle { field: 21u8 })
+            pref_toggle_btn(mut v, "sv_retina", "Retina 1x (half size)", s.cfg.save.retina_1x, 15u8)
+        }
+        v.text("sv_hint", "Template tokens: {date}, {time}, {unix_ms}. Default save folder: ~/Pictures/Sanguine. Save As lets you choose PNG/JPEG/WebP explicitly.", ui.StyleId.none())
+    } else {
+        v.text("pref_title", "Advanced — scroll capture, annotation defaults and backdrop", ui.StyleId.none())
+        v.row("adv_scroll", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+            v.button("sc_max", "Scroll max height: ${s.cfg.scroll.max_height}", GuiMsg.PrefCycle { field: 23u8 })
+            v.button("sc_step", "Scroll step: ${s.cfg.scroll.step_px} px", GuiMsg.PrefCycle { field: 24u8 })
+            v.button("sc_settle", "Settle: ${s.cfg.scroll.settle_ms} ms", GuiMsg.PrefCycle { field: 25u8 })
+            v.button("sc_overlap", "Min overlap: ${s.cfg.scroll.overlap_min} px", GuiMsg.PrefCycle { field: 26u8 })
+        }
+        v.row("adv_ann1", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+            v.button("a_col", "Default colour: ${s.cfg.annotation.color}", GuiMsg.PrefCycle { field: 27u8 })
+            pref_toggle_btn(mut v, "a_fill", "Default fill", s.cfg.annotation.fill, 16u8)
+            v.button("a_w", "Default width: ${s.cfg.annotation.width}", GuiMsg.PrefCycle { field: 29u8 })
+            v.button("a_op", "Default opacity: ${s.cfg.annotation.opacity}", GuiMsg.PrefCycle { field: 30u8 })
+            v.button("a_fs", "Font size: ${s.cfg.annotation.font_size}", GuiMsg.PrefCycle { field: 31u8 })
+        }
+        v.row("adv_ann2", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+            v.button("a_hl", "Highlighter: ${s.cfg.annotation.highlighter_color}", GuiMsg.PrefCycle { field: 32u8 })
+            v.button("a_hlo", "HL opacity: ${s.cfg.annotation.highlighter_opacity}", GuiMsg.PrefCycle { field: 33u8 })
+            v.button("a_sp", "Spotlight opacity: ${s.cfg.annotation.spotlight_opacity}", GuiMsg.PrefCycle { field: 34u8 })
+            v.button("a_blur", "Blur radius: ${s.cfg.annotation.blur_radius}", GuiMsg.PrefCycle { field: 35u8 })
+            v.button("a_pix", "Pixel block: ${s.cfg.annotation.pixelate_block}", GuiMsg.PrefCycle { field: 36u8 })
+        }
+        v.row("adv_ann3", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+            v.button("a_ruler", "Ruler: ${s.cfg.annotation.ruler_color}", GuiMsg.PrefCycle { field: 37u8 })
+            pref_toggle_btn(mut v, "a_bg", "sanguine.Backdrop default", s.cfg.annotation.backdrop_enabled, 17u8)
+            v.button("a_bgc", "sanguine.Backdrop colour: ${s.cfg.annotation.backdrop_color}", GuiMsg.PrefCycle { field: 38u8 })
+            v.button("a_bgc2", "sanguine.Backdrop colour 2: ${s.cfg.annotation.backdrop_color2}", GuiMsg.PrefCycle { field: 39u8 })
+            v.button("a_bgm", "Margin: ${s.cfg.annotation.backdrop_margin}", GuiMsg.PrefCycle { field: 40u8 })
+            v.button("a_bgr", "Radius: ${s.cfg.annotation.backdrop_radius}", GuiMsg.PrefCycle { field: 41u8 })
+            pref_toggle_btn(mut v, "a_bgs", "sanguine.Backdrop shadow", s.cfg.annotation.backdrop_shadow, 18u8)
+        }
+        v.text("adv_hint", "Annotation defaults apply to new annotations when nothing is selected; when an annotation is selected, the toolbar buttons edit that annotation. sanguine.Backdrop defaults apply to new captures.", ui.StyleId.none())
+    }
+    v.row("pref_footer", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        v.button("pref_back", "Back to Editor", .CloseSettings)
+        v.button("pref_reload", "Reload from File", .ReloadPrefs)
+        if s.cfg_dirty {
+            v.button("pref_apply", "Apply & Save  (unsaved changes)", .ApplyPrefs)
+        } else {
+            v.button("pref_apply", "Apply & Save", .ApplyPrefs)
+        }
+    }
+    v.text("pref_status", s.status, ui.StyleId.none())
+    v.text("pref_path", "Config file: ${s.cfg_path}", ui.StyleId.none())
 }
 
 fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
     let bg = ui.Color.srgb(17u8, 19u8, 24u8, 1.0)
-    let root = v.style(ui.Style { bg: .Some(bg), pad: ui.Insets { left: 16.0, top: 44.0, right: 16.0, bottom: 16.0 } })
-    v.col("root", ui.Box { gap: 10.0, style: root }) { mut v =>
-        v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            v.button("capture", "Capture Fullscreen  (Cmd+R)", .Capture)
-            v.button("save", "Save PNG  (Cmd+S)", .Save)
-            v.button("copy", "Copy PNG  (Cmd+C)", .Copy)
-        }
-        v.text("help", "Cmd+R: capture full screen  |  Cmd+S: save PNG to ~/Pictures/Sanguine  |  Cmd+C: copy PNG", ui.StyleId.none())
-        v.text("status", s.status, ui.StyleId.none())
-        if s.image.is_none() {
-            v.text("empty", "No capture yet. Use the button above to capture the full screen.", ui.StyleId.none())
+    let root = v.style(ui.Style { bg: .Some(bg), pad: ui.Insets { left: 16.0, top: 44.0, right: 16.0, bottom: 14.0 } })
+    v.col("root", ui.Box { gap: 7.0, style: root }) { mut v =>
+        add_shortcuts(mut v)
+        if s.screen == 1u8 {
+            prefs_body(s, mut v)
         } else {
-            v.image("shot", ui.Size { w: s.image_w, h: s.image_h }, s.image)
+            editor_body(s, mut v)
         }
-        v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods { cmd: true }, .Capture)
-        v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods { cmd: true }, .Save)
-        v.key(ui.KeyIn.Char { ch: 'c' }, ui.Mods { cmd: true }, .Copy)
     }
 }
 
-fn on_capture(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.SanguineOs } {
-    let cap_start = std.perf.now_ns()
-    let shot = sanguine.capture_fullscreen() catch {
-        sanguine.CaptureError.PermissionDenied => {
-            s.status = "Capture failed: Screen Recording permission is required. Allow Sanguine in System Settings -> Privacy & Security -> Screen Recording."
-            std.sys.Stdio.eprintln("sanguine[gui]: capture_failed code=permission_denied")
-            return
-        },
-        sanguine.CaptureError.Failed => {
-            s.status = "Capture failed: the screen could not be captured. Check that the display is awake and retry."
-            std.sys.Stdio.eprintln("sanguine[gui]: capture_failed code=capture_failed")
-            return
-        },
-    }
-    let cap_end = std.perf.now_ns()
-    let w = shot.width
-    let h = shot.height
-    let cap_ms = elapsed_ms(cap_start, cap_end)
-    let old_image = s.image
-    if !old_image.is_none() {
-        let _ = ui.WindowHost.release_image(s.host, old_image.raw.to_u64())
-    }
-    let id = ui.WindowHost.image(s.host, 0u64, shot.rgba, w.to_u64(), h.to_u64())
-    let upload_end = std.perf.now_ns()
-    if id == 0u64 {
-        s.image = ui.ImageId.none()
-        s.shot = sanguine.Shot { rgba: [], width: 0u32, height: 0u32 }
-        s.image_w = 0.0
-        s.image_h = 0.0
-        s.pending_display = false
-        s.status = "Capture failed: the captured frame could not be uploaded for display."
-        std.sys.Stdio.eprintln("sanguine[gui]: capture_failed code=upload_failed capture_ms=${cap_ms}")
-        return
-    }
-    let (view_w, view_h) = fit_size(w, h)
-    s.image = ui.ImageId { raw: id.to_u32() }
-    s.image_w = view_w
-    s.image_h = view_h
-    s.shot = move shot
-    s.capture_start_ns = cap_start
-    s.capture_ms = cap_ms
-    s.pending_display = true
-    s.status = "Captured ${w}x${h} px in ${cap_ms} ms. Cmd+S saves PNG; Cmd+C copies PNG."
-    std.sys.Stdio.eprintln("sanguine[gui]: capture ms=${cap_ms} upload_ms=${elapsed_ms(cap_end, upload_end)} width=${w} height=${h}")
-}
+// ---- Entry point --------------------------------------------------------------------
 
-fn on_save(mut s: GuiState) needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
-    if s.shot.width == 0u32 {
-        s.status = "Nothing to save yet. Capture the full screen first."
-        std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=no_image")
-        return
-    }
-    let start = std.perf.now_ns()
-    let home = match std.sys.Env.var_non_empty("HOME") {
-        .Some(home) => home,
-        .None => {
-            s.status = "Save failed: HOME is not set; cannot locate ~/Pictures/Sanguine."
-            std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=no_home")
-            return
-        },
-    }
-    let dir = std.path.join(home, "Pictures/Sanguine")
-    let dir_exists = std.sys.Fs.exists(dir) catch { _ => {
-        s.status = "Save failed: could not inspect ${dir}."
-        std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=stat_failed path=${dir}")
-        return
-    } }
-    if !dir_exists {
-        std.sys.Fs.make_dir_all(dir) catch { _ => {
-            s.status = "Save failed: could not create ${dir}."
-            std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=mkdir path=${dir}")
-            return
-        } }
-    }
-    let wall = std.time.wall_ns()
-    let stamp = wall / 1_000_000i64
-    let path = std.path.join(dir, "sanguine-${stamp}.png")
-    let png = match sanguine.encode_rgba(s.shot.rgba, s.shot.width, s.shot.height, .Png, 90u32) {
-        .Ok(bytes) => bytes,
-        .Err(_) => {
-            s.status = "Save failed: PNG encoding failed."
-            std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=encode_failed")
-            return
-        },
-    }
-    let byte_count = png.len()
-    std.sys.Fs.write(path, png) catch { _ => {
-        s.status = "Save failed: could not write ${path}."
-        std.sys.Stdio.eprintln("sanguine[gui]: save_failed code=write_failed path=${path}")
-        return
-    } }
-    let end = std.perf.now_ns()
-    let ms = elapsed_ms(start, end)
-    s.status = "Saved PNG (${byte_count} bytes) to ${path} in ${ms} ms."
-    std.sys.Stdio.eprintln("sanguine[gui]: save ms=${ms} bytes=${byte_count} path=${path}")
-}
-
-fn on_copy(mut s: GuiState) needs { std.sys.Stdio, sanguine.SanguineOs } {
-    if s.shot.width == 0u32 {
-        s.status = "Nothing to copy yet. Capture the full screen first."
-        std.sys.Stdio.eprintln("sanguine[gui]: copy_failed code=no_image")
-        return
-    }
-    let start = std.perf.now_ns()
-    let png = match sanguine.encode_rgba(s.shot.rgba, s.shot.width, s.shot.height, .Png, 90u32) {
-        .Ok(bytes) => bytes,
-        .Err(_) => {
-            s.status = "Copy failed: PNG encoding failed."
-            std.sys.Stdio.eprintln("sanguine[gui]: copy_failed code=encode_failed")
-            return
-        },
-    }
-    let byte_count = png.len()
-    let copied = sanguine.copy_png_to_clipboard(png)
-    let end = std.perf.now_ns()
-    let ms = elapsed_ms(start, end)
-    if copied {
-        s.status = "Copied PNG (${byte_count} bytes) to the clipboard in ${ms} ms."
-        std.sys.Stdio.eprintln("sanguine[gui]: copy ms=${ms} bytes=${byte_count} ok=true")
-    } else {
-        s.status = "Copy failed: the PNG could not be written to the clipboard."
-        std.sys.Stdio.eprintln("sanguine[gui]: copy_failed code=clipboard_failed ms=${ms}")
+fn env_str(name: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty(name) {
+        .Some(v) => v,
+        .None => "".clone(),
     }
 }
 
-/// Opens the minimal Sanguine editor window and blocks on its UI loop. Returns 0 on clean
-/// close and 2 if the window could not be opened.
-pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
-    let sh = ui.Window.open(1120.0, 860.0, "Sanguine", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+fn load_startup_config() -> (sanguine.settings.Config, str, str) needs { std.sys.Fs, std.sys.Env } {
+    let path = sanguine.settings.config_path(env_str("SANGUINE_CONFIG"), env_str("XDG_CONFIG_HOME"), env_str("HOME"))
+    match sanguine.settings.try_load_config() {
+        .Ok(c) => (c, "".clone(), path),
+        .Err(e) => (sanguine.settings.Config.default(), "Config warning: ${sanguine.settings.ConfigError.describe(e)} — using defaults.", path),
+    }
+}
+
+fn startup_status(cfg_warn: str, worker_warn: str) -> str {
+    if cfg_warn.len() > 0u64 { return cfg_warn.clone() }
+    if worker_warn.len() > 0u64 { return worker_warn.clone() }
+    "Ready. Pick a tool or capture with the menu-bar icon / global hotkeys.".clone()
+}
+
+fn prepare_startup_worker() -> (str, str) needs { sanguine.SanguineOs } {
+    match sanguine.worker_executable() {
+        .Some(w) => (w, "".clone()),
+        .None => ("".clone(), "Capture worker could not be prepared; capture may be unavailable."),
+    }
+}
+
+pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.SanguineVision } {
+    let sh = ui.Window.open(1400.0, 900.0, "Sanguine", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
     if !sh.is_open() {
         std.sys.Stdio.eprintln("sanguine[gui]: failed to open window")
         return 2u8
     }
-    defer sh.close()
     let host = sh.host_handle()
-    let scene = ui.Scene.new<GuiMsg>(1120.0, 860.0)
-    let state = GuiState { host }
-    let display_logged_ns = 0u64
+    defer sh.close()
+    let scene = ui.Scene.new<GuiMsg>(1400.0, 900.0)
+    let (cfg, cfg_warn, cfg_path) = load_startup_config()
+    let (worker, worker_warn) = prepare_startup_worker()
+    let status = startup_status(cfg_warn, worker_warn)
+    let state = GuiState { host, worker, cfg, cfg_path, status }
+    sanguine.SanguineOs.set_ui_host(host)
+    let _ = sanguine.SanguineOs.install_app()
+    register_hotkeys(state)
     std.sys.Stdio.eprintln("sanguine[gui]: window_open host=${host}")
+    handle_msg(mut state, .Url)
     ui.Window.run_with(mut sh, mut scene, mut state, 16u64, |s, mut v| {
+        // Using Stdio in the draw closure works around a Blood expansion quirk when the
+        // on-closure also uses ambient Stdio/Fs/Env/Clock capabilities.
+        if s.host == 0u64 {
+            std.sys.Stdio.eprintln("sanguine[gui]: host handle missing")
+        }
         draw(s, mut v)
-        if s.pending_display && s.capture_start_ns != display_logged_ns {
-            display_logged_ns = s.capture_start_ns
-            let now = std.perf.now_ns()
-            let shown_ms = elapsed_ms(s.capture_start_ns, now)
-            std.sys.Stdio.eprintln("sanguine[gui]: shown ms=${shown_ms} capture_ms=${s.capture_ms} width=${s.shot.width} height=${s.shot.height}")
-        }
     }, |mut s, move msg, move cmds| {
-        match msg {
-            .Capture => on_capture(mut s),
-            .Save => on_save(mut s),
-            .Copy => on_copy(mut s),
-        }
+        handle_msg(mut s, move msg)
         move cmds
     })
     std.sys.Stdio.eprintln("sanguine[gui]: window_closed")

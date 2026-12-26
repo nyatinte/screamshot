@@ -4,46 +4,35 @@
 [Shottr](https://shottr.cc/) の体験をリスペクトしつつ、[Blood](https://github.com/anomalyco/blood) でフルスクラッチに再実装して、
 パフォーマンスとカスタマイズ性を突き詰めるためのプロジェクト。
 
-- **名前の由来:** **Sanguine（サンギン）** は「血の色の／血色のよい／楽観的な」という意味の英語で、
+- **名前の由来:** **Sanguine（サンギン）** は「血の色の／血色のよい／楽観的な」という英語で、
   赤チョーク（sanguine）で絵を描くこと・その画材も指す。Blood で書く赤入れ（アノテーション）ツールにふさわしい、
   「血」と「描画」を重ねた名前。
-- **旧仮称:** Bloodshot（Blood + shot）。2026-12-26、Kit Langton 氏の **BLOODSHOT — a code-first film studio
-  written in Blood**（`anomalyco/bloodshot`）や、同名の Linux 向けスクリーンショットツール（Blood 製）が既に存在したため
-  Sanguine に改名した。
+- **旧仮称:** Bloodshot（Blood + shot）。
 - **パッケージ名 / 実行ファイル:** `sanguine`
-- **バージョン:** 0.1.0（2026-12-26: **M1 キャプチャ縦通し実装・計測済み**）
-
-## なぜ作るか
-
-Shottr は 2MB 級の配布サイズで 17ms で画面を掴み、~165ms で見せる、非常に良くできたネイティブアプリ。
-その体験の「速さ」と「道具としての気持ちよさ」を保ちながら、次の 2 点で超える。
-
-1. **パフォーマンス** — ホットパス（キャプチャ → 注釈ラスタライズ → PNG/JPEG エンコード → 保存/コピー）を
-   Blood のゼロ RC・SIMD・並列処理で自前実装し、ベンチマークで毎回測る。OS 側の固定費（ScreenCaptureKit / Vision）は
-   薄い FFI で叩き、それ以外の層を最適化する。
-2. **カスタマイズ性** — 設定ファイル、ホットキー、テンプレート、注釈プリセット、パイプラインの挙動を
-   ユーザーがコード（Blood）として読み書き・差し替えできる。ビルドし直せば自分仕様の Shottr になる。
+- **バージョン:** 1.0.0（2026-12-26: M2–M6 実装。**一部の GUI 操作は未検証** — [`docs/v1-notes.md`](docs/v1-notes.md)）
 
 ## いまの状態（2026-12-26）
 
-- [x] プロジェクト命名・リポジトリ作成（Blood package `sanguine`、依存: `image` + `ui`）
-- [x] **機能探索:** Shottr の機能インベントリ + UI スクリーンショットからのツールバー／設定観察 → [`docs/features.md`](docs/features.md)
-- [x] **初期計測:** Shottr.app / macOS `screencapture` / Blood image pipeline → [`docs/measurements/2026-12-26.md`](docs/measurements/2026-12-26.md)
-- [x] 再現可能なベンチ: `bench/image_bench.blood` + `bench/run.sh` + `bench/capture_probe.py`
-- [x] 名称衝突の回避: Bloodshot → **Sanguine** に改名（リポジトリ・Pi Roam プロジェクト・パッケージ）
-- [x] **M1: キャプチャ縦通し（2026-12-26 完了）**
-  - フルスクリーン取得（ScreenCaptureKit、メインディスプレイ 3420×2214 px）→ `pkg/ui` ウィンドウに画像表示
-  - GUI: ボタン / `⌘R` でキャプチャ、`⌘S` で PNG を `~/Pictures/Sanguine/sanguine-<unix_ms>.png` に保存、`⌘C` で PNG をクリップボードへ
-  - CLI: `sanguine capture --fullscreen --out <path> [--format png|jpeg|webp] [--quality 1-100] [--json]`
-    （PNG 既定、JPEG は 4:2:0・品質既定 90、WebP は lossless。stdout は JSON 1 個、終了コード 0/1/2/3）
-  - 共有コア: `core.blood` の `capture_fullscreen` / `encode_rgba` / `copy_png_to_clipboard` を CLI と GUI が共有
-  - OS 境界: [`native/sanguine_mac.m`](native/sanguine_mac.m) に画面取得と NSPasteboard だけを隔離
-  - 計測・スパイク・制約: [`docs/m1-notes.md`](docs/m1-notes.md) / CLI 契約: [`docs/cli-and-agent.md`](docs/cli-and-agent.md)
-- [ ] M2: 注釈コア（矩形・楕円・矢印・テキスト・ハイライト・フリーハンド・ぼかし・モザイク・スポットライト・ルーラ・カラーピッカー。Undo/Redo）
+- [x] 基盤: Blood package（`image` + `ui`）、CLI、GUI、計測、ドキュメント
+- [x] **M1:** フルスクリーン取得 → GUI 表示 → PNG/JPEG/WebP 保存・コピー、CLI `capture`
+- [x] **M2:** 注釈モデル + 単一ラスタライザ（14 ツール + picker）、`annotate` CLI、GUI エディタ
+  （選択・移動・リサイズ、Undo/Redo、プロパティ、キャンバス回転/リサイズ/クロップ、Open/Save/Save As/Copy/Pin/OCR）
+- [x] **M3:** 設定ファイル（36 キー、flat TOML、`config` CLI、Preferences 4 タブ）、テンプレート保存、
+  Save As、Pin、メニューバー、URL スキーム、グローバルホットキー、アプリアイコン + `.app`
+- [x] **M4:** カーソルディスプレイ取得、範囲/ウィンドウ/スクロールキャプチャの実装、`--area` / `--delay` / `--repeat`、
+ 追加キャプチャ（Add Cap）、履歴（Prev/Next）、最終範囲の再取得。GUI + CLI の同一実行ファイル排他をワーカー分離で解消
+- [x] **M5:** OCR/QR（Vision、ja-JP/en-US、CLI `ocr` + GUI OCR、QR payload、改行除去・二重スペース防止）
+- [x] **M6 / F:** ベンチ（注釈 20 図形、スクロール合成）、計測レポート、設定/URL/注釈ドキュメント、`v1-notes`
 
-> **M1 の既知制約（重要）:** macOS 27 では、一度キャプチャしたプロセスが終了するまで、同じ実行ファイルパスの
-> 別プロセスは ScreenCaptureKit でキャプチャできない。そのため **GUI を起動したまま同じ `sanguine` で CLI を実行すると
-> `capture_failed` になる**。CLI は GUI を終了してから実行する。詳細は [`docs/m1-notes.md`](docs/m1-notes.md#15-スパイクで見つかった-macos-の制約重要)。
+> **v1.0 完了について（重要）:** 2026-12-26 時点で、CLI・注釈・設定/URL・画像/OCR パイプラインは自動テストまたは実測で
+> 確認済み。GUI の基本操作（起動、`⌘R` クリーンキャプチャ、矩形描画、保存、コピー、OCR、Preferences 表示、`.app` 起動、
+> `sanguine://settings`）も確認済み。ただし **範囲/ウィンドウ/スクロール選択オーバーレイ、Pin、Save As、未検証の描画ツール、
+> グローバルホットキー発火、メニューバーのクリック、`.app` 版キャプチャ（TCC 未許可）** は未検証のため、
+> **全 must-have を検証し切った「完全な v1.0」とはまだ言えない**。詳細と v1.1 送りは [`docs/v1-notes.md`](docs/v1-notes.md)。
+
+> **M1 の既知制約は解消:** GUI のキャプチャは専用ワーカー実行（`/tmp/sanguine-capture-worker-<uid>`）に分離したため、
+> **GUI 起動中でも同じ実行パスの CLI がキャプチャできる**（実測確認済み）。並列 CLI 同士は依然として排他。
+> 代償として GUI キャプチャは ~1 秒前後に遅くなっている（CLI は ~0.15–0.21 秒のまま）。
 
 ## クイックスタート
 
@@ -52,87 +41,126 @@ cd ~/Developer/sanguine
 export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"
 
 blood check
-blood test
-blood bench --samples 5           # image pipeline 12 ベンチ（既存 8 + M1 追加 4）
+blood test                       # 70 tests
+blood bench --samples 5          # 13 benchmarks（image + annotate + scroll）
 
 blood build --release -o /tmp/sanguine-bin
 ./sanguine-bin --help
-./sanguine-bin capture --help
 ./sanguine-bin capture --fullscreen --out /tmp/shot.png --json
-./sanguine-bin capture --fullscreen --out /tmp/shot.jpg --format jpeg --quality 80 --json
-./sanguine-bin capture --fullscreen --out /tmp/shot.webp --format webp --json
-
+./sanguine-bin capture --area 100,100,800,600 --out /tmp/area.png --json
+./sanguine-bin capture --repeat --out /tmp/area-again.png --json
+./sanguine-bin annotate --in /tmp/shot.png --ops ops.json --out /tmp/annotated.png --json
+./sanguine-bin ocr /tmp/shot.png --json
+./sanguine-bin config path
+./sanguine-bin config set save.format jpeg
 ./sanguine-bin                    # GUI を起動（または blood run）
-# ウィンドウ内: Capture Fullscreen / Save PNG / Copy PNG、または ⌘R / ⌘S / ⌘C
 
-SAMPLES=5 ./bench/run.sh 2026-12-26.m1   # M1 のベンチ JSON を保存（既存を残すなら別名を付ける）
-python3 bench/capture_probe.py           # macOS screencapture の再実測（TCC 必要）
+# アプリバンドル（アイコン + URL スキーム付き）
+scripts/build-app.sh              # -> dist/Sanguine.app
+open dist/Sanguine.app
+open 'sanguine://settings'
 ```
 
-必要なもの: **macOS 15.2+ arm64**（検証は macOS 27.0.1 / Apple M5。15.0/15.1 向けの旧 API フォールバックは
-未検証）、Xcode Command Line Tools、Blood 0.0.22、Screen Recording 権限（TCC）。
+必要なもの: **macOS 15.2+ arm64**（検証は macOS 27.0.1 / Apple M5）、Xcode Command Line Tools、Blood 0.0.22、
+Screen Recording 権限（TCC）。CLI の Screen Recording は実行元（ターミナル等）に、`.app` はバンドルに許可が必要。
 `blood` が見つからない場合は `export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"`。
-`magick`（ImageMagick）は検証用。
+`magick` / `iconutil` は検証・アイコン生成用（`AppIcon.icns` は生成済みをコミットしている）。
 
-## リポジトリ構成
+### 設定ファイル
+
+すべての設定は **`~/.config/sanguine/config.toml`**（`SANGUINE_CONFIG` / `XDG_CONFIG_HOME` で上書き可）に集約。
+36 キー。CLI から読み書きできる:
+
+```sh
+sanguine config path
+sanguine config list
+sanguine config set save.format jpeg
+sanguine config set save.template 'sanguine-{date}-{time}'
+sanguine config set annotation.color '#0a84ff'
+sanguine config set hotkeys.area 'cmd+shift+opt+4'
+```
+
+GUI の Preferences（Settings ボタン / メニューバー / `sanguine://settings`）も同じファイルを編集する。
+キー一覧・範囲・URL ルート・ホットキー形式は [`docs/config-and-url.md`](docs/config-and-url.md)。
+
+## 主な機能
+
+- **キャプチャ:** フルスクリーン（カーソル下のディスプレイ）、範囲（ドラッグ、サイズ表示、Esc/Enter、矢印 1px、Shift 正方形）、
+  ウィンドウ（ホバーでハイライト、クリック）、スクロール（自動スクロール + 重なり合成、`scroll.max_height`）、
+  遅延（`--delay N` / Delayed Capture）、直前の範囲（`--repeat`）、Add Capture。
+- **注釈:** Rect / Ellipse / Line / Arrow / Text（CoreText、日本語・複数行）/ Highlighter / Freehand / Spotlight / Blur /
+  Pixelate / Ruler / Picker / Magnifier / Overlay 画像 / Crop、背景（backdrop: 単色/グラデーション、角丸、影、余白）。
+  選択・移動・リサイズ、Undo/Redo、前面へ、複製、削除、プロパティ（色・線幅・塗り・不透明度・フォントサイズ）、
+  キャンバス回転/リサイズ/クロップ。GUI と `annotate` CLI は同じモデル/ラスタライザを使う。
+- **出力:** Save（設定の保存先・テンプレート・形式・JPEG 品質）、Save As（PNG/JPEG/WebP）、Copy、Pin（常に手前・ドラッグ移動・
+  スクロールでリサイズ）、OCR/QR（結果テキストをクリップボードへ）。
+- **OCR/QR:** Vision（ja-JP/en-US）+ `VNDetectBarcodesRequest`。改行除去オプション、二重スペース防止、QR payload を含む JSON。
+- **自動化:** CLI（`--json`、安定した終了コード、stdout/stderr 分離）、`sanguine://` URL スキーム（`grab/*`, `ocr`, `show`,
+  `settings`, `load/clipboard`, `then=copy,save,edit,pin`）、グローバルホットキー（Carbon、設定可能）、メニューバー。
+- **設定:** 36 キーの flat TOML、CLI `config`、Preferences、テンプレート `{date}` `{time}` `{unix_ms}`。
+
+詳細: [`docs/features.md`](docs/features.md) / [`docs/annotations.md`](docs/annotations.md) /
+[`docs/config-and-url.md`](docs/config-and-url.md) / [`docs/cli-and-agent.md`](docs/cli-and-agent.md)。
+
+## 計測（M1 → v1 の要約）
+
+- エンコード改善: CLI PNG encode 98.8 → **53.0 ms**（total 206.9 → **156.4 ms**）、JPEG encode 43.5 → **21.2 ms**、
+  WebP encode 42.8 → 39.3 ms。`bench_encode_rgba_png` 72.4 → **52.8 ms**、JPEG 31.3 → **11.0 ms**、WebP 34.7 → **13.9 ms**。
+- 新規: `bench_annotate_flatten`（20 図形、3420×2214）**4.44 ms**、`bench_scroll_stitch`（10 strips → 3420×4920）**5.20 ms**。
+- GUI キャプチャは自ウィンドウ除外のため **~1 秒前後**（M1 は 56.8 ms）に退行。詳細と注意は
+  [`docs/measurements/2026-12-26-v1.md`](docs/measurements/2026-12-26-v1.md)。
+
+## リポジトリ構成（v1）
 
 ```
 sanguine/
-├── package.blood          # 依存: image, ui（allow_ffi + callback）、ffi.macos: native/sanguine_mac.m
-├── package.lock
-├── main.blood             # エントリ（capture → CLI、引数なし → GUI）+ test
-├── core.blood             # 共有キャプチャ / PPM ブリッジ / エンコード / クリップボード
-├── cli.blood              # 引数解析・ヘルプ・JSON・終了コード（純粋テスト 8 件を含む）
-├── gui.blood              # M1 最小エディタウィンドウ
+├── package.blood / package.lock
+├── main.blood                 # capture / annotate / ocr / config / hidden worker / GUI
+├── cli.blood                  # capture 引数・ヘルプ・JSON・終了コード
+├── annotate_cmd.blood         # annotate CLI + parser tests
+├── ocr_cmd.blood              # OCR CLI
+├── config_cmd.blood           # config CLI
+├── annotations.blood          # AnnOp / Doc / Backdrop / CanvasSpec / ops JSON
+├── raster.blood               # 単一ラスタライザ、canvas 変換、選択枠
+├── core.blood                 # キャプチャ、エンコード、クリップボード、最終範囲
+├── worker.blood               # GUI キャプチャワーカー（__capture-worker）
+├── gui.blood / gui_core.blood # pkg/ui エディタ、Preferences、URL、入力、キャプチャフロー
+├── settings.blood / url.blood / scroll.blood / ocr.blood
 ├── native/
-│   └── sanguine_mac.m     # 薄い ObjC ヘルパ（ScreenCaptureKit / NSPasteboard）
-├── bench/
-│   ├── image_bench.blood  # blood bench が拾う bench_*（3420×2214 / 1600×1200 + M1 追加 4）
-│   ├── run.sh             # bench を日付付き JSON で保存
-│   ├── capture_probe.py   # screencapture のレイテンシ実測
-│   └── results/           # 計測結果（JSON）。実画面画像は置かない
+│   ├── sanguine_mac.m         # ScreenCaptureKit / クリップボード / ワーカー生成
+│   ├── sanguine_ui.m          # メニューバー / Carbon ホットキー / URL / Pin / パネル / オーバーレイ / スクロール
+│   ├── sanguine_text.m        # CoreText 1 行描画
+│   └── sanguine_vision.m      # Vision OCR/QR
+├── assets/                    # icon-1024.png / AppIcon.icns
+├── packaging/Info.plist       # bundle id / URL scheme / icon / version
+├── scripts/build-app.sh       # dist/Sanguine.app を生成
+├── bench/                     # image_bench, annotate_bench, scroll_bench, run.sh, results/
 ├── docs/
-│   ├── features.md        # 機能探索: Shottr 機能インベントリと Sanguine 実装メモ
-│   ├── cli-and-agent.md   # CLI・エージェント連携の設計契約（--json / 終了コード / 出力形式）
-│   ├── m1-notes.md        # M1 のスパイク結論・実装・計測・比較・制約
-│   ├── measurements/
-│   │   └── 2026-12-26.md  # 初期計測レポート
-│   └── prompts/
-│       ├── m1-kickoff.md    # M1 をエージェントに渡す最初のワンショットプロンプト
-│       └── v1-completion.md # M2〜M6 を一気通貫で v1.0 完成版まで仕上げるプロンプト
-├── AGENTS.md              # エージェント向け作業ルール
-└── README.md
+│   ├── v1-notes.md            # 実装・検証マトリクス・未検証・v1.1
+│   ├── annotations.md         # 注釈 ops JSON スキーマ
+│   ├── config-and-url.md      # 設定 36 キー・URL・ホットキー
+│   ├── measurements/2026-12-26-v1.md
+│   ├── cli-and-agent.md / features.md / m1-notes.md / v1-progress.md / prompts/
+└── AGENTS.md
 ```
 
-## 設計の柱（たたき台）
+## 設計の柱
 
-- **OS に近い部分だけ FFI、それ以外は全部 Blood。** 画面キャプチャ（ScreenCaptureKit）とクリップボード（NSPasteboard）は
-  [`native/sanguine_mac.m`](native/sanguine_mac.m)、ウィンドウは `pkg/ui` に閉じ込める。画像処理・注釈・合成・設定・
-  テンプレートは Blood パッケージとして書く。
-- **エージェント第一級。** CLI を最初から第一級の操作面にする。非対話・`--json` で機械可読・安定した終了コード・
-  stdout はデータ / stderr はログ。GUI と同じコアを共有し、将来の URL スキーム / Shortcuts も同じアクション表に載せる。
-  契約は [`docs/cli-and-agent.md`](docs/cli-and-agent.md)。
-- **非破壊レイヤー。** 注釈はベクタのモデルとして保持し、表示・書き出し時にラスタライズする。Rasterize（Merge）は明示操作。
-- **測ってから速くする。** 新しいパイプライン段階には `bench_*` を足し、`blood bench --save/--compare` で前後比較する。
-  M1 では生 RGBA → PPM → `pkg/image` encode の段階を追加し、`bench_rgba_to_ppm_screen` と
-  `bench_encode_rgba_{png,jpeg,webp}_screen` を足した。
-- **設定はコード。** 既定値は Blood の定数・構造体で持ち、ユーザー設定ファイル（TOML など）で上書き。
-  最終的にはパイプラインのフックをユーザーが Blood で書ける余地を残す。
-- **日本語ドキュメント、英語コード。** 識別子・コミットメッセージは英語、設計メモは日本語。
+- **OS に近い部分だけ FFI、それ以外は全部 Blood。** 画像処理・注釈・合成・設定・テンプレート・URL 解釈・スクロール合成・
+  OCR 後処理は Blood。ScreenCaptureKit / Vision / AppKit / Carbon は `native/` の薄い層に閉じ込める。
+- **単一ラスタライザ。** 注釈はベクタのレイヤーとして保持し、表示・保存・コピー・Pin・CLI で同じ `render_doc` を使う。
+- **エージェント第一級。** 非対話 CLI、`--json`、安定した終了コード、stdout はデータ / stderr はログ。
+  設定は 1 ファイルに集約し、`config get/set` で機械的に変更できる。契約は [`docs/cli-and-agent.md`](docs/cli-and-agent.md)。
+- **測ってから速くする。** 新規パイプラインには `bench_*` を追加し、`bench/results/` に生データを残す。
+- **日本語ドキュメント、英語コード。**
 
 ## 次の一手
 
-1. **M2 注釈コア:** ベクタの注釈モデルとラスタライザ（矩形・楕円・矢印・テキスト・ハイライト・フリーハンド・ぼかし・
-   モザイク・スポットライト・ルーラ・カラーピッカー、Undo/Redo）。各注釈のラスタライズをベンチ化する。
-2. **M1 の最適化・残課題**（[`docs/m1-notes.md`](docs/m1-notes.md) §6）:
-   - `pkg/image` に生 RGBA コンストラクタを追加して PPM ブリッジ（約 21 ms）を削除
-   - 取得バッファの再利用・ゼロ埋め回避・RGBA 変換の直行化（Shottr の 17 ms に近づける）
-   - 同一実行ファイルパスの ScreenCaptureKit 排他を、キャプチャワーカー分離または直列化で解消
-   - present / scanout を含む表示時間の計測フック
-   - macOS 15.0/15.1 フォールバック、マルチディスプレイ、HDR/P3 の検証
-3. **M3 出力・UX:** クリップボード、Save As、テンプレート、サムネイル、ピン、ホットキー、メニューバー、URL スキーム、macOS Shortcuts。
+未検証・未実装の詳細は [`docs/v1-notes.md`](docs/v1-notes.md) §5–6。優先順:
 
-詳細な機能一覧・フェーズ分けは [`docs/features.md`](docs/features.md)、CLI・エージェント契約は
-[`docs/cli-and-agent.md`](docs/cli-and-agent.md)、M1 の計測とスパイクは
-[`docs/m1-notes.md`](docs/m1-notes.md)、初期計測の生データと解釈は
-[`docs/measurements/2026-12-26.md`](docs/measurements/2026-12-26.md) を参照。
+1. `.app` に Screen Recording を許可した環境でバンドル版キャプチャを確認
+2. 範囲/ウィンドウ/スクロール選択オーバーレイと自動スクロールを実機で通す
+3. メニューバー/ホットキー発火、未検証 GUI ツール（Text, Pin, Save As 等）を操作検証
+4. GUI キャプチャ高速化（SCK 除外 or 常駐ワーカー）
+5. 1:1 ズーム/パン、`save.retina_1x`
+6. v1.1: S3/Cloud、App Intents、手描き風/アーチ矢印/スマート選択/オブジェクト消去、印刷、ドラッグアウト、通知アニメ、テーマ切替

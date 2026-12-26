@@ -1,0 +1,121 @@
+namespace sanguine.cli
+
+// Headless OCR / QR CLI (Vision helper + Blood post-processing). Contract: docs/cli-and-agent.md.
+// OCR itself is provided by native/sanguine_vision.m (Vision, ja-JP + en-US, QR).
+
+@derive(std.Json)
+struct OcrSuccess {
+    ok: bool
+    path: str
+    text: str
+    lines: Vec<str>
+    qr: Vec<str>
+    strip_newlines: bool
+}
+
+pub fn ocr_help() -> str {
+    "sanguine ocr - recognize text and QR codes in an image\n\nUSAGE:\n    sanguine ocr <path> [--strip-newlines | --keep-newlines] [--json]\n\nOPTIONS:\n    <path>              Input image (PNG/JPEG/WebP/etc.). Required\n    --strip-newlines    Remove line breaks from the recognized text\n    --keep-newlines     Keep line breaks (default; overrides general.ocr_strip_newlines)\n    --json              Print exactly one JSON object to stdout\n\n    Default newline handling comes from the config key general.ocr_strip_newlines\n    (default false). Double spaces are always collapsed to one space by post-processing.\n\nSUCCESS JSON:\n    {\"ok\":true,\"path\":\"...\",\"text\":\"...\",\"lines\":[...],\"qr\":[...],\"strip_newlines\":false}\n\nERROR CODES:\n    usage (2), io_failed (1), decode_failed (1), ocr_failed (1), config_failed (1)\n\nEXAMPLES:\n    sanguine ocr shot.png --json\n    sanguine ocr shot.png --strip-newlines\n"
+}
+
+pub struct OcrOptions {
+    pub path: Option<str> = .None
+    pub json: bool = false
+    pub strip: Option<bool> = .None
+}
+
+pub enum OcrOutcome {
+    Help
+    Run(OcrOptions)
+    Error(UsageError)
+}
+
+pub fn parse_ocr_args(args: [str]) -> OcrOutcome {
+    if has_arg(args, "--help") || has_arg(args, "-h") {
+        return .Help
+    }
+    let json_seen = has_arg(args, "--json")
+    let opts = OcrOptions { json: json_seen }
+    let hint = "Run 'sanguine ocr --help' for usage."
+    let i = 0u64
+    while i < args.len() {
+        let arg = args[i]
+        if arg == "--json" {
+            opts.json = true
+            i += 1u64
+            continue
+        }
+        if arg == "--strip-newlines" {
+            opts.strip = .Some(true)
+            i += 1u64
+            continue
+        }
+        if arg == "--keep-newlines" {
+            opts.strip = .Some(false)
+            i += 1u64
+            continue
+        }
+        if arg.starts_with("-") {
+            return .Error(UsageError { message: "unknown option '${arg}'", hint: hint.clone(), json: json_seen })
+        }
+        if opts.path is .Some {
+            return .Error(UsageError { message: "unexpected argument '${arg}'", hint: hint.clone(), json: json_seen })
+        }
+        opts.path = .Some(arg.clone())
+        i += 1u64
+    }
+    if opts.path is .None {
+        return .Error(UsageError { message: "missing required argument <path>", hint: hint.clone(), json: json_seen })
+    }
+    .Run(opts)
+}
+
+pub fn run_ocr(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.SanguineVision } {
+    let opts = match parse_ocr_args(args) {
+        .Help => {
+            write_out(ocr_help())
+            return EXIT_OK
+        },
+        .Error(err) => return emit_usage(err),
+        .Run(o) => o,
+    }
+    let path = match opts.path {
+        .Some(p) => p,
+        .None => return emit_error(CODE_USAGE, "missing required argument <path>", "Run 'sanguine ocr --help'.", EXIT_USAGE, opts.json),
+    }
+    let cfg = match sanguine.settings.try_load_config() {
+        .Ok(c) => c,
+        .Err(e) => {
+            let msg = sanguine.settings.ConfigError.describe(e)
+            return emit_error("config_failed", "invalid config file: ${msg}", "Fix the config file or delete it to fall back to defaults. See 'sanguine config list'.", EXIT_FAILURE, opts.json)
+        },
+    }
+    let strip = match opts.strip {
+        .Some(v) => v
+        .None => cfg.general.ocr_strip_newlines,
+    }
+    let bytes = std.sys.Fs.read(path) catch {
+        _ => return emit_error(CODE_IO, "failed to read input image: ${path}", "Check that the path exists and is readable.", EXIT_FAILURE, opts.json),
+    }
+    let result = match sanguine.recognize(bytes) {
+        .Ok(r) => r,
+        .Err(sanguine.OcrError.ImageDecode) => return emit_error("decode_failed", "failed to decode input image: ${path}", "Use a PNG, JPEG, WebP, GIF, BMP, QOI or PPM image.", EXIT_FAILURE, opts.json),
+        .Err(sanguine.OcrError.VisionFailed) => return emit_error("ocr_failed", "Vision text recognition failed for: ${path}", "Try running Sanguine outside a restricted sandbox (the app bundle) or retry with a clearer image.", EXIT_FAILURE, opts.json),
+    }
+    let text = sanguine.normalize_text(result.text, strip)
+    if opts.json {
+        let resp = OcrSuccess { ok: true, path: path.clone(), text: text.clone(), lines: result.lines, qr: result.qr, strip_newlines: strip }
+        let encoded = std.json.encode(resp)
+        write_out("${encoded}\n")
+    } else {
+        if text.len() > 0u64 {
+            write_out("${text}\n")
+        }
+        for payload in result.qr {
+            write_out("QR: ${payload}\n")
+        }
+        if text.len() == 0u64 && result.qr.len() == 0u64 {
+            write_out("(no text or QR found)\n")
+        }
+    }
+    EXIT_OK
+}

@@ -20,13 +20,16 @@ pub fn top_help() -> str {
 }
 
 pub fn capture_help() -> str {
-    "sanguine capture - capture the full screen headlessly\n\nUSAGE:\n    sanguine capture --fullscreen --out <path> [--format png|jpeg|webp] [--quality 1-100] [--json]\n\nOPTIONS:\n    --fullscreen            Capture the main display (required in M1)\n    --out <path>            Output file path (required); --format wins over its extension\n    --format png|jpeg|webp  Output format. Default: inferred from --out (.png/.jpg/.jpeg/.webp), else png\n    --quality 1-100         JPEG quality (default: 90; ignored for png/webp; out of range is a usage error)\n    --json                  Print exactly one JSON object to stdout on success and failure\n\n    --out=<path>, --format=<fmt> and --quality=<n> are also accepted.\n\nSUCCESS JSON:\n    {\"ok\":true,\"path\":\"...\",\"format\":\"png\",\"width\":3420,\"height\":2214,\n     \"bytes\":123456,\"timings_ms\":{\"capture\":15.0,\"encode\":55.0,\"total\":70.0}}\n\nFAILURE JSON (--json):\n    {\"ok\":false,\"error\":{\"code\":\"permission_denied\",\"message\":\"...\",\"hint\":\"...\"}}\n\nEXIT CODES:\n    0  success\n    1  runtime failure (capture_failed / encode_failed / io_failed)\n    2  usage error (usage)\n    3  Screen Recording permission denied (permission_denied)\n\nEXAMPLES:\n    sanguine capture --fullscreen --out /tmp/shot.png --json\n    sanguine capture --fullscreen --out /tmp/shot.jpg --format jpeg --quality 80 --json\n    sanguine capture --fullscreen --out /tmp/shot.webp --format webp --json\n"
+    "sanguine capture - capture the screen headlessly\n\nUSAGE:\n    sanguine capture (--fullscreen | --area x,y,w,h | --repeat) --out <path> [--delay N] [--format png|jpeg|webp] [--quality 1-100] [--json]\n\nOPTIONS:\n    --fullscreen            Capture the display under the cursor\n    --area x,y,w,h          Capture a region in main-display points (top-left origin; output is Retina px)\n    --repeat                Repeat the last --area capture (persisted in ~/.config/sanguine/last-area)\n    --delay N               Wait N seconds (0-60) before the capture starts. Not included in timings_ms\n    --out <path>            Output file path (required); --format wins over its extension\n    --format png|jpeg|webp  Output format. Default: inferred from --out (.png/.jpg/.jpeg/.webp), else png\n    --quality 1-100         JPEG quality (default: 90; ignored for png/webp; out of range is a usage error)\n    --json                  Print exactly one JSON object to stdout on success and failure\n\n    --out=<path>, --format=<fmt> and --quality=<n> are also accepted.\n\nSUCCESS JSON:\n    {\"ok\":true,\"path\":\"...\",\"format\":\"png\",\"width\":3420,\"height\":2214,\n     \"bytes\":123456,\"timings_ms\":{\"capture\":15.0,\"encode\":55.0,\"total\":70.0}}\n\nFAILURE JSON (--json):\n    {\"ok\":false,\"error\":{\"code\":\"permission_denied\",\"message\":\"...\",\"hint\":\"...\"}}\n\nEXIT CODES:\n    0  success\n    1  runtime failure (capture_failed / encode_failed / io_failed)\n    2  usage error (usage)\n    3  Screen Recording permission denied (permission_denied)\n\nEXAMPLES:\n    sanguine capture --fullscreen --out /tmp/shot.png --json\n    sanguine capture --fullscreen --out /tmp/shot.jpg --format jpeg --quality 80 --json\n    sanguine capture --fullscreen --out /tmp/shot.webp --format webp --json\n"
 }
 
 // ---- Pure parsing / format inference (unit-tested without TCC) ------------------
 
 pub struct CaptureOptions {
     pub fullscreen: bool = false
+    pub repeat: bool = false
+    pub area: Option<(f64, f64, f64, f64)> = .None
+    pub delay: u32 = 0u32
     pub out: Option<str> = .None
     pub format: Option<sanguine.OutputFormat> = .None
     pub quality: u32 = 90u32
@@ -110,6 +113,53 @@ pub fn parse_capture_args(args: [str]) -> ParseOutcome {
             i += 1u64
             continue
         }
+        if arg == "--repeat" {
+            opts.repeat = true
+            i += 1u64
+            continue
+        }
+        if arg == "--area" {
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
+                return usage_error("missing value for --area x,y,w,h", hint, json_seen)
+            }
+            let raw = args[i + 1u64].clone()
+            match parse_area(raw) {
+                .Some(a) => opts.area = .Some(a),
+                .None => return usage_error("--area must be x,y,w,h in main-display points (non-negative x/y, positive w/h)", hint, json_seen),
+            }
+            i += 2u64
+            continue
+        }
+        if arg.starts_with("--area=") {
+            let raw = std.text.strip_prefix(arg, "--area=") catch { _ => "" }
+            match parse_area(raw) {
+                .Some(a) => opts.area = .Some(a),
+                .None => return usage_error("--area must be x,y,w,h in main-display points (non-negative x/y, positive w/h)", hint, json_seen),
+            }
+            i += 1u64
+            continue
+        }
+        if arg == "--delay" {
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
+                return usage_error("missing value for --delay <0-60>", hint, json_seen)
+            }
+            let raw = args[i + 1u64].clone()
+            match parse_delay(raw) {
+                .Some(d) => opts.delay = d,
+                .None => return usage_error("--delay must be an integer between 0 and 60 seconds", hint, json_seen),
+            }
+            i += 2u64
+            continue
+        }
+        if arg.starts_with("--delay=") {
+            let raw = std.text.strip_prefix(arg, "--delay=") catch { _ => "" }
+            match parse_delay(raw) {
+                .Some(d) => opts.delay = d,
+                .None => return usage_error("--delay must be an integer between 0 and 60 seconds", hint, json_seen),
+            }
+            i += 1u64
+            continue
+        }
         if arg == "--json" {
             opts.json = true
             i += 1u64
@@ -185,14 +235,41 @@ pub fn parse_capture_args(args: [str]) -> ParseOutcome {
         }
         return usage_error("unexpected argument '${arg}'", hint, json_seen)
     }
-    if !opts.fullscreen {
-        return usage_error("missing required option --fullscreen", "Run 'sanguine capture --fullscreen --out <path>'. See 'sanguine capture --help'.", json_seen)
+    let modes = (if opts.fullscreen { 1u32 } else { 0u32 }) + (if opts.area is .Some { 1u32 } else { 0u32 }) + (if opts.repeat { 1u32 } else { 0u32 })
+    if modes == 0u32 {
+        return usage_error("missing capture mode: pass --fullscreen, --area x,y,w,h or --repeat", "Run 'sanguine capture --fullscreen --out <path>'. See 'sanguine capture --help'.", json_seen)
+    }
+    if modes > 1u32 {
+        return usage_error("choose exactly one of --fullscreen, --area or --repeat", "See 'sanguine capture --help'.", json_seen)
     }
     match opts.out {
         .None => return usage_error("missing required option --out <path>", "Run 'sanguine capture --fullscreen --out <path>'. See 'sanguine capture --help'.", json_seen)
         .Some(path) => if path.len() == 0u64 { return usage_error("--out requires a non-empty path", hint, json_seen) },
     }
     .Run(opts)
+}
+
+pub fn parse_area(raw: str) -> Option<(f64, f64, f64, f64)> {
+    let parts = raw.split(",")
+    if parts.len() != 4u64 {
+        return .None
+    }
+    let x = std.num.parse_f64(parts[0u64].trim()) catch { _ => return .None }
+    let y = std.num.parse_f64(parts[1u64].trim()) catch { _ => return .None }
+    let w = std.num.parse_f64(parts[2u64].trim()) catch { _ => return .None }
+    let h = std.num.parse_f64(parts[3u64].trim()) catch { _ => return .None }
+    if !(x >= 0.0f64) || !(y >= 0.0f64) || !(w > 0.0f64) || !(h > 0.0f64) || !(w <= 32768.0f64) || !(h <= 32768.0f64) {
+        return .None
+    }
+    .Some((x, y, w, h))
+}
+
+pub fn parse_delay(raw: str) -> Option<u32> {
+    let v = std.num.parse_u64(raw) catch { _ => return .None }
+    if v > 60u64 {
+        return .None
+    }
+    .Some(v.to_u32())
 }
 
 pub fn parse_quality(raw: str) -> Option<u32> {
@@ -268,7 +345,7 @@ fn emit_usage(err: UsageError) -> u8 needs { std.sys.Stdio } {
 
 // ---- Capture execution -----------------------------------------------------------
 
-fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineOs } {
+fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
     let json = opts.json
     let quality = opts.quality
     let requested_format = opts.format
@@ -282,14 +359,50 @@ fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs
     }
     let fmt_name = format_name(format)
 
+    if opts.delay > 0u32 {
+        std.time.sleep(std.time.seconds(opts.delay.to_i64()))
+    }
     let cap_start = std.perf.now_ns()
-    let shot = sanguine.capture_fullscreen() catch {
-        sanguine.CaptureError.PermissionDenied => {
-            return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で Sanguine（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
-        },
-        sanguine.CaptureError.Failed => {
-            return emit_error(CODE_CAPTURE, "fullscreen capture failed", "Make sure the display is awake and Screen Recording is allowed, then retry.", EXIT_FAILURE, json)
-        },
+    let shot = sanguine.Shot { rgba: [], width: 0u32, height: 0u32 }
+    if opts.repeat {
+        shot = sanguine.capture_last_area() catch {
+            sanguine.CaptureError.PermissionDenied => {
+                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で Sanguine（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
+            },
+            sanguine.CaptureError.NoLastArea => {
+                return emit_error(CODE_USAGE, "no last area to repeat", "Capture an area first with --area x,y,w,h.", EXIT_USAGE, json)
+            },
+            sanguine.CaptureError.Failed => {
+                return emit_error(CODE_CAPTURE, "repeat capture failed", "Make sure the display is awake and Screen Recording is allowed, then retry.", EXIT_FAILURE, json)
+            },
+        }
+    } else if opts.area is .Some {
+        let area: (f64, f64, f64, f64) = match opts.area { .Some(a) => a, .None => (0.0, 0.0, 1.0, 1.0) }
+        let ca = sanguine.capture_area(area.0, area.1, area.2, area.3) catch {
+            sanguine.CaptureError.PermissionDenied => {
+                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で Sanguine（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
+            },
+            sanguine.CaptureError.NoLastArea => {
+                return emit_error(CODE_CAPTURE, "area capture failed", "Retry the area capture.", EXIT_FAILURE, json)
+            },
+            sanguine.CaptureError.Failed => {
+                return emit_error(CODE_CAPTURE, "area capture failed", "Check that x,y,w,h is inside the main display and retry.", EXIT_FAILURE, json)
+            },
+        }
+        let _ = sanguine.save_last_area(ca.px_x, ca.px_y, ca.shot.width, ca.shot.height)
+        shot = ca.shot
+    } else {
+        shot = sanguine.capture_fullscreen() catch {
+            sanguine.CaptureError.PermissionDenied => {
+                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で Sanguine（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
+            },
+            sanguine.CaptureError.NoLastArea => {
+                return emit_error(CODE_CAPTURE, "fullscreen capture failed", "Retry the capture.", EXIT_FAILURE, json)
+            },
+            sanguine.CaptureError.Failed => {
+                return emit_error(CODE_CAPTURE, "fullscreen capture failed", "Make sure the display is awake and Screen Recording is allowed, then retry.", EXIT_FAILURE, json)
+            },
+        }
     }
     let cap_end = std.perf.now_ns()
     let capture_ms = elapsed_ms(cap_start, cap_end)
@@ -327,7 +440,7 @@ fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs
 
 /// `args` is the slice after the `capture` subcommand (does not include the program or
 /// `capture`). Returns the process exit code: 0/1/2/3.
-pub fn run_capture(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineOs } {
+pub fn run_capture(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
     match parse_capture_args(args) {
         .Help => {
             write_out(capture_help())

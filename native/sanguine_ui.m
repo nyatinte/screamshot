@@ -1,0 +1,781 @@
+// Sanguine macOS application/UI boundary: menu bar status item, global hotkeys, URL
+// scheme delivery, pins, native file panels, clipboard read, scroll automation, and the
+// area/window selection overlay. Annotation model/rasterizer/settings/URL parsing stay in
+// Blood; this file only touches AppKit/Carbon/Quartz boundaries.
+//
+// C ABI (declared in core.blood as extern service SanguineOs):
+//   sg_set_ui_host(host) / sg_set_main_visible(visible) / sg_activate_app()
+//   sg_install_app() / sg_register_hotkey(slot, key_code, carbon_mods)
+//   sg_take_url(out, out_len) / sg_pin_png(png, len)
+//   sg_open_panel(out, out_len) / sg_save_panel(name, name_len, out, out_len)
+//   sg_clipboard_read_png(out, out_len)
+//   sg_pick_region(frozen, frozen_len, w, h, mode, out, out_len)
+//   sg_scroll_prepare(x, y) / sg_scroll_by(lines)
+
+#import <Foundation/Foundation.h>
+#import <AppKit/AppKit.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <Carbon/Carbon.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <errno.h>
+#include <math.h>
+
+extern uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods, int64_t a, int64_t b);
+extern uint64_t blood_ui_set_visible(uint64_t host, uint64_t visible);
+static CGDirectDisplayID sg_ui_cursor_display(void);
+
+static uint64_t g_ui_host = 0u;
+static NSStatusItem *g_status_item = nil;
+static NSMenu *g_status_menu = nil;
+static id g_menu_target = nil;
+static id g_url_handler = nil;
+static char *g_pending_url = NULL;
+static EventHandlerRef g_hotkey_handler = NULL;
+static EventHotKeyRef g_hotkey_refs[5] = { NULL, NULL, NULL, NULL, NULL };
+static NSMutableArray *g_pins = nil;
+
+static void sg_post_action(int32_t action) {
+    if (g_ui_host != 0u) {
+        (void)blood_ui_post_event(g_ui_host, 11u, 0u, (int64_t)action, 0);
+    }
+}
+
+void sg_set_ui_host(uint64_t host) { g_ui_host = host; }
+
+int32_t sg_set_main_visible(int32_t visible) {
+    @autoreleasepool {
+        uint64_t ok = 1u;
+        if (g_ui_host != 0u) {
+            ok = blood_ui_set_visible(g_ui_host, visible ? 1u : 0u);
+        }
+        if (!visible) {
+            // Hide the whole application at the window-server level. This is the only
+            // hiding method that reliably keeps the pkg/ui Metal surface out of
+            // ScreenCaptureKit frames. The worker runs in a separate process, so it is
+            // not hidden by this.
+            [NSApp hide:nil];
+            // Pump the run loop so the hide request is committed before the blocking
+            // ScreenCaptureKit call in the worker process.
+            [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.4]];
+        } else {
+            // Unhide asynchronously: the Blood callback is still inside the UI event
+            // handler, and unhiding synchronously from here did not restore the window.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+                [NSApp unhide:nil];
+                [NSApp activateIgnoringOtherApps:YES];
+                for (NSWindow *w in [NSApp windows]) {
+                    NSString *t = w.title != nil ? w.title : @"";
+                    if (![t hasPrefix:@"Item-"]) [w orderFront:nil];
+                }
+                for (NSWindow *w in [NSApp windows]) {
+                    if (w.title != nil && [w.title isEqualToString:@"Sanguine"]) [w makeKeyAndOrderFront:nil];
+                }
+            });
+        }
+        return ok == 1u ? 0 : 1;
+    }
+}
+
+void sg_activate_app(void) {
+    @autoreleasepool {
+        [NSApp activateIgnoringOtherApps:YES];
+    }
+}
+
+// ---- Menu bar -----------------------------------------------------------------------
+
+@interface SgMenuTarget : NSObject
+- (void)menuAction:(id)sender;
+@end
+@implementation SgMenuTarget
+- (void)menuAction:(id)sender {
+    NSInteger tag = [(NSMenuItem *)sender tag];
+    if (tag == 10) {
+        [NSApp terminate:nil];
+        return;
+    }
+    sg_post_action((int32_t)tag);
+}
+@end
+
+static NSMenuItem *sg_menu_item(NSMenu *menu, NSString *title, NSInteger tag, NSString *key, NSEventModifierFlags mods) {
+    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title action:@selector(menuAction:) keyEquivalent:key ? key : @""];
+    item.target = g_menu_target;
+    item.tag = tag;
+    if (key != nil) item.keyEquivalentModifierMask = mods;
+    [menu addItem:item];
+    return item;
+}
+
+@interface SgUrlHandler : NSObject
+- (void)handleGetURLEvent:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply;
+@end
+@implementation SgUrlHandler
+- (void)handleGetURLEvent:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply {
+    (void)reply;
+    NSString *url = [[event paramDescriptorForKeyword:keyDirectObject] stringValue];
+    if (url == nil) return;
+    if (g_pending_url != NULL) { free(g_pending_url); g_pending_url = NULL; }
+    g_pending_url = strdup(url.UTF8String);
+    if (g_pending_url != NULL) sg_post_action(200);
+}
+@end
+
+int32_t sg_install_app(void) {
+    @autoreleasepool {
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        if (g_status_item == nil) {
+            g_menu_target = [[SgMenuTarget alloc] init];
+            g_status_item = [[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength];
+            NSStatusBarButton *button = g_status_item.button;
+            NSImage *symbol = [NSImage imageWithSystemSymbolName:@"camera.viewfinder" accessibilityDescription:@"Sanguine"];
+            if (symbol != nil) {
+                [symbol setTemplate:YES];
+                button.image = symbol;
+            } else {
+                button.title = @"S";
+            }
+            g_status_menu = [[NSMenu alloc] initWithTitle:@"Sanguine"];
+            sg_menu_item(g_status_menu, @"Capture Fullscreen", 1, nil, 0);
+            sg_menu_item(g_status_menu, @"Capture Area…", 2, nil, 0);
+            sg_menu_item(g_status_menu, @"Capture Window…", 3, nil, 0);
+            sg_menu_item(g_status_menu, @"Capture Scrolling…", 4, nil, 0);
+            sg_menu_item(g_status_menu, @"Delayed Capture", 5, nil, 0);
+            sg_menu_item(g_status_menu, @"Repeat Last Area", 6, nil, 0);
+            [g_status_menu addItem:[NSMenuItem separatorItem]];
+            sg_menu_item(g_status_menu, @"Previous Capture", 7, nil, 0);
+            sg_menu_item(g_status_menu, @"Next Capture", 8, nil, 0);
+            [g_status_menu addItem:[NSMenuItem separatorItem]];
+            sg_menu_item(g_status_menu, @"Open Image…", 11, @"o", NSEventModifierFlagCommand);
+            sg_menu_item(g_status_menu, @"Save", 12, @"s", NSEventModifierFlagCommand);
+            sg_menu_item(g_status_menu, @"Save As…", 13, @"S", NSEventModifierFlagCommand | NSEventModifierFlagShift);
+            sg_menu_item(g_status_menu, @"Copy Image", 14, @"c", NSEventModifierFlagCommand);
+            sg_menu_item(g_status_menu, @"Pin Image", 15, nil, 0);
+            sg_menu_item(g_status_menu, @"OCR / QR", 16, nil, 0);
+            [g_status_menu addItem:[NSMenuItem separatorItem]];
+            sg_menu_item(g_status_menu, @"Preferences…", 9, @",", NSEventModifierFlagCommand);
+            [g_status_menu addItem:[NSMenuItem separatorItem]];
+            sg_menu_item(g_status_menu, @"Quit Sanguine", 10, @"q", NSEventModifierFlagCommand);
+            g_status_item.menu = g_status_menu;
+        }
+        if (g_url_handler == nil) {
+            g_url_handler = [[SgUrlHandler alloc] init];
+            [[NSAppleEventManager sharedAppleEventManager] setEventHandler:g_url_handler
+                                                               andSelector:@selector(handleGetURLEvent:withReplyEvent:)
+                                                             forEventClass:kInternetEventClass
+                                                                andEventID:kAEGetURL];
+        }
+    }
+    return 0;
+}
+
+// ---- Global hotkeys (Carbon) -------------------------------------------------------
+
+static OSStatus sg_hotkey_cb(EventHandlerCallRef next, EventRef event, void *user_data) {
+    (void)next; (void)user_data;
+    EventHotKeyID hk;
+    if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(hk), NULL, &hk) == noErr) {
+        if (hk.id >= 1u && hk.id <= 4u) sg_post_action((int32_t)hk.id);
+    }
+    return noErr;
+}
+
+int32_t sg_register_hotkey(int32_t slot, uint32_t key_code, uint32_t carbon_mods) {
+    if (slot < 1 || slot > 4) return 1;
+    if (g_hotkey_handler == NULL) {
+        EventTypeSpec spec = { kEventClassKeyboard, kEventHotKeyPressed };
+        if (InstallApplicationEventHandler(sg_hotkey_cb, 1, &spec, NULL, &g_hotkey_handler) != noErr) return 1;
+    }
+    if (g_hotkey_refs[slot] != NULL) {
+        UnregisterEventHotKey(g_hotkey_refs[slot]);
+        g_hotkey_refs[slot] = NULL;
+    }
+    EventHotKeyID hkid = { 'SgHK', (UInt32)slot };
+    if (RegisterEventHotKey((UInt32)key_code, (UInt32)carbon_mods, hkid, GetApplicationEventTarget(), 0, &g_hotkey_refs[slot]) != noErr) {
+        return 1;
+    }
+    return 0;
+}
+
+// ---- URL delivery -------------------------------------------------------------------
+
+int64_t sg_take_url(uint8_t *out, size_t out_len) {
+    if (g_pending_url == NULL) return 0;
+    size_t need = strlen(g_pending_url);
+    if (out == NULL || out_len < need) return (int64_t)need;
+    memcpy(out, g_pending_url, need);
+    free(g_pending_url);
+    g_pending_url = NULL;
+    return (int64_t)need;
+}
+
+// ---- Pins ---------------------------------------------------------------------------
+
+@interface SgPinView : NSView
+@property (nonatomic, strong) NSImage *pinImage;
+@property (nonatomic) NSPoint lastMouse;
+@end
+@implementation SgPinView
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
+- (BOOL)isOpaque { return NO; }
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    [[NSColor clearColor] setFill];
+    NSRectFill(self.bounds);
+    [_pinImage drawInRect:self.bounds fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1.0 respectFlipped:YES hints:nil];
+}
+- (void)mouseDown:(NSEvent *)event {
+    (void)event;
+    _lastMouse = [NSEvent mouseLocation];
+}
+- (void)mouseDragged:(NSEvent *)event {
+    (void)event;
+    NSPoint p = [NSEvent mouseLocation];
+    NSRect f = self.window.frame;
+    f.origin.x += p.x - _lastMouse.x;
+    f.origin.y += p.y - _lastMouse.y;
+    _lastMouse = p;
+    [self.window setFrameOrigin:f.origin];
+}
+- (void)scrollWheel:(NSEvent *)event {
+    CGFloat dy = event.scrollingDeltaY;
+    if (event.hasPreciseScrollingDeltas) dy *= 0.15;
+    CGFloat factor = 1.0 + dy * 0.08;
+    if (factor < 0.5) factor = 0.5;
+    if (factor > 1.5) factor = 1.5;
+    NSRect f = self.window.frame;
+    NSImage *img = _pinImage;
+    CGFloat aspect = img.size.width > 0.0 ? img.size.height / img.size.width : 1.0;
+    CGFloat nw = f.size.width * factor;
+    CGFloat nh = nw * aspect;
+    if (nw < 80.0) { nw = 80.0; nh = nw * aspect; }
+    if (nw > 2400.0) { nw = 2400.0; nh = nw * aspect; }
+    NSRect nf = NSMakeRect(f.origin.x, f.origin.y + (f.size.height - nh), nw, nh);
+    [self.window setFrame:nf display:YES animate:NO];
+}
+@end
+
+@interface SgPinWindow : NSWindow
+@end
+@implementation SgPinWindow
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return NO; }
+@end
+
+int64_t sg_pin_png(const uint8_t *png, size_t png_len) {
+    @autoreleasepool {
+        if (png == NULL || png_len == 0u) return -1;
+        NSData *data = [NSData dataWithBytes:png length:png_len];
+        NSImage *img = [[NSImage alloc] initWithData:data];
+        if (img == nil || img.size.width <= 0.0 || img.size.height <= 0.0) return -1;
+        if (g_pins == nil) g_pins = [[NSMutableArray alloc] init];
+        CGFloat iw = img.size.width, ih = img.size.height;
+        CGFloat maxSide = 520.0;
+        CGFloat scale = 1.0;
+        if (iw > maxSide || ih > maxSide) scale = maxSide / (iw > ih ? iw : ih);
+        CGFloat w = iw * scale, h = ih * scale;
+        NSScreen *screen = [NSScreen mainScreen];
+        NSRect vf = screen != nil ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+        NSUInteger n = g_pins.count;
+        CGFloat ox = vf.origin.x + 80.0 + 26.0 * (CGFloat)n;
+        CGFloat oy = vf.origin.y + vf.size.height - h - 80.0 - 26.0 * (CGFloat)n;
+        SgPinWindow *win = [[SgPinWindow alloc] initWithContentRect:NSMakeRect(ox, oy, w, h)
+                                                          styleMask:NSWindowStyleMaskBorderless
+                                                            backing:NSBackingStoreBuffered
+                                                              defer:NO];
+        win.opaque = NO;
+        win.backgroundColor = [NSColor clearColor];
+        win.hasShadow = YES;
+        win.level = NSStatusWindowLevel;
+        win.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+        win.releasedWhenClosed = NO;
+        SgPinView *view = [[SgPinView alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
+        view.pinImage = img;
+        win.contentView = view;
+        [win makeKeyAndOrderFront:nil];
+        [g_pins addObject:win];
+        return (int64_t)g_pins.count;
+    }
+}
+
+// ---- Clipboard read -----------------------------------------------------------------
+
+int64_t sg_clipboard_read_png(uint8_t *out, size_t out_len) {
+    @autoreleasepool {
+        NSPasteboard *pb = [NSPasteboard generalPasteboard];
+        NSData *data = [pb dataForType:NSPasteboardTypePNG];
+        if (data == nil) {
+            NSData *tiff = [pb dataForType:NSPasteboardTypeTIFF];
+            if (tiff != nil) {
+                NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:tiff];
+                if (rep != nil) {
+                    data = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+                }
+            }
+        }
+        if (data == nil || data.length == 0u) return -1;
+        if (out == NULL || out_len < data.length) return (int64_t)data.length;
+        memcpy(out, data.bytes, data.length);
+        return (int64_t)data.length;
+    }
+}
+
+// ---- Native file panels -------------------------------------------------------------
+
+static int64_t sg_copy_text_out(NSString *text, uint8_t *out, size_t out_len) {
+    if (text == nil) return -1;
+    NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+    if (data == nil) return -1;
+    if (out == NULL || out_len < data.length) return (int64_t)data.length;
+    memcpy(out, data.bytes, data.length);
+    return (int64_t)data.length;
+}
+
+int64_t sg_open_panel(uint8_t *out, size_t out_len) {
+    @autoreleasepool {
+        [NSApp activateIgnoringOtherApps:YES];
+        NSOpenPanel *panel = [NSOpenPanel openPanel];
+        panel.canChooseFiles = YES;
+        panel.canChooseDirectories = NO;
+        panel.allowsMultipleSelection = NO;
+        panel.allowedContentTypes = @[UTTypeImage];
+        NSModalResponse r = [panel runModal];
+        if (r != NSModalResponseOK || panel.URL == nil) return 0;
+        return sg_copy_text_out(panel.URL.path, out, out_len);
+    }
+}
+
+int64_t sg_save_panel(const uint8_t *default_name, size_t name_len, uint8_t *out, size_t out_len) {
+    @autoreleasepool {
+        [NSApp activateIgnoringOtherApps:YES];
+        NSSavePanel *panel = [NSSavePanel savePanel];
+        panel.canCreateDirectories = YES;
+        panel.nameFieldStringValue = default_name != NULL ? [[NSString alloc] initWithBytes:default_name length:name_len encoding:NSUTF8StringEncoding] : @"sanguine.png";
+        NSMutableArray<UTType *> *types = [NSMutableArray array];
+        [types addObject:UTTypePNG];
+        [types addObject:UTTypeJPEG];
+        UTType *webp = [UTType typeWithFilenameExtension:@"webp"];
+        if (webp != nil) [types addObject:webp];
+        panel.allowedContentTypes = types;
+        NSModalResponse r = [panel runModal];
+        if (r != NSModalResponseOK || panel.URL == nil) return 0;
+        return sg_copy_text_out(panel.URL.path, out, out_len);
+    }
+}
+
+// ---- Clipboard text -----------------------------------------------------------------
+
+int32_t sg_clipboard_set_text(const uint8_t *text, size_t text_len) {
+    @autoreleasepool {
+        NSPasteboard *pb = [NSPasteboard generalPasteboard];
+        NSString *str = [[NSString alloc] initWithBytes:text length:text_len encoding:NSUTF8StringEncoding];
+        if (str == nil) return 1;
+        [pb clearContents];
+        return [pb setString:str forType:NSPasteboardTypeString] ? 0 : 1;
+    }
+}
+
+// ---- Scroll automation --------------------------------------------------------------
+
+static CGPoint sg_cursor_point(void) {
+    CGEventRef ev = CGEventCreate(NULL);
+    if (ev == NULL) return CGPointMake(0.0, 0.0);
+    CGPoint p = CGEventGetLocation(ev);
+    CFRelease(ev);
+    return p;
+}
+
+static pid_t sg_window_pid_at_point(CGPoint p) {
+    CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+    if (list == NULL) return 0;
+    pid_t selfPid = getpid();
+    pid_t found = 0;
+    for (NSDictionary *info in (__bridge NSArray *)list) {
+        NSNumber *layer = info[(id)kCGWindowLayer];
+        if (layer.integerValue != 0) continue;
+        NSNumber *owner = info[(id)kCGWindowOwnerPID];
+        if (owner.intValue == selfPid) continue;
+        NSDictionary *b = info[(id)kCGWindowBounds];
+        CGRect r = CGRectMake([b[@"X"] doubleValue], [b[@"Y"] doubleValue], [b[@"Width"] doubleValue], [b[@"Height"] doubleValue]);
+        if (r.size.width < 20.0 || r.size.height < 20.0) continue;
+        if (CGRectContainsPoint(r, p)) { found = (pid_t)owner.intValue; break; }
+    }
+    CFRelease(list);
+    return found;
+}
+
+int32_t sg_scroll_prepare_px(double px, double py, double img_w, double img_h) {
+    @autoreleasepool {
+        CGDirectDisplayID did = sg_ui_cursor_display();
+        CGRect db = CGDisplayBounds(did);
+        double sx = (db.size.width > 0.0 && img_w > 0.0) ? (double)img_w / db.size.width : 1.0;
+        double sy = (db.size.height > 0.0 && img_h > 0.0) ? (double)img_h / db.size.height : 1.0;
+        CGPoint p = CGPointMake(db.origin.x + px / sx, db.origin.y + py / sy);
+        CGWarpMouseCursorPosition(p);
+        pid_t pid = sg_window_pid_at_point(p);
+        [NSApp hide:nil];
+        usleep(120000);
+        if (pid > 0) {
+            NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+            if (app != nil) {
+                [app activateWithOptions:NSApplicationActivateIgnoringOtherApps];
+            }
+        }
+        usleep(280000);
+        return pid > 0 ? 0 : 1;
+    }
+}
+
+int32_t sg_scroll_by_pixels(int32_t pixels) {
+    if (pixels == 0) return 1;
+    CGEventRef ev = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 1, -(int32_t)pixels);
+    if (ev == NULL) return 1;
+    CGEventPost(kCGHIDEventTap, ev);
+    CFRelease(ev);
+    return 0;
+}
+
+// picker appended below
+
+// ---- Area / window selection overlay ------------------------------------------------
+
+static CGDirectDisplayID sg_ui_cursor_display(void) {
+    CGDirectDisplayID did = CGMainDisplayID();
+    CGEventRef ev = CGEventCreate(NULL);
+    if (ev != NULL) {
+        CGPoint p = CGEventGetLocation(ev);
+        CFRelease(ev);
+        CGDirectDisplayID ids[1] = { 0 };
+        uint32_t count = 0;
+        if (CGGetDisplaysWithPoint(p, 1, ids, &count) == kCGErrorSuccess && count > 0 && ids[0] != 0) did = ids[0];
+    }
+    return did;
+}
+
+static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
+    for (NSScreen *s in [NSScreen screens]) {
+        NSNumber *num = s.deviceDescription[@"NSScreenNumber"];
+        if (num != nil && num.unsignedIntValue == did) return s;
+    }
+    return [NSScreen mainScreen];
+}
+
+@interface SgPickerView : NSView
+@property (nonatomic, strong) NSImage *frozen;
+@property (nonatomic) double imgW;
+@property (nonatomic) double imgH;
+@property (nonatomic) double dispX;
+@property (nonatomic) double dispY;
+@property (nonatomic) double dispW;
+@property (nonatomic) double dispH;
+@property (nonatomic) double scaleX;
+@property (nonatomic) double scaleY;
+@property (nonatomic) int32_t mode;
+@property (nonatomic) BOOL dragging;
+@property (nonatomic) BOOL hasSelection;
+@property (nonatomic) BOOL confirmed;
+@property (nonatomic) BOOL cancelled;
+@property (nonatomic) double selX;
+@property (nonatomic) double selY;
+@property (nonatomic) double selW;
+@property (nonatomic) double selH;
+@property (nonatomic) double startX;
+@property (nonatomic) double startY;
+@end
+
+@implementation SgPickerView
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
+
+- (NSPoint)imagePoint:(NSPoint)p {
+    double x = p.x * _scaleX;
+    double y = p.y * _scaleY;
+    if (x < 0.0) x = 0.0;
+    if (y < 0.0) y = 0.0;
+    if (x > _imgW) x = _imgW;
+    if (y > _imgH) y = _imgH;
+    return NSMakePoint(x, y);
+}
+
+- (BOOL)windowRectUnderCursor:(NSRect *)rect {
+    CGPoint p = sg_cursor_point();
+    CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+    if (list == NULL) return NO;
+    pid_t selfPid = getpid();
+    BOOL found = NO;
+    for (NSDictionary *info in (__bridge NSArray *)list) {
+        NSNumber *layer = info[(id)kCGWindowLayer];
+        if (layer.integerValue != 0) continue;
+        NSNumber *owner = info[(id)kCGWindowOwnerPID];
+        if (owner.intValue == selfPid) continue;
+        NSDictionary *b = info[(id)kCGWindowBounds];
+        CGRect r = CGRectMake([b[@"X"] doubleValue], [b[@"Y"] doubleValue], [b[@"Width"] doubleValue], [b[@"Height"] doubleValue]);
+        if (r.size.width < 20.0 || r.size.height < 20.0) continue;
+        if (!CGRectContainsPoint(r, p)) continue;
+        CGRect inter = CGRectIntersection(r, CGDisplayBounds(sg_ui_cursor_display()));
+        if (CGRectIsNull(inter) || inter.size.width < 4.0 || inter.size.height < 4.0) continue;
+        double x0 = (inter.origin.x - _dispX) * _scaleX;
+        double y0 = (inter.origin.y - _dispY) * _scaleY;
+        double x1 = (inter.origin.x + inter.size.width - _dispX) * _scaleX;
+        double y1 = (inter.origin.y + inter.size.height - _dispY) * _scaleY;
+        if (x0 < 0.0) x0 = 0.0;
+        if (y0 < 0.0) y0 = 0.0;
+        if (x1 > _imgW) x1 = _imgW;
+        if (y1 > _imgH) y1 = _imgH;
+        if (x1 - x0 < 2.0 || y1 - y0 < 2.0) continue;
+        *rect = NSMakeRect(x0, y0, x1 - x0, y1 - y0);
+        found = YES;
+        break;
+    }
+    CFRelease(list);
+    return found;
+}
+
+- (void)mouseDown:(NSEvent *)event {
+    NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+    if (_mode == 1) {
+        NSRect r;
+        if ([self windowRectUnderCursor:&r]) {
+            _selX = r.origin.x; _selY = r.origin.y; _selW = r.size.width; _selH = r.size.height;
+            _hasSelection = YES;
+            _confirmed = YES;
+            [NSApp stopModal];
+        } else {
+            NSBeep();
+        }
+        return;
+    }
+    NSPoint ip = [self imagePoint:p];
+    _startX = ip.x;
+    _startY = ip.y;
+    _selX = ip.x; _selY = ip.y; _selW = 0.0; _selH = 0.0;
+    _hasSelection = NO;
+    _dragging = YES;
+    [self setNeedsDisplay:YES];
+}
+
+- (void)mouseDragged:(NSEvent *)event {
+    if (_mode != 0 || !_dragging) return;
+    NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+    NSPoint ip = [self imagePoint:p];
+    double dx = ip.x - _startX;
+    double dy = ip.y - _startY;
+    if (([NSEvent modifierFlags] & NSEventModifierFlagShift) != 0) {
+        double side = fabs(dx) > fabs(dy) ? fabs(dx) : fabs(dy);
+        dx = dx >= 0.0 ? side : -side;
+        dy = dy >= 0.0 ? side : -side;
+    }
+    double x0 = _startX, y0 = _startY, x1 = _startX + dx, y1 = _startY + dy;
+    if (x0 > x1) { double t = x0; x0 = x1; x1 = t; }
+    if (y0 > y1) { double t = y0; y0 = y1; y1 = t; }
+    _selX = x0; _selY = y0; _selW = x1 - x0; _selH = y1 - y0;
+    _hasSelection = _selW >= 1.0 && _selH >= 1.0;
+    [self setNeedsDisplay:YES];
+}
+
+- (void)mouseUp:(NSEvent *)event {
+    (void)event;
+    if (_mode == 0) {
+        _dragging = NO;
+        if (_selW < 2.0 || _selH < 2.0) _hasSelection = NO;
+        [self setNeedsDisplay:YES];
+    }
+}
+
+- (void)mouseMoved:(NSEvent *)event {
+    (void)event;
+    if (_mode != 1 || _confirmed) return;
+    NSRect r;
+    BOOL found = [self windowRectUnderCursor:&r];
+    if (found) {
+        _selX = r.origin.x; _selY = r.origin.y; _selW = r.size.width; _selH = r.size.height;
+        _hasSelection = YES;
+    } else {
+        _hasSelection = NO;
+    }
+    [self setNeedsDisplay:YES];
+}
+
+- (void)nudge:(double)dx dy:(double)dy {
+    if (!_hasSelection) return;
+    double nx = _selX + dx, ny = _selY + dy;
+    if (nx < 0.0) nx = 0.0;
+    if (ny < 0.0) ny = 0.0;
+    if (nx + _selW > _imgW) nx = _imgW - _selW;
+    if (ny + _selH > _imgH) ny = _imgH - _selH;
+    _selX = nx; _selY = ny;
+    [self setNeedsDisplay:YES];
+}
+
+- (void)keyDown:(NSEvent *)event {
+    unsigned short kc = event.keyCode;
+    BOOL shift = ([NSEvent modifierFlags] & NSEventModifierFlagShift) != 0;
+    double step = shift ? 10.0 : 1.0;
+    if (kc == 53u) { // Esc
+        _cancelled = YES;
+        [NSApp stopModal];
+        return;
+    }
+    if (kc == 36u || kc == 76u) { // Return / Enter
+        if (_hasSelection && _selW >= 2.0 && _selH >= 2.0) {
+            _confirmed = YES;
+            [NSApp stopModal];
+        } else {
+            NSBeep();
+        }
+        return;
+    }
+    if (kc == 123u) { [self nudge:-step dy:0.0]; return; } // left
+    if (kc == 124u) { [self nudge:step dy:0.0]; return; }  // right
+    if (kc == 125u) { [self nudge:0.0 dy:step]; return; }  // down
+    if (kc == 126u) { [self nudge:0.0 dy:-step]; return; } // up
+    if (kc == 51u || kc == 117u) { // delete
+        _hasSelection = NO;
+        [self setNeedsDisplay:YES];
+        return;
+    }
+}
+
+- (void)drawLabel:(NSString *)text at:(NSPoint)p {
+    NSFont *font = [NSFont systemFontOfSize:13.0 weight:NSFontWeightSemibold];
+    NSDictionary *attrs = @{ NSFontAttributeName: font, NSForegroundColorAttributeName: [NSColor whiteColor] };
+    NSSize sz = [text sizeWithAttributes:attrs];
+    NSRect bg = NSMakeRect(p.x - 6.0, p.y - 4.0, sz.width + 12.0, sz.height + 8.0);
+    [[NSColor colorWithCalibratedRed:0.05 green:0.07 blue:0.10 alpha:0.82] setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:bg xRadius:6.0 yRadius:6.0] fill];
+    [text drawAtPoint:NSMakePoint(p.x, p.y) withAttributes:attrs];
+}
+
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    if (_frozen == nil) return;
+    [_frozen drawInRect:self.bounds fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1.0 respectFlipped:YES hints:nil];
+    [[NSColor colorWithCalibratedWhite:0.0 alpha:0.42] setFill];
+    NSRectFill(self.bounds);
+    NSRect vr = NSZeroRect;
+    if (_hasSelection && _selW > 0.0 && _selH > 0.0) {
+        double vx = _selX / _scaleX, vy = _selY / _scaleY;
+        double vw = _selW / _scaleX, vh = _selH / _scaleY;
+        vr = NSMakeRect(vx, vy, vw, vh);
+        NSRect clipped = NSIntersectionRect(vr, self.bounds);
+        if (!NSIsEmptyRect(clipped)) {
+            [NSGraphicsContext saveGraphicsState];
+            [[NSBezierPath bezierPathWithRect:clipped] addClip];
+            [_frozen drawInRect:self.bounds fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1.0 respectFlipped:YES hints:nil];
+            [NSGraphicsContext restoreGraphicsState];
+            [[NSColor colorWithCalibratedRed:0.25 green:0.85 blue:1.0 alpha:1.0] setStroke];
+            NSBezierPath *border = [NSBezierPath bezierPathWithRect:NSInsetRect(vr, 1.0, 1.0)];
+            border.lineWidth = 2.0;
+            [border stroke];
+            [[NSColor whiteColor] setFill];
+            double hs = 5.0;
+            NSRectFill(NSMakeRect(vr.origin.x - hs, vr.origin.y - hs, hs * 2.0, hs * 2.0));
+            NSRectFill(NSMakeRect(NSMaxX(vr) - hs, vr.origin.y - hs, hs * 2.0, hs * 2.0));
+            NSRectFill(NSMakeRect(vr.origin.x - hs, NSMaxY(vr) - hs, hs * 2.0, hs * 2.0));
+            NSRectFill(NSMakeRect(NSMaxX(vr) - hs, NSMaxY(vr) - hs, hs * 2.0, hs * 2.0));
+            NSString *sizeText = [NSString stringWithFormat:@"%.0f × %.0f px", _selW, _selH];
+            double lx = vr.origin.x + 10.0;
+            double ly = vr.origin.y + 10.0;
+            if (ly + 24.0 > self.bounds.size.height) ly = vr.origin.y - 28.0;
+            if (ly < 8.0) ly = 8.0;
+            if (lx + 130.0 > self.bounds.size.width) lx = self.bounds.size.width - 140.0;
+            if (lx < 8.0) lx = 8.0;
+            [self drawLabel:sizeText at:NSMakePoint(lx, ly)];
+        }
+    }
+    NSString *hint = _mode == 1
+        ? @"Click a window to capture  ·  Esc: cancel"
+        : @"Drag to select  ·  Enter: confirm  ·  Esc: cancel  ·  Arrows: 1px  ·  Shift: square";
+    NSFont *hf = [NSFont systemFontOfSize:14.0 weight:NSFontWeightMedium];
+    NSDictionary *hattrs = @{ NSFontAttributeName: hf, NSForegroundColorAttributeName: [NSColor whiteColor] };
+    NSSize hsz = [hint sizeWithAttributes:hattrs];
+    NSRect hbg = NSMakeRect((self.bounds.size.width - hsz.width) * 0.5 - 12.0, 18.0, hsz.width + 24.0, hsz.height + 12.0);
+    [[NSColor colorWithCalibratedRed:0.05 green:0.07 blue:0.10 alpha:0.82] setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:hbg xRadius:8.0 yRadius:8.0] fill];
+    [hint drawAtPoint:NSMakePoint(hbg.origin.x + 12.0, hbg.origin.y + 6.0) withAttributes:hattrs];
+}
+@end
+
+// mode: 0 = area (drag, Enter confirms), 1 = window (hover highlight, click confirms).
+// Writes 16 bytes [x, y, w, h] as LE u32 image pixels on success. Returns 0 selected,
+// 1 cancelled, negative on error.
+int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uint32_t h, int32_t mode,
+                       uint8_t *out, size_t out_len) {
+    @autoreleasepool {
+        if (frozen == NULL || out == NULL || out_len < 16u || (mode != 0 && mode != 1)) return -1;
+        if (w == 0u || h == 0u || frozen_len < (size_t)w * (size_t)h * 4u) return -1;
+        CGDirectDisplayID did = sg_ui_cursor_display();
+        NSScreen *screen = sg_screen_for_display(did);
+        if (screen == nil) return -2;
+        CGRect db = CGDisplayBounds(did);
+        NSRect sframe = screen.frame;
+        CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGDataProviderRef prov = CGDataProviderCreateWithData(NULL, frozen, (size_t)w * (size_t)h * 4u, NULL);
+        CGImageRef cg = CGImageCreate((size_t)w, (size_t)h, 8u, 32u, (size_t)w * 4u, cs,
+                                      kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big,
+                                      prov, NULL, false, kCGRenderingIntentDefault);
+        if (cg == NULL) {
+            if (prov) CGDataProviderRelease(prov);
+            if (cs) CGColorSpaceRelease(cs);
+            return -2;
+        }
+        NSImage *img = [[NSImage alloc] initWithCGImage:cg size:sframe.size];
+        CGImageRelease(cg);
+        CGDataProviderRelease(prov);
+        CGColorSpaceRelease(cs);
+        SgPickerView *view = [[SgPickerView alloc] initWithFrame:NSMakeRect(0.0, 0.0, sframe.size.width, sframe.size.height)];
+        view.frozen = img;
+        view.imgW = (double)w;
+        view.imgH = (double)h;
+        view.dispX = db.origin.x;
+        view.dispY = db.origin.y;
+        view.dispW = db.size.width;
+        view.dispH = db.size.height;
+        view.scaleX = db.size.width > 0.0 ? (double)w / db.size.width : 1.0;
+        view.scaleY = db.size.height > 0.0 ? (double)h / db.size.height : 1.0;
+        view.mode = mode;
+        view.hasSelection = NO;
+        view.confirmed = NO;
+        view.cancelled = NO;
+        NSWindow *win = [[NSWindow alloc] initWithContentRect:sframe
+                                                    styleMask:NSWindowStyleMaskBorderless
+                                                      backing:NSBackingStoreBuffered
+                                                        defer:NO
+                                                       screen:screen];
+        win.opaque = YES;
+        win.backgroundColor = [NSColor blackColor];
+        win.hasShadow = NO;
+        win.level = NSScreenSaverWindowLevel;
+        win.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+        win.releasedWhenClosed = NO;
+        win.acceptsMouseMovedEvents = YES;
+        win.contentView = view;
+        [NSApp activateIgnoringOtherApps:YES];
+        [win makeKeyAndOrderFront:nil];
+        [win makeFirstResponder:view];
+        [NSApp runModalForWindow:win];
+        int32_t rc = 1;
+        if (view.confirmed && view.hasSelection) {
+            uint32_t x = (uint32_t)llround(view.selX);
+            uint32_t y = (uint32_t)llround(view.selY);
+            uint32_t sw = (uint32_t)llround(view.selW);
+            uint32_t sh = (uint32_t)llround(view.selH);
+            if (sw > 0u && sh > 0u) {
+                memcpy(out, &x, 4u);
+                memcpy(out + 4u, &y, 4u);
+                memcpy(out + 8u, &sw, 4u);
+                memcpy(out + 12u, &sh, 4u);
+                rc = 0;
+            }
+        }
+        [win orderOut:nil];
+        [win close];
+        return rc;
+    }
+}

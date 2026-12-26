@@ -844,6 +844,49 @@ pub fn render_doc(doc: view Doc, base: view image.Image, assets: view Assets) ->
     out
 }
 
+
+fn draw_op_shapes(mut canvas: image.Image, op: AnnOp, base: view image.Image, assets: view Assets, margin: f64) {
+    match op.kind {
+        .Rect => draw_rect_shape(mut canvas, op, margin),
+        .Ellipse => draw_ellipse_shape(mut canvas, op, margin),
+        .Line => draw_line_shape(mut canvas, op, margin, false),
+        .Arrow => draw_line_shape(mut canvas, op, margin, true),
+        .Highlight => draw_highlight(mut canvas, op, margin),
+        .Freehand => draw_freehand(mut canvas, op, margin),
+        .Spotlight => draw_spotlight(mut canvas, op, margin),
+        .Blur => draw_blur(mut canvas, op, margin),
+        .Pixelate => draw_pixelate(mut canvas, op, margin),
+        .Magnifier => draw_magnifier(mut canvas, op, margin),
+        .Overlay => draw_overlay(mut canvas, op, base, assets, margin),
+        .Ruler | .Text | .Picker => (),
+    }
+}
+
+/// Service-free flattening of non-text annotations (shapes, pixellation, blur,
+/// spotlight, magnifier, overlays and backdrop). Text/ruler glyphs need CoreText
+/// via SanguineOs and are skipped here; `render_doc` is the complete renderer.
+/// This exists so `blood bench` can measure the shape pipeline without a host service.
+pub fn render_doc_shapes(doc: view Doc, base: view image.Image, assets: view Assets) -> image.Image {
+    let bd = doc.backdrop
+    let margin: u32 = if bd.enabled { bd.margin } else { 0u32 }
+    let out_w = base.w + margin * 2u32
+    let out_h = base.h + margin * 2u32
+    if !bd.enabled {
+        let out = image.Image { w: base.w, h: base.h, pixels: base.pixels.clone() }
+        for op in doc.ops {
+            draw_op_shapes(mut out, op, base, assets, 0.0f64)
+        }
+        return out
+    }
+    let out = image.Image { w: out_w, h: out_h, pixels: Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64) }
+    fill_background(mut out, bd, margin)
+    composite_base(mut out, base, bd, margin)
+    for op in doc.ops {
+        draw_op_shapes(mut out, op, base, assets, margin.to_f64())
+    }
+    out
+}
+
 // ---- Canvas transforms (CLI annotate / GUI helpers) -------------------------------
 
 pub fn crop_image(base: view image.Image, x: u32, y: u32, w: u32, h: u32) -> image.Image {
@@ -1004,4 +1047,28 @@ pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { SanguineOs 
         i += 1u64
     }
     (max_w, i.to_f64() * font_size * 1.25f64)
+}
+
+/// Preview-only selection outline and corner handles (never drawn for export).
+pub fn draw_selection_overlay(mut img: image.Image, margin: u32, op: AnnOp) {
+    let b = bounds(op)
+    let x = margin.to_f64() + b.0
+    let y = margin.to_f64() + b.1
+    let w = b.2
+    let h = b.3
+    let e = 3.0f64
+    let t = 2.0f64
+    let col = 0x38bdf8ffu32
+    fill_box(mut img, x - e, y - e, x + w + e, y - e + t, col, 1.0f64)
+    fill_box(mut img, x - e, y + h + e - t, x + w + e, y + h + e, col, 1.0f64)
+    fill_box(mut img, x - e, y - e, x - e + t, y + h + e, col, 1.0f64)
+    fill_box(mut img, x + w + e - t, y - e, x + w + e, y + h + e, col, 1.0f64)
+    let hs = 4.0f64
+    let corners: [(f64, f64); 4] = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)]
+    for c in corners {
+        let cx = c.0
+        let cy = c.1
+        fill_box(mut img, cx - hs - 1.0, cy - hs - 1.0, cx + hs + 1.0, cy + hs + 1.0, col, 1.0f64)
+        fill_box(mut img, cx - hs, cy - hs, cx + hs, cy + hs, 0xffffffffu32, 1.0f64)
+    }
 }
