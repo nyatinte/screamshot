@@ -8,12 +8,13 @@ F ?=
 K ?=
 NAME ?= $(shell date +%F)
 RETINA_1X ?= 0
+INSTALL_DIR ?= /Applications
 # Mutation testing: mizchi/mutator external runner host + Blood adapter.
 MUTATOR_DIR ?= .blood/mutator
 MUTATOR_EXEC ?= $(MUTATOR_DIR)/target/release/mutator-exec
 MUTATOR_TARGETS ?= viewport.blood,scroll.blood
 
-.PHONY: help check test test-one test-failed build app smoke ui-smoke bench bench-one bench-save verify verify-fast doctor mutation-setup mutation mutation-list
+.PHONY: help check test test-one test-failed build app install smoke ui-smoke bench bench-one bench-save verify verify-fast doctor mutation-setup mutation mutation-list
 
 help:
 	@echo "Sanguine dev targets (fast loop first):"
@@ -26,6 +27,7 @@ help:
 	@echo "  make ui-smoke              GUI capture+save+copy+zoom+OCR+pin smoke via logs (TCC+Accessibility; ~7–10s)"
 	@echo "  make ui-smoke RETINA_1X=1  same, expecting half-size saved PNG (save.retina_1x)"
 	@echo "  make app                   rebuild dist/Sanguine.app (Info.plist + icon)"
+	@echo "  make install               build + copy Sanguine.app to INSTALL_DIR (default /Applications)"
 	@echo "  make bench                 full blood bench --samples 5"
 	@echo "  make bench-one K=pattern   targeted bench (e.g. K=annotate, K=scroll; ~2.5s)"
 	@echo "  make bench-save NAME=x.v1  full bench + save bench/results/x.v1.json"
@@ -57,6 +59,14 @@ build:
 
 app:
 	scripts/build-app.sh
+
+install: app
+	@test -n "$(INSTALL_DIR)" || { echo "INSTALL_DIR is empty"; exit 2; }
+	@mkdir -p "$(INSTALL_DIR)"
+	@rm -rf "$(INSTALL_DIR)/Sanguine.app"
+	@ditto "dist/Sanguine.app" "$(INSTALL_DIR)/Sanguine.app"
+	@echo "installed: $(INSTALL_DIR)/Sanguine.app"
+	@echo "First launch: grant Screen Recording in System Settings > Privacy & Security > Screen Recording, then restart Sanguine."
 
 smoke: build
 	scripts/smoke.sh "$(BIN)"

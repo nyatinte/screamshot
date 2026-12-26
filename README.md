@@ -112,11 +112,26 @@ make build                       # /tmp/sanguine-bin（warm ~0.5–1 秒）
 # GUI の自動スモーク（キャプチャ→保存→コピー→ズーム→OCR→Pin。TCC/Accessibility 必要、~7–10 秒）
 make ui-smoke
 
-# アプリバンドル（アイコン + URL スキーム付き）— 必要なときだけ
-scripts/build-app.sh              # -> dist/Sanguine.app
-open dist/Sanguine.app
+# アプリバンドル（アイコン + URL スキーム付き）
+make app                          # -> dist/Sanguine.app
+make install                      # -> /Applications/Sanguine.app（INSTALL_DIR=... で変更可）
+open /Applications/Sanguine.app
 open 'sanguine://settings'
 ```
+
+### アプリとして使う（画面収録の許可）
+
+`make app` / `make install` で通常の `.app` としてビルド・インストールでき、`open` で起動できる（起動・ウィンドウ表示・
+日本語システムメニュー・保存パネルまで確認済み）。**撮影だけは初回に画面収録の許可が必要**:
+
+1. `open /Applications/Sanguine.app` で起動する
+2. システム設定 → プライバシーとセキュリティ → **画面収録** で `Sanguine` を ON にする
+3. Sanguine を終了して開き直す（`⌘Q` → 再起動）
+
+未許可のまま `⌘⇧⌥3` などを押すと、撮影は行われずアプリ内に
+「フルスクリーンの撮影に失敗しました: 画面収録の権限が必要です。…」と表示される（アプリ自体は起動・編集できる）。
+開発中に `dist/Sanguine.app/Contents/MacOS/sanguine` をターミナルから直接起動する場合は、ターミナル側の画面収録権限で動作する。
+ad-hoc 署名なので、再ビルド後に画面収録の再許可を求められる場合がある。
 
 開発ループの実測とコツは [`docs/dev-workflow.md`](docs/dev-workflow.md) を参照。編集時は `make check F=<file>`、
 CLI は `make smoke`（~0.3 秒）、GUI は `make ui-smoke`、コミット前に `make verify`（~7–13 秒）。
