@@ -192,7 +192,8 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) needs { ui.WindowHost
     let _ = sanguine.SanguineOs.activate_app()
     let img = sanguine.shot_to_image(move shot)
     load_new_document(mut s, img, name, false)
-    s.status = "Captured ${s.base.w}x${s.base.h} px. Tool: Select — pick a tool or edit annotations."
+    s.tool = .Crop
+    s.status = "Captured ${s.base.w}x${s.base.h} px. Crop: drag a region, then press Enter to apply (Esc for Select)."
     std.sys.Stdio.eprintln("sanguine[gui]: capture_fullscreen ok=1 width=${w} height=${h} ms=${cap_ms}")
 }
 
@@ -213,7 +214,8 @@ fn do_repeat(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sy
     let _ = sanguine.SanguineOs.activate_app()
     let img = sanguine.shot_to_image(move shot)
     load_new_document(mut s, img, "Repeat capture", false)
-    s.status = "Repeated last area (${s.base.w}x${s.base.h} px)."
+    s.tool = .Crop
+    s.status = "Repeated last area (${s.base.w}x${s.base.h} px). Crop: drag a region, then press Enter."
 }
 
 fn crop_shot(move frozen: sanguine.Shot, x: u32, y: u32, w: u32, h: u32) -> sanguine.Shot {
@@ -268,7 +270,8 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.Window
             let _ = sanguine.SanguineOs.activate_app()
             let img = sanguine.shot_to_image(move shot)
             load_new_document(mut s, img, name, false)
-            s.status = "Captured ${s.base.w}x${s.base.h} px from the screen."
+            s.tool = .Crop
+            s.status = "Captured ${s.base.w}x${s.base.h} px from the screen. Crop: drag a region, then press Enter (Esc for Select)."
             std.sys.Stdio.eprintln("sanguine[gui]: capture_selection ok=1 mode=${mode} width=${s.base.w} height=${s.base.h} px=${r.0},${r.1}")
         },
     }
@@ -335,6 +338,7 @@ fn do_open(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.
     }
     let name = std.path.file_name_in(std.path.PathFlavor.Posix, path) ?? path.clone()
     load_new_document(mut s, img, name, false)
+    s.tool = .Select
     s.status = "Opened ${path} (${s.base.w}x${s.base.h} px)."
 }
 
@@ -361,7 +365,8 @@ fn do_add_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, s
         append_capture(mut s, img)
         push_history(mut s, "Added capture")
     }
-    s.status = "Added capture below the current canvas (${s.base.w}x${s.base.h} px)."
+    s.tool = .Crop
+    s.status = "Added capture below the current canvas (${s.base.w}x${s.base.h} px). Crop: drag a region, then press Enter."
 }
 
 fn load_clipboard_image(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
@@ -383,6 +388,7 @@ fn load_clipboard_image(mut s: GuiState) needs { ui.WindowHost, sanguine.Sanguin
         },
     }
     load_new_document(mut s, img, "Clipboard image", false)
+    s.tool = .Select
     s.status = "Loaded clipboard image (${s.base.w}x${s.base.h} px)."
 }
 
@@ -500,6 +506,7 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
             let shot = sanguine.Shot { rgba: st.pixels, width: st.w, height: st.h }
             let img = sanguine.shot_to_image(move shot)
             load_new_document(mut s, img, "Scroll capture", false)
+            s.tool = .Crop
             let n = frames.len()
             std.sys.Stdio.eprintln("sanguine[gui]: scroll ok=1 frames=${n} width=${st.w} height=${st.h} stop=${stop_reason}")
             if n <= 1u64 {
@@ -509,7 +516,7 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
             } else if stop_reason == "cap" {
                 s.status = "Scroll capture reached scroll.max_height = ${s.cfg.scroll.max_height} px; stitched ${n} frames → ${s.base.w}x${s.base.h} px."
             } else {
-                s.status = "Scroll capture stitched ${n} frames → ${s.base.w}x${s.base.h} px."
+                s.status = "Scroll capture stitched ${n} frames → ${s.base.w}x${s.base.h} px. Crop: drag a region, then press Enter."
             }
         },
         .Err(e) => {
@@ -776,6 +783,9 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             refresh(mut s)
             return
         }
+        if s.drag_kind == 4u8 {
+            s.crop_pending = false
+        }
         if s.drag_kind == 1u8 {
             s.ops.pop() catch { _ => return }
             s.undo_stack.pop() catch { _ => return }
@@ -871,7 +881,9 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.drag_kind = 4u8
             s.drag_start_x = bx
             s.drag_start_y = by
-            s.status = "Crop: drag a rectangle, then release."
+            s.crop_pending = false
+            refresh(mut s)
+            s.status = "Crop: drag a region, then press Enter to apply (Esc cancels)."
             return
         }
         if s.tool is .Text {
@@ -943,9 +955,23 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             return
         }
         if s.drag_kind == 4u8 {
-            let x0 = s.drag_start_x.min(bx)
-            let y0 = s.drag_start_y.min(by)
-            s.status = "Crop: ${(bx - s.drag_start_x).abs().round().to_u64()} × ${(by - s.drag_start_y).abs().round().to_u64()} px"
+            let x0 = s.drag_start_x.min(bx).max(0.0f64)
+            let y0 = s.drag_start_y.min(by).max(0.0f64)
+            let x1 = s.drag_start_x.max(bx).min(s.base.w.to_f64())
+            let y1 = s.drag_start_y.max(by).min(s.base.h.to_f64())
+            let w = x1 - x0
+            let h = y1 - y0
+            s.crop_x = x0
+            s.crop_y = y0
+            s.crop_w = w
+            s.crop_h = h
+            s.crop_pending = w >= 4.0f64 && h >= 4.0f64
+            if s.crop_pending {
+                refresh(mut s)
+                s.status = "Crop: ${w.round().to_u64()} × ${h.round().to_u64()} px — Enter to apply, Esc to cancel."
+            } else {
+                s.status = "Crop: drag a region at least 4 px wide and tall."
+            }
             return
         }
         if s.drag_kind == 2u8 {
@@ -1001,14 +1027,24 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             return
         }
         if s.drag_kind == 4u8 {
-            let x0 = s.drag_start_x.min(bx)
-            let y0 = s.drag_start_y.min(by)
-            let w = (bx - s.drag_start_x).abs()
-            let h = (by - s.drag_start_y).abs()
+            let x0 = s.drag_start_x.min(bx).max(0.0f64)
+            let y0 = s.drag_start_y.min(by).max(0.0f64)
+            let x1 = s.drag_start_x.max(bx).min(s.base.w.to_f64())
+            let y1 = s.drag_start_y.max(by).min(s.base.h.to_f64())
+            let w = x1 - x0
+            let h = y1 - y0
             s.drag_kind = 0u8
+            s.crop_x = x0
+            s.crop_y = y0
+            s.crop_w = w
+            s.crop_h = h
             if w >= 4.0f64 && h >= 4.0f64 {
-                crop_canvas(mut s, x0, y0, w, h)
+                s.crop_pending = true
+                refresh(mut s)
+                s.status = "Crop: ${w.round().to_u64()} × ${h.round().to_u64()} px — press Enter to apply, Esc to cancel."
             } else {
+                s.crop_pending = false
+                refresh(mut s)
                 s.status = "Crop cancelled: drag a larger rectangle."
             }
             return
@@ -1093,6 +1129,49 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
             _ => (),
         }
         return
+    }
+    if s.tool is .Crop {
+        match key {
+            .Enter => {
+                if s.crop_pending {
+                    crop_canvas(mut s, s.crop_x, s.crop_y, s.crop_w, s.crop_h)
+                } else {
+                    s.status = "Crop: drag a region on the image first."
+                }
+                return
+            },
+            .Escape => {
+                if s.crop_pending {
+                    s.crop_pending = false
+                    s.status = "Crop selection cleared. Drag again, or press Esc for Select."
+                    refresh(mut s)
+                    return
+                }
+            },
+            .Left | .Right | .Up | .Down => {
+                if s.crop_pending {
+                    let step = if shift { 10.0f64 } else { 1.0f64 }
+                    let dx = if key is .Left { -step } else if key is .Right { step } else { 0.0f64 }
+                    let dy = if key is .Up { -step } else if key is .Down { step } else { 0.0f64 }
+                    let max_x = (s.base.w.to_f64() - s.crop_w).max(0.0f64)
+                    let max_y = (s.base.h.to_f64() - s.crop_h).max(0.0f64)
+                    s.crop_x = (s.crop_x + dx).max(0.0f64).min(max_x)
+                    s.crop_y = (s.crop_y + dy).max(0.0f64).min(max_y)
+                    refresh(mut s)
+                    s.status = "Crop: ${s.crop_w.round().to_u64()} × ${s.crop_h.round().to_u64()} px — Enter to apply, Esc to cancel."
+                    return
+                }
+            },
+            .Backspace | .Delete => {
+                if s.crop_pending {
+                    s.crop_pending = false
+                    s.status = "Crop selection cleared."
+                    refresh(mut s)
+                    return
+                }
+            },
+            _ => return,
+        }
     }
     match key {
         .Escape => {
@@ -1436,9 +1515,11 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .ReloadPrefs => reload_prefs(mut s),
         .Tool { tool } => {
             let was_overlay = s.tool is .Overlay
+            let had_crop = s.crop_pending
             s.tool = tool
             s.editing_text = false
-            if !(tool is .Select) {
+            s.crop_pending = false
+            if !(tool is .Select) || had_crop {
                 s.selected = -1i64
                 s.drag_kind = 0u8
                 refresh(mut s)
@@ -1498,7 +1579,7 @@ fn tool_hint(t: Tool) -> str {
         .Rect | .Ellipse | .Line | .Arrow | .Highlight | .Freehand | .Spotlight | .Blur | .Pixelate | .Ruler | .Magnifier | .Overlay => "Drag on the image to draw. Click the tool then drag."
         .Text => "Click on the image and type (Enter newline, Esc finish)."
         .Picker => "Click inside the image to pick a colour (copied to clipboard)."
-        .Crop => "Drag a rectangle; release to crop the canvas and annotations."
+        .Crop => "Drag a region, then press Enter to crop the canvas and annotations (Esc cancels; arrows nudge 1px, Shift 10px)."
     }
 }
 

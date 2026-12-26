@@ -37,6 +37,7 @@
 > **ウィンドウ選択オーバーレイ**（ホバー/クリック/Esc）、**スクロールキャプチャ**（TextEdit で 13 frames → 1140×3000）、
 > **Save As**、**Pin のドラッグ/リサイズ**、4 つの既定ホットキー（`cmd+shift+opt+3/4/5/6`）、**メニューバークリック**、
 > **Preferences の Apply & Save** を実機確認済み。
+> キャプチャ後の Crop 既定化（ドラッグ→Enter で即切り抜き、Esc キャンセル）も確認済み。
 > ただし **`Open Image…`、Add Cap / Prev / Next、キャンバス変換・プロパティ・Backdrop 系ボタン、URL `grab/*`、`open` 経由の `.app` キャプチャ（TCC 未許可）** は未検証のため、
 > **全 must-have を検証し切った「完全な v1.0」とはまだ言えない**。詳細と v1.1 送りは [`docs/v1-notes.md`](docs/v1-notes.md)。
 
@@ -56,6 +57,9 @@
   （Open / Save / Save As / Copy / Pin / OCR / Undo / Redo / Delete / Settings）を集約。右端に**色・画像サイズ・ズーム**のメタピル（例: `#ff3b30 · 3420 × 2214 · 27%`）。
 - **コンパクトなストリップ:** `STYLE` / `BACKDROP` と `CANVAS` / `TRANSFORM` / `ZOOM` / `LAYER` を小さなピルで整理。
 - **ステージ:** プレビューを影付きの額縁カードに中央寄せ。空のときはヒーローカードから Fullscreen / Area / Window / Scrolling / Open をすぐ起動できる。
+- **キャプチャ後の Crop ワークフロー:** スクリーンショットを撮るとエディタが **Crop ツール既定**で開く。ドラッグで切り抜き領域を選び
+  （外側は暗く、水色の枠＋ハンドルで表示）、**Enter で即切り抜き**。Esc で予定領域をクリア／もう一度 Esc で Select に戻る。
+  Open とクリップボード読み込みは Select で開く。
 - **設定:** セグメントタブ（General / Hotkeys / Save / Advanced）、スイッチ、スタイル付き入力欄、`Unsaved changes` バッジ、右下に `Apply & Save`。
 - **配色:** ニュートラルダーク + 赤アクセント（Sanguine の赤）。選択中のツールは赤で強調、非選択はゴースト表示。
 - **検証:** ウィンドウ単体キャプチャ（合成テスト画像のみ、デスクトップは含まない）で空状態・エディタ・設定を確認。

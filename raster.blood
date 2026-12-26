@@ -1050,6 +1050,37 @@ pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { SanguineOs 
 }
 
 /// Preview-only selection outline and corner handles (never drawn for export).
+/// Dims everything outside a pending crop rectangle (base pixels + backdrop margin) and
+/// outlines the region with the same cyan/white handle language as selection. Preview-only.
+pub fn draw_crop_overlay(mut img: image.Image, margin: u32, x: f64, y: f64, w: f64, h: f64) {
+    let iw = img.w.to_f64()
+    let ih = img.h.to_f64()
+    let x0 = (margin.to_f64() + x).min(iw).max(0.0f64)
+    let y0 = (margin.to_f64() + y).min(ih).max(0.0f64)
+    let x1 = (margin.to_f64() + x + w).min(iw).max(0.0f64)
+    let y1 = (margin.to_f64() + y + h).min(ih).max(0.0f64)
+    if x1 - x0 < 2.0f64 || y1 - y0 < 2.0f64 {
+        return
+    }
+    let dim = 0x000000ffu32
+    fill_box(mut img, 0.0, 0.0, iw, y0, dim, 0.45f64)
+    fill_box(mut img, 0.0, y1, iw, ih, dim, 0.45f64)
+    fill_box(mut img, 0.0, y0, x0, y1, dim, 0.45f64)
+    fill_box(mut img, x1, y0, iw, y1, dim, 0.45f64)
+    let col = 0x38bdf8ffu32
+    let t = 2.0f64
+    fill_box(mut img, x0, y0, x1, y0 + t, col, 1.0f64)
+    fill_box(mut img, x0, y1 - t, x1, y1, col, 1.0f64)
+    fill_box(mut img, x0, y0, x0 + t, y1, col, 1.0f64)
+    fill_box(mut img, x1 - t, y0, x1, y1, col, 1.0f64)
+    let hs = 5.0f64
+    let corners: [(f64, f64); 4] = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)]
+    for c in corners {
+        fill_box(mut img, c.0 - hs - 1.0, c.1 - hs - 1.0, c.0 + hs + 1.0, c.1 + hs + 1.0, col, 1.0f64)
+        fill_box(mut img, c.0 - hs, c.1 - hs, c.0 + hs, c.1 + hs, 0xffffffffu32, 1.0f64)
+    }
+}
+
 pub fn draw_selection_overlay(mut img: image.Image, margin: u32, op: AnnOp) {
     let b = bounds(op)
     let x = margin.to_f64() + b.0

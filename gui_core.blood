@@ -64,6 +64,12 @@ pub struct GuiState {
     pub preview_x0: u32 = 0u32
     pub preview_y0: u32 = 0u32
     pub preview_scale: f64 = 1.0f64
+    // pending crop rectangle (base-image pixels) for the Crop tool
+    pub crop_pending: bool = false
+    pub crop_x: f64 = 0.0f64
+    pub crop_y: f64 = 0.0f64
+    pub crop_w: f64 = 0.0f64
+    pub crop_h: f64 = 0.0f64
     // undo/redo (annotation ops only; canvas ops reset history)
     pub undo_stack: Vec<Vec<sanguine.AnnOp>> = []
     pub redo_stack: Vec<Vec<sanguine.AnnOp>> = []
@@ -250,6 +256,9 @@ fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
             let op = s.ops[idx].clone()
             sanguine.draw_selection_overlay(mut rendered, margin, op)
         }
+    }
+    if s.tool is .Crop && s.crop_pending {
+        sanguine.draw_crop_overlay(mut rendered, margin, s.crop_x, s.crop_y, s.crop_w, s.crop_h)
     }
     let vm = sanguine.compute_view(rendered.w, rendered.h, s.zoom, s.pan_x, s.pan_y)
     s.zoom = vm.scale / vm.fit
@@ -576,6 +585,7 @@ fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.Sa
     s.selected = -1i64
     s.editing_text = false
     s.drag_kind = 0u8
+    s.crop_pending = false
     s.undo_stack.clear()
     s.redo_stack.clear()
     s.zoom = 1.0f64
@@ -609,6 +619,7 @@ fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, sanguine.Sanguine
     s.selected = -1i64
     s.editing_text = false
     s.drag_kind = 0u8
+    s.crop_pending = false
     s.undo_stack.clear()
     s.redo_stack.clear()
     s.zoom = 1.0f64
@@ -632,7 +643,8 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
     s.base = cropped
     s.ops = ops2
     after_canvas_change(mut s)
-    s.status = "Cropped to ${iw}x${ih} px."
+    s.tool = .Select
+    s.status = "Cropped to ${iw}x${ih} px. Tool: Select."
 }
 
 fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
