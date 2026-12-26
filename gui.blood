@@ -39,6 +39,11 @@ pub enum GuiMsg {
     ApplyPrefs
     ReloadPrefs
     Tool { tool: Tool }
+    HoverTool { tool: Tool }
+    HoverToolEnd { tool: Tool }
+    HoverAction { action: u8 }
+    HoverActionEnd { action: u8 }
+    ShortcutTool { tool: Tool }
     ColorCycle
     WidthDown
     WidthUp
@@ -1116,7 +1121,7 @@ fn zoom_100(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     zoom_to(mut s, 1.0f64 / f, false)
 }
 
-fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
     if s.editing_text {
         match key {
             .Space => append_char(mut s, " "),
@@ -1129,6 +1134,11 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
             _ => (),
         }
         return
+    }
+    if key is .Char { ch } {
+        if tool_shortcut_from_char(mut s, ch) {
+            return
+        }
     }
     if s.tool is .Crop {
         match key {
@@ -1447,6 +1457,137 @@ fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.Sanguine
     }
 }
 
+fn tool_index(t: Tool) -> i64 {
+    match t {
+        .Select => 0i64
+        .Pan => 1i64
+        .Rect => 2i64
+        .Ellipse => 3i64
+        .Line => 4i64
+        .Arrow => 5i64
+        .Text => 6i64
+        .Highlight => 7i64
+        .Freehand => 8i64
+        .Spotlight => 9i64
+        .Blur => 10i64
+        .Pixelate => 11i64
+        .Ruler => 12i64
+        .Picker => 13i64
+        .Magnifier => 14i64
+        .Overlay => 15i64
+        .Crop => 16i64
+    }
+}
+
+fn tool_from_index(i: i64) -> Tool {
+    match i {
+        0i64 => .Select
+        1i64 => .Pan
+        2i64 => .Rect
+        3i64 => .Ellipse
+        4i64 => .Line
+        5i64 => .Arrow
+        6i64 => .Text
+        7i64 => .Highlight
+        8i64 => .Freehand
+        9i64 => .Spotlight
+        10i64 => .Blur
+        11i64 => .Pixelate
+        12i64 => .Ruler
+        13i64 => .Picker
+        14i64 => .Magnifier
+        15i64 => .Overlay
+        _ => .Crop
+    }
+}
+
+fn tool_shortcut(t: Tool) -> str {
+    match t {
+        .Select => "V"
+        .Pan => "P"
+        .Rect => "R"
+        .Ellipse => "E"
+        .Line => "L"
+        .Arrow => "A"
+        .Text => "T"
+        .Highlight => "H"
+        .Freehand => "F"
+        .Spotlight => "S"
+        .Blur => "B"
+        .Pixelate => "M"
+        .Ruler => "U"
+        .Picker => "I"
+        .Magnifier => "Z"
+        .Overlay => "O"
+        .Crop => "C"
+    }
+}
+
+fn shortcut_tool(ch: u32) -> Option<Tool> {
+    if ch == 118u32 || ch == 86u32 { return .Some(.Select) }
+    if ch == 112u32 || ch == 80u32 { return .Some(.Pan) }
+    if ch == 114u32 || ch == 82u32 { return .Some(.Rect) }
+    if ch == 101u32 || ch == 69u32 { return .Some(.Ellipse) }
+    if ch == 108u32 || ch == 76u32 { return .Some(.Line) }
+    if ch == 97u32 || ch == 65u32 { return .Some(.Arrow) }
+    if ch == 116u32 || ch == 84u32 { return .Some(.Text) }
+    if ch == 104u32 || ch == 72u32 { return .Some(.Highlight) }
+    if ch == 102u32 || ch == 70u32 { return .Some(.Freehand) }
+    if ch == 115u32 || ch == 83u32 { return .Some(.Spotlight) }
+    if ch == 98u32 || ch == 66u32 { return .Some(.Blur) }
+    if ch == 109u32 || ch == 77u32 { return .Some(.Pixelate) }
+    if ch == 117u32 || ch == 85u32 { return .Some(.Ruler) }
+    if ch == 105u32 || ch == 73u32 { return .Some(.Picker) }
+    if ch == 122u32 || ch == 90u32 { return .Some(.Magnifier) }
+    if ch == 111u32 || ch == 79u32 { return .Some(.Overlay) }
+    if ch == 99u32 || ch == 67u32 { return .Some(.Crop) }
+    .None
+}
+
+fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
+    let was_overlay = s.tool is .Overlay
+    let had_crop = s.crop_pending
+    s.tool = tool
+    s.editing_text = false
+    s.crop_pending = false
+    if !(tool is .Select) || had_crop {
+        s.selected = -1i64
+        s.drag_kind = 0u8
+        refresh(mut s)
+    }
+    if tool is .Overlay && (!was_overlay || s.overlay_src.len() == 0u64) {
+        pick_overlay_asset(mut s)
+    } else {
+        s.status = "ツール: ${tool_name(tool)} (${tool_shortcut(tool)})。${tool_hint(tool)}"
+    }
+}
+
+fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
+    match shortcut_tool(ch) {
+        .Some(t) => {
+            select_tool(mut s, t)
+            true
+        },
+        .None => false,
+    }
+}
+
+fn action_help(action: i64) -> (str, str, str, str) {
+    match action {
+        0i64 => ("folder", "画像を開く", "⌘O", "画像ファイルを開いて編集します。")
+        1i64 => ("square.and.arrow.down", "保存", "⌘S", "設定の保存先と形式で保存します。")
+        2i64 => ("square.and.arrow.down.on.square", "名前を付けて保存", "⌘⇧S", "保存先と形式を選んで保存します。")
+        3i64 => ("doc.on.doc", "コピー", "⌘C", "注釈付きの画像を PNG でクリップボードにコピーします。")
+        4i64 => ("pin", "ピン留め", "⌘⇧P", "画像を最前面のウィンドウとしてピン留めします。")
+        5i64 => ("text.viewfinder", "OCR / QR 読み取り", "⌘⇧O", "画像内のテキストと QR コードを読み取ります。")
+        6i64 => ("arrow.uturn.backward", "元に戻す", "⌘Z", "直前の注釈操作を取り消します。")
+        7i64 => ("arrow.uturn.forward", "やり直す", "⌘⇧Z", "取り消した操作をやり直します。")
+        8i64 => ("trash", "削除", "⌫", "選択中の注釈を削除します。")
+        9i64 => ("gearshape", "設定", "⌘,", "設定画面（一般 / ホットキー / 保存 / 詳細）を開きます。")
+        _ => ("circle", "", "", ""),
+    }
+}
+
 fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     match move msg {
         .Capture => {
@@ -1513,21 +1654,28 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .PrefCycle { field } => cycle_pref(mut s, field),
         .ApplyPrefs => apply_prefs(mut s),
         .ReloadPrefs => reload_prefs(mut s),
-        .Tool { tool } => {
-            let was_overlay = s.tool is .Overlay
-            let had_crop = s.crop_pending
-            s.tool = tool
-            s.editing_text = false
-            s.crop_pending = false
-            if !(tool is .Select) || had_crop {
-                s.selected = -1i64
-                s.drag_kind = 0u8
-                refresh(mut s)
+        .Tool { tool } => select_tool(mut s, tool),
+        .HoverTool { tool } => {
+            s.hover_action = -1i64
+            s.hover_tool = tool_index(tool)
+        },
+        .HoverToolEnd { tool } => {
+            if s.hover_tool == tool_index(tool) {
+                s.hover_tool = -1i64
             }
-            if tool is .Overlay && (!was_overlay || s.overlay_src.len() == 0u64) {
-                pick_overlay_asset(mut s)
-            } else {
-                s.status = "ツール: ${tool_name(tool)}。${tool_hint(tool)}"
+        },
+        .HoverAction { action } => {
+            s.hover_tool = -1i64
+            s.hover_action = action.to_i64()
+        },
+        .HoverActionEnd { action } => {
+            if s.hover_action == action.to_i64() {
+                s.hover_action = -1i64
+            }
+        },
+        .ShortcutTool { tool } => {
+            if s.screen == 0u8 {
+                select_tool(mut s, tool)
             }
         },
         .ColorCycle => mutate_selected_or_default(mut s, 0u8, true, 0.0f64),
@@ -1565,6 +1713,8 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .TextInput { text } => {
             if s.editing_text {
                 append_char(mut s, text)
+            } else if text.len() == 1u64 {
+                let _ = tool_shortcut_from_char(mut s, text.byte(0u64).to_u32())
             }
         },
         .KeyInput { key, shift, opt, ctrl } => key_event(mut s, key, shift),
@@ -1599,6 +1749,24 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Char { ch: '-' }, ui.Mods { cmd: true }, .ZoomOut)
     v.key(ui.KeyIn.Char { ch: '0' }, ui.Mods { cmd: true }, .ZoomFit)
     v.key(ui.KeyIn.Char { ch: '1' }, ui.Mods { cmd: true }, .Zoom100)
+    // Tool shortcuts (single letters, no modifiers; Tab/Space/Enter/Esc are never used).
+    v.key(ui.KeyIn.Char { ch: 'v' }, ui.Mods {}, .ShortcutTool { tool: .Select })
+    v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods {}, .ShortcutTool { tool: .Pan })
+    v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods {}, .ShortcutTool { tool: .Rect })
+    v.key(ui.KeyIn.Char { ch: 'e' }, ui.Mods {}, .ShortcutTool { tool: .Ellipse })
+    v.key(ui.KeyIn.Char { ch: 'l' }, ui.Mods {}, .ShortcutTool { tool: .Line })
+    v.key(ui.KeyIn.Char { ch: 'a' }, ui.Mods {}, .ShortcutTool { tool: .Arrow })
+    v.key(ui.KeyIn.Char { ch: 't' }, ui.Mods {}, .ShortcutTool { tool: .Text })
+    v.key(ui.KeyIn.Char { ch: 'h' }, ui.Mods {}, .ShortcutTool { tool: .Highlight })
+    v.key(ui.KeyIn.Char { ch: 'f' }, ui.Mods {}, .ShortcutTool { tool: .Freehand })
+    v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods {}, .ShortcutTool { tool: .Spotlight })
+    v.key(ui.KeyIn.Char { ch: 'b' }, ui.Mods {}, .ShortcutTool { tool: .Blur })
+    v.key(ui.KeyIn.Char { ch: 'm' }, ui.Mods {}, .ShortcutTool { tool: .Pixelate })
+    v.key(ui.KeyIn.Char { ch: 'u' }, ui.Mods {}, .ShortcutTool { tool: .Ruler })
+    v.key(ui.KeyIn.Char { ch: 'i' }, ui.Mods {}, .ShortcutTool { tool: .Picker })
+    v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods {}, .ShortcutTool { tool: .Magnifier })
+    v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods {}, .ShortcutTool { tool: .Overlay })
+    v.key(ui.KeyIn.Char { ch: 'c' }, ui.Mods {}, .ShortcutTool { tool: .Crop })
     v.key(ui.KeyIn.Hotkey { id: 1u32 }, ui.Mods {}, .Capture)
     v.key(ui.KeyIn.Hotkey { id: 2u32 }, ui.Mods {}, .Area)
     v.key(ui.KeyIn.Hotkey { id: 3u32 }, ui.Mods {}, .Window)
@@ -1642,12 +1810,30 @@ fn tool_symbol(t: Tool) -> str {
 }
 
 fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
-    let kind = if active { ui.kit.ButtonKind.Primary } else { ui.kit.ButtonKind.Ghost }
-    ui.kit.icon_button(mut v, key, tool_name(tool), tool_symbol(tool), .Md, kind, .Dark, GuiMsg.Tool { tool })
+    v.stack(key, ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 } }) { mut v =>
+        let kind = if active { ui.kit.ButtonKind.Primary } else { ui.kit.ButtonKind.Ghost }
+        ui.kit.icon_button(mut v, "btn", tool_name(tool), tool_symbol(tool), .Md, kind, .Dark, GuiMsg.Tool { tool })
+    }
+    v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+        match move ev.kind {
+            .Move => .Send(GuiMsg.HoverTool { tool }),
+            .Leave => .Send(GuiMsg.HoverToolEnd { tool }),
+            _ => .Pass,
+        }
+    })
 }
 
-fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, move msg: GuiMsg) {
-    ui.kit.icon_button(mut v, key, label, symbol, .Md, .Ghost, .Dark, move msg)
+fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, move msg: GuiMsg, action: u8) {
+    v.stack(key, ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 } }) { mut v =>
+        ui.kit.icon_button(mut v, "btn", label, symbol, .Md, .Ghost, .Dark, move msg)
+    }
+    v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+        match move ev.kind {
+            .Move => .Send(GuiMsg.HoverAction { action }),
+            .Leave => .Send(GuiMsg.HoverActionEnd { action }),
+            _ => .Pass,
+        }
+    })
 }
 
 fn pill_btn(mut v: ui.View<GuiMsg>, key: str, label: str, emphasis: bool, move msg: GuiMsg) {
@@ -1721,6 +1907,11 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let status_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(muted) })
     let title_st = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(text) })
     let sub_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(muted) })
+    let help_st = v.style(ui.Style { bg: .Some(chip_bg), radius: 8.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(10.0, 5.0) })
+    let help_name_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), color: .Some(text) })
+    let help_desc_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(muted) })
+    let help_key_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(text) })
+    let help_key_box = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x25252bu32, 1.0)), radius: 5.0, pad: ui.Insets.xy(6.0, 2.0) })
 
     // Top bar: tool dock, file actions, and live metadata (colour / image size / zoom).
     v.row("toolbar", ui.Box { w: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
@@ -1745,16 +1936,16 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         }
         v.row("right_dock", ui.Box { gap: 8.0, align: .Center }) { mut v =>
             v.row("file_dock", ui.Box { gap: 2.0, align: .Center, style: dock_st }) { mut v =>
-                action_icon_btn(mut v, "open", "Open image", "folder", .Open)
-                action_icon_btn(mut v, "save", "Save", "square.and.arrow.down", .Save)
-                action_icon_btn(mut v, "saveas", "Save as", "square.and.arrow.down.on.square", .SaveAs)
-                action_icon_btn(mut v, "copy", "Copy to clipboard", "doc.on.doc", .Copy)
-                action_icon_btn(mut v, "pin", "Pin", "pin", .Pin)
-                action_icon_btn(mut v, "ocr", "OCR and QR", "text.viewfinder", .Ocr)
-                action_icon_btn(mut v, "undo", "Undo", "arrow.uturn.backward", .Undo)
-                action_icon_btn(mut v, "redo", "Redo", "arrow.uturn.forward", .Redo)
-                action_icon_btn(mut v, "del", "Delete selected", "trash", .Delete)
-                action_icon_btn(mut v, "settings", "Settings", "gearshape", .ToggleSettings)
+                action_icon_btn(mut v, "open", "画像を開く", "folder", .Open, 0u8)
+                action_icon_btn(mut v, "save", "保存", "square.and.arrow.down", .Save, 1u8)
+                action_icon_btn(mut v, "saveas", "名前を付けて保存", "square.and.arrow.down.on.square", .SaveAs, 2u8)
+                action_icon_btn(mut v, "copy", "クリップボードにコピー", "doc.on.doc", .Copy, 3u8)
+                action_icon_btn(mut v, "pin", "ピン留め", "pin", .Pin, 4u8)
+                action_icon_btn(mut v, "ocr", "OCR / QR 読み取り", "text.viewfinder", .Ocr, 5u8)
+                action_icon_btn(mut v, "undo", "元に戻す", "arrow.uturn.backward", .Undo, 6u8)
+                action_icon_btn(mut v, "redo", "やり直す", "arrow.uturn.forward", .Redo, 7u8)
+                action_icon_btn(mut v, "del", "選択中の注釈を削除", "trash", .Delete, 8u8)
+                action_icon_btn(mut v, "settings", "設定", "gearshape", .ToggleSettings, 9u8)
             }
             v.row("meta", ui.Box { gap: 7.0, align: .Center, style: chip_st }) { mut v =>
                 v.system_symbol("swatch", "circle.fill", 14.0, 12.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: ui_color_of(current_color_hex(s)) })
@@ -1764,6 +1955,42 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 v.text("meta_dot2", "·", dim_st)
                 v.text("meta_zoom", zoom_label(s), muted_st)
             }
+        }
+    }
+
+    // Hover/active help strip: shows the hovered tool or action, otherwise the active tool.
+    let help_symbol = "circle"
+    let help_name = ""
+    let help_key = ""
+    let help_desc = ""
+    let help_color = muted
+    if s.hover_action >= 0i64 {
+        let (sym, nm, ky, ds) = action_help(s.hover_action)
+        help_symbol = sym
+        help_name = nm
+        help_key = ky
+        help_desc = ds
+        help_color = accent
+    } else {
+        let ht = if s.hover_tool >= 0i64 { tool_from_index(s.hover_tool) } else { s.tool }
+        help_symbol = tool_symbol(ht)
+        help_name = tool_name(ht)
+        help_key = tool_shortcut(ht)
+        help_desc = tool_hint(ht)
+        if s.hover_tool >= 0i64 {
+            help_color = accent
+        }
+    }
+    v.row("helpbar", ui.Box { w: .Fill, gap: 8.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
+        v.row("helpbar_inner", ui.Box { w: .Hug, gap: 8.0, align: .Center, style: help_st }) { mut v =>
+            v.system_symbol("help_icon", help_symbol, 16.0, 13.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: help_color })
+            v.text("help_name", help_name, help_name_st)
+            if help_key.len() > 0u64 {
+                v.row("help_key_box", ui.Box { w: .Hug, h: .Hug, align: .Center, style: help_key_box }) { mut v =>
+                    v.text("help_key", help_key, help_key_st)
+                }
+            }
+            v.text("help_desc", help_desc, help_desc_st)
         }
     }
 

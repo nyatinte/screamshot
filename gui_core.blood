@@ -40,6 +40,9 @@ pub struct GuiState {
     pub overlay_src: str = ""
     /// Decoded overlay images keyed by path; render_full passes this to render_doc.
     pub overlay_assets: sanguine.Assets = sanguine.Assets {}
+    // hover help: -1 = none; otherwise tool index (0..16) or action index (0..9)
+    pub hover_tool: i64 = -1i64
+    pub hover_action: i64 = -1i64
     pub cfg: sanguine.settings.Config = sanguine.settings.Config {}
     pub cfg_path: str = ""
     pub cfg_dirty: bool = false
