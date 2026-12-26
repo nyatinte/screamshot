@@ -1,0 +1,22 @@
+namespace sanguine.gui
+
+// テキスト tool (Text): metadata for the registry/toolbar and the default annotation
+// created when the pointer goes down with this tool (drawn into ops by raster.blood).
+
+pub fn text_spec() -> ToolSpec {
+    ToolSpec {
+        index: 6u8
+        tool: .Text
+        name: "テキスト"
+        symbol: "textformat"
+        shortcut: "T"
+        tip: "クリックでテキストを入力"
+        hint: "画像上をクリックして入力します（Enter で改行、Esc で確定）。"
+        color: .Annotation
+    }
+}
+
+pub fn text_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = s.cfg.annotation
+    sanguine.AnnOp { kind: .Text, x, y, w: 0.0, h: 0.0, color: ann.color.clone(), font_size: ann.font_size.to_f64(), opacity: ann.opacity }
+}

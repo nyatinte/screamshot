@@ -1,0 +1,24 @@
+namespace sanguine.gui
+
+// 楕円 tool (Ellipse): metadata for the registry/toolbar and the default annotation
+// created when the pointer goes down with this tool (drawn into ops by raster.blood).
+
+pub fn ellipse_spec() -> ToolSpec {
+    ToolSpec {
+        index: 3u8
+        tool: .Ellipse
+        name: "楕円"
+        symbol: "circle"
+        shortcut: "E"
+        tip: "ドラッグで楕円を描画"
+        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
+        color: .Annotation
+    }
+}
+
+pub fn ellipse_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = s.cfg.annotation
+    let color = ann.color.clone()
+    let fill = if ann.fill { sanguine.format_color(sanguine.with_alpha(sanguine.parse_color(color) ?? 0xff3b30ffu32, 0x55u8), true) } else { "".clone() }
+    sanguine.AnnOp { kind: .Ellipse, x, y, w: 0.0, h: 0.0, color, fill, width: ann.width, opacity: ann.opacity }
+}

@@ -1,0 +1,22 @@
+namespace sanguine.gui
+
+// ハイライト tool (Highlight): metadata for the registry/toolbar and the default annotation
+// created when the pointer goes down with this tool (drawn into ops by raster.blood).
+
+pub fn highlight_spec() -> ToolSpec {
+    ToolSpec {
+        index: 7u8
+        tool: .Highlight
+        name: "ハイライト"
+        symbol: "highlighter"
+        shortcut: "H"
+        tip: "ドラッグでハイライト"
+        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
+        color: .Highlighter
+    }
+}
+
+pub fn highlight_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = s.cfg.annotation
+    sanguine.AnnOp { kind: .Highlight, x, y, w: 0.0, h: 0.0, color: ann.highlighter_color.clone(), opacity: ann.highlighter_opacity }
+}

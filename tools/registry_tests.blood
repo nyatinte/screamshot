@@ -1,0 +1,60 @@
+namespace sanguine.gui
+
+test "tool registry: all 15 tools have unique indices, shortcuts, hints and color slots" {
+    let tools = all_tools()
+    assert tools.len() == 15u64
+    for i in 0..15u64 {
+        let t = tools[i]
+        assert tool_index(t) == i.to_i64()
+        assert tool_from_index(i.to_i64()) == t
+        let sp = tool_spec(t)
+        assert sp.index.to_u64() == i
+        assert sp.name.len() > 0u64 && sp.symbol.len() > 0u64 && sp.tip.len() > 0u64 && sp.hint.len() > 0u64
+        let key = sp.shortcut.clone()
+        assert key.len() == 1u64
+        let b = key.byte(0u64)
+        assert b >= 65u8 && b <= 90u8
+        match shortcut_tool(b.to_u32()) {
+            .Some(x) => assert x == t,
+            .None => assert false,
+        }
+        match shortcut_tool(b.to_u32() + 32u32) {
+            .Some(x) => assert x == t,
+            .None => assert false,
+        }
+        let j = i + 1u64
+        while j < tools.len() {
+            assert tool_spec(tools[j]).shortcut != key
+            j += 1u64
+        }
+    }
+    assert tool_shortcut(.Rect) == "R"
+    assert tool_shortcut(.Line) == "L"
+    assert tool_shortcut(.Text) == "T"
+    assert tool_shortcut(.Crop) == "C"
+    assert tool_shortcut(.Picker) == "I"
+    // Tab, Space, Enter, Esc and the removed loupe/overlay keys are never tool shortcuts.
+    assert shortcut_tool(9u32) is .None
+    assert shortcut_tool(32u32) is .None
+    assert shortcut_tool(13u32) is .None
+    assert shortcut_tool(27u32) is .None
+    assert shortcut_tool(122u32) is .None
+    assert shortcut_tool(111u32) is .None
+    assert tool_color_slot(.Highlight) is .Highlighter
+    assert tool_color_slot(.Ruler) is .Ruler
+    assert tool_color_slot(.Rect) is .Annotation
+    let s = GuiState {}
+    assert default_op_for(s, .Rect, 0.0, 0.0).kind is .Rect
+    assert default_op_for(s, .Ellipse, 0.0, 0.0).kind is .Ellipse
+    assert default_op_for(s, .Line, 0.0, 0.0).kind is .Line
+    assert default_op_for(s, .Arrow, 0.0, 0.0).kind is .Arrow
+    assert default_op_for(s, .Text, 0.0, 0.0).kind is .Text
+    assert default_op_for(s, .Highlight, 0.0, 0.0).kind is .Highlight
+    assert default_op_for(s, .Freehand, 0.0, 0.0).kind is .Freehand
+    assert default_op_for(s, .Spotlight, 0.0, 0.0).kind is .Spotlight
+    assert default_op_for(s, .Blur, 0.0, 0.0).kind is .Blur
+    assert default_op_for(s, .Pixelate, 0.0, 0.0).kind is .Pixelate
+    assert default_op_for(s, .Ruler, 0.0, 0.0).kind is .Ruler
+    assert default_op_for(s, .Select, 0.0, 0.0).kind is .Rect
+    assert default_op_for(s, .Crop, 0.0, 0.0).kind is .Rect
+}

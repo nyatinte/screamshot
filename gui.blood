@@ -657,26 +657,6 @@ fn hit_test(s: GuiState, bx: f64, by: f64) -> i64 {
     -1i64
 }
 
-fn default_op_for(s: GuiState, tool: Tool, x: f64, y: f64) -> sanguine.AnnOp {
-    let ann = s.cfg.annotation
-    let color = ann.color.clone()
-    let fill = if ann.fill { sanguine.format_color(sanguine.with_alpha(sanguine.parse_color(color) ?? 0xff3b30ffu32, 0x55u8), true) } else { "".clone() }
-    match tool {
-        .Rect => sanguine.AnnOp { kind: .Rect, x, y, w: 0.0, h: 0.0, color, fill, width: ann.width, opacity: ann.opacity },
-        .Ellipse => sanguine.AnnOp { kind: .Ellipse, x, y, w: 0.0, h: 0.0, color, fill, width: ann.width, opacity: ann.opacity },
-        .Line => sanguine.AnnOp { kind: .Line, x, y, w: 0.0, h: 0.0, color, width: ann.width, opacity: ann.opacity },
-        .Arrow => sanguine.AnnOp { kind: .Arrow, x, y, w: 0.0, h: 0.0, color, width: ann.width, opacity: ann.opacity },
-        .Text => sanguine.AnnOp { kind: .Text, x, y, w: 0.0, h: 0.0, color, font_size: ann.font_size.to_f64(), opacity: ann.opacity },
-        .Highlight => sanguine.AnnOp { kind: .Highlight, x, y, w: 0.0, h: 0.0, color: ann.highlighter_color.clone(), opacity: ann.highlighter_opacity },
-        .Freehand => sanguine.AnnOp { kind: .Freehand, x, y, color, width: ann.width, opacity: ann.opacity, points: [sanguine.Pt { x, y }] },
-        .Spotlight => sanguine.AnnOp { kind: .Spotlight, x, y, w: 0.0, h: 0.0, color: "#000000".clone(), opacity: ann.spotlight_opacity },
-        .Blur => sanguine.AnnOp { kind: .Blur, x, y, w: 0.0, h: 0.0, radius: ann.blur_radius.to_f64() },
-        .Pixelate => sanguine.AnnOp { kind: .Pixelate, x, y, w: 0.0, h: 0.0, block: ann.pixelate_block.to_f64() },
-        .Ruler => sanguine.AnnOp { kind: .Ruler, x, y, w: 0.0, h: 0.0, color: ann.ruler_color.clone(), width: ann.width, font_size: ann.font_size.to_f64(), opacity: ann.opacity },
-        .Select | .Pan | .Picker | .Crop => sanguine.AnnOp { kind: .Rect, x, y },
-    }
-}
-
 fn update_text_bounds(mut op: sanguine.AnnOp) needs { sanguine.SanguineOs } {
     let (w, h) = sanguine.measure_text(op.text, op.font_size)
     op.w = w
@@ -1195,13 +1175,11 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sangui
             s.status = "選択中の注釈の色を ${hex} に変更しました。"
         },
         .None => {
-            // Tool-aware defaults: highlighter and ruler have their own configured colors.
-            if s.tool is .Highlight {
-                s.cfg.annotation.highlighter_color = hex.clone()
-            } else if s.tool is .Ruler {
-                s.cfg.annotation.ruler_color = hex.clone()
-            } else {
-                s.cfg.annotation.color = hex.clone()
+            // Tool-aware defaults come from the tool's ColorSlot in the registry.
+            match tool_color_slot(s.tool) {
+                .Highlighter => s.cfg.annotation.highlighter_color = hex.clone(),
+                .Ruler => s.cfg.annotation.ruler_color = hex.clone(),
+                .Annotation => s.cfg.annotation.color = hex.clone(),
             }
             s.cfg_dirty = true
             s.status = "既定の色を ${hex} に変更しました（保存するには設定の「適用して保存」）。"
@@ -1457,85 +1435,6 @@ fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.Sanguine
     }
 }
 
-fn tool_index(t: Tool) -> i64 {
-    match t {
-        .Select => 0i64
-        .Pan => 1i64
-        .Rect => 2i64
-        .Ellipse => 3i64
-        .Line => 4i64
-        .Arrow => 5i64
-        .Text => 6i64
-        .Highlight => 7i64
-        .Freehand => 8i64
-        .Spotlight => 9i64
-        .Blur => 10i64
-        .Pixelate => 11i64
-        .Ruler => 12i64
-        .Picker => 13i64
-        .Crop => 14i64
-    }
-}
-
-fn tool_from_index(i: i64) -> Tool {
-    match i {
-        0i64 => .Select
-        1i64 => .Pan
-        2i64 => .Rect
-        3i64 => .Ellipse
-        4i64 => .Line
-        5i64 => .Arrow
-        6i64 => .Text
-        7i64 => .Highlight
-        8i64 => .Freehand
-        9i64 => .Spotlight
-        10i64 => .Blur
-        11i64 => .Pixelate
-        12i64 => .Ruler
-        13i64 => .Picker
-        _ => .Crop
-    }
-}
-
-fn tool_shortcut(t: Tool) -> str {
-    match t {
-        .Select => "V"
-        .Pan => "P"
-        .Rect => "R"
-        .Ellipse => "E"
-        .Line => "L"
-        .Arrow => "A"
-        .Text => "T"
-        .Highlight => "H"
-        .Freehand => "F"
-        .Spotlight => "S"
-        .Blur => "B"
-        .Pixelate => "M"
-        .Ruler => "U"
-        .Picker => "I"
-        .Crop => "C"
-    }
-}
-
-fn shortcut_tool(ch: u32) -> Option<Tool> {
-    if ch == 118u32 || ch == 86u32 { return .Some(.Select) }
-    if ch == 112u32 || ch == 80u32 { return .Some(.Pan) }
-    if ch == 114u32 || ch == 82u32 { return .Some(.Rect) }
-    if ch == 101u32 || ch == 69u32 { return .Some(.Ellipse) }
-    if ch == 108u32 || ch == 76u32 { return .Some(.Line) }
-    if ch == 97u32 || ch == 65u32 { return .Some(.Arrow) }
-    if ch == 116u32 || ch == 84u32 { return .Some(.Text) }
-    if ch == 104u32 || ch == 72u32 { return .Some(.Highlight) }
-    if ch == 102u32 || ch == 70u32 { return .Some(.Freehand) }
-    if ch == 115u32 || ch == 83u32 { return .Some(.Spotlight) }
-    if ch == 98u32 || ch == 66u32 { return .Some(.Blur) }
-    if ch == 109u32 || ch == 77u32 { return .Some(.Pixelate) }
-    if ch == 117u32 || ch == 85u32 { return .Some(.Ruler) }
-    if ch == 105u32 || ch == 73u32 { return .Some(.Picker) }
-    if ch == 99u32 || ch == 67u32 { return .Some(.Crop) }
-    .None
-}
-
 fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
     let had_crop = s.crop_pending
     s.tool = tool
@@ -1556,28 +1455,6 @@ fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHo
             true
         },
         .None => false,
-    }
-}
-
-// Short one-line descriptions for the floating hover tooltip (the help strip keeps the full
-// tool_hint text).
-fn tool_tip(t: Tool) -> str {
-    match t {
-        .Select => "クリックで選択、ドラッグで移動・リサイズ"
-        .Pan => "ドラッグで表示を移動"
-        .Rect => "ドラッグで矩形を描画"
-        .Ellipse => "ドラッグで楕円を描画"
-        .Line => "ドラッグで直線を描画"
-        .Arrow => "ドラッグで矢印を描画"
-        .Text => "クリックでテキストを入力"
-        .Highlight => "ドラッグでハイライト"
-        .Freehand => "ドラッグで自由に描画"
-        .Spotlight => "ドラッグで周囲を暗く"
-        .Blur => "ドラッグでぼかす"
-        .Pixelate => "ドラッグでモザイク"
-        .Ruler => "ドラッグで長さを計測"
-        .Picker => "クリックで色を取得"
-        .Crop => "ドラッグ → Enter で切り抜き"
     }
 }
 
@@ -1748,17 +1625,6 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
     }
 }
 
-fn tool_hint(t: Tool) -> str {
-    match t {
-        .Select => "注釈をクリックして選択。ドラッグで移動、右下のハンドルでリサイズ、矢印キーで 1px（Shift で 10px）微調整できます。"
-        .Pan => "ドラッグで拡大表示を移動します。ズームは「縮小」「全体」「100%」「拡大」ボタン、または ⌘- / ⌘0 / ⌘1 で変更できます。"
-        .Rect | .Ellipse | .Line | .Arrow | .Highlight | .Freehand | .Spotlight | .Blur | .Pixelate | .Ruler => "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
-        .Text => "画像上をクリックして入力します（Enter で改行、Esc で確定）。"
-        .Picker => "画像内をクリックして色を取得します（クリップボードにコピー）。"
-        .Crop => "領域をドラッグして Enter で切り抜きます（Esc でキャンセル、矢印で 1px、Shift で 10px 微調整）。"
-    }
-}
-
 // ---- Shortcuts ---------------------------------------------------------------------
 
 fn add_shortcuts(mut v: ui.View<GuiMsg>) {
@@ -1812,105 +1678,6 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
 
 // ---- Drawing: editor and Preferences ------------------------------------------------
 
-fn tool_symbol(t: Tool) -> str {
-    match t {
-        .Select => "cursorarrow"
-        .Pan => "hand.raised"
-        .Rect => "rectangle"
-        .Ellipse => "circle"
-        .Line => "line.diagonal"
-        .Arrow => "arrow.up.right"
-        .Text => "textformat"
-        .Highlight => "highlighter"
-        .Freehand => "pencil.tip"
-        .Spotlight => "sun.max"
-        .Blur => "aqi.medium"
-        .Pixelate => "square.grid.3x3.fill"
-        .Ruler => "ruler"
-        .Picker => "eyedropper"
-        .Crop => "crop"
-    }
-}
-
-// Larger tool button (40 pt) with a 20 pt SF Symbol: similar structure to ui.kit.icon_button
-// but with bigger glyphs than the kit's Md preset (32 pt / 14 pt) so the tool row reads well.
-fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
-    let side = 40.0f32
-    let icon_box = 22.0f32
-    let icon_pt = 20.0f32
-    let accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
-    let clear = ui.Color.clear()
-    let bg = if active { accent } else { clear }
-    let fg = if active { ui.Color.from_rgb(0xffffffffu32, 1.0) } else { ui.Color.from_rgb(0xe7e7ecu32, 1.0) }
-    let hover_bg: Option<ui.Color> = if active { .Some(ui.Color.from_rgb(0xe5484du32, 1.0)) } else { .Some(ui.Color.from_rgb(0x24242au32, 1.0)) }
-    let pressed_bg: Option<ui.Color> = if active { .Some(ui.Color.from_rgb(0xb91c1cu32, 1.0)) } else { .Some(ui.Color.from_rgb(0x303038u32, 1.0)) }
-    let pad = (side - icon_box) * 0.5f32
-    v.stack(key, ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side } }) { mut v =>
-        let action_id = v.scope_id().child("action")
-        let action_st = v.style(ui.Style {
-            font: ui.Font.sized(0.0, 0u8)
-            bg: .Some(bg)
-            hover_bg
-            pressed_bg
-            radius: 10.0
-            pad: ui.Insets.zero()
-            focus_for: action_id
-        })
-        v.button_box("action", tool_name(tool), .Fill, .Fill, action_st, GuiMsg.Tool { tool })
-        let overlay_st = v.style(ui.Style { pad: ui.Insets.all(pad) })
-        v.col("overlay", ui.Box { style: overlay_st, h: .Fill }) { mut v =>
-            v.decorative()
-            v.system_symbol("icon", tool_symbol(tool), icon_box, icon_pt, ui.FACE_MEDIUM, ui.IconTint.Color { color: fg })
-        }
-    }
-    v.on_input(|move ev| -> ui.Reply<GuiMsg> {
-        match move ev.kind {
-            .Move => .Send(GuiMsg.HoverTool { tool }),
-            .Leave => .Send(GuiMsg.HoverToolEnd { tool }),
-            _ => .Pass,
-        }
-    })
-}
-
-// File/action buttons use the same 40 pt box + 20 pt symbol as tool buttons so every icon
-// in the two rows has one size. They are ghost buttons: transparent until hover, no
-// selected state, same radius/hover/pressed colors as tool_icon_btn.
-fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, move msg: GuiMsg, action: u8) {
-    let side = 40.0f32
-    let icon_box = 22.0f32
-    let icon_pt = 20.0f32
-    let clear = ui.Color.clear()
-    let fg = ui.Color.from_rgb(0xe7e7ecu32, 1.0)
-    let hover_bg: Option<ui.Color> = .Some(ui.Color.from_rgb(0x24242au32, 1.0))
-    let pressed_bg: Option<ui.Color> = .Some(ui.Color.from_rgb(0x303038u32, 1.0))
-    let pad = (side - icon_box) * 0.5f32
-    v.stack(key, ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side } }) { mut v =>
-        let action_id = v.scope_id().child("action")
-        let action_st = v.style(ui.Style {
-            font: ui.Font.sized(0.0, 0u8)
-            bg: .Some(clear)
-            hover_bg
-            pressed_bg
-            radius: 10.0
-            pad: ui.Insets.zero()
-            focus_for: action_id
-        })
-        v.button_box("action", label, .Fill, .Fill, action_st, move msg)
-        let overlay_st = v.style(ui.Style { pad: ui.Insets.all(pad) })
-        v.col("overlay", ui.Box { style: overlay_st, h: .Fill }) { mut v =>
-            v.decorative()
-            v.system_symbol("icon", symbol, icon_box, icon_pt, ui.FACE_MEDIUM, ui.IconTint.Color { color: fg })
-        }
-    }
-    v.on_input(|move ev| -> ui.Reply<GuiMsg> {
-        match move ev.kind {
-            .Move => .Send(GuiMsg.HoverAction { action }),
-            .Leave => .Send(GuiMsg.HoverActionEnd { action }),
-            _ => .Pass,
-        }
-    })
-}
-
 fn pill_btn(mut v: ui.View<GuiMsg>, key: str, label: str, emphasis: bool, move msg: GuiMsg) {
     let kind = if emphasis { ui.kit.ButtonKind.Secondary } else { ui.kit.ButtonKind.Ghost }
     ui.kit.button(mut v, key, label, ui.kit.ButtonStyle { kind, size: .Sm, radius: 7.0 }, .Dark, move msg)
@@ -1920,16 +1687,6 @@ fn vsep(mut v: ui.View<GuiMsg>, key: str, color: ui.Color) {
     let st = v.style(ui.Style { bg: .Some(color) })
     v.col(key, ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 16.0 }, style: st }) { mut v =>
         v.decorative()
-    }
-}
-
-fn tool_default_color(s: GuiState) -> str {
-    if s.tool is .Highlight {
-        s.cfg.annotation.highlighter_color.clone()
-    } else if s.tool is .Ruler {
-        s.cfg.annotation.ruler_color.clone()
-    } else {
-        s.cfg.annotation.color.clone()
     }
 }
 
@@ -2175,21 +1932,10 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     // narrower window widths (e.g. ~1050 pt) where the single-row layout clipped the meta.
     v.row("toolbar", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
         v.row("tool_dock", ui.Box { w: .Hug, gap: 1.0, align: .Center, style: dock_st }) { mut v =>
-            tool_icon_btn(mut v, "t_select", .Select, s.tool is .Select)
-            tool_icon_btn(mut v, "t_pan", .Pan, s.tool is .Pan)
-            tool_icon_btn(mut v, "t_rect", .Rect, s.tool is .Rect)
-            tool_icon_btn(mut v, "t_ellipse", .Ellipse, s.tool is .Ellipse)
-            tool_icon_btn(mut v, "t_line", .Line, s.tool is .Line)
-            tool_icon_btn(mut v, "t_arrow", .Arrow, s.tool is .Arrow)
-            tool_icon_btn(mut v, "t_text", .Text, s.tool is .Text)
-            tool_icon_btn(mut v, "t_hl", .Highlight, s.tool is .Highlight)
-            tool_icon_btn(mut v, "t_free", .Freehand, s.tool is .Freehand)
-            tool_icon_btn(mut v, "t_spot", .Spotlight, s.tool is .Spotlight)
-            tool_icon_btn(mut v, "t_blur", .Blur, s.tool is .Blur)
-            tool_icon_btn(mut v, "t_pix", .Pixelate, s.tool is .Pixelate)
-            tool_icon_btn(mut v, "t_ruler", .Ruler, s.tool is .Ruler)
-            tool_icon_btn(mut v, "t_pick", .Picker, s.tool is .Picker)
-            tool_icon_btn(mut v, "t_crop", .Crop, s.tool is .Crop)
+            // Driven by the tool registry: adding an entry to all_tools() adds its button.
+            for t in all_tools() {
+                tool_icon_btn(mut v, "t_${tool_index(t)}", t, tool_index(t) == tool_index(s.tool))
+            }
         }
     }
     v.row("actionbar", ui.Box { w: .Fill, gap: 6.0, align: .Center, justify: .SpaceBetween }) { mut v =>

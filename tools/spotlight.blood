@@ -1,0 +1,22 @@
+namespace sanguine.gui
+
+// スポットライト tool (Spotlight): metadata for the registry/toolbar and the default annotation
+// created when the pointer goes down with this tool (drawn into ops by raster.blood).
+
+pub fn spotlight_spec() -> ToolSpec {
+    ToolSpec {
+        index: 9u8
+        tool: .Spotlight
+        name: "スポットライト"
+        symbol: "sun.max"
+        shortcut: "S"
+        tip: "ドラッグで周囲を暗く"
+        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
+        color: .Annotation
+    }
+}
+
+pub fn spotlight_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = s.cfg.annotation
+    sanguine.AnnOp { kind: .Spotlight, x, y, w: 0.0, h: 0.0, color: "#000000".clone(), opacity: ann.spotlight_opacity }
+}

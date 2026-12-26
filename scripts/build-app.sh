@@ -7,6 +7,10 @@ BLOOD=${BLOOD:-blood}
 OUT=${1:-dist/Sanguine.app}
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 "$BLOOD" build --release -o "$OUT/Contents/MacOS/sanguine"
+if [ ! -s assets/AppIcon.icns ]; then
+  echo "build-app: missing assets/AppIcon.icns (the .app needs its icon)" >&2
+  exit 1
+fi
 cp packaging/Info.plist "$OUT/Contents/Info.plist"
 cp assets/AppIcon.icns "$OUT/Contents/Resources/AppIcon.icns"
 # Localization markers: ja is the primary UI language; system menus/panels follow it.

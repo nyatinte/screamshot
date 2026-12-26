@@ -1,0 +1,22 @@
+namespace sanguine.gui
+
+// 定規 tool (Ruler): metadata for the registry/toolbar and the default annotation
+// created when the pointer goes down with this tool (drawn into ops by raster.blood).
+
+pub fn ruler_spec() -> ToolSpec {
+    ToolSpec {
+        index: 12u8
+        tool: .Ruler
+        name: "定規"
+        symbol: "ruler"
+        shortcut: "U"
+        tip: "ドラッグで長さを計測"
+        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
+        color: .Ruler
+    }
+}
+
+pub fn ruler_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = s.cfg.annotation
+    sanguine.AnnOp { kind: .Ruler, x, y, w: 0.0, h: 0.0, color: ann.ruler_color.clone(), width: ann.width, font_size: ann.font_size.to_f64(), opacity: ann.opacity }
+}

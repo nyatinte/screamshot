@@ -73,6 +73,9 @@
 
 ※ 画面は日本語 UI。CLI は英語のまま。
 
+- **ツールの分割:** ツールは `tools/` に 1 ツール 1 ファイルで定義し、`tools/spec.blood` のレジストリ（`all_tools` / `tool_spec` / ショートカット / 既定注釈 / 色スロット）を介して
+  ツールバー・ツールチップ・入力処理が参照する。ツールバーは `all_tools()` を回して生成するため、ボタン一覧の手編集は不要
+  （追加手順は [`docs/dev-workflow.md`](docs/dev-workflow.md)）。
 - **トップバー:** 角丸ドックに SF Symbols のツール 15 個（選択 / パン / 矩形 / 楕円 / 直線 / 矢印 / テキスト / ハイライト / フリーハンド / スポットライト / ぼかし / モザイク / 定規 / スポイト / 切り抜き）とファイル操作
   （Open / Save / Save As / Copy / Pin / OCR / Undo / Redo / Delete / Settings）を集約。右端に**色・画像サイズ・ズーム**のメタピル（例: `#ff3b30 · 3420 × 2214 · 27%`）。
 - **コンパクトなストリップ:** `STYLE` / `BACKDROP` と `CANVAS` / `TRANSFORM` / `ZOOM` / `LAYER` を小さなピルで整理。
@@ -234,13 +237,20 @@ sanguine/
 ├── core.blood                 # キャプチャ、エンコード、クリップボード、最終範囲
 ├── worker.blood               # GUI キャプチャワーカー（__capture-worker）
 ├── gui.blood / gui_core.blood # pkg/ui エディタ、Preferences、URL、入力、キャプチャフロー
+├── tools/                     # ツール定義（1 ツール 1 ファイル + レジストリ）
+│   ├── tool.blood             # Tool enum
+│   ├── spec.blood             # all_tools / ToolSpec / shortcut / default_op_for の集約
+│   ├── <name>.blood           # select, pan, rect, ellipse, line, arrow, text, highlight,
+│   │                          # freehand, spotlight, blur, pixelate, ruler, picker, crop
+│   ├── toolbar.blood          # 40pt のツール/アクションボタン描画
+│   └── registry_tests.blood   # ツール登録の不変条件テスト
 ├── settings.blood / url.blood / scroll.blood / ocr.blood
 ├── native/
 │   ├── sanguine_mac.m         # ScreenCaptureKit / クリップボード / ワーカー生成
 │   ├── sanguine_ui.m          # メニューバー / Carbon ホットキー / URL / Pin / パネル / オーバーレイ / スクロール
 │   ├── sanguine_text.m        # CoreText 1 行描画
 │   └── sanguine_vision.m      # Vision OCR/QR
-├── assets/                    # icon-1024.png / AppIcon.icns
+├── assets/                    # icon-1024.png / AppIcon.icns（CFBundleIconFile=AppIcon で同梱）
 ├── packaging/Info.plist       # bundle id / URL scheme / icon / version
 ├── scripts/build-app.sh       # dist/Sanguine.app を生成
 ├── scripts/smoke.sh           # ヘッドレス CLI スモーク（TCC 不要）

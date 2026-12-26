@@ -1,0 +1,23 @@
+namespace sanguine.gui
+
+// フリーハンド tool (Freehand): metadata for the registry/toolbar and the default annotation
+// created when the pointer goes down with this tool (drawn into ops by raster.blood).
+
+pub fn freehand_spec() -> ToolSpec {
+    ToolSpec {
+        index: 8u8
+        tool: .Freehand
+        name: "フリーハンド"
+        symbol: "pencil.tip"
+        shortcut: "F"
+        tip: "ドラッグで自由に描画"
+        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
+        color: .Annotation
+    }
+}
+
+pub fn freehand_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = s.cfg.annotation
+    let color = ann.color.clone()
+    sanguine.AnnOp { kind: .Freehand, x, y, color, width: ann.width, opacity: ann.opacity, points: [sanguine.Pt { x, y }] }
+}

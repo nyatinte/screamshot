@@ -1,0 +1,23 @@
+namespace sanguine.gui
+
+// Editor tools. Keep in sync with tools/spec.blood's registry (all_tools, tool_spec,
+// default_op_for) and tools/registry_tests.blood. Add a tool in its own tools/<name>.blood
+// file; the toolbar iterates all_tools(), so no button list edits are needed.
+@derive(Copy, Eq, Show)
+pub enum Tool {
+    Select
+    Pan
+    Rect
+    Ellipse
+    Line
+    Arrow
+    Text
+    Highlight
+    Freehand
+    Spotlight
+    Blur
+    Pixelate
+    Ruler
+    Picker
+    Crop
+}

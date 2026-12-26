@@ -1,0 +1,21 @@
+namespace sanguine.gui
+
+// 切り抜き tool (Crop): metadata for the registry/toolbar and the default annotation
+// created when the pointer goes down with this tool (drawn into ops by raster.blood).
+
+pub fn crop_spec() -> ToolSpec {
+    ToolSpec {
+        index: 14u8
+        tool: .Crop
+        name: "切り抜き"
+        symbol: "crop"
+        shortcut: "C"
+        tip: "ドラッグ → Enter で切り抜き"
+        hint: "領域をドラッグして Enter で切り抜きます（Esc でキャンセル、矢印で 1px、Shift で 10px 微調整）。"
+        color: .Annotation
+    }
+}
+
+pub fn crop_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
+    sanguine.AnnOp { kind: .Rect, x, y }
+}

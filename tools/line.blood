@@ -1,0 +1,23 @@
+namespace sanguine.gui
+
+// 直線 tool (Line): metadata for the registry/toolbar and the default annotation
+// created when the pointer goes down with this tool (drawn into ops by raster.blood).
+
+pub fn line_spec() -> ToolSpec {
+    ToolSpec {
+        index: 4u8
+        tool: .Line
+        name: "直線"
+        symbol: "line.diagonal"
+        shortcut: "L"
+        tip: "ドラッグで直線を描画"
+        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
+        color: .Annotation
+    }
+}
+
+pub fn line_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = s.cfg.annotation
+    let color = ann.color.clone()
+    sanguine.AnnOp { kind: .Line, x, y, w: 0.0, h: 0.0, color, width: ann.width, opacity: ann.opacity }
+}

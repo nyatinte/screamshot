@@ -3,25 +3,6 @@ namespace sanguine.gui
 // Editor state and shared actions. UI drawing/input lives in gui.blood; capture flows live
 // there too. All annotation rendering uses the same raster.blood renderer as `annotate`.
 
-@derive(Copy, Eq, Show)
-pub enum Tool {
-    Select
-    Pan
-    Rect
-    Ellipse
-    Line
-    Arrow
-    Text
-    Highlight
-    Freehand
-    Spotlight
-    Blur
-    Pixelate
-    Ruler
-    Picker
-    Crop
-}
-
 pub struct HistEntry {
     pub name: str
     pub w: u32
@@ -87,26 +68,6 @@ pub struct GuiState {
     pub prefs_tab: u8 = 0u8
     pub status: str = ""
     pub ocr_text: str = ""
-}
-
-pub fn tool_name(t: Tool) -> str {
-    match t {
-        .Select => "選択"
-        .Pan => "パン"
-        .Rect => "矩形"
-        .Ellipse => "楕円"
-        .Line => "直線"
-        .Arrow => "矢印"
-        .Text => "テキスト"
-        .Highlight => "ハイライト"
-        .Freehand => "フリーハンド"
-        .Spotlight => "スポットライト"
-        .Blur => "ぼかし"
-        .Pixelate => "モザイク"
-        .Ruler => "定規"
-        .Picker => "スポイト"
-        .Crop => "切り抜き"
-    }
 }
 
 fn format_from_cfg(cfg: sanguine.settings.Config) -> sanguine.OutputFormat {

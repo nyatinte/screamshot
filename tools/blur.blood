@@ -1,0 +1,22 @@
+namespace sanguine.gui
+
+// ぼかし tool (Blur): metadata for the registry/toolbar and the default annotation
+// created when the pointer goes down with this tool (drawn into ops by raster.blood).
+
+pub fn blur_spec() -> ToolSpec {
+    ToolSpec {
+        index: 10u8
+        tool: .Blur
+        name: "ぼかし"
+        symbol: "aqi.medium"
+        shortcut: "B"
+        tip: "ドラッグでぼかす"
+        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
+        color: .Annotation
+    }
+}
+
+pub fn blur_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = s.cfg.annotation
+    sanguine.AnnOp { kind: .Blur, x, y, w: 0.0, h: 0.0, radius: ann.blur_radius.to_f64() }
+}

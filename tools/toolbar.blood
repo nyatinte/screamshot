@@ -1,0 +1,84 @@
+namespace sanguine.gui
+
+// Toolbar buttons shared by the tool row (iterated from all_tools()) and the file-action
+// row. Both use the same 40 pt box and 20 pt SF Symbol so every icon in the two rows is
+// the same size. Hover state is reported through HoverTool / HoverAction for the tooltip.
+
+// Larger tool button (40 pt) with a 20 pt SF Symbol: similar structure to ui.kit.icon_button
+// but with bigger glyphs than the kit's Md preset (32 pt / 14 pt) so the tool row reads well.
+fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
+    let side = 40.0f32
+    let icon_box = 22.0f32
+    let icon_pt = 20.0f32
+    let accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
+    let clear = ui.Color.clear()
+    let bg = if active { accent } else { clear }
+    let fg = if active { ui.Color.from_rgb(0xffffffffu32, 1.0) } else { ui.Color.from_rgb(0xe7e7ecu32, 1.0) }
+    let hover_bg: Option<ui.Color> = if active { .Some(ui.Color.from_rgb(0xe5484du32, 1.0)) } else { .Some(ui.Color.from_rgb(0x24242au32, 1.0)) }
+    let pressed_bg: Option<ui.Color> = if active { .Some(ui.Color.from_rgb(0xb91c1cu32, 1.0)) } else { .Some(ui.Color.from_rgb(0x303038u32, 1.0)) }
+    let pad = (side - icon_box) * 0.5f32
+    v.stack(key, ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side } }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let action_st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, 0u8)
+            bg: .Some(bg)
+            hover_bg
+            pressed_bg
+            radius: 10.0
+            pad: ui.Insets.zero()
+            focus_for: action_id
+        })
+        v.button_box("action", tool_name(tool), .Fill, .Fill, action_st, GuiMsg.Tool { tool })
+        let overlay_st = v.style(ui.Style { pad: ui.Insets.all(pad) })
+        v.col("overlay", ui.Box { style: overlay_st, h: .Fill }) { mut v =>
+            v.decorative()
+            v.system_symbol("icon", tool_symbol(tool), icon_box, icon_pt, ui.FACE_MEDIUM, ui.IconTint.Color { color: fg })
+        }
+    }
+    v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+        match move ev.kind {
+            .Move => .Send(GuiMsg.HoverTool { tool }),
+            .Leave => .Send(GuiMsg.HoverToolEnd { tool }),
+            _ => .Pass,
+        }
+    })
+}
+
+// File/action buttons use the same 40 pt box + 20 pt symbol as tool buttons so every icon
+// in the two rows has one size. They are ghost buttons: transparent until hover, no
+// selected state, same radius/hover/pressed colors as tool_icon_btn.
+fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, move msg: GuiMsg, action: u8) {
+    let side = 40.0f32
+    let icon_box = 22.0f32
+    let icon_pt = 20.0f32
+    let clear = ui.Color.clear()
+    let fg = ui.Color.from_rgb(0xe7e7ecu32, 1.0)
+    let hover_bg: Option<ui.Color> = .Some(ui.Color.from_rgb(0x24242au32, 1.0))
+    let pressed_bg: Option<ui.Color> = .Some(ui.Color.from_rgb(0x303038u32, 1.0))
+    let pad = (side - icon_box) * 0.5f32
+    v.stack(key, ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side } }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let action_st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, 0u8)
+            bg: .Some(clear)
+            hover_bg
+            pressed_bg
+            radius: 10.0
+            pad: ui.Insets.zero()
+            focus_for: action_id
+        })
+        v.button_box("action", label, .Fill, .Fill, action_st, move msg)
+        let overlay_st = v.style(ui.Style { pad: ui.Insets.all(pad) })
+        v.col("overlay", ui.Box { style: overlay_st, h: .Fill }) { mut v =>
+            v.decorative()
+            v.system_symbol("icon", symbol, icon_box, icon_pt, ui.FACE_MEDIUM, ui.IconTint.Color { color: fg })
+        }
+    }
+    v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+        match move ev.kind {
+            .Move => .Send(GuiMsg.HoverAction { action }),
+            .Leave => .Send(GuiMsg.HoverActionEnd { action }),
+            _ => .Pass,
+        }
+    })
+}
