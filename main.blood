@@ -1,9 +1,9 @@
-namespace bloodshot
+namespace sanguine
 
 pub const VERSION: str = "0.1.0"
 
 pub fn banner() -> str {
-    "bloodshot $VERSION — a screenshot tool written in Blood\n"
+    "sanguine $VERSION — a screenshot tool written in Blood\n"
 }
 
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -11,5 +11,5 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
 }
 
 test "banner carries the version" {
-    assert banner().starts_with("bloodshot 0.1.0")
+    assert banner().starts_with("sanguine 0.1.0")
 }

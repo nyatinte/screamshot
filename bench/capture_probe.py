@@ -17,7 +17,7 @@ CASES = {
 
 def run_case(name, extra):
     times, sizes, error = [], [], None
-    with tempfile.TemporaryDirectory(prefix="bloodshot-cap-") as d:
+    with tempfile.TemporaryDirectory(prefix="sanguine-cap-") as d:
         out = os.path.join(d, "shot.png")
         # one warm-up attempt
         subprocess.run([SCREENCAPTURE, "-x", "-t", "png", *extra, out], capture_output=True)

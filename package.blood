@@ -1,6 +1,6 @@
 Package {
-    name: "bloodshot"
+    name: "sanguine"
     version: "0.1.0"
-    entry: "bloodshot.main"
+    entry: "sanguine.main"
     deps: [Dep { name: "image", source: .Blood }]
 }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run Bloodshot's image pipeline benchmarks and save a dated JSON result.
+# Run Sanguine's image pipeline benchmarks and save a dated JSON result.
 # Usage: bench/run.sh [output-name]   (SAMPLES=5 by default)
 set -eu
 cd "$(dirname "$0")/.."

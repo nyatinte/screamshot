@@ -2,7 +2,7 @@ This is a Blood package (`package.blood` + `.blood` files).
 Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.
 Run `blood check` and `blood test` after edits (both auto-sync disk).
 
-# Bloodshot (project rules)
+# Sanguine (project rules)
 
 Blood で書く macOS スクリーンショット & アノテーションツール。`https://shottr.cc/` の体験を Blood で再実装し、
 性能とカスタマイズ性で超えるのが目標。まず `README.md`、`docs/features.md`、`docs/measurements/` を読むこと。

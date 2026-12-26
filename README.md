@@ -1,11 +1,16 @@
-# Bloodshot
+# Sanguine
 
 **Blood で書く、macOS スクリーンショット & アノテーションツール。**
 [Shottr](https://shottr.cc/) の体験をリスペクトしつつ、[Blood](https://github.com/anomalyco/blood) でフルスクラッチに再実装して、
 パフォーマンスとカスタマイズ性を突き詰めるためのプロジェクト。
 
-- **名前の由来:** **Blood** + **shot**（screenshot）。画面を見つめ続けた「bloodshot eyes」の洒落でもある。
-- **パッケージ名 / 実行ファイル:** `bloodshot`
+- **名前の由来:** **Sanguine（サンギン）** は「血の色の／血色のよい／楽観的な」という意味の英語で、
+  赤チョーク（sanguine）で絵を描くこと・その画材も指す。Blood で書く赤入れ（アノテーション）ツールにふさわしい、
+  「血」と「描画」を重ねた名前。
+- **旧仮称:** Bloodshot（Blood + shot）。2026-12-26、Kit Langton 氏の **BLOODSHOT — a code-first film studio
+  written in Blood**（`anomalyco/bloodshot`）や、同名の Linux 向けスクリーンショットツール（Blood 製）が既に存在したため
+  Sanguine に改名した。
+- **パッケージ名 / 実行ファイル:** `sanguine`
 - **バージョン:** 0.1.0（2026-12-26 時点はスキャフォールド + 初期計測済み。キャプチャ本体はこれから）
 
 ## なぜ作るか
@@ -21,19 +26,20 @@ Shottr は 2MB 級の配布サイズで 17ms で画面を掴み、~165ms で見�
 
 ## いまの状態（2026-12-26）
 
-- [x] プロジェクト命名・リポジトリ作成（Blood package `bloodshot`、依存: `image`）
-- [x] **機能探索:** Shottr の機能インベントリ → [`docs/features.md`](docs/features.md)
+- [x] プロジェクト命名・リポジトリ作成（Blood package `sanguine`、依存: `image`）
+- [x] **機能探索:** Shottr の機能インベントリ + UI スクリーンショットからのツールバー／設定観察 → [`docs/features.md`](docs/features.md)
 - [x] **初期計測:** Shottr.app / macOS `screencapture` / Blood image pipeline → [`docs/measurements/2026-12-26.md`](docs/measurements/2026-12-26.md)
 - [x] 再現可能なベンチ: `bench/image_bench.blood` + `bench/run.sh` + `bench/capture_probe.py`
+- [x] 名称衝突の回避: Bloodshot → **Sanguine** に改名（リポジトリ・Pi Roam プロジェクト・パッケージ）
 - [ ] M1: フルスクリーンキャプチャ → エディタ表示 → PNG 保存/コピーの縦通し（これから）
 
 ## クイックスタート
 
 ```sh
-cd ~/Developer/bloodshot
+cd ~/Developer/sanguine
 blood check
 blood test
-blood run                         # → "bloodshot 0.1.0 — a screenshot tool written in Blood"
+blood run                         # → "sanguine 0.1.0 — a screenshot tool written in Blood"
 blood bench --samples 5           # image pipeline baseline（約 6 秒）
 ./bench/run.sh 2026-12-26         # 日付付き JSON を bench/results/ に保存
 python3 bench/capture_probe.py    # macOS screencapture の実測（Screen Recording 権限が必要）
@@ -45,8 +51,8 @@ python3 bench/capture_probe.py    # macOS screencapture の実測（Screen Recor
 ## リポジトリ構成
 
 ```
-bloodshot/
-├── package.blood          # Package { name: "bloodshot", entry: "bloodshot.main", deps: [image] }
+sanguine/
+├── package.blood          # Package { name: "sanguine", entry: "sanguine.main", deps: [image] }
 ├── package.lock
 ├── main.blood             # エントリ（いまは banner のみ）+ test
 ├── bench/
@@ -55,7 +61,7 @@ bloodshot/
 │   ├── capture_probe.py   # screencapture のレイテンシ実測
 │   └── results/           # 計測結果（JSON）
 ├── docs/
-│   ├── features.md        # 機能探索: Shottr 機能インベントリと Bloodshot 実装メモ
+│   ├── features.md        # 機能探索: Shottr 機能インベントリと Sanguine 実装メモ
 │   └── measurements/
 │       └── 2026-12-26.md  # 初期計測レポート
 ├── AGENTS.md              # エージェント向け作業ルール

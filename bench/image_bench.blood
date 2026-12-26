@@ -1,6 +1,6 @@
-namespace bloodshot
+namespace sanguine
 
-// Bloodshot initial baseline: image pipeline benchmarks.
+// Sanguine initial baseline: image pipeline benchmarks.
 // Run:  blood bench            (or ./bench/run.sh)
 // The fixture is generated deterministically in memory (no files, no services):
 // - screen frame: 3420x2214, what screencapture returns on this Mac's current
