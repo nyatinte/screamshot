@@ -32,13 +32,32 @@
 > 範囲キャプチャは新既定ホットキー `cmd+shift+opt+4` でオーバーレイを開き、フリーズ画像表示・ドラッグ選択（Shift 正方形 800×800）・
 > Enter 確定、`⌘A` 全画面→Enter を取り込みまで実機確認済み。Text ツールの複数行入力（`hello` / Enter / `world` / Esc）と
 > `sanguine://load/clipboard` での画像読み込みも確認済み。
-> ただし **ウィンドウ/スクロール選択オーバーレイ、Save As、未検証の描画ツール、選択の移動/リサイズと Undo/Redo、Pan のマウスドラッグとズームの見た目、
+> UI も刷新し、Rect 描画 → Undo → Redo、Text の複数行入力、`sanguine://load/clipboard`、範囲オーバーレイを実機確認済み。
+> ただし **ウィンドウ/スクロール選択オーバーレイ、Save As、未検証の描画ツール、選択の移動/リサイズ、Pan のマウスドラッグとズームの見た目、
 > Pin のドラッグ/リサイズ、fullscreen/window/scrolling の新既定ホットキー、メニューバーのクリック、`open` 経由の `.app` キャプチャ（TCC 未許可）** は未検証のため、
 > **全 must-have を検証し切った「完全な v1.0」とはまだ言えない**。詳細と v1.1 送りは [`docs/v1-notes.md`](docs/v1-notes.md)。
 
 > **M1 の既知制約は解消:** GUI のキャプチャは専用ワーカー実行（`/tmp/sanguine-capture-worker-<uid>`）に分離したため、
 > **GUI 起動中でも同じ実行パスの CLI がキャプチャできる**（実測確認済み）。並列 CLI 同士は依然として排他。
 > 代償として GUI キャプチャは ~1 秒前後に遅くなっている（CLI は ~0.15–0.21 秒のまま）。
+
+## UI（Shottr 参考のリニューアル）
+
+2026-12-26 に、Shottr の編集体験を参考に GUI を全面的に作り直しました。
+
+| Empty | Editor | Settings |
+|---|---|---|
+| ![空状態](docs/ui/empty.jpg) | ![エディタ](docs/ui/editor.jpg) | ![設定](docs/ui/settings.jpg) |
+
+- **トップバー:** 角丸ドックに SF Symbols のツール（Select / Pan / Rect / Oval / Line / Arrow / Text / Highlighter / Freehand / Spotlight / Blur / Pixelate / Ruler / Picker / Magnifier / Image / Crop）とファイル操作
+  （Open / Save / Save As / Copy / Pin / OCR / Undo / Redo / Delete / Settings）を集約。右端に**色・画像サイズ・ズーム**のメタピル（例: `#ff3b30 · 3420 × 2214 · 27%`）。
+- **コンパクトなストリップ:** `STYLE` / `BACKDROP` と `CANVAS` / `TRANSFORM` / `ZOOM` / `LAYER` を小さなピルで整理。
+- **ステージ:** プレビューを影付きの額縁カードに中央寄せ。空のときはヒーローカードから Fullscreen / Area / Window / Scrolling / Open をすぐ起動できる。
+- **設定:** セグメントタブ（General / Hotkeys / Save / Advanced）、スイッチ、スタイル付き入力欄、`Unsaved changes` バッジ、右下に `Apply & Save`。
+- **配色:** ニュートラルダーク + 赤アクセント（Sanguine の赤）。選択中のツールは赤で強調、非選択はゴースト表示。
+- **検証:** ウィンドウ単体キャプチャ（合成テスト画像のみ、デスクトップは含まない）で空状態・エディタ・設定を確認。
+  Rect 描画 → Undo → Redo、Text の複数行入力、範囲オーバーレイ、ズーム、OCR、Pin を実機確認済み。
+  選択の移動/リサイズと Pan のマウスドラッグは引き続き未検証。
 
 ## クイックスタート
 
@@ -61,7 +80,7 @@ make build                       # /tmp/sanguine-bin（warm ~0.5–1 秒）
 ./sanguine-bin config set save.format jpeg
 ./sanguine-bin                    # GUI を起動（または blood run）
 
-# GUI の自動スモーク（キャプチャ→保存→コピー。TCC/Accessibility 必要、~6–8 秒）
+# GUI の自動スモーク（キャプチャ→保存→コピー→ズーム→OCR→Pin。TCC/Accessibility 必要、~7–10 秒）
 make ui-smoke
 
 # アプリバンドル（アイコン + URL スキーム付き）— 必要なときだけ

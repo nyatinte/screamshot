@@ -1496,226 +1496,431 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
 
 // ---- Drawing: editor and Preferences ------------------------------------------------
 
-fn tool_btn(mut v: ui.View<GuiMsg>, key: str, label: str, tool: Tool, active_st: ui.StyleId, active: bool) {
-    if active {
-        v.button_styled(key, label, active_st, GuiMsg.Tool { tool })
-    } else {
-        v.button(key, label, GuiMsg.Tool { tool })
+fn tool_symbol(t: Tool) -> str {
+    match t {
+        .Select => "cursorarrow"
+        .Pan => "hand.raised"
+        .Rect => "rectangle"
+        .Ellipse => "circle"
+        .Line => "line.diagonal"
+        .Arrow => "arrow.up.right"
+        .Text => "textformat"
+        .Highlight => "highlighter"
+        .Freehand => "pencil.tip"
+        .Spotlight => "sun.max"
+        .Blur => "aqi.medium"
+        .Pixelate => "square.grid.3x3.fill"
+        .Ruler => "ruler"
+        .Picker => "eyedropper"
+        .Magnifier => "magnifyingglass"
+        .Overlay => "photo.on.rectangle"
+        .Crop => "crop"
     }
+}
+
+fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
+    let kind = if active { ui.kit.ButtonKind.Primary } else { ui.kit.ButtonKind.Ghost }
+    ui.kit.icon_button(mut v, key, tool_name(tool), tool_symbol(tool), .Md, kind, .Dark, GuiMsg.Tool { tool })
+}
+
+fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, move msg: GuiMsg) {
+    ui.kit.icon_button(mut v, key, label, symbol, .Md, .Ghost, .Dark, move msg)
+}
+
+fn pill_btn(mut v: ui.View<GuiMsg>, key: str, label: str, emphasis: bool, move msg: GuiMsg) {
+    let kind = if emphasis { ui.kit.ButtonKind.Secondary } else { ui.kit.ButtonKind.Ghost }
+    ui.kit.button(mut v, key, label, ui.kit.ButtonStyle { kind, size: .Sm, radius: 7.0 }, .Dark, move msg)
+}
+
+fn vsep(mut v: ui.View<GuiMsg>, key: str, color: ui.Color) {
+    let st = v.style(ui.Style { bg: .Some(color) })
+    v.col(key, ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 16.0 }, style: st }) { mut v =>
+        v.decorative()
+    }
+}
+
+fn current_color_hex(s: GuiState) -> str {
+    match selected_op(s) {
+        .Some(op) => if op.color.len() > 0u64 { op.color.clone() } else { s.cfg.annotation.color.clone() },
+        .None => s.cfg.annotation.color.clone(),
+    }
+}
+
+fn ui_color_of(hex: str) -> ui.Color {
+    let rgba = sanguine.parse_color(hex) ?? 0xff3b30ffu32
+    let (r, g, b, a) = sanguine.color_channels(rgba)
+    let _ = a
+    ui.Color.srgb(r, g, b, 1.0)
+}
+
+fn size_label(s: GuiState) -> str {
+    if !s.has_base { return "—".clone() }
+    "${s.out_w} × ${s.out_h}"
+}
+
+fn zoom_label(s: GuiState) -> str {
+    if !s.has_base { return "—".clone() }
+    let z = s.zoom * sanguine.fit_scale(s.out_w, s.out_h)
+    "${(z * 100.0f64).round().to_u64()}%"
+}
+
+fn fill_active(s: GuiState) -> bool {
+    match selected_op(s) {
+        .Some(op) => op.fill.len() > 0u64,
+        .None => s.cfg.annotation.fill,
+    }
+}
+
+fn bg_active(s: GuiState) -> bool {
+    if s.has_base { s.backdrop.enabled } else { s.cfg.annotation.backdrop_enabled }
+}
+
+fn shadow_active(s: GuiState) -> bool {
+    let shadow = if s.has_base { s.backdrop.shadow } else { s.cfg.annotation.backdrop_shadow }
+    bg_active(s) && shadow
 }
 
 fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
-    let active = v.style(ui.Style { bg: .Some(ui.Color.srgb(37u8, 99u8, 235u8, 1.0)), color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)) })
-    v.row("tools", ui.Box { gap: 4.0, align: .Center }) { mut v =>
-        tool_btn(mut v, "t_select", "Sel", .Select, active, s.tool is .Select)
-        tool_btn(mut v, "t_pan", "Pan", .Pan, active, s.tool is .Pan)
-        tool_btn(mut v, "t_rect", "Rect", .Rect, active, s.tool is .Rect)
-        tool_btn(mut v, "t_ellipse", "Oval", .Ellipse, active, s.tool is .Ellipse)
-        tool_btn(mut v, "t_line", "Line", .Line, active, s.tool is .Line)
-        tool_btn(mut v, "t_arrow", "Arrow", .Arrow, active, s.tool is .Arrow)
-        tool_btn(mut v, "t_text", "Text", .Text, active, s.tool is .Text)
-        tool_btn(mut v, "t_hl", "Mark", .Highlight, active, s.tool is .Highlight)
-        tool_btn(mut v, "t_free", "Draw", .Freehand, active, s.tool is .Freehand)
-        tool_btn(mut v, "t_spot", "Spot", .Spotlight, active, s.tool is .Spotlight)
-        tool_btn(mut v, "t_blur", "Blur", .Blur, active, s.tool is .Blur)
-        tool_btn(mut v, "t_pix", "Pixel", .Pixelate, active, s.tool is .Pixelate)
-        tool_btn(mut v, "t_ruler", "Ruler", .Ruler, active, s.tool is .Ruler)
-        tool_btn(mut v, "t_pick", "Pick", .Picker, active, s.tool is .Picker)
-        tool_btn(mut v, "t_loupe", "Loupe", .Magnifier, active, s.tool is .Magnifier)
-        tool_btn(mut v, "t_overlay", "Image", .Overlay, active, s.tool is .Overlay)
-        tool_btn(mut v, "t_crop", "Crop", .Crop, active, s.tool is .Crop)
-    }
-    v.row("actions", ui.Box { gap: 5.0, align: .Center }) { mut v =>
-        v.button("open", "Open", .Open)
-        v.button("save", "Save", .Save)
-        v.button("saveas", "Save As", .SaveAs)
-        v.button("copy", "Copy", .Copy)
-        v.button("pin", "Pin", .Pin)
-        v.button("undo", "Undo", .Undo)
-        v.button("redo", "Redo", .Redo)
-        v.button("del", "Delete", .Delete)
-        v.button("front", "Front", .Front)
-        v.button("dup", "Dup", .Duplicate)
-    }
-    v.row("canvasrow", ui.Box { gap: 5.0, align: .Center }) { mut v =>
-        v.button("rotcw", "Rot L", .RotateCcw)
-        v.button("rotccw", "Rot R", .RotateCw)
-        v.button("half", "Half", .ResizeHalf)
-        v.button("double", "2x", .ResizeDouble)
-        v.button("addcap", "Add Cap", .AddCapture)
-        v.button("prev", "Prev", .PrevCapture)
-        v.button("next", "Next", .NextCapture)
-        v.button("ocr", "OCR", .Ocr)
-        v.button("settings", "Settings", .ToggleSettings)
-        v.button("zout", "Z-", .ZoomOut)
-        v.button("zfit", "Fit", .ZoomFit)
-        v.button("z100", "100%", .Zoom100)
-        v.button("zin", "Z+", .ZoomIn)
-    }
-    v.row("props", ui.Box { gap: 4.0, align: .Center }) { mut v =>
-        v.button("color", "Color", .ColorCycle)
-        v.button("wminus", "W-", .WidthDown)
-        v.button("wplus", "W+", .WidthUp)
-        v.button("fill", "Fill", .FillToggle)
-        v.button("opminus", "Op-", .OpacityDown)
-        v.button("opplus", "Op+", .OpacityUp)
-        v.button("szminus", "Size-", .SizeDown)
-        v.button("szplus", "Size+", .SizeUp)
-        v.button("bg", "Bg", .BgToggle)
-        v.button("bgmode", "Mode", .BgMode)
-        v.button("mminus", "Margin-", .MarginDown)
-        v.button("mplus", "Margin+", .MarginUp)
-        v.button("rminus", "Radius-", .RadiusDown)
-        v.button("rplus", "Radius+", .RadiusUp)
-        v.button("shadow", "Shadow", .ShadowToggle)
-    }
-    if !s.has_base {
-        v.text("empty", "No capture yet. Use the menu-bar icon or ⌘R (fullscreen), or a tool then capture area/window/scrolling. OCR and annotation tools work as soon as an image is loaded.", ui.StyleId.none())
-        v.text("status", "Tool: ${tool_name(s.tool)}  ·  ${s.status}", ui.StyleId.none())
-    } else {
-        v.stack("canvas", ui.Box { w: .Fixed { pt: s.view_w }, h: .Fixed { pt: s.view_h } }) { mut v =>
-            v.image("preview", ui.Size { w: s.view_w, h: s.view_h }, s.preview_id)
-        }
-        v.on_input(|move ev| -> ui.Reply<GuiMsg> {
-            let x = ev.x
-            let y = ev.y
-            let mods = ev.mods
-            match move ev.kind {
-                .Down { .. } => .Send(GuiMsg.Pointer { phase: 0u8, x, y, shift: mods.shift }),
-                .Move => .Send(GuiMsg.Pointer { phase: 1u8, x, y, shift: mods.shift }),
-                .Up { .. } => .Send(GuiMsg.Pointer { phase: 2u8, x, y, shift: mods.shift }),
-                .Cancel => .Send(GuiMsg.Pointer { phase: 3u8, x: 0.0, y: 0.0, shift: false }),
-                .Text { text } => .Send(GuiMsg.TextInput { text: move text }),
-                .Key { key, .. } => {
-                    if mods.cmd || mods.ctrl {
-                        .Pass
-                    } else {
-                        .Send(GuiMsg.KeyInput { key: move key, shift: mods.shift, opt: mods.opt, ctrl: mods.ctrl })
-                    }
-                },
-                _ => .Pass,
-            }
-        })
-        let sel = if s.selected >= 0i64 { " · selected #${s.selected + 1i64}" } else { "" }
-        let edit = if s.editing_text { " · [editing text]" } else { "" }
-        v.text("status", "Tool: ${tool_name(s.tool)}${sel}${edit}  ·  ${s.status}", ui.StyleId.none())
-    }
-}
+    let surface = ui.Color.from_rgb(0x18181bu32, 1.0)
+    let chip_bg = ui.Color.from_rgb(0x141417u32, 1.0)
+    let border = ui.Color.from_rgb(0x2a2a30u32, 1.0)
+    let text = ui.Color.from_rgb(0xf4f4f5u32, 1.0)
+    let muted = ui.Color.from_rgb(0xa1a1aau32, 1.0)
+    let dim = ui.Color.from_rgb(0x73737du32, 1.0)
+    let accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
 
-fn pref_toggle_btn(mut v: ui.View<GuiMsg>, key: str, label: str, on: bool, field: u8) {
-    if on {
-        v.button(key, "${label}: ON", GuiMsg.PrefToggle { field })
+    let dock_st = v.style(ui.Style { bg: .Some(surface), radius: 12.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(5.0, 4.0) })
+    let chip_st = v.style(ui.Style { bg: .Some(chip_bg), radius: 12.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(11.0, 6.0) })
+    let meta_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(text) })
+    let muted_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(muted) })
+    let dim_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(dim) })
+    let section_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(dim) })
+    let status_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(muted) })
+    let title_st = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(text) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(muted) })
+
+    // Top bar: tool dock, file actions, and live metadata (colour / image size / zoom).
+    v.row("toolbar", ui.Box { w: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.row("tool_dock", ui.Box { gap: 2.0, align: .Center, style: dock_st }) { mut v =>
+            tool_icon_btn(mut v, "t_select", .Select, s.tool is .Select)
+            tool_icon_btn(mut v, "t_pan", .Pan, s.tool is .Pan)
+            tool_icon_btn(mut v, "t_rect", .Rect, s.tool is .Rect)
+            tool_icon_btn(mut v, "t_ellipse", .Ellipse, s.tool is .Ellipse)
+            tool_icon_btn(mut v, "t_line", .Line, s.tool is .Line)
+            tool_icon_btn(mut v, "t_arrow", .Arrow, s.tool is .Arrow)
+            tool_icon_btn(mut v, "t_text", .Text, s.tool is .Text)
+            tool_icon_btn(mut v, "t_hl", .Highlight, s.tool is .Highlight)
+            tool_icon_btn(mut v, "t_free", .Freehand, s.tool is .Freehand)
+            tool_icon_btn(mut v, "t_spot", .Spotlight, s.tool is .Spotlight)
+            tool_icon_btn(mut v, "t_blur", .Blur, s.tool is .Blur)
+            tool_icon_btn(mut v, "t_pix", .Pixelate, s.tool is .Pixelate)
+            tool_icon_btn(mut v, "t_ruler", .Ruler, s.tool is .Ruler)
+            tool_icon_btn(mut v, "t_pick", .Picker, s.tool is .Picker)
+            tool_icon_btn(mut v, "t_loupe", .Magnifier, s.tool is .Magnifier)
+            tool_icon_btn(mut v, "t_overlay", .Overlay, s.tool is .Overlay)
+            tool_icon_btn(mut v, "t_crop", .Crop, s.tool is .Crop)
+        }
+        v.row("right_dock", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            v.row("file_dock", ui.Box { gap: 2.0, align: .Center, style: dock_st }) { mut v =>
+                action_icon_btn(mut v, "open", "Open image", "folder", .Open)
+                action_icon_btn(mut v, "save", "Save", "square.and.arrow.down", .Save)
+                action_icon_btn(mut v, "saveas", "Save as", "square.and.arrow.down.on.square", .SaveAs)
+                action_icon_btn(mut v, "copy", "Copy to clipboard", "doc.on.doc", .Copy)
+                action_icon_btn(mut v, "pin", "Pin", "pin", .Pin)
+                action_icon_btn(mut v, "ocr", "OCR and QR", "text.viewfinder", .Ocr)
+                action_icon_btn(mut v, "undo", "Undo", "arrow.uturn.backward", .Undo)
+                action_icon_btn(mut v, "redo", "Redo", "arrow.uturn.forward", .Redo)
+                action_icon_btn(mut v, "del", "Delete selected", "trash", .Delete)
+                action_icon_btn(mut v, "settings", "Settings", "gearshape", .ToggleSettings)
+            }
+            v.row("meta", ui.Box { gap: 7.0, align: .Center, style: chip_st }) { mut v =>
+                v.system_symbol("swatch", "circle.fill", 14.0, 12.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: ui_color_of(current_color_hex(s)) })
+                v.text("meta_color", current_color_hex(s), meta_st)
+                v.text("meta_dot1", "·", dim_st)
+                v.text("meta_size", size_label(s), muted_st)
+                v.text("meta_dot2", "·", dim_st)
+                v.text("meta_zoom", zoom_label(s), muted_st)
+            }
+        }
+    }
+
+    if s.has_base {
+        // Style / backdrop strip.
+        v.row("stylebar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
+            v.text("style_label", "STYLE", section_st)
+            pill_btn(mut v, "color", "Color", false, .ColorCycle)
+            pill_btn(mut v, "wminus", "W-", false, .WidthDown)
+            pill_btn(mut v, "wplus", "W+", false, .WidthUp)
+            pill_btn(mut v, "fill", "Fill", fill_active(s), .FillToggle)
+            pill_btn(mut v, "opminus", "Op-", false, .OpacityDown)
+            pill_btn(mut v, "opplus", "Op+", false, .OpacityUp)
+            pill_btn(mut v, "szminus", "Size-", false, .SizeDown)
+            pill_btn(mut v, "szplus", "Size+", false, .SizeUp)
+            vsep(mut v, "sep_style", border)
+            v.text("bg_label", "BACKDROP", section_st)
+            pill_btn(mut v, "bg", "Backdrop", bg_active(s), .BgToggle)
+            pill_btn(mut v, "bgmode", "Mode", false, .BgMode)
+            pill_btn(mut v, "mminus", "Margin-", false, .MarginDown)
+            pill_btn(mut v, "mplus", "Margin+", false, .MarginUp)
+            pill_btn(mut v, "rminus", "Radius-", false, .RadiusDown)
+            pill_btn(mut v, "rplus", "Radius+", false, .RadiusUp)
+            pill_btn(mut v, "shadow", "Shadow", shadow_active(s), .ShadowToggle)
+        }
+
+        // Canvas / zoom / layer strip.
+        v.row("canvasbar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
+            v.text("canvas_label", "CANVAS", section_st)
+            pill_btn(mut v, "addcap", "Add Cap", false, .AddCapture)
+            pill_btn(mut v, "prev", "Prev", false, .PrevCapture)
+            pill_btn(mut v, "next", "Next", false, .NextCapture)
+            vsep(mut v, "sep_canvas", border)
+            v.text("rotate_label", "TRANSFORM", section_st)
+            pill_btn(mut v, "rotcw", "Rot L", false, .RotateCcw)
+            pill_btn(mut v, "rotccw", "Rot R", false, .RotateCw)
+            pill_btn(mut v, "half", "Half", false, .ResizeHalf)
+            pill_btn(mut v, "double", "2x", false, .ResizeDouble)
+            vsep(mut v, "sep_zoom", border)
+            v.text("zoom_label", "ZOOM", section_st)
+            pill_btn(mut v, "zout", "Z-", false, .ZoomOut)
+            pill_btn(mut v, "zfit", "Fit", false, .ZoomFit)
+            pill_btn(mut v, "z100", "100%", false, .Zoom100)
+            pill_btn(mut v, "zin", "Z+", false, .ZoomIn)
+            vsep(mut v, "sep_layer", border)
+            v.text("layer_label", "LAYER", section_st)
+            pill_btn(mut v, "front", "Front", false, .Front)
+            pill_btn(mut v, "dup", "Dup", false, .Duplicate)
+        }
+
+        // Framed preview.
+        let card_st = v.style(ui.Style {
+            bg: .Some(ui.Color.from_rgb(0x08080au32, 1.0))
+            radius: 14.0
+            border_w: 1.0
+            border: .Some(border)
+            pad: ui.Insets.all(10.0)
+            shadow_blur: 22.0
+            shadow_dy: 8.0
+            shadow_alpha: 0.35
+        })
+        v.row("preview_wrap", ui.Box { w: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.col("preview_card", ui.Box { h: .Hug, gap: 0.0, align: .Center, style: card_st }) { mut v =>
+                v.stack("canvas", ui.Box { w: .Fixed { pt: s.view_w }, h: .Fixed { pt: s.view_h } }) { mut v =>
+                    v.image("preview", ui.Size { w: s.view_w, h: s.view_h }, s.preview_id)
+                }
+                v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+                    let x = ev.x
+                    let y = ev.y
+                    let mods = ev.mods
+                    match move ev.kind {
+                        .Down { .. } => .Send(GuiMsg.Pointer { phase: 0u8, x, y, shift: mods.shift }),
+                        .Move => .Send(GuiMsg.Pointer { phase: 1u8, x, y, shift: mods.shift }),
+                        .Up { .. } => .Send(GuiMsg.Pointer { phase: 2u8, x, y, shift: mods.shift }),
+                        .Cancel => .Send(GuiMsg.Pointer { phase: 3u8, x: 0.0, y: 0.0, shift: false }),
+                        .Text { text } => .Send(GuiMsg.TextInput { text: move text }),
+                        .Key { key, .. } => {
+                            if mods.cmd || mods.ctrl {
+                                .Pass
+                            } else {
+                                .Send(GuiMsg.KeyInput { key: move key, shift: mods.shift, opt: mods.opt, ctrl: mods.ctrl })
+                            }
+                        },
+                        _ => .Pass,
+                    }
+                })
+            }
+        }
     } else {
-        v.button(key, "${label}: OFF", GuiMsg.PrefToggle { field })
+        let hero_st = v.style(ui.Style {
+            bg: .Some(surface)
+            radius: 18.0
+            border_w: 1.0
+            border: .Some(border)
+            pad: ui.Insets.all(32.0)
+            shadow_blur: 28.0
+            shadow_dy: 10.0
+            shadow_alpha: 0.35
+        })
+        v.row("empty_wrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.col("empty_card", ui.Box { w: .Fixed { pt: 640.0 }, h: .Hug, gap: 12.0, align: .Center, style: hero_st }) { mut v =>
+                v.system_symbol("hero_icon", "camera.viewfinder", 58.0, 46.0, ui.FACE_REGULAR, ui.IconTint.Color { color: accent })
+                v.text("empty_title", "Ready when you are.", title_st)
+                v.text("empty_sub", "Capture the full screen, a region, a window, or a scrolling page. New captures open here with tools for text, arrows, blur, OCR, and more.", sub_st)
+                v.row("empty_actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                    ui.kit.button(mut v, "hero_full", "Capture Fullscreen", ui.kit.ButtonStyle { kind: .Primary, size: .Md, radius: 8.0 }, .Dark, .Capture)
+                    ui.kit.button(mut v, "hero_area", "Area", ui.kit.ButtonStyle { kind: .Secondary, size: .Md, radius: 8.0 }, .Dark, .Area)
+                    ui.kit.button(mut v, "hero_window", "Window", ui.kit.ButtonStyle { kind: .Secondary, size: .Md, radius: 8.0 }, .Dark, .Window)
+                    ui.kit.button(mut v, "hero_scroll", "Scrolling", ui.kit.ButtonStyle { kind: .Secondary, size: .Md, radius: 8.0 }, .Dark, .Scroll)
+                    ui.kit.button(mut v, "hero_open", "Open…", ui.kit.ButtonStyle { kind: .Ghost, size: .Md, radius: 8.0 }, .Dark, .Open)
+                }
+                v.text("empty_shortcuts", "Area  ⌘⇧⌥4   ·   Window  ⌘⇧⌥5   ·   Scrolling  ⌘⇧⌥6", dim_st)
+            }
+        }
+    }
+
+    v.spacer("status_spacer", .Fill, .Fill)
+    let sel = if s.selected >= 0i64 { " · selected #${s.selected + 1i64}" } else { "" }
+    let edit = if s.editing_text { " · editing text" } else { "" }
+    let right = if s.has_base {
+        "Undo ${s.undo_stack.len()}  ·  Redo ${s.redo_stack.len()}"
+    } else {
+        "⌘R fullscreen  ·  ⌘⇧S save as  ·  ⌘C copy"
+    }
+    v.row("statusbar", ui.Box { w: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.row("status_left", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            v.system_symbol("status_dot", "circle.fill", 8.0, 6.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: if s.has_base { accent } else { dim } })
+            v.text("status", "Tool: ${tool_name(s.tool)}${sel}${edit}  ·  ${s.status}", status_st)
+        }
+        v.text("status_right", right, dim_st)
     }
 }
 
 fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
-    let active = v.style(ui.Style { bg: .Some(ui.Color.srgb(37u8, 99u8, 235u8, 1.0)), color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)) })
-    v.row("pref_tabs", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-        if s.prefs_tab == 0u8 { v.button_styled("tab0", "General", active, GuiMsg.SetPrefsTab { tab: 0u8 }) } else { v.button("tab0", "General", GuiMsg.SetPrefsTab { tab: 0u8 }) }
-        if s.prefs_tab == 1u8 { v.button_styled("tab1", "Hotkeys", active, GuiMsg.SetPrefsTab { tab: 1u8 }) } else { v.button("tab1", "Hotkeys", GuiMsg.SetPrefsTab { tab: 1u8 }) }
-        if s.prefs_tab == 2u8 { v.button_styled("tab2", "Save", active, GuiMsg.SetPrefsTab { tab: 2u8 }) } else { v.button("tab2", "Save", GuiMsg.SetPrefsTab { tab: 2u8 }) }
-        if s.prefs_tab == 3u8 { v.button_styled("tab3", "Advanced", active, GuiMsg.SetPrefsTab { tab: 3u8 }) } else { v.button("tab3", "Advanced", GuiMsg.SetPrefsTab { tab: 3u8 }) }
+    let surface = ui.Color.from_rgb(0x18181bu32, 1.0)
+    let field_bg = ui.Color.from_rgb(0x0e0e11u32, 1.0)
+    let border = ui.Color.from_rgb(0x2a2a30u32, 1.0)
+    let text = ui.Color.from_rgb(0xf4f4f5u32, 1.0)
+    let muted = ui.Color.from_rgb(0xa1a1aau32, 1.0)
+    let dim = ui.Color.from_rgb(0x73737du32, 1.0)
+    let accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
+
+    let title_st = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(text) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_REGULAR), color: .Some(muted) })
+    let section_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(dim) })
+    let label_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_MEDIUM), color: .Some(muted) })
+    let hint_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(muted) })
+    let tiny_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(dim) })
+    let card_st = v.style(ui.Style { bg: .Some(surface), radius: 14.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.all(20.0) })
+    let field_st = v.style(ui.Style {
+        bg: .Some(field_bg)
+        radius: 7.0
+        border_w: 1.0
+        border: .Some(border)
+        pad: ui.Insets.xy(10.0, 6.0)
+        color: .Some(text)
+        font: ui.Font.sized(12.5, ui.FACE_MEDIUM)
+    })
+
+    // Header.
+    v.row("pref_head", ui.Box { w: .Fill, gap: 10.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.row("pref_head_l", ui.Box { w: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            v.system_symbol("pref_icon", "gearshape.fill", 30.0, 24.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: accent })
+            v.col("pref_head_t", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
+                v.text("pref_title", "Settings", title_st)
+                v.text("pref_sub", "Everything lives in one config file; edits apply on Apply & Save.", sub_st)
+            }
+        }
+        ui.kit.button(mut v, "pref_back_top", "Back to Editor", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: 8.0 }, .Dark, .CloseSettings)
     }
-    if s.prefs_tab == 0u8 {
-        v.text("pref_title", "General — after-capture behaviour, preview and OCR", ui.StyleId.none())
-        v.row("gen1", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-            pref_toggle_btn(mut v, "g_show", "Show editor after capture", s.cfg.general.after_capture_show, 10u8)
-            pref_toggle_btn(mut v, "g_copy", "Copy after capture", s.cfg.general.after_capture_copy, 11u8)
-            pref_toggle_btn(mut v, "g_save", "Save after capture", s.cfg.general.after_capture_save, 12u8)
-        }
-        v.row("gen2", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-            pref_toggle_btn(mut v, "g_hide", "Hide preview", s.cfg.general.hide_preview, 13u8)
-            pref_toggle_btn(mut v, "g_strip", "OCR strip newlines", s.cfg.general.ocr_strip_newlines, 14u8)
-            v.button("g_delay", "Delayed capture seconds: ${s.cfg.general.delay_seconds}", GuiMsg.PrefCycle { field: 22u8 })
-        }
-        v.text("gen_hint", "All values live in the config file; Apply & Save writes it. Capture shortcuts are global; OCR newline handling also affects `sanguine ocr`.", ui.StyleId.none())
-    } else if s.prefs_tab == 1u8 {
-        v.text("pref_title", "Hotkeys — global capture shortcuts (applied on Apply & Save)", ui.StyleId.none())
-        v.row("hk1", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            v.text("hk1_l", "Fullscreen", ui.StyleId.none())
-            v.field("hk1_f", "", s.cfg.hotkeys.fullscreen, ui.FieldSpec { w: .Fixed(300.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 2u8, value: move value })
-        }
-        v.row("hk2", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            v.text("hk2_l", "Area", ui.StyleId.none())
-            v.field("hk2_f", "", s.cfg.hotkeys.area, ui.FieldSpec { w: .Fixed(300.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 3u8, value: move value })
-        }
-        v.row("hk3", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            v.text("hk3_l", "Window", ui.StyleId.none())
-            v.field("hk3_f", "", s.cfg.hotkeys.window, ui.FieldSpec { w: .Fixed(300.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 4u8, value: move value })
-        }
-        v.row("hk4", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            v.text("hk4_l", "Scrolling", ui.StyleId.none())
-            v.field("hk4_f", "", s.cfg.hotkeys.scroll, ui.FieldSpec { w: .Fixed(300.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 5u8, value: move value })
-        }
-        v.text("hk_hint", "Format: modifiers + key, e.g. cmd+shift+opt+3, cmd+shift+opt+4, cmd+shift+opt+5, cmd+shift+opt+6, opt+f1. Modifiers: cmd, shift, opt, ctrl. The same values can be set with `sanguine config set hotkeys.area 'cmd+shift+opt+4'`.", ui.StyleId.none())
-    } else if s.prefs_tab == 2u8 {
-        v.text("pref_title", "Save — folder, filename template, format and resolution", ui.StyleId.none())
-        v.row("sv1", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            v.text("sv1_l", "Save folder", ui.StyleId.none())
-            v.field("sv1_f", "", s.cfg.save.dir, ui.FieldSpec { w: .Fixed(600.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 0u8, value: move value })
-        }
-        v.row("sv2", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            v.text("sv2_l", "Filename template", ui.StyleId.none())
-            v.field("sv2_f", "", s.cfg.save.template, ui.FieldSpec { w: .Fixed(600.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 1u8, value: move value })
-        }
-        v.row("sv3", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-            v.button("sv_fmt", "Format: ${s.cfg.save.format}", GuiMsg.PrefCycle { field: 20u8 })
-            v.button("sv_q", "JPEG quality: ${s.cfg.save.jpeg_quality}", GuiMsg.PrefCycle { field: 21u8 })
-            pref_toggle_btn(mut v, "sv_retina", "Retina 1x (half size)", s.cfg.save.retina_1x, 15u8)
-        }
-        v.text("sv_hint", "Template tokens: {date}, {time}, {unix_ms}. Default save folder: ~/Pictures/Sanguine. Save As lets you choose PNG/JPEG/WebP explicitly.", ui.StyleId.none())
-    } else {
-        v.text("pref_title", "Advanced — scroll capture, annotation defaults and backdrop", ui.StyleId.none())
-        v.row("adv_scroll", ui.Box { gap: 5.0, align: .Center }) { mut v =>
-            v.button("sc_max", "Scroll max height: ${s.cfg.scroll.max_height}", GuiMsg.PrefCycle { field: 23u8 })
-            v.button("sc_step", "Scroll step: ${s.cfg.scroll.step_px} px", GuiMsg.PrefCycle { field: 24u8 })
-            v.button("sc_settle", "Settle: ${s.cfg.scroll.settle_ms} ms", GuiMsg.PrefCycle { field: 25u8 })
-            v.button("sc_overlap", "Min overlap: ${s.cfg.scroll.overlap_min} px", GuiMsg.PrefCycle { field: 26u8 })
-        }
-        v.row("adv_ann1", ui.Box { gap: 5.0, align: .Center }) { mut v =>
-            v.button("a_col", "Default colour: ${s.cfg.annotation.color}", GuiMsg.PrefCycle { field: 27u8 })
-            pref_toggle_btn(mut v, "a_fill", "Default fill", s.cfg.annotation.fill, 16u8)
-            v.button("a_w", "Default width: ${s.cfg.annotation.width}", GuiMsg.PrefCycle { field: 29u8 })
-            v.button("a_op", "Default opacity: ${s.cfg.annotation.opacity}", GuiMsg.PrefCycle { field: 30u8 })
-            v.button("a_fs", "Font size: ${s.cfg.annotation.font_size}", GuiMsg.PrefCycle { field: 31u8 })
-        }
-        v.row("adv_ann2", ui.Box { gap: 5.0, align: .Center }) { mut v =>
-            v.button("a_hl", "Highlighter: ${s.cfg.annotation.highlighter_color}", GuiMsg.PrefCycle { field: 32u8 })
-            v.button("a_hlo", "HL opacity: ${s.cfg.annotation.highlighter_opacity}", GuiMsg.PrefCycle { field: 33u8 })
-            v.button("a_sp", "Spotlight opacity: ${s.cfg.annotation.spotlight_opacity}", GuiMsg.PrefCycle { field: 34u8 })
-            v.button("a_blur", "Blur radius: ${s.cfg.annotation.blur_radius}", GuiMsg.PrefCycle { field: 35u8 })
-            v.button("a_pix", "Pixel block: ${s.cfg.annotation.pixelate_block}", GuiMsg.PrefCycle { field: 36u8 })
-        }
-        v.row("adv_ann3", ui.Box { gap: 5.0, align: .Center }) { mut v =>
-            v.button("a_ruler", "Ruler: ${s.cfg.annotation.ruler_color}", GuiMsg.PrefCycle { field: 37u8 })
-            pref_toggle_btn(mut v, "a_bg", "sanguine.Backdrop default", s.cfg.annotation.backdrop_enabled, 17u8)
-            v.button("a_bgc", "sanguine.Backdrop colour: ${s.cfg.annotation.backdrop_color}", GuiMsg.PrefCycle { field: 38u8 })
-            v.button("a_bgc2", "sanguine.Backdrop colour 2: ${s.cfg.annotation.backdrop_color2}", GuiMsg.PrefCycle { field: 39u8 })
-            v.button("a_bgm", "Margin: ${s.cfg.annotation.backdrop_margin}", GuiMsg.PrefCycle { field: 40u8 })
-            v.button("a_bgr", "Radius: ${s.cfg.annotation.backdrop_radius}", GuiMsg.PrefCycle { field: 41u8 })
-            pref_toggle_btn(mut v, "a_bgs", "sanguine.Backdrop shadow", s.cfg.annotation.backdrop_shadow, 18u8)
-        }
-        v.text("adv_hint", "Annotation defaults apply to new annotations when nothing is selected; when an annotation is selected, the toolbar buttons edit that annotation. sanguine.Backdrop defaults apply to new captures.", ui.StyleId.none())
-    }
-    v.row("pref_footer", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-        v.button("pref_back", "Back to Editor", .CloseSettings)
-        v.button("pref_reload", "Reload from File", .ReloadPrefs)
-        if s.cfg_dirty {
-            v.button("pref_apply", "Apply & Save  (unsaved changes)", .ApplyPrefs)
+
+    ui.kit.segments(mut v, "pref_tabs", ["General", "Hotkeys", "Save", "Advanced"], s.prefs_tab.to_u64(), 440.0, .Dark, |i| GuiMsg.SetPrefsTab { tab: i.to_u8() })
+
+    v.col("pref_card", ui.Box { w: .Fill, h: .Fill, gap: 10.0, style: card_st }) { mut v =>
+        if s.prefs_tab == 0u8 {
+            v.text("gen_h1", "AFTER CAPTURE", section_st)
+            ui.kit.switch(mut v, "g_show", "Show editor after capture", s.cfg.general.after_capture_show, .PrefToggle { field: 10u8 }, .Dark)
+            ui.kit.switch(mut v, "g_copy", "Copy image to clipboard after capture", s.cfg.general.after_capture_copy, .PrefToggle { field: 11u8 }, .Dark)
+            ui.kit.switch(mut v, "g_save", "Save image to the save folder after capture", s.cfg.general.after_capture_save, .PrefToggle { field: 12u8 }, .Dark)
+            v.text("gen_h2", "PREVIEW & OCR", section_st)
+            ui.kit.switch(mut v, "g_hide", "Hide the preview window after capture", s.cfg.general.hide_preview, .PrefToggle { field: 13u8 }, .Dark)
+            ui.kit.switch(mut v, "g_strip", "Strip newlines from OCR text", s.cfg.general.ocr_strip_newlines, .PrefToggle { field: 14u8 }, .Dark)
+            v.row("gen_delay", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                v.text("gen_delay_l", "Delayed capture delay", label_st)
+                pill_btn(mut v, "g_delay", "${s.cfg.general.delay_seconds} s", false, .PrefCycle { field: 22u8 })
+            }
+            v.text("gen_hint", "All values live in the config file; Apply & Save writes it. Capture shortcuts are global; OCR newline handling also affects `sanguine ocr`.", hint_st)
+        } else if s.prefs_tab == 1u8 {
+            v.text("hk_h", "GLOBAL CAPTURE SHORTCUTS", section_st)
+            v.col("hk1", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("hk1_l", "Fullscreen", label_st)
+                v.field("hk1_f", "", s.cfg.hotkeys.fullscreen, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 2u8, value: move value })
+            }
+            v.col("hk2", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("hk2_l", "Area", label_st)
+                v.field("hk2_f", "", s.cfg.hotkeys.area, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 3u8, value: move value })
+            }
+            v.col("hk3", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("hk3_l", "Window", label_st)
+                v.field("hk3_f", "", s.cfg.hotkeys.window, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 4u8, value: move value })
+            }
+            v.col("hk4", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("hk4_l", "Scrolling", label_st)
+                v.field("hk4_f", "", s.cfg.hotkeys.scroll, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 5u8, value: move value })
+            }
+            v.text("hk_hint", "Format: modifiers + key, e.g. cmd+shift+opt+3, cmd+shift+opt+4, opt+f1. Modifiers: cmd, shift, opt, ctrl. The same values can be set with `sanguine config set hotkeys.area 'cmd+shift+opt+4'`.", hint_st)
+        } else if s.prefs_tab == 2u8 {
+            v.text("sv_h", "DESTINATION & FORMAT", section_st)
+            v.col("sv1", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("sv1_l", "Save folder", label_st)
+                v.field("sv1_f", "", s.cfg.save.dir, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 0u8, value: move value })
+            }
+            v.col("sv2", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("sv2_l", "Filename template", label_st)
+                v.field("sv2_f", "", s.cfg.save.template, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 1u8, value: move value })
+            }
+            v.row("sv3", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "sv_fmt", "Format: ${s.cfg.save.format}", false, .PrefCycle { field: 20u8 })
+                pill_btn(mut v, "sv_q", "JPEG quality: ${s.cfg.save.jpeg_quality}", false, .PrefCycle { field: 21u8 })
+            }
+            ui.kit.switch(mut v, "sv_retina", "Retina 1x (save at half size; Copy/Pin stay full resolution)", s.cfg.save.retina_1x, .PrefToggle { field: 15u8 }, .Dark)
+            v.text("sv_hint", "Template tokens: {date}, {time}, {unix_ms}. Default save folder: ~/Pictures/Sanguine. Save As lets you choose PNG/JPEG/WebP explicitly.", hint_st)
         } else {
-            v.button("pref_apply", "Apply & Save", .ApplyPrefs)
+            v.text("adv_sh", "SCROLL CAPTURE", section_st)
+            v.row("adv_scroll", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "sc_max", "Max height: ${s.cfg.scroll.max_height}", false, .PrefCycle { field: 23u8 })
+                pill_btn(mut v, "sc_step", "Step: ${s.cfg.scroll.step_px} px", false, .PrefCycle { field: 24u8 })
+                pill_btn(mut v, "sc_settle", "Settle: ${s.cfg.scroll.settle_ms} ms", false, .PrefCycle { field: 25u8 })
+                pill_btn(mut v, "sc_overlap", "Min overlap: ${s.cfg.scroll.overlap_min} px", false, .PrefCycle { field: 26u8 })
+            }
+            v.text("adv_ah", "ANNOTATION DEFAULTS", section_st)
+            v.row("adv_ann1", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "a_col", "Color: ${s.cfg.annotation.color}", false, .PrefCycle { field: 27u8 })
+                pill_btn(mut v, "a_w", "Width: ${s.cfg.annotation.width}", false, .PrefCycle { field: 29u8 })
+                pill_btn(mut v, "a_op", "Opacity: ${s.cfg.annotation.opacity}", false, .PrefCycle { field: 30u8 })
+                pill_btn(mut v, "a_fs", "Font size: ${s.cfg.annotation.font_size}", false, .PrefCycle { field: 31u8 })
+                pill_btn(mut v, "a_ruler", "Ruler: ${s.cfg.annotation.ruler_color}", false, .PrefCycle { field: 37u8 })
+            }
+            v.row("adv_ann2", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "a_hl", "Highlighter: ${s.cfg.annotation.highlighter_color}", false, .PrefCycle { field: 32u8 })
+                pill_btn(mut v, "a_hlo", "HL opacity: ${s.cfg.annotation.highlighter_opacity}", false, .PrefCycle { field: 33u8 })
+                pill_btn(mut v, "a_sp", "Spotlight opacity: ${s.cfg.annotation.spotlight_opacity}", false, .PrefCycle { field: 34u8 })
+                pill_btn(mut v, "a_blur", "Blur radius: ${s.cfg.annotation.blur_radius}", false, .PrefCycle { field: 35u8 })
+                pill_btn(mut v, "a_pix", "Pixel block: ${s.cfg.annotation.pixelate_block}", false, .PrefCycle { field: 36u8 })
+            }
+            ui.kit.switch(mut v, "a_fill", "Fill new shapes by default", s.cfg.annotation.fill, .PrefToggle { field: 16u8 }, .Dark)
+            v.text("adv_bh", "BACKDROP DEFAULTS", section_st)
+            ui.kit.switch(mut v, "a_bg", "Add a backdrop to new captures", s.cfg.annotation.backdrop_enabled, .PrefToggle { field: 17u8 }, .Dark)
+            ui.kit.switch(mut v, "a_bgs", "Backdrop shadow", s.cfg.annotation.backdrop_shadow, .PrefToggle { field: 18u8 }, .Dark)
+            v.row("adv_bg", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "a_bgc", "Color: ${s.cfg.annotation.backdrop_color}", false, .PrefCycle { field: 38u8 })
+                pill_btn(mut v, "a_bgc2", "Color 2: ${s.cfg.annotation.backdrop_color2}", false, .PrefCycle { field: 39u8 })
+                pill_btn(mut v, "a_bgm", "Margin: ${s.cfg.annotation.backdrop_margin}", false, .PrefCycle { field: 40u8 })
+                pill_btn(mut v, "a_bgr", "Radius: ${s.cfg.annotation.backdrop_radius}", false, .PrefCycle { field: 41u8 })
+            }
+            v.text("adv_hint", "Annotation defaults apply to new annotations when nothing is selected; when an annotation is selected, the toolbar buttons edit that annotation. Backdrop defaults apply to new captures.", hint_st)
         }
     }
-    v.text("pref_status", s.status, ui.StyleId.none())
-    v.text("pref_path", "Config file: ${s.cfg_path}", ui.StyleId.none())
+
+    v.row("pref_footer", ui.Box { w: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween, h: .Hug }) { mut v =>
+        v.row("pref_footer_l", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            ui.kit.button(mut v, "pref_reload", "Reload from File", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: 8.0 }, .Dark, .ReloadPrefs)
+        }
+        v.row("pref_footer_r", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            if s.cfg_dirty {
+                ui.kit.badge(mut v, "pref_dirty", "Unsaved changes", .Accent, .Dark)
+            }
+            ui.kit.button(mut v, "pref_apply", "Apply & Save", ui.kit.ButtonStyle { kind: .Primary, size: .Sm, radius: 8.0 }, .Dark, .ApplyPrefs)
+        }
+    }
+    v.row("pref_foot_info", ui.Box { w: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.text("pref_status", s.status, hint_st)
+        v.text("pref_path", "Config: ${s.cfg_path}", tiny_st)
+    }
 }
 
 fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
-    let bg = ui.Color.srgb(17u8, 19u8, 24u8, 1.0)
-    let root = v.style(ui.Style { bg: .Some(bg), pad: ui.Insets { left: 16.0, top: 44.0, right: 16.0, bottom: 14.0 } })
-    v.col("root", ui.Box { gap: 7.0, style: root }) { mut v =>
+    let bg = ui.Color.from_rgb(0x0d0d10u32, 1.0)
+    let root = v.style(ui.Style { bg: .Some(bg), pad: ui.Insets { left: 18.0, top: 44.0, right: 18.0, bottom: 12.0 } })
+    v.col("root", ui.Box { h: .Fill, gap: 7.0, style: root }) { mut v =>
         add_shortcuts(mut v)
         if s.screen == 1u8 {
             prefs_body(s, mut v)
