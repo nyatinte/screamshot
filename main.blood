@@ -3,7 +3,7 @@ namespace sanguine
 pub const VERSION: str = "0.1.0"
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
-    provide { ui.WindowHost, SanguineOs } {
+    provide { ui.WindowHost, SanguineOs, SanguineVision } {
         let args = std.os.args()
         if args.len() == 0u64 {
             return gui.run()
@@ -20,6 +20,10 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
         if cmd == "capture" {
             let tail = args.slice(1u64, args.len())
             return cli.run_capture(tail)
+        }
+        if cmd == "annotate" {
+            let tail = args.slice(1u64, args.len())
+            return cli.run_annotate(tail)
         }
         let json_requested = {
             let found = false

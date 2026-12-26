@@ -1,0 +1,210 @@
+namespace sanguine
+
+// Pure annotation-model / rasterizer / ops-JSON tests (no TCC, no GUI, no filesystem).
+// Text glyph rasterization goes through CoreText via SanguineOs, which tests provide.
+
+fn test_rgba(w: u32, h: u32) -> image.Image {
+    let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    let y: u64 = 0u64
+    while y < h.to_u64() {
+        let x: u64 = 0u64
+        while x < w.to_u64() {
+            let i = (y * w.to_u64() + x) * 4u64
+            px[i] = ((x * 4u64) & 255u64).to_u8()
+            px[i + 1u64] = ((y * 4u64) & 255u64).to_u8()
+            px[i + 2u64] = 100u8
+            px[i + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    image.Image { w, h, pixels: px }
+}
+
+fn test_px(img: view image.Image, x: u64, y: u64) -> (u8, u8, u8, u8) {
+    let i = (y * img.w.to_u64() + x) * 4u64
+    (img.pixels[i], img.pixels[i + 1u64], img.pixels[i + 2u64], img.pixels[i + 3u64])
+}
+
+test "colours parse and format" {
+    assert parse_color("#f00") == Option.Some(0xff0000ffu32)
+    assert parse_color("#112233") == Option.Some(0x112233ffu32)
+    assert parse_color("#11223380") == Option.Some(0x11223380u32)
+    assert parse_color("112233") is .None
+    assert parse_color("#12") is .None
+    assert parse_color("#gggggg") is .None
+    assert format_color(0x0a84ffffu32, false) == "#0a84ff"
+    assert format_color(0x0a84ff80u32, true) == "#0a84ff80"
+    assert with_alpha(0x0a84ffffu32, 0x40u8) == 0x0a84ff40u32
+    assert color_channels(0xff3b30ffu32) == (255u8, 59u8, 48u8, 255u8)
+}
+
+test "ops JSON parses every tool kind and validates unknown ops" {
+    let json = "{\"ops\":[{\"op\":\"rect\",\"x\":1,\"y\":2,\"w\":10,\"h\":20,\"fill\":\"#ff000080\"},{\"op\":\"ellipse\",\"x\":1,\"y\":2,\"w\":8,\"h\":6},{\"op\":\"line\",\"x1\":1,\"y1\":2,\"x2\":10,\"y2\":12},{\"op\":\"arrow\",\"x1\":2,\"y1\":2,\"x2\":20,\"y2\":22},{\"op\":\"text\",\"x\":5,\"y\":6,\"text\":\"Hi\\nThere\",\"size\":24},{\"op\":\"highlight\",\"x\":0,\"y\":0,\"w\":10,\"h\":5},{\"op\":\"freehand\",\"points\":[[0,0],[5,6],[9,2]]},{\"op\":\"spotlight\",\"x\":1,\"y\":1,\"w\":20,\"h\":20},{\"op\":\"blur\",\"x\":1,\"y\":1,\"w\":10,\"h\":10},{\"op\":\"pixelate\",\"x\":1,\"y\":1,\"w\":10,\"h\":10},{\"op\":\"ruler\",\"x1\":1,\"y1\":1,\"x2\":31,\"y2\":41},{\"op\":\"picker\",\"x\":2,\"y\":3},{\"op\":\"magnifier\",\"x\":5,\"y\":5,\"w\":20,\"h\":10,\"zoom\":3},{\"op\":\"overlay\",\"x\":0,\"y\":0,\"w\":5,\"h\":5}]}"
+    let doc = match parse_doc(json) {
+        .Ok(d) => d,
+        .Err(_) => {
+            assert false
+            Doc {}
+        },
+    }
+    assert doc.ops.len() == 14u64
+    assert doc.ops[0u64].kind is .Rect
+    assert doc.ops[0u64].fill == "#ff000080"
+    assert doc.ops[4u64].kind is .Text
+    assert doc.ops[4u64].text == "Hi\nThere"
+    assert doc.ops[6u64].points.len() == 3u64
+    assert doc.ops[13u64].kind is .Overlay
+    let bad = parse_doc("{\"ops\":[{\"op\":\"bogus\",\"x\":0,\"y\":0}]}")
+    assert bad is .Err
+    let bad2 = parse_doc("{\"ops\":[{\"op\":\"rect\",\"x\":0,\"y\":0}]}")
+    assert bad2 is .Err
+    let bad3 = parse_doc("not json")
+    assert bad3 is .Err
+    let bad4 = parse_doc("{\"ops\":[{\"op\":\"rect\",\"x\":0,\"y\":0,\"w\":10,\"h\":10,\"color\":\"red\"}]}")
+    assert bad4 is .Err
+}
+
+test "ops geometry translate / scale / rotate" {
+    let op = AnnOp { kind: .Rect, x: 10.0, y: 20.0, w: 30.0, h: 40.0 }
+    let moved = translate(op, 5.0, -2.0)
+    assert moved.x == 15.0 && moved.y == 18.0 && moved.w == 30.0
+    let scaled = scale_by(op, 2.0, 0.5)
+    assert scaled.x == 20.0 && scaled.y == 10.0 && scaled.w == 60.0 && scaled.h == 20.0
+    let b = bounds(op)
+    assert b == (10.0, 20.0, 30.0, 40.0)
+    let ops: Vec<AnnOp> = [op.clone()]
+    let cw = rotate_ops_cw(ops, 100.0)
+    let r = cw[0u64]
+    assert r.x == 40.0 && r.y == 10.0 && r.w == 40.0 && r.h == 30.0
+    let ops2: Vec<AnnOp> = [op.clone()]
+    let ccw = rotate_ops_ccw(ops2, 100.0)
+    let r2 = ccw[0u64]
+    assert r2.x == 20.0 && r2.y == 60.0 && r2.w == 40.0 && r2.h == 30.0
+    // freehand bounds + translating every point
+    let fh = AnnOp { kind: .Freehand, points: [Pt { x: 5.0, y: 5.0 }, Pt { x: 15.0, y: 25.0 }, Pt { x: 10.0, y: 10.0 }] }
+    assert bounds(fh) == (5.0, 5.0, 10.0, 20.0)
+    let fm = translate(fh, 1.0, 2.0)
+    assert fm.points[0u64].x == 6.0 && fm.points[0u64].y == 7.0
+}
+
+test "rasterizer draws shapes and reports changed pixels" {
+    provide { SanguineOs } {
+        let base = test_rgba(120u32, 90u32)
+        let ops: Vec<AnnOp> = [
+            AnnOp { kind: .Rect, x: 5.0, y: 5.0, w: 25.0, h: 20.0, color: "#ff0000", fill: "#00ff00", width: 3.0 },
+            AnnOp { kind: .Ellipse, x: 35.0, y: 5.0, w: 25.0, h: 20.0, color: "#0000ff", fill: "#ffff00", width: 3.0 },
+            AnnOp { kind: .Line, x: 5.0, y: 40.0, w: 30.0, h: 10.0, color: "#ffffff", width: 4.0 },
+            AnnOp { kind: .Arrow, x: 40.0, y: 40.0, w: 30.0, h: 10.0, color: "#ffffff", width: 4.0 },
+            AnnOp { kind: .Highlight, x: 75.0, y: 5.0, w: 30.0, h: 12.0, color: "#ffeb3b", opacity: 0.5 },
+            AnnOp { kind: .Freehand, points: [Pt { x: 75.0, y: 30.0 }, Pt { x: 85.0, y: 45.0 }, Pt { x: 95.0, y: 35.0 }], color: "#00ffff", width: 4.0 },
+        ]
+        let doc = Doc { ops }
+        let assets = new_assets()
+        let out = render_doc(doc, base, assets)
+        assert out.w == 120u32 && out.h == 90u32
+        let c = test_px(out, 10u64, 10u64)
+        assert c == (0u8, 255u8, 0u8, 255u8) // filled rect interior
+        let c2 = test_px(out, 45u64, 14u64)
+        assert c2 == (255u8, 255u8, 0u8, 255u8) // filled ellipse interior
+        // Arrow head pixel near the tip (70,50) should be white-ish.
+        let c3 = test_px(out, 69u64, 49u64)
+        assert c3.0 > 200u8 && c3.1 > 200u8 && c3.2 > 200u8
+        // Highlight keeps the background visible but changes colour.
+        let base_px = test_px(base, 80u64, 10u64)
+        let hl = test_px(out, 80u64, 10u64)
+        assert hl != base_px
+    }
+}
+
+test "rasterizer text, ruler, blur, pixelate, spotlight, magnifier, overlay and backdrop" {
+    provide { SanguineOs } {
+        let base = test_rgba(160u32, 120u32)
+        let ops: Vec<AnnOp> = [
+            AnnOp { kind: .Text, x: 5.0, y: 5.0, text: "ABC\nxyz", color: "#ffffff", font_size: 24.0 },
+            AnnOp { kind: .Ruler, x: 10.0, y: 70.0, w: 80.0, h: 0.0, color: "#ffd60a", width: 2.0, font_size: 18.0 },
+        ]
+        let doc = Doc { ops }
+        let assets = new_assets()
+        let out = render_doc(doc, base, assets)
+        let text_changed = false
+        let yy: u64 = 5u64
+        while yy < 55u64 {
+            let xx: u64 = 5u64
+            while xx < 70u64 {
+                if test_px(out, xx, yy) != test_px(base, xx, yy) { text_changed = true }
+                xx += 1u64
+            }
+            yy += 1u64
+        }
+        assert text_changed
+
+        // Blur + pixelate modify a region; spotlight darkens outside its ellipse.
+        let ops2: Vec<AnnOp> = [
+            AnnOp { kind: .Blur, x: 10.0, y: 10.0, w: 40.0, h: 40.0, radius: 5.0 },
+            AnnOp { kind: .Pixelate, x: 60.0, y: 10.0, w: 40.0, h: 40.0, block: 8.0 },
+            AnnOp { kind: .Spotlight, x: 110.0, y: 60.0, w: 40.0, h: 40.0, opacity: 0.6 },
+            AnnOp { kind: .Magnifier, x: 10.0, y: 60.0, w: 50.0, h: 40.0, src_x: 60.0, src_y: 10.0, zoom: 2.0, color: "#ffffff", width: 2.0 },
+            AnnOp { kind: .Overlay, x: 70.0, y: 60.0, w: 30.0, h: 30.0, src: "", opacity: 0.8 },
+        ]
+        let doc2 = Doc { ops: ops2 }
+        let assets2 = new_assets()
+        let out2 = render_doc(doc2, base, assets2)
+        assert test_px(out2, 20u64, 20u64) != test_px(base, 20u64, 20u64)
+        assert test_px(out2, 70u64, 20u64) != test_px(base, 70u64, 20u64)
+        assert test_px(out2, 135u64, 20u64) != test_px(base, 135u64, 20u64) // outside spotlight ellipse -> darkened
+        assert test_px(out2, 20u64, 70u64) != test_px(base, 20u64, 70u64) // magnifier content
+
+        // Backdrop: margin shifts the base; corner is background; opaque.
+        let bd = Backdrop { enabled: true, margin: 10u32, radius: 0u32, shadow: false, mode: .Solid, color: "#123456", color2: "#123456" }
+        let doc3 = Doc { backdrop: bd.clone() }
+        let assets3 = new_assets()
+        let out3 = render_doc(doc3, base, assets3)
+        assert out3.w == 180u32 && out3.h == 140u32
+        assert test_px(out3, 2u64, 2u64) == (0x12u8, 0x34u8, 0x56u8, 255u8)
+        assert test_px(out3, 10u64, 10u64) == test_px(base, 0u64, 0u64)
+        // gradient with rounded corners + shadow still renders at the right size.
+        bd.mode = .Gradient
+        bd.radius = 8u32
+        bd.shadow = true
+        let doc4 = Doc { backdrop: bd.clone() }
+        let out4 = render_doc(doc4, base, new_assets())
+        assert out4.w == 180u32 && out4.h == 140u32
+        assert test_px(out4, 0u64, 0u64).3 > 0u8
+    }
+}
+
+test "canvas ops: crop, rotate, resize transform base and annotations" {
+    provide { SanguineOs } {
+        let base = test_rgba(40u32, 30u32)
+        let ops: Vec<AnnOp> = [AnnOp { kind: .Rect, x: 10.0, y: 8.0, w: 6.0, h: 4.0 }]
+        let doc = Doc { ops, canvas: CanvasSpec { crop: .Some((5.0, 2.0, 20.0, 16.0)) } }
+        let res = apply_canvas(doc, base.clone())
+        match res {
+            .Ok(pair) => {
+                assert pair.0.w == 20u32 && pair.0.h == 16u32
+                assert pair.1[0u64].x == 5.0 && pair.1[0u64].y == 6.0
+                assert test_px(pair.0, 0u64, 0u64) == test_px(base, 5u64, 2u64)
+            },
+            .Err(_) => assert false,
+        }
+        let ops2: Vec<AnnOp> = [AnnOp { kind: .Rect, x: 1.0, y: 2.0, w: 4.0, h: 3.0 }]
+        let doc2 = Doc { ops: ops2, canvas: CanvasSpec { rotate: 90i32 } }
+        match apply_canvas(doc2, base.clone()) {
+            .Ok(pair) => {
+                assert pair.0.w == 30u32 && pair.0.h == 40u32
+                assert pair.1[0u64].x == 25.0 && pair.1[0u64].y == 1.0 && pair.1[0u64].w == 3.0 && pair.1[0u64].h == 4.0
+                // old top-left (0,0) moves to top-right corner of the rotated image: new x=29, y=0
+                assert test_px(pair.0, 29u64, 0u64) == test_px(base, 0u64, 0u64)
+            },
+            .Err(_) => assert false,
+        }
+        let doc3 = Doc { canvas: CanvasSpec { resize: .Some((80u32, 60u32)) } }
+        match apply_canvas(doc3, base) {
+            .Ok(pair) => {
+                assert pair.0.w == 80u32 && pair.0.h == 60u32
+            },
+            .Err(_) => assert false,
+        }
+    }
+}

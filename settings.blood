@@ -1,0 +1,2609 @@
+namespace sanguine.settings
+
+// ============================================================================
+// Configuration model
+// ============================================================================
+//
+// Sanguine's configuration is a flat TOML subset stored at
+// `~/.config/sanguine/config.toml` (override with `SANGUINE_CONFIG`, or set
+// `XDG_CONFIG_HOME`). Every key is a dotted name such as `save.dir` or
+// `hotkeys.fullscreen`. See `parse_config` / `render_config` / `config_path`.
+
+/// Save destination, output format and file naming (`save.*` keys).
+@derive(Eq)
+pub struct SaveConfig {
+    /// Directory where captures are saved. Default `~/Pictures/Sanguine`.
+    /// `~/` is expanded by `expand_home`; the raw value is kept in the config.
+    pub dir: str = "~/Pictures/Sanguine"
+    /// `png`, `jpeg` or `webp` (stored lowercase). Default `png`.
+    pub format: str = "png"
+    /// JPEG quality, 1..=100 (ignored for png/webp). Default 90.
+    pub jpeg_quality: u32 = 90u32
+    /// File name template without the extension. Default `sanguine-{date}-{time}`.
+    /// Use `render_template` to expand `{date}`, `{time}` and `{unix_ms}`.
+    pub template: str = "sanguine-{date}-{time}"
+    /// Downscale Retina captures to 1x when saving. Default false.
+    pub retina_1x: bool = false
+}
+
+/// General behaviour (`general.*` keys).
+@derive(Eq)
+pub struct GeneralConfig {
+    /// Run the `show` action after a capture. Default true.
+    pub after_capture_show: bool = true
+    /// Copy the capture to the clipboard after a capture. Default false.
+    pub after_capture_copy: bool = false
+    /// Save the capture to `save.dir` after a capture. Default false.
+    pub after_capture_save: bool = false
+    /// Hide the post-capture preview thumbnail. Default false.
+    pub hide_preview: bool = false
+    /// Default delay in seconds for `grab/delayed` (0 = no delay). Default 3.
+    pub delay_seconds: u32 = 3u32
+    /// Strip line breaks from OCR text. Default false.
+    pub ocr_strip_newlines: bool = false
+}
+
+/// Scrolling-capture tuning (`scroll.*` keys).
+@derive(Eq)
+pub struct ScrollConfig {
+    /// Maximum stitched height in pixels, 100..=100000. Default 20000.
+    pub max_height: u32 = 20000u32
+    /// Scroll step in pixels per step, 1..=10000. Default 600.
+    pub step_px: u32 = 600u32
+    /// Wait after each scroll step in milliseconds, 0..=10000. Default 150.
+    pub settle_ms: u32 = 150u32
+    /// Minimum vertical overlap in pixels used to stitch frames, 0..=10000. Default 24.
+    pub overlap_min: u32 = 24u32
+}
+
+/// Default style for annotation tools (`annotation.*` keys). Colors are `#rrggbb`.
+@derive(Eq)
+pub struct AnnotationConfig {
+    /// Default stroke/fill color for shapes, arrows and text. Default `#ff3b30` (red).
+    pub color: str = "#ff3b30"
+    /// Fill closed shapes by default. Default false.
+    pub fill: bool = false
+    /// Default stroke width in pixels, 1.0..=100.0. Default 4.0.
+    pub width: f64 = 4.0f64
+    /// Default annotation opacity, 0.0..=1.0. Default 1.0.
+    pub opacity: f64 = 1.0f64
+    /// Default text size in pixels, 4..=400. Default 40.
+    pub font_size: u32 = 40u32
+    /// Highlighter color. Default `#ffeb3b` (yellow).
+    pub highlighter_color: str = "#ffeb3b"
+    /// Highlighter opacity, 0.0..=1.0. Default 0.4.
+    pub highlighter_opacity: f64 = 0.4f64
+    /// Spotlight dimming opacity, 0.0..=1.0. Default 0.55.
+    pub spotlight_opacity: f64 = 0.55f64
+    /// Blur radius in pixels, 1..=100. Default 12.
+    pub blur_radius: u32 = 12u32
+    /// Pixelate block size in pixels, 1..=200. Default 12.
+    pub pixelate_block: u32 = 12u32
+    /// Ruler color. Default `#ff3b30`.
+    pub ruler_color: str = "#ff3b30"
+    /// Draw a backdrop behind the screenshot when exporting. Default false.
+    pub backdrop_enabled: bool = false
+    /// Backdrop color (top color when a gradient is used). Default `#ffffff`.
+    pub backdrop_color: str = "#ffffff"
+    /// Second gradient color for the backdrop. Default `#e5e7eb`.
+    pub backdrop_color2: str = "#e5e7eb"
+    /// Backdrop padding in pixels, 0..=500. Default 32.
+    pub backdrop_margin: u32 = 32u32
+    /// Backdrop corner radius in pixels, 0..=200. Default 16.
+    pub backdrop_radius: u32 = 16u32
+    /// Draw a drop shadow around the backdrop. Default true.
+    pub backdrop_shadow: bool = true
+}
+
+/// Global hotkey strings (`hotkeys.*` keys). Values are parsed by `parse_hotkey`
+/// and stored in canonical form (`format_hotkey`), e.g. `cmd+shift+3`.
+@derive(Eq)
+pub struct HotkeysConfig {
+    /// Fullscreen capture hotkey. Default `cmd+shift+3`.
+    pub fullscreen: str = "cmd+shift+3"
+    /// Area capture hotkey. Default `cmd+shift+4`.
+    pub area: str = "cmd+shift+4"
+    /// Window capture hotkey. Default `cmd+shift+5`.
+    pub window: str = "cmd+shift+5"
+    /// Scrolling capture hotkey. Default `cmd+shift+6`.
+    pub scroll: str = "cmd+shift+6"
+}
+
+/// Complete Sanguine configuration. Groups match the flat TOML key prefixes:
+/// `save.*`, `general.*`, `scroll.*`, `annotation.*`, `hotkeys.*`.
+@derive(Eq)
+pub struct Config {
+    /// `save.*` keys.
+    pub save: SaveConfig = SaveConfig {}
+    /// `general.*` keys.
+    pub general: GeneralConfig = GeneralConfig {}
+    /// `scroll.*` keys.
+    pub scroll: ScrollConfig = ScrollConfig {}
+    /// `annotation.*` keys.
+    pub annotation: AnnotationConfig = AnnotationConfig {}
+    /// `hotkeys.*` keys.
+    pub hotkeys: HotkeysConfig = HotkeysConfig {}
+}
+
+/// Returns the built-in default configuration.
+pub fn Config.default() -> Config {
+    Config {}
+}
+
+// ============================================================================
+// Errors
+// ============================================================================
+
+/// Classification of a configuration failure.
+@derive(Copy, Eq)
+pub enum ConfigErrorKind {
+    /// Malformed line, bad key syntax, unterminated string, bad escape, trailing junk.
+    Syntax
+    /// The key is not part of the schema (typos are rejected, not ignored).
+    UnknownKey
+    /// The TOML value type does not match the key's type (e.g. a string for an integer).
+    BadType
+    /// The value has the right type but is invalid or out of range (enum, color, hotkey, ...).
+    BadValue
+    /// Reading or writing the configuration file failed (`line` is 0, `key` is "").
+    Io
+}
+
+/// A configuration parse or I/O error. `line` is 1-based (0 for `Io`); `key` is the
+/// offending key ("" when not applicable); `message` explains the problem without
+/// repeating the line/key prefix. Use `ConfigError.describe` for a display string.
+@derive(Eq)
+pub struct ConfigError {
+    /// Category of the failure.
+    pub kind: ConfigErrorKind
+    /// 1-based line number in the TOML text, or 0 for I/O errors.
+    pub line: u32
+    /// Dotted key that caused the error, or "" when no key applies.
+    pub key: str
+    /// Human-readable explanation (without line/key prefix).
+    pub message: str
+}
+
+/// Formats an error as `line N: key: message` (just `message` when line is 0, and
+/// `line N: message` when there is no key). Suitable for logs and the Preferences UI.
+pub fn ConfigError.describe(e: ConfigError) -> str {
+    if e.line == 0u32 {
+        return e.message.clone()
+    }
+    if e.key.len() == 0u64 {
+        return "line ${e.line}: ${e.message}"
+    }
+    "line ${e.line}: ${e.key}: ${e.message}"
+}
+
+fn config_error(kind: ConfigErrorKind, line: u32, key: str, message: str) -> ConfigError {
+    ConfigError { kind, line, key: key.clone(), message: message.clone() }
+}
+
+// ============================================================================
+// Hotkeys
+// ============================================================================
+
+/// A parsed global hotkey: one non-modifier key plus modifier flags. `key_code`
+/// is the macOS Carbon virtual key code (`kVK_*`).
+@derive(Copy, Eq)
+pub struct Hotkey {
+    /// macOS Carbon virtual key code, e.g. 20 for `3`, 0 for `a`, 122 for `f1`.
+    pub key_code: u32
+    /// Command (⌘) modifier.
+    pub cmd: bool
+    /// Shift (⇧) modifier.
+    pub shift: bool
+    /// Option (⌥) modifier.
+    pub opt: bool
+    /// Control (⌃) modifier.
+    pub ctrl: bool
+}
+
+/// Parses a hotkey string such as `cmd+shift+3` into a `Hotkey`.
+///
+/// Tokens are separated by `+` and matched ASCII case-insensitively after trimming:
+/// modifiers `cmd`/`command`, `shift`, `opt`/`option`/`alt`, `ctrl`/`control`;
+/// keys `a`-`z`, `0`-`9`, `f1`-`f12`, `space`, `return`/`enter`, `escape`/`esc`,
+/// `tab`, `delete`/`backspace`, `forwarddelete`, `left`/`right`/`up`/`down`
+/// (aliases `leftarrow` etc.), and punctuation written literally (`- = [ ] \ ; ' , . / `` ` ``)
+/// or by name (`minus`, `equal`, `leftbracket`, `rightbracket`, `backslash`,
+/// `semicolon`, `quote`, `comma`, `period`/`dot`, `slash`, `backquote`/`grave`/`backtick`).
+///
+/// Exactly one non-modifier key is required. Returns `None` for an empty string,
+/// an empty token (`cmd++a`, `cmd+`), an unknown token, a duplicate modifier
+/// (including aliases, e.g. `cmd+command+a`), or more than one non-modifier key.
+/// Modifiers are optional (`f1` alone is accepted) and may appear in any order.
+pub fn parse_hotkey(text: str) -> Option<Hotkey> {
+    if text.len() == 0u64 {
+        return .None
+    }
+    let parts = text.split("+")
+    let hk = Hotkey { key_code: 0u32, cmd: false, shift: false, opt: false, ctrl: false }
+    let have_key = false
+    for raw in parts {
+        let tok = std.text.ascii_lower_str(raw.trim())
+        if tok.len() == 0u64 {
+            return .None
+        }
+        if tok == "cmd" || tok == "command" {
+            if hk.cmd {
+                return .None
+            }
+            hk.cmd = true
+            continue
+        }
+        if tok == "shift" {
+            if hk.shift {
+                return .None
+            }
+            hk.shift = true
+            continue
+        }
+        if tok == "opt" || tok == "option" || tok == "alt" {
+            if hk.opt {
+                return .None
+            }
+            hk.opt = true
+            continue
+        }
+        if tok == "ctrl" || tok == "control" {
+            if hk.ctrl {
+                return .None
+            }
+            hk.ctrl = true
+            continue
+        }
+        if have_key {
+            return .None
+        }
+        let code = match key_code_for(tok) {
+            .Some(c) => c,
+            .None => return .None,
+        }
+        hk.key_code = code
+        have_key = true
+    }
+    if !have_key {
+        return .None
+    }
+    .Some(hk)
+}
+
+/// Renders a `Hotkey` in canonical form: `cmd+shift+opt+ctrl+<key>` with modifiers in
+/// that fixed order and the key's canonical label (e.g. `cmd+shift+3`, `ctrl+opt+a`).
+/// `parse_hotkey(format_hotkey(h))` returns the same `Hotkey`.
+pub fn format_hotkey(hk: Hotkey) -> str {
+    let parts: Vec<str> = Vec.new<str>()
+    if hk.cmd {
+        parts.push("cmd".clone())
+    }
+    if hk.shift {
+        parts.push("shift".clone())
+    }
+    if hk.opt {
+        parts.push("opt".clone())
+    }
+    if hk.ctrl {
+        parts.push("ctrl".clone())
+    }
+    let label = match key_label(hk.key_code) {
+        .Some(name) => name,
+        .None => "?".clone(),
+    }
+    parts.push(label)
+    std.text.join(parts, "+")
+}
+
+/// Parses `text` with `parse_hotkey` and returns its canonical `format_hotkey`
+/// spelling, or `None` when the hotkey is invalid. Handy for normalizing user input.
+pub fn normalize_hotkey(text: str) -> Option<str> {
+    match parse_hotkey(text) {
+        .Some(hk) => .Some(format_hotkey(hk)),
+        .None => .None,
+    }
+}
+
+// Carbon virtual key codes (Events.h, kVK_*). Punctuation follows the US/ANSI layout.
+fn key_code_for(token: str) -> Option<u32> {
+    // Letters
+    if token == "a" { return .Some(0u32) }
+    if token == "s" { return .Some(1u32) }
+    if token == "d" { return .Some(2u32) }
+    if token == "f" { return .Some(3u32) }
+    if token == "h" { return .Some(4u32) }
+    if token == "g" { return .Some(5u32) }
+    if token == "z" { return .Some(6u32) }
+    if token == "x" { return .Some(7u32) }
+    if token == "c" { return .Some(8u32) }
+    if token == "v" { return .Some(9u32) }
+    if token == "b" { return .Some(11u32) }
+    if token == "q" { return .Some(12u32) }
+    if token == "w" { return .Some(13u32) }
+    if token == "e" { return .Some(14u32) }
+    if token == "r" { return .Some(15u32) }
+    if token == "y" { return .Some(16u32) }
+    if token == "t" { return .Some(17u32) }
+    if token == "o" { return .Some(31u32) }
+    if token == "u" { return .Some(32u32) }
+    if token == "i" { return .Some(34u32) }
+    if token == "p" { return .Some(35u32) }
+    if token == "l" { return .Some(37u32) }
+    if token == "j" { return .Some(38u32) }
+    if token == "k" { return .Some(40u32) }
+    if token == "n" { return .Some(45u32) }
+    if token == "m" { return .Some(46u32) }
+    // Digits
+    if token == "1" { return .Some(18u32) }
+    if token == "2" { return .Some(19u32) }
+    if token == "3" { return .Some(20u32) }
+    if token == "4" { return .Some(21u32) }
+    if token == "5" { return .Some(23u32) }
+    if token == "6" { return .Some(22u32) }
+    if token == "7" { return .Some(26u32) }
+    if token == "8" { return .Some(28u32) }
+    if token == "9" { return .Some(25u32) }
+    if token == "0" { return .Some(29u32) }
+    // Punctuation: literal characters and names
+    if token == "-" || token == "minus" || token == "dash" { return .Some(27u32) }
+    if token == "=" || token == "equal" || token == "equals" { return .Some(24u32) }
+    if token == "[" || token == "leftbracket" || token == "lbracket" { return .Some(33u32) }
+    if token == "]" || token == "rightbracket" || token == "rbracket" { return .Some(30u32) }
+    if token == "\\" || token == "backslash" { return .Some(42u32) }
+    if token == ";" || token == "semicolon" { return .Some(41u32) }
+    if token == "'" || token == "quote" || token == "apostrophe" { return .Some(39u32) }
+    if token == "," || token == "comma" { return .Some(43u32) }
+    if token == "." || token == "period" || token == "dot" { return .Some(47u32) }
+    if token == "/" || token == "slash" { return .Some(44u32) }
+    if token == "`" || token == "backquote" || token == "grave" || token == "backtick" { return .Some(50u32) }
+    // Special keys
+    if token == "return" || token == "enter" { return .Some(36u32) }
+    if token == "tab" { return .Some(48u32) }
+    if token == "space" { return .Some(49u32) }
+    if token == "delete" || token == "backspace" { return .Some(51u32) }
+    if token == "forwarddelete" { return .Some(117u32) }
+    if token == "escape" || token == "esc" { return .Some(53u32) }
+    if token == "left" || token == "leftarrow" { return .Some(123u32) }
+    if token == "right" || token == "rightarrow" { return .Some(124u32) }
+    if token == "down" || token == "downarrow" { return .Some(125u32) }
+    if token == "up" || token == "uparrow" { return .Some(126u32) }
+    // Function keys (kVK_F1..kVK_F12)
+    if token == "f1" { return .Some(122u32) }
+    if token == "f2" { return .Some(120u32) }
+    if token == "f3" { return .Some(99u32) }
+    if token == "f4" { return .Some(118u32) }
+    if token == "f5" { return .Some(96u32) }
+    if token == "f6" { return .Some(97u32) }
+    if token == "f7" { return .Some(98u32) }
+    if token == "f8" { return .Some(100u32) }
+    if token == "f9" { return .Some(101u32) }
+    if token == "f10" { return .Some(109u32) }
+    if token == "f11" { return .Some(103u32) }
+    if token == "f12" { return .Some(111u32) }
+    .None
+}
+
+// Canonical label for a Carbon key code; the inverse of `key_code_for` for canonical names.
+fn key_label(code: u32) -> Option<str> {
+    if code == 0u32 { return .Some("a".clone()) }
+    if code == 1u32 { return .Some("s".clone()) }
+    if code == 2u32 { return .Some("d".clone()) }
+    if code == 3u32 { return .Some("f".clone()) }
+    if code == 4u32 { return .Some("h".clone()) }
+    if code == 5u32 { return .Some("g".clone()) }
+    if code == 6u32 { return .Some("z".clone()) }
+    if code == 7u32 { return .Some("x".clone()) }
+    if code == 8u32 { return .Some("c".clone()) }
+    if code == 9u32 { return .Some("v".clone()) }
+    if code == 11u32 { return .Some("b".clone()) }
+    if code == 12u32 { return .Some("q".clone()) }
+    if code == 13u32 { return .Some("w".clone()) }
+    if code == 14u32 { return .Some("e".clone()) }
+    if code == 15u32 { return .Some("r".clone()) }
+    if code == 16u32 { return .Some("y".clone()) }
+    if code == 17u32 { return .Some("t".clone()) }
+    if code == 18u32 { return .Some("1".clone()) }
+    if code == 19u32 { return .Some("2".clone()) }
+    if code == 20u32 { return .Some("3".clone()) }
+    if code == 21u32 { return .Some("4".clone()) }
+    if code == 22u32 { return .Some("6".clone()) }
+    if code == 23u32 { return .Some("5".clone()) }
+    if code == 24u32 { return .Some("=".clone()) }
+    if code == 25u32 { return .Some("9".clone()) }
+    if code == 26u32 { return .Some("7".clone()) }
+    if code == 27u32 { return .Some("-".clone()) }
+    if code == 28u32 { return .Some("8".clone()) }
+    if code == 29u32 { return .Some("0".clone()) }
+    if code == 30u32 { return .Some("]".clone()) }
+    if code == 31u32 { return .Some("o".clone()) }
+    if code == 32u32 { return .Some("u".clone()) }
+    if code == 33u32 { return .Some("[".clone()) }
+    if code == 34u32 { return .Some("i".clone()) }
+    if code == 35u32 { return .Some("p".clone()) }
+    if code == 36u32 { return .Some("return".clone()) }
+    if code == 37u32 { return .Some("l".clone()) }
+    if code == 38u32 { return .Some("j".clone()) }
+    if code == 39u32 { return .Some("'".clone()) }
+    if code == 40u32 { return .Some("k".clone()) }
+    if code == 41u32 { return .Some(";".clone()) }
+    if code == 42u32 { return .Some("\\".clone()) }
+    if code == 43u32 { return .Some(",".clone()) }
+    if code == 44u32 { return .Some("/".clone()) }
+    if code == 45u32 { return .Some("n".clone()) }
+    if code == 46u32 { return .Some("m".clone()) }
+    if code == 47u32 { return .Some(".".clone()) }
+    if code == 48u32 { return .Some("tab".clone()) }
+    if code == 49u32 { return .Some("space".clone()) }
+    if code == 50u32 { return .Some("`".clone()) }
+    if code == 51u32 { return .Some("delete".clone()) }
+    if code == 53u32 { return .Some("escape".clone()) }
+    if code == 96u32 { return .Some("f5".clone()) }
+    if code == 97u32 { return .Some("f6".clone()) }
+    if code == 98u32 { return .Some("f7".clone()) }
+    if code == 99u32 { return .Some("f3".clone()) }
+    if code == 100u32 { return .Some("f8".clone()) }
+    if code == 101u32 { return .Some("f9".clone()) }
+    if code == 103u32 { return .Some("f11".clone()) }
+    if code == 109u32 { return .Some("f10".clone()) }
+    if code == 111u32 { return .Some("f12".clone()) }
+    if code == 117u32 { return .Some("forwarddelete".clone()) }
+    if code == 118u32 { return .Some("f4".clone()) }
+    if code == 120u32 { return .Some("f2".clone()) }
+    if code == 122u32 { return .Some("f1".clone()) }
+    if code == 123u32 { return .Some("left".clone()) }
+    if code == 124u32 { return .Some("right".clone()) }
+    if code == 125u32 { return .Some("down".clone()) }
+    if code == 126u32 { return .Some("up".clone()) }
+    .None
+}
+
+// ============================================================================
+// Filename template and path helpers
+// ============================================================================
+
+/// Expands the `{date}`, `{time}` and `{unix_ms}` tokens in a file name template in a
+/// single pass. Unknown tokens (and stray braces) are left untouched, and text
+/// inserted for a token is not scanned again. `unix_ms` is rendered in decimal.
+pub fn render_template(template: str, date: str, time: str, unix_ms: u64) -> str {
+    let b = std.text.Builder.new()
+    let start = 0u64
+    let i = 0u64
+    while i < template.len() {
+        if std.text.matches_at(template, i, "{date}") {
+            b.push_str(template[start..i])
+            b.push_str(date)
+            i += 6u64
+            start = i
+            continue
+        }
+        if std.text.matches_at(template, i, "{time}") {
+            b.push_str(template[start..i])
+            b.push_str(time)
+            i += 6u64
+            start = i
+            continue
+        }
+        if std.text.matches_at(template, i, "{unix_ms}") {
+            b.push_str(template[start..i])
+            b.push_u64(unix_ms)
+            i += 9u64
+            start = i
+            continue
+        }
+        i += 1u64
+    }
+    b.push_str(template[start..template.len()])
+    b.finish()
+}
+
+/// Expands a leading `~` or `~/` in `path` to `home`. `~/x` becomes `<home>/x`
+/// (a trailing slash on `home` is not doubled), a bare `~` becomes `home`, and
+/// anything else (`~user/...`, absolute or relative paths) is returned unchanged.
+/// When `home` is empty, `path` is returned unchanged.
+pub fn expand_home(path: str, home: str) -> str {
+    if home.len() == 0u64 {
+        return path.clone()
+    }
+    if path == "~" {
+        return home.clone()
+    }
+    if path.starts_with("~/") {
+        let rest = std.text.strip_prefix(path, "~/") catch { _ => return path.clone() }
+        if home.ends_with("/") {
+            return "${home}${rest}"
+        }
+        return "${home}/${rest}"
+    }
+    path.clone()
+}
+
+/// Pure config-path resolution. Precedence:
+/// 1. `env_override` (the `SANGUINE_CONFIG` environment variable), when non-empty
+///    after trimming; returned as a file path (a leading `~/` is expanded with `home`);
+/// 2. `xdg_config_home` (the `XDG_CONFIG_HOME` environment variable), when non-empty
+///    after trimming, as `<xdg>/sanguine/config.toml`;
+/// 3. `home` as `<home>/.config/sanguine/config.toml`, or `.config/sanguine/config.toml`
+///    when `home` is empty.
+/// Trailing slashes on directory inputs are not doubled.
+pub fn config_path(env_override: str, xdg_config_home: str, home: str) -> str {
+    let override = env_override.trim()
+    if override.len() > 0u64 {
+        return expand_home(override, home)
+    }
+    let xdg = xdg_config_home.trim()
+    if xdg.len() > 0u64 {
+        let base = expand_home(xdg, home)
+        if base.ends_with("/") {
+            return "${base}sanguine/config.toml"
+        }
+        return "${base}/sanguine/config.toml"
+    }
+    let h = home.trim()
+    if h.len() == 0u64 {
+        return ".config/sanguine/config.toml"
+    }
+    if h.ends_with("/") {
+        return "${h}.config/sanguine/config.toml"
+    }
+    "${h}/.config/sanguine/config.toml"
+}
+
+fn config_path_from_env() -> str needs { std.sys.Env } {
+    let override = std.sys.Env.var_non_empty("SANGUINE_CONFIG") ?? ""
+    let xdg = std.sys.Env.var_non_empty("XDG_CONFIG_HOME") ?? ""
+    let home = std.sys.Env.var_non_empty("HOME") ?? ""
+    config_path(override, xdg, home)
+}
+
+// ============================================================================
+// Value helpers and validation
+// ============================================================================
+
+fn bool_text(b: bool) -> str {
+    if b { "true".clone() } else { "false".clone() }
+}
+
+fn bool_in(value: str) -> Option<bool> {
+    if value == "true" {
+        return .Some(true)
+    }
+    if value == "false" {
+        return .Some(false)
+    }
+    .None
+}
+
+fn is_digits(s: str) -> bool {
+    if s.len() == 0u64 {
+        return false
+    }
+    let i = 0u64
+    while i < s.len() {
+        if !std.text.is_ascii_digit(s.byte(i)) {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}
+
+fn has_control_char(s: str) -> bool {
+    let i = 0u64
+    while i < s.len() {
+        let c = s.byte(i)
+        if c < 0x20u8 || c == 0x7fu8 {
+            return true
+        }
+        i += 1u64
+    }
+    false
+}
+
+fn int_in(value: str, lo: u32, hi: u32) -> Option<u32> {
+    if !is_digits(value) {
+        return .None
+    }
+    let n = std.num.parse_u64(value) catch { _ => return .None }
+    if n < lo.to_u64() || n > hi.to_u64() {
+        return .None
+    }
+    .Some(n.to_u32())
+}
+
+fn int_error(lo: u32, hi: u32, value: str) -> str {
+    "must be an integer between ${lo} and ${hi} (got '${value}')"
+}
+
+fn float_in(value: str, lo: f64, hi: f64) -> Option<f64> {
+    let x = std.num.parse_f64(value) catch { _ => return .None }
+    if !(x >= lo && x <= hi) {
+        return .None
+    }
+    .Some(x)
+}
+
+fn float_error(lo: f64, hi: f64, value: str) -> str {
+    "must be a number between ${lo} and ${hi} (got '${value}')"
+}
+
+/// Formats a float setting value: `std.text.show` with at least one fractional digit
+/// (`4.0`, `0.55`). Values that `std.text.show` prints in exponent form keep it.
+pub fn format_float(x: f64) -> str {
+    let s = std.text.show(x)
+    if s.contains(".") || s.contains("e") || s.contains("E") {
+        return s
+    }
+    std.text.concat(s, ".0")
+}
+
+/// True when `value` is exactly `#` followed by six ASCII hex digits (e.g. `#ff3b30`;
+/// upper-case digits are accepted and normalized to lower case by `set_value`).
+pub fn is_hex_color(value: str) -> bool {
+    if value.len() != 7u64 || value.byte(0u64) != '#' {
+        return false
+    }
+    let i = 1u64
+    while i < 7u64 {
+        if !std.text.is_ascii_hexdigit(value.byte(i)) {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}
+
+// True when `value` is a float literal accepted by std.num.parse_f64 (integer text included).
+fn is_number_token(value: str) -> bool {
+    match try { std.num.parse_f64(value)? } {
+        .Ok(_) => true,
+        .Err(_) => false,
+    }
+}
+
+fn color_in(value: str) -> Option<str> {
+    if !is_hex_color(value) {
+        return .None
+    }
+    .Some(std.text.ascii_lower_str(value))
+}
+
+fn color_error(value: str) -> str {
+    "must be a hex color like '#ff3b30' (got '${value}')"
+}
+
+fn hotkey_error(value: str) -> str {
+    "must be a hotkey such as 'cmd+shift+3' (got '${value}')"
+}
+
+// ============================================================================
+// Key schema: type lookup, get_value, set_value
+// ============================================================================
+
+@derive(Copy, Eq)
+enum ValueKind {
+    Str
+    Int
+    Float
+    Bool
+}
+
+fn kind_name(kind: ValueKind) -> str {
+    if kind is .Str { return "a string" }
+    if kind is .Int { return "an integer" }
+    if kind is .Float { return "a number" }
+    "a boolean"
+}
+
+// The expected TOML/logical type of each supported key, or None for unknown keys.
+fn key_kind(key: str) -> Option<ValueKind> {
+    // Strings
+    if key == "save.dir" { return .Some(.Str) }
+    if key == "save.format" { return .Some(.Str) }
+    if key == "save.template" { return .Some(.Str) }
+    if key == "annotation.color" { return .Some(.Str) }
+    if key == "annotation.highlighter_color" { return .Some(.Str) }
+    if key == "annotation.ruler_color" { return .Some(.Str) }
+    if key == "annotation.backdrop_color" { return .Some(.Str) }
+    if key == "annotation.backdrop_color2" { return .Some(.Str) }
+    if key == "hotkeys.fullscreen" { return .Some(.Str) }
+    if key == "hotkeys.area" { return .Some(.Str) }
+    if key == "hotkeys.window" { return .Some(.Str) }
+    if key == "hotkeys.scroll" { return .Some(.Str) }
+    // Integers
+    if key == "save.jpeg_quality" { return .Some(.Int) }
+    if key == "general.delay_seconds" { return .Some(.Int) }
+    if key == "scroll.max_height" { return .Some(.Int) }
+    if key == "scroll.step_px" { return .Some(.Int) }
+    if key == "scroll.settle_ms" { return .Some(.Int) }
+    if key == "scroll.overlap_min" { return .Some(.Int) }
+    if key == "annotation.font_size" { return .Some(.Int) }
+    if key == "annotation.blur_radius" { return .Some(.Int) }
+    if key == "annotation.pixelate_block" { return .Some(.Int) }
+    if key == "annotation.backdrop_margin" { return .Some(.Int) }
+    if key == "annotation.backdrop_radius" { return .Some(.Int) }
+    // Floats
+    if key == "annotation.width" { return .Some(.Float) }
+    if key == "annotation.opacity" { return .Some(.Float) }
+    if key == "annotation.highlighter_opacity" { return .Some(.Float) }
+    if key == "annotation.spotlight_opacity" { return .Some(.Float) }
+    // Booleans
+    if key == "save.retina_1x" { return .Some(.Bool) }
+    if key == "general.after_capture.show" { return .Some(.Bool) }
+    if key == "general.after_capture.copy" { return .Some(.Bool) }
+    if key == "general.after_capture.save" { return .Some(.Bool) }
+    if key == "general.hide_preview" { return .Some(.Bool) }
+    if key == "general.ocr_strip_newlines" { return .Some(.Bool) }
+    if key == "annotation.fill" { return .Some(.Bool) }
+    if key == "annotation.backdrop_enabled" { return .Some(.Bool) }
+    if key == "annotation.backdrop_shadow" { return .Some(.Bool) }
+    .None
+}
+
+/// Reads a setting in its logical string form: strings unquoted and raw, booleans as
+/// `true`/`false`, integers in decimal, floats with a fractional part (`4.0`, `0.55`),
+/// and hotkeys in canonical `format_hotkey` form. Returns `None` for unknown keys.
+/// The result of `get_value` can be passed back to `set_value` for any valid field.
+pub fn get_value(cfg: Config, key: str) -> Option<str> {
+    if key == "save.dir" { return .Some(cfg.save.dir.clone()) }
+    if key == "save.format" { return .Some(cfg.save.format.clone()) }
+    if key == "save.jpeg_quality" { return .Some(std.text.show(cfg.save.jpeg_quality.to_u64())) }
+    if key == "save.template" { return .Some(cfg.save.template.clone()) }
+    if key == "save.retina_1x" { return .Some(bool_text(cfg.save.retina_1x)) }
+    if key == "general.after_capture.show" { return .Some(bool_text(cfg.general.after_capture_show)) }
+    if key == "general.after_capture.copy" { return .Some(bool_text(cfg.general.after_capture_copy)) }
+    if key == "general.after_capture.save" { return .Some(bool_text(cfg.general.after_capture_save)) }
+    if key == "general.hide_preview" { return .Some(bool_text(cfg.general.hide_preview)) }
+    if key == "general.delay_seconds" { return .Some(std.text.show(cfg.general.delay_seconds.to_u64())) }
+    if key == "general.ocr_strip_newlines" { return .Some(bool_text(cfg.general.ocr_strip_newlines)) }
+    if key == "scroll.max_height" { return .Some(std.text.show(cfg.scroll.max_height.to_u64())) }
+    if key == "scroll.step_px" { return .Some(std.text.show(cfg.scroll.step_px.to_u64())) }
+    if key == "scroll.settle_ms" { return .Some(std.text.show(cfg.scroll.settle_ms.to_u64())) }
+    if key == "scroll.overlap_min" { return .Some(std.text.show(cfg.scroll.overlap_min.to_u64())) }
+    if key == "annotation.color" { return .Some(cfg.annotation.color.clone()) }
+    if key == "annotation.fill" { return .Some(bool_text(cfg.annotation.fill)) }
+    if key == "annotation.width" { return .Some(format_float(cfg.annotation.width)) }
+    if key == "annotation.opacity" { return .Some(format_float(cfg.annotation.opacity)) }
+    if key == "annotation.font_size" { return .Some(std.text.show(cfg.annotation.font_size.to_u64())) }
+    if key == "annotation.highlighter_color" { return .Some(cfg.annotation.highlighter_color.clone()) }
+    if key == "annotation.highlighter_opacity" { return .Some(format_float(cfg.annotation.highlighter_opacity)) }
+    if key == "annotation.spotlight_opacity" { return .Some(format_float(cfg.annotation.spotlight_opacity)) }
+    if key == "annotation.blur_radius" { return .Some(std.text.show(cfg.annotation.blur_radius.to_u64())) }
+    if key == "annotation.pixelate_block" { return .Some(std.text.show(cfg.annotation.pixelate_block.to_u64())) }
+    if key == "annotation.ruler_color" { return .Some(cfg.annotation.ruler_color.clone()) }
+    if key == "annotation.backdrop_enabled" { return .Some(bool_text(cfg.annotation.backdrop_enabled)) }
+    if key == "annotation.backdrop_color" { return .Some(cfg.annotation.backdrop_color.clone()) }
+    if key == "annotation.backdrop_color2" { return .Some(cfg.annotation.backdrop_color2.clone()) }
+    if key == "annotation.backdrop_margin" { return .Some(std.text.show(cfg.annotation.backdrop_margin.to_u64())) }
+    if key == "annotation.backdrop_radius" { return .Some(std.text.show(cfg.annotation.backdrop_radius.to_u64())) }
+    if key == "annotation.backdrop_shadow" { return .Some(bool_text(cfg.annotation.backdrop_shadow)) }
+    if key == "hotkeys.fullscreen" { return .Some(cfg.hotkeys.fullscreen.clone()) }
+    if key == "hotkeys.area" { return .Some(cfg.hotkeys.area.clone()) }
+    if key == "hotkeys.window" { return .Some(cfg.hotkeys.window.clone()) }
+    if key == "hotkeys.scroll" { return .Some(cfg.hotkeys.scroll.clone()) }
+    .None
+}
+
+/// Sets one setting from its logical string form (the same shape `get_value` returns:
+/// unquoted strings, `true`/`false`, decimal integers, float or integer text for float
+/// fields, and hotkey strings such as `cmd+shift+3`). The value is validated:
+///
+/// - `save.format`: `png`, `jpeg` or `webp` (case-insensitive, stored lowercase);
+/// - `save.dir`: non-empty, no control characters; `save.template`: non-empty, no
+///   control characters, no `/`; `save.jpeg_quality`: 1..=100;
+/// - `general.delay_seconds`: 0..=60; `general.*` / `save.retina_1x` booleans:
+///   `true` or `false`;
+/// - `scroll.max_height`: 100..=100000; `scroll.step_px`: 1..=10000;
+///   `scroll.settle_ms` and `scroll.overlap_min`: 0..=10000;
+/// - colors: `#rrggbb` (stored lowercase); `annotation.width`: 1.0..=100.0;
+///   `annotation.opacity`, `annotation.highlighter_opacity` and
+///   `annotation.spotlight_opacity`: 0.0..=1.0; `annotation.font_size`: 4..=400;
+///   `annotation.blur_radius`: 1..=100; `annotation.pixelate_block`: 1..=200;
+///   `annotation.backdrop_margin`: 0..=500; `annotation.backdrop_radius`: 0..=200;
+/// - `hotkeys.*`: must satisfy `parse_hotkey`, stored in canonical `format_hotkey` form.
+///
+/// Returns `true` when the value was accepted and applied, `false` for an unknown key
+/// or an invalid value; on `false` the configuration is left unchanged.
+pub fn set_value(mut cfg: Config, key: str, value: str) -> bool {
+    cfg.apply(key, value) is .None
+}
+
+// Returns None on success, or Some(error message) when the key is unknown or the value
+// is rejected.
+fn Config.apply(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key_kind(key) is .None {
+        return .Some("unknown key '${key}'")
+    }
+    if key.starts_with("save.") {
+        return cfg.set_save(key, value)
+    }
+    if key.starts_with("general.") {
+        return cfg.set_general(key, value)
+    }
+    if key.starts_with("scroll.") {
+        return cfg.set_scroll(key, value)
+    }
+    if key.starts_with("annotation.") {
+        return cfg.set_annotation(key, value)
+    }
+    if key.starts_with("hotkeys.") {
+        return cfg.set_hotkeys(key, value)
+    }
+    .Some("unknown key '${key}'")
+}
+
+fn Config.set_save(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key == "save.dir" {
+        if value.len() == 0u64 {
+            return .Some("must not be empty")
+        }
+        if has_control_char(value) {
+            return .Some("must not contain control characters")
+        }
+        cfg.save.dir = value.clone()
+        return .None
+    }
+    if key == "save.format" {
+        let low = std.text.ascii_lower_str(value)
+        if low != "png" && low != "jpeg" && low != "webp" {
+            return .Some("must be png, jpeg or webp (got '${value}')")
+        }
+        cfg.save.format = low
+        return .None
+    }
+    if key == "save.jpeg_quality" {
+        match int_in(value, 1u32, 100u32) {
+            .Some(q) => {
+                cfg.save.jpeg_quality = q
+                return .None
+            },
+            .None => return .Some(int_error(1u32, 100u32, value)),
+        }
+    }
+    if key == "save.template" {
+        if value.len() == 0u64 {
+            return .Some("must not be empty")
+        }
+        if has_control_char(value) {
+            return .Some("must not contain control characters")
+        }
+        if value.contains("/") {
+            return .Some("must not contain '/' (it is a file name template, not a path)")
+        }
+        cfg.save.template = value.clone()
+        return .None
+    }
+    if key == "save.retina_1x" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.save.retina_1x = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    .Some("unknown key '${key}'")
+}
+
+fn Config.set_general(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key == "general.after_capture.show" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.after_capture_show = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.after_capture.copy" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.after_capture_copy = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.after_capture.save" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.after_capture_save = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.hide_preview" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.hide_preview = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.delay_seconds" {
+        match int_in(value, 0u32, 60u32) {
+            .Some(n) => {
+                cfg.general.delay_seconds = n
+                return .None
+            },
+            .None => return .Some(int_error(0u32, 60u32, value)),
+        }
+    }
+    if key == "general.ocr_strip_newlines" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.ocr_strip_newlines = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    .Some("unknown key '${key}'")
+}
+
+fn Config.set_scroll(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key == "scroll.max_height" {
+        match int_in(value, 100u32, 100000u32) {
+            .Some(n) => {
+                cfg.scroll.max_height = n
+                return .None
+            },
+            .None => return .Some(int_error(100u32, 100000u32, value)),
+        }
+    }
+    if key == "scroll.step_px" {
+        match int_in(value, 1u32, 10000u32) {
+            .Some(n) => {
+                cfg.scroll.step_px = n
+                return .None
+            },
+            .None => return .Some(int_error(1u32, 10000u32, value)),
+        }
+    }
+    if key == "scroll.settle_ms" {
+        match int_in(value, 0u32, 10000u32) {
+            .Some(n) => {
+                cfg.scroll.settle_ms = n
+                return .None
+            },
+            .None => return .Some(int_error(0u32, 10000u32, value)),
+        }
+    }
+    if key == "scroll.overlap_min" {
+        match int_in(value, 0u32, 10000u32) {
+            .Some(n) => {
+                cfg.scroll.overlap_min = n
+                return .None
+            },
+            .None => return .Some(int_error(0u32, 10000u32, value)),
+        }
+    }
+    .Some("unknown key '${key}'")
+}
+
+fn Config.set_annotation(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key == "annotation.color" {
+        match color_in(value) {
+            .Some(c) => {
+                cfg.annotation.color = c
+                return .None
+            },
+            .None => return .Some(color_error(value)),
+        }
+    }
+    if key == "annotation.fill" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.annotation.fill = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "annotation.width" {
+        match float_in(value, 1.0f64, 100.0f64) {
+            .Some(x) => {
+                cfg.annotation.width = x
+                return .None
+            },
+            .None => return .Some(float_error(1.0f64, 100.0f64, value)),
+        }
+    }
+    if key == "annotation.opacity" {
+        match float_in(value, 0.0f64, 1.0f64) {
+            .Some(x) => {
+                cfg.annotation.opacity = x
+                return .None
+            },
+            .None => return .Some(float_error(0.0f64, 1.0f64, value)),
+        }
+    }
+    if key == "annotation.font_size" {
+        match int_in(value, 4u32, 400u32) {
+            .Some(n) => {
+                cfg.annotation.font_size = n
+                return .None
+            },
+            .None => return .Some(int_error(4u32, 400u32, value)),
+        }
+    }
+    if key == "annotation.highlighter_color" {
+        match color_in(value) {
+            .Some(c) => {
+                cfg.annotation.highlighter_color = c
+                return .None
+            },
+            .None => return .Some(color_error(value)),
+        }
+    }
+    if key == "annotation.highlighter_opacity" {
+        match float_in(value, 0.0f64, 1.0f64) {
+            .Some(x) => {
+                cfg.annotation.highlighter_opacity = x
+                return .None
+            },
+            .None => return .Some(float_error(0.0f64, 1.0f64, value)),
+        }
+    }
+    if key == "annotation.spotlight_opacity" {
+        match float_in(value, 0.0f64, 1.0f64) {
+            .Some(x) => {
+                cfg.annotation.spotlight_opacity = x
+                return .None
+            },
+            .None => return .Some(float_error(0.0f64, 1.0f64, value)),
+        }
+    }
+    if key == "annotation.blur_radius" {
+        match int_in(value, 1u32, 100u32) {
+            .Some(n) => {
+                cfg.annotation.blur_radius = n
+                return .None
+            },
+            .None => return .Some(int_error(1u32, 100u32, value)),
+        }
+    }
+    if key == "annotation.pixelate_block" {
+        match int_in(value, 1u32, 200u32) {
+            .Some(n) => {
+                cfg.annotation.pixelate_block = n
+                return .None
+            },
+            .None => return .Some(int_error(1u32, 200u32, value)),
+        }
+    }
+    if key == "annotation.ruler_color" {
+        match color_in(value) {
+            .Some(c) => {
+                cfg.annotation.ruler_color = c
+                return .None
+            },
+            .None => return .Some(color_error(value)),
+        }
+    }
+    if key == "annotation.backdrop_enabled" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.annotation.backdrop_enabled = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "annotation.backdrop_color" {
+        match color_in(value) {
+            .Some(c) => {
+                cfg.annotation.backdrop_color = c
+                return .None
+            },
+            .None => return .Some(color_error(value)),
+        }
+    }
+    if key == "annotation.backdrop_color2" {
+        match color_in(value) {
+            .Some(c) => {
+                cfg.annotation.backdrop_color2 = c
+                return .None
+            },
+            .None => return .Some(color_error(value)),
+        }
+    }
+    if key == "annotation.backdrop_margin" {
+        match int_in(value, 0u32, 500u32) {
+            .Some(n) => {
+                cfg.annotation.backdrop_margin = n
+                return .None
+            },
+            .None => return .Some(int_error(0u32, 500u32, value)),
+        }
+    }
+    if key == "annotation.backdrop_radius" {
+        match int_in(value, 0u32, 200u32) {
+            .Some(n) => {
+                cfg.annotation.backdrop_radius = n
+                return .None
+            },
+            .None => return .Some(int_error(0u32, 200u32, value)),
+        }
+    }
+    if key == "annotation.backdrop_shadow" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.annotation.backdrop_shadow = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    .Some("unknown key '${key}'")
+}
+
+fn Config.set_hotkeys(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key == "hotkeys.fullscreen" {
+        match normalize_hotkey(value) {
+            .Some(h) => {
+                cfg.hotkeys.fullscreen = h
+                return .None
+            },
+            .None => return .Some(hotkey_error(value)),
+        }
+    }
+    if key == "hotkeys.area" {
+        match normalize_hotkey(value) {
+            .Some(h) => {
+                cfg.hotkeys.area = h
+                return .None
+            },
+            .None => return .Some(hotkey_error(value)),
+        }
+    }
+    if key == "hotkeys.window" {
+        match normalize_hotkey(value) {
+            .Some(h) => {
+                cfg.hotkeys.window = h
+                return .None
+            },
+            .None => return .Some(hotkey_error(value)),
+        }
+    }
+    if key == "hotkeys.scroll" {
+        match normalize_hotkey(value) {
+            .Some(h) => {
+                cfg.hotkeys.scroll = h
+                return .None
+            },
+            .None => return .Some(hotkey_error(value)),
+        }
+    }
+    .Some("unknown key '${key}'")
+}
+
+// ============================================================================
+// Flat TOML subset: parse and render
+// ============================================================================
+
+fn is_valid_key(key: str) -> bool {
+    if key.len() == 0u64 {
+        return false
+    }
+    let i = 0u64
+    let seg_start = true
+    while i < key.len() {
+        let c = key.byte(i)
+        if c == '.' {
+            if seg_start {
+                return false
+            }
+            seg_start = true
+            i += 1u64
+            continue
+        }
+        let ok = std.text.is_ascii_lower(c) || std.text.is_ascii_digit(c) || c == '_'
+        if !ok {
+            return false
+        }
+        seg_start = false
+        i += 1u64
+    }
+    !seg_start
+}
+
+// Cuts an unquoted value token at its first '#' and trims it.
+fn strip_trailing_comment(s: str) -> str {
+    let i = 0u64
+    while i < s.len() {
+        if s.byte(i) == '#' {
+            return s[0..i].trim()
+        }
+        i += 1u64
+    }
+    s.trim()
+}
+
+struct QuotedScan {
+    text: str
+    rest: str
+}
+
+// Parses a double-quoted string at the start of `rhs`. Supports \" \\ \n \r \t escapes;
+// any other escape is an error. Returns the decoded text and the text after the quote.
+fn parse_quoted(rhs: str) -> Result<QuotedScan, str> {
+    let b = std.text.Builder.new()
+    let n = rhs.len()
+    let start = 1u64
+    let i = 1u64
+    while i < n {
+        let c = rhs.byte(i)
+        if c == '"' {
+            b.push_str(rhs[start..i])
+            return .Ok(QuotedScan { text: b.finish(), rest: rhs[i + 1u64..n].clone() })
+        }
+        if c == '\\' {
+            b.push_str(rhs[start..i])
+            if i + 1u64 >= n {
+                return .Err("unterminated escape sequence in string".clone())
+            }
+            let e = rhs.byte(i + 1u64)
+            if e == '"' {
+                b.push_byte('"')
+            } else if e == '\\' {
+                b.push_byte('\\')
+            } else if e == 'n' {
+                b.push_byte('\n')
+            } else if e == 't' {
+                b.push_byte('\t')
+            } else if e == 'r' {
+                b.push_byte('\r')
+            } else {
+                return .Err("unsupported escape sequence (use \\\", \\\\, \\n, \\t or \\r)".clone())
+            }
+            i += 2u64
+            start = i
+            continue
+        }
+        if c < 0x20u8 || c == 0x7fu8 {
+            return .Err("control characters are not allowed in strings".clone())
+        }
+        i += 1u64
+    }
+    .Err("unterminated string (missing closing double quote)".clone())
+}
+
+/// Parses configuration text in Sanguine's flat TOML subset and returns the complete
+/// `Config`: keys that are absent keep their defaults. Format rules:
+///
+/// - One `key = value` assignment per line. Blank lines and `#` comment lines are
+///   ignored; a `#` after an unquoted value, or after the closing quote, starts a
+///   trailing comment. `\r\n` line endings are accepted.
+/// - Keys are the lowercase dotted names listed in `key_kind` / `get_value`. Unknown
+///   keys are **rejected** (`UnknownKey`), so a typo is reported instead of silently
+///   ignored. TOML tables (`[section]`), arrays and inline tables are not supported.
+/// - Strings must be double-quoted, with `\"`, `\\`, `\n`, `\r`, `\t` escapes; raw
+///   UTF-8 is kept as-is and raw control characters are rejected.
+/// - Integers are decimal digits only (no sign, no underscore, no hex); booleans are
+///   `true` / `false`; float fields accept integer or decimal text. Values are then
+///   validated exactly as by `set_value` (range, color, enum, hotkey).
+/// - A later assignment of the same key replaces the earlier one (last wins).
+///
+/// On failure returns a `ConfigError` with the 1-based line, the key (when known), a
+/// `ConfigErrorKind` and a message. Reading stops at the first error.
+pub fn parse_config(text: str) -> Result<Config, ConfigError> {
+    let cfg = Config.default()
+    let lines = text.lines()
+    let idx = 0u64
+    while idx < lines.len() {
+        let lineno = (idx + 1u64).to_u32()
+        let line = lines[idx].trim()
+        idx += 1u64
+        if line.len() == 0u64 || line.starts_with("#") {
+            continue
+        }
+        if line.starts_with("[") {
+            return .Err(config_error(.Syntax, lineno, "", "TOML tables are not supported; use flat 'key = value' lines"))
+        }
+        let pair = std.text.split_once(line, "=") catch {
+            _ => return .Err(config_error(.Syntax, lineno, "", "expected 'key = value'"))
+        }
+        let key = pair.before.trim()
+        let rhs = pair.after.trim()
+        if key.len() == 0u64 {
+            return .Err(config_error(.Syntax, lineno, "", "missing key before '='"))
+        }
+        if !is_valid_key(key) {
+            return .Err(config_error(.Syntax, lineno, key, "invalid key (keys are lowercase dotted names like 'save.dir')"))
+        }
+        let kind = match key_kind(key) {
+            .Some(k) => k,
+            .None => return .Err(config_error(.UnknownKey, lineno, key, "unknown key '${key}'")),
+        }
+        if rhs.len() == 0u64 || rhs.starts_with("#") {
+            return .Err(config_error(.Syntax, lineno, key, "missing value after '='"))
+        }
+        let value: str = ""
+        if rhs.starts_with("\"") {
+            if kind is .Str {
+                let scan = match parse_quoted(rhs) {
+                    .Ok(s) => s,
+                    .Err(msg) => return .Err(config_error(.Syntax, lineno, key, msg)),
+                }
+                let tail = scan.rest.trim()
+                if tail.len() > 0u64 && !tail.starts_with("#") {
+                    return .Err(config_error(.Syntax, lineno, key, "unexpected text after the closing quote"))
+                }
+                value = scan.text
+            } else {
+                return .Err(config_error(.BadType, lineno, key, "${kind_name(kind)} expected, got a string"))
+            }
+        } else {
+            let token = strip_trailing_comment(rhs)
+            if token.len() == 0u64 {
+                return .Err(config_error(.Syntax, lineno, key, "missing value after '='"))
+            }
+            if kind is .Str {
+                return .Err(config_error(.BadType, lineno, key, "a double-quoted string is required (got '${token}')"))
+            }
+            if kind is .Bool {
+                if token != "true" && token != "false" {
+                    return .Err(config_error(.BadType, lineno, key, "expected true or false (got '${token}')"))
+                }
+            } else if kind is .Int {
+                if !is_digits(token) {
+                    return .Err(config_error(.BadType, lineno, key, "expected a non-negative integer (got '${token}')"))
+                }
+            } else if !is_number_token(token) {
+                return .Err(config_error(.BadType, lineno, key, "expected a number (got '${token}')"))
+            }
+            value = token
+        }
+        match cfg.apply(key, value) {
+            .Some(msg) => return .Err(config_error(.BadValue, lineno, key, msg)),
+            .None => {}
+        }
+    }
+    .Ok(cfg)
+}
+
+// Escapes a string as a TOML basic string: " \ \n \r \t are escaped, UTF-8 passes through.
+fn quote_string(s: str) -> str {
+    let b = std.text.Builder.new()
+    b.push_str("\"")
+    let start = 0u64
+    let i = 0u64
+    while i < s.len() {
+        let c = s.byte(i)
+        let rep: str = ""
+        if c == '"' {
+            rep = "\\\""
+        } else if c == '\\' {
+            rep = "\\\\"
+        } else if c == '\n' {
+            rep = "\\n"
+        } else if c == '\r' {
+            rep = "\\r"
+        } else if c == '\t' {
+            rep = "\\t"
+        } else {
+            i += 1u64
+            continue
+        }
+        b.push_str(s[start..i])
+        b.push_str(rep)
+        i += 1u64
+        start = i
+    }
+    b.push_str(s[start..s.len()])
+    b.push_str("\"")
+    b.finish()
+}
+
+/// Renders a complete configuration as canonical flat TOML: every key is written in a
+/// fixed order, grouped by section with `#` comments (a header, then `# ---- Save ----`
+/// style headers for Save, General, Scroll capture, Annotation defaults and Hotkeys).
+/// Strings are double-quoted and escaped; floats keep a fractional part (`4.0`).
+/// `parse_config(render_config(cfg))` returns a `Config` equal to `cfg`, so this is
+/// the format `save_config` writes.
+pub fn render_config(cfg: Config) -> str {
+    let b = std.text.Builder.new()
+    b.push_line("# Sanguine configuration (flat TOML subset: `key = value`, # comments, no tables).")
+    b.push_line("# Missing keys keep their defaults; unknown keys and invalid values are rejected.")
+    b.push_line("")
+    b.push_line("# ---- Save ----")
+    b.push_line("save.dir = ${quote_string(cfg.save.dir)}")
+    b.push_line("save.format = ${quote_string(cfg.save.format)}")
+    b.push_line("save.jpeg_quality = ${cfg.save.jpeg_quality.to_u64()}")
+    b.push_line("save.template = ${quote_string(cfg.save.template)}")
+    b.push_line("save.retina_1x = ${bool_text(cfg.save.retina_1x)}")
+    b.push_line("")
+    b.push_line("# ---- General ----")
+    b.push_line("general.after_capture.show = ${bool_text(cfg.general.after_capture_show)}")
+    b.push_line("general.after_capture.copy = ${bool_text(cfg.general.after_capture_copy)}")
+    b.push_line("general.after_capture.save = ${bool_text(cfg.general.after_capture_save)}")
+    b.push_line("general.hide_preview = ${bool_text(cfg.general.hide_preview)}")
+    b.push_line("general.delay_seconds = ${cfg.general.delay_seconds.to_u64()}")
+    b.push_line("general.ocr_strip_newlines = ${bool_text(cfg.general.ocr_strip_newlines)}")
+    b.push_line("")
+    b.push_line("# ---- Scroll capture ----")
+    b.push_line("scroll.max_height = ${cfg.scroll.max_height.to_u64()}")
+    b.push_line("scroll.step_px = ${cfg.scroll.step_px.to_u64()}")
+    b.push_line("scroll.settle_ms = ${cfg.scroll.settle_ms.to_u64()}")
+    b.push_line("scroll.overlap_min = ${cfg.scroll.overlap_min.to_u64()}")
+    b.push_line("")
+    b.push_line("# ---- Annotation defaults ----")
+    b.push_line("annotation.color = ${quote_string(cfg.annotation.color)}")
+    b.push_line("annotation.fill = ${bool_text(cfg.annotation.fill)}")
+    b.push_line("annotation.width = ${format_float(cfg.annotation.width)}")
+    b.push_line("annotation.opacity = ${format_float(cfg.annotation.opacity)}")
+    b.push_line("annotation.font_size = ${cfg.annotation.font_size.to_u64()}")
+    b.push_line("annotation.highlighter_color = ${quote_string(cfg.annotation.highlighter_color)}")
+    b.push_line("annotation.highlighter_opacity = ${format_float(cfg.annotation.highlighter_opacity)}")
+    b.push_line("annotation.spotlight_opacity = ${format_float(cfg.annotation.spotlight_opacity)}")
+    b.push_line("annotation.blur_radius = ${cfg.annotation.blur_radius.to_u64()}")
+    b.push_line("annotation.pixelate_block = ${cfg.annotation.pixelate_block.to_u64()}")
+    b.push_line("annotation.ruler_color = ${quote_string(cfg.annotation.ruler_color)}")
+    b.push_line("annotation.backdrop_enabled = ${bool_text(cfg.annotation.backdrop_enabled)}")
+    b.push_line("annotation.backdrop_color = ${quote_string(cfg.annotation.backdrop_color)}")
+    b.push_line("annotation.backdrop_color2 = ${quote_string(cfg.annotation.backdrop_color2)}")
+    b.push_line("annotation.backdrop_margin = ${cfg.annotation.backdrop_margin.to_u64()}")
+    b.push_line("annotation.backdrop_radius = ${cfg.annotation.backdrop_radius.to_u64()}")
+    b.push_line("annotation.backdrop_shadow = ${bool_text(cfg.annotation.backdrop_shadow)}")
+    b.push_line("")
+    b.push_line("# ---- Hotkeys ----")
+    b.push_line("hotkeys.fullscreen = ${quote_string(cfg.hotkeys.fullscreen)}")
+    b.push_line("hotkeys.area = ${quote_string(cfg.hotkeys.area)}")
+    b.push_line("hotkeys.window = ${quote_string(cfg.hotkeys.window)}")
+    b.push_line("hotkeys.scroll = ${quote_string(cfg.hotkeys.scroll)}")
+    b.finish()
+}
+
+// ============================================================================
+// File wrappers (thin; all I/O and parsing lives above)
+// ============================================================================
+
+fn io_error(path: str, what: str) -> ConfigError {
+    ConfigError { kind: .Io, line: 0u32, key: "".clone(), message: "${what} '${path}'" }
+}
+
+/// Loads the configuration file selected by `config_path` from the process environment
+/// (`SANGUINE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`). Needs `std.sys.Fs` and `std.sys.Env`.
+///
+/// A missing file returns `Config.default()`. Reading or parsing failures are returned
+/// as `ConfigError` (kind `Io` with line 0 for file errors; parse errors carry the
+/// line/key). Use this when the error must be shown or logged; `load_config` is the
+/// lenient variant.
+pub fn try_load_config() -> Result<Config, ConfigError> needs { std.sys.Fs, std.sys.Env } {
+    let path = config_path_from_env()
+    let exists = std.sys.Fs.exists(path) catch {
+        _ => return .Err(io_error(path, "cannot access config file")),
+    }
+    if !exists {
+        return .Ok(Config.default())
+    }
+    let text = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { .. } => return .Err(io_error(path, "cannot read config file")),
+        std.Malformed { .. } => return .Err(io_error(path, "config file is not valid UTF-8")),
+    }
+    parse_config(text)
+}
+
+/// Convenience wrapper around `try_load_config`: returns the parsed configuration, or
+/// `Config.default()` when the file is missing, unreadable or invalid. Never fails;
+/// needs `std.sys.Fs` and `std.sys.Env`. Use `try_load_config` when a malformed file
+/// should be reported to the user instead of silently falling back to defaults.
+pub fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } {
+    match try_load_config() {
+        .Ok(cfg) => cfg,
+        .Err(_) => Config.default(),
+    }
+}
+
+/// Writes `cfg` as canonical TOML (`render_config`) to the path from `config_path`,
+/// creating parent directories as needed. Needs `std.sys.Fs` and `std.sys.Env`.
+///
+/// Returns `true` on success. On failure returns `false`; use `try_save_config` to get
+/// the `ConfigError` (kind `Io`). Writes atomically via `std.sys.write_text`.
+pub fn save_config(cfg: Config) -> bool needs { std.sys.Fs, std.sys.Env } {
+    try_save_config(cfg) is .Ok
+}
+
+/// Saving variant that reports failures: `Ok(())` after writing `render_config(cfg)`
+/// to the resolved config path (creating parent directories), or `Err(ConfigError)`
+/// with kind `Io` (line 0) when the directory or file cannot be written.
+/// Needs `std.sys.Fs` and `std.sys.Env`.
+pub fn try_save_config(cfg: Config) -> Result<(), ConfigError> needs { std.sys.Fs, std.sys.Env } {
+    let path = config_path_from_env()
+    let parent = std.path.parent(path) catch { _ => "".clone() }
+    if parent.len() > 0u64 {
+        std.sys.Fs.make_dir_all(parent) catch {
+            _ => return .Err(io_error(parent, "cannot create config directory")),
+        }
+    }
+    std.sys.write_text(path, render_config(cfg)) catch {
+        _ => return .Err(io_error(path, "cannot write config file")),
+    }
+    .Ok(())
+}
+
+// ============================================================================
+// Test helpers (pure; used only by the test blocks below)
+// ============================================================================
+
+fn key_eq(cfg: Config, key: str, want: str) -> bool {
+    let got = get_value(cfg, key) ?? ""
+    got == want
+}
+
+fn config_error_is(text: str, kind: ConfigErrorKind, part: str) -> bool {
+    match parse_config(text) {
+        .Err(e) => e.kind == kind && e.message.contains(part),
+        .Ok(_) => false,
+    }
+}
+
+fn parse_error_at(text: str, kind: ConfigErrorKind, line: u32, key: str) -> bool {
+    match parse_config(text) {
+        .Err(e) => e.kind == kind && e.line == line && e.key == key,
+        .Ok(_) => false,
+    }
+}
+
+fn hotkey_is(text: str, code: u32, cmd: bool, shift: bool, opt: bool, ctrl: bool) -> bool {
+    match parse_hotkey(text) {
+        .Some(h) => {
+            h.key_code == code && h.cmd == cmd && h.shift == shift && h.opt == opt && h.ctrl == ctrl
+        },
+        .None => false,
+    }
+}
+
+fn hotkey_rejected(text: str) -> bool {
+    parse_hotkey(text) is .None
+}
+
+fn sample_toml() -> str {
+    let b = std.text.Builder.new()
+    b.push_line("save.dir = \"/tmp/sanguine-shots\"")
+    b.push_line("save.format = \"jpeg\"")
+    b.push_line("save.jpeg_quality = 80")
+    b.push_line("save.template = \"shot-{date}_{time}_{unix_ms}\"")
+    b.push_line("save.retina_1x = true")
+    b.push_line("general.after_capture.show = false")
+    b.push_line("general.after_capture.copy = true")
+    b.push_line("general.after_capture.save = true")
+    b.push_line("general.hide_preview = true")
+    b.push_line("general.delay_seconds = 5")
+    b.push_line("general.ocr_strip_newlines = true")
+    b.push_line("scroll.max_height = 8000")
+    b.push_line("scroll.step_px = 500")
+    b.push_line("scroll.settle_ms = 200")
+    b.push_line("scroll.overlap_min = 32")
+    b.push_line("annotation.color = \"#00AAFF\"")
+    b.push_line("annotation.fill = true")
+    b.push_line("annotation.width = 6.5")
+    b.push_line("annotation.opacity = 0.75")
+    b.push_line("annotation.font_size = 28")
+    b.push_line("annotation.highlighter_color = \"#00ff00\"")
+    b.push_line("annotation.highlighter_opacity = 0.3")
+    b.push_line("annotation.spotlight_opacity = 0.6")
+    b.push_line("annotation.blur_radius = 20")
+    b.push_line("annotation.pixelate_block = 16")
+    b.push_line("annotation.ruler_color = \"#112233\"")
+    b.push_line("annotation.backdrop_enabled = true")
+    b.push_line("annotation.backdrop_color = \"#101010\"")
+    b.push_line("annotation.backdrop_color2 = \"#202020\"")
+    b.push_line("annotation.backdrop_margin = 48")
+    b.push_line("annotation.backdrop_radius = 24")
+    b.push_line("annotation.backdrop_shadow = false")
+    b.push_line("hotkeys.fullscreen = \"cmd+shift+7\"")
+    b.push_line("hotkeys.area = \"ctrl+opt+a\"")
+    b.push_line("hotkeys.window = \"cmd+alt+f5\"")
+    b.push_line("hotkeys.scroll = \"shift+cmd+space\"")
+    b.finish()
+}
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+test "defaults: every key has the documented default" {
+    let cfg = Config.default()
+    assert cfg == Config {}
+    assert cfg.save.dir == "~/Pictures/Sanguine"
+    assert cfg.save.format == "png"
+    assert cfg.save.jpeg_quality == 90u32
+    assert cfg.save.template == "sanguine-{date}-{time}"
+    assert !cfg.save.retina_1x
+    assert cfg.general.after_capture_show
+    assert !cfg.general.after_capture_copy
+    assert !cfg.general.after_capture_save
+    assert !cfg.general.hide_preview
+    assert cfg.general.delay_seconds == 3u32
+    assert !cfg.general.ocr_strip_newlines
+    assert cfg.scroll.max_height == 20000u32
+    assert cfg.scroll.step_px == 600u32
+    assert cfg.scroll.settle_ms == 150u32
+    assert cfg.scroll.overlap_min == 24u32
+    assert cfg.annotation.color == "#ff3b30"
+    assert !cfg.annotation.fill
+    assert cfg.annotation.width == 4.0f64
+    assert cfg.annotation.opacity == 1.0f64
+    assert cfg.annotation.font_size == 40u32
+    assert cfg.annotation.highlighter_color == "#ffeb3b"
+    assert cfg.annotation.highlighter_opacity == 0.4f64
+    assert cfg.annotation.spotlight_opacity == 0.55f64
+    assert cfg.annotation.blur_radius == 12u32
+    assert cfg.annotation.pixelate_block == 12u32
+    assert cfg.annotation.ruler_color == "#ff3b30"
+    assert !cfg.annotation.backdrop_enabled
+    assert cfg.annotation.backdrop_color == "#ffffff"
+    assert cfg.annotation.backdrop_color2 == "#e5e7eb"
+    assert cfg.annotation.backdrop_margin == 32u32
+    assert cfg.annotation.backdrop_radius == 16u32
+    assert cfg.annotation.backdrop_shadow
+    assert cfg.hotkeys.fullscreen == "cmd+shift+3"
+    assert cfg.hotkeys.area == "cmd+shift+4"
+    assert cfg.hotkeys.window == "cmd+shift+5"
+    assert cfg.hotkeys.scroll == "cmd+shift+6"
+}
+
+test "get_value: logical form of every default key and unknown keys" {
+    let cfg = Config.default()
+    assert key_eq(cfg, "save.dir", "~/Pictures/Sanguine")
+    assert key_eq(cfg, "save.format", "png")
+    assert key_eq(cfg, "save.jpeg_quality", "90")
+    assert key_eq(cfg, "save.template", "sanguine-{date}-{time}")
+    assert key_eq(cfg, "save.retina_1x", "false")
+    assert key_eq(cfg, "general.after_capture.show", "true")
+    assert key_eq(cfg, "general.after_capture.copy", "false")
+    assert key_eq(cfg, "general.after_capture.save", "false")
+    assert key_eq(cfg, "general.hide_preview", "false")
+    assert key_eq(cfg, "general.delay_seconds", "3")
+    assert key_eq(cfg, "general.ocr_strip_newlines", "false")
+    assert key_eq(cfg, "scroll.max_height", "20000")
+    assert key_eq(cfg, "scroll.step_px", "600")
+    assert key_eq(cfg, "scroll.settle_ms", "150")
+    assert key_eq(cfg, "scroll.overlap_min", "24")
+    assert key_eq(cfg, "annotation.color", "#ff3b30")
+    assert key_eq(cfg, "annotation.fill", "false")
+    assert key_eq(cfg, "annotation.width", "4.0")
+    assert key_eq(cfg, "annotation.opacity", "1.0")
+    assert key_eq(cfg, "annotation.font_size", "40")
+    assert key_eq(cfg, "annotation.highlighter_color", "#ffeb3b")
+    assert key_eq(cfg, "annotation.highlighter_opacity", "0.4")
+    assert key_eq(cfg, "annotation.spotlight_opacity", "0.55")
+    assert key_eq(cfg, "annotation.blur_radius", "12")
+    assert key_eq(cfg, "annotation.pixelate_block", "12")
+    assert key_eq(cfg, "annotation.ruler_color", "#ff3b30")
+    assert key_eq(cfg, "annotation.backdrop_enabled", "false")
+    assert key_eq(cfg, "annotation.backdrop_color", "#ffffff")
+    assert key_eq(cfg, "annotation.backdrop_color2", "#e5e7eb")
+    assert key_eq(cfg, "annotation.backdrop_margin", "32")
+    assert key_eq(cfg, "annotation.backdrop_radius", "16")
+    assert key_eq(cfg, "annotation.backdrop_shadow", "true")
+    assert key_eq(cfg, "hotkeys.fullscreen", "cmd+shift+3")
+    assert key_eq(cfg, "hotkeys.area", "cmd+shift+4")
+    assert key_eq(cfg, "hotkeys.window", "cmd+shift+5")
+    assert key_eq(cfg, "hotkeys.scroll", "cmd+shift+6")
+    assert get_value(cfg, "save.colour") is .None
+    assert get_value(cfg, "save.Dir") is .None
+    assert get_value(cfg, "") is .None
+}
+
+test "parse_config: all keys from a full TOML document" {
+    let cfg = match parse_config(sample_toml()) {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    assert key_eq(cfg, "save.dir", "/tmp/sanguine-shots")
+    assert key_eq(cfg, "save.format", "jpeg")
+    assert key_eq(cfg, "save.jpeg_quality", "80")
+    assert key_eq(cfg, "save.template", "shot-{date}_{time}_{unix_ms}")
+    assert key_eq(cfg, "save.retina_1x", "true")
+    assert key_eq(cfg, "general.after_capture.show", "false")
+    assert key_eq(cfg, "general.after_capture.copy", "true")
+    assert key_eq(cfg, "general.after_capture.save", "true")
+    assert key_eq(cfg, "general.hide_preview", "true")
+    assert key_eq(cfg, "general.delay_seconds", "5")
+    assert key_eq(cfg, "general.ocr_strip_newlines", "true")
+    assert key_eq(cfg, "scroll.max_height", "8000")
+    assert key_eq(cfg, "scroll.step_px", "500")
+    assert key_eq(cfg, "scroll.settle_ms", "200")
+    assert key_eq(cfg, "scroll.overlap_min", "32")
+    assert key_eq(cfg, "annotation.color", "#00aaff")
+    assert key_eq(cfg, "annotation.fill", "true")
+    assert key_eq(cfg, "annotation.width", "6.5")
+    assert key_eq(cfg, "annotation.opacity", "0.75")
+    assert key_eq(cfg, "annotation.font_size", "28")
+    assert key_eq(cfg, "annotation.highlighter_color", "#00ff00")
+    assert key_eq(cfg, "annotation.highlighter_opacity", "0.3")
+    assert key_eq(cfg, "annotation.spotlight_opacity", "0.6")
+    assert key_eq(cfg, "annotation.blur_radius", "20")
+    assert key_eq(cfg, "annotation.pixelate_block", "16")
+    assert key_eq(cfg, "annotation.ruler_color", "#112233")
+    assert key_eq(cfg, "annotation.backdrop_enabled", "true")
+    assert key_eq(cfg, "annotation.backdrop_color", "#101010")
+    assert key_eq(cfg, "annotation.backdrop_color2", "#202020")
+    assert key_eq(cfg, "annotation.backdrop_margin", "48")
+    assert key_eq(cfg, "annotation.backdrop_radius", "24")
+    assert key_eq(cfg, "annotation.backdrop_shadow", "false")
+    assert key_eq(cfg, "hotkeys.fullscreen", "cmd+shift+7")
+    assert key_eq(cfg, "hotkeys.area", "opt+ctrl+a")
+    // `cmd+alt+f5` is normalized to canonical modifier order/spelling.
+    assert key_eq(cfg, "hotkeys.window", "cmd+opt+f5")
+    assert key_eq(cfg, "hotkeys.scroll", "cmd+shift+space")
+    assert cfg.save.jpeg_quality == 80u32
+    assert cfg.annotation.width == 6.5f64
+    assert cfg.annotation.spotlight_opacity == 0.6f64
+    assert cfg.annotation.backdrop_shadow == false
+    assert cfg.hotkeys.window == "cmd+opt+f5"
+}
+
+test "parse_config: partial documents keep defaults; comments, blanks, CRLF, whitespace" {
+    let b = std.text.Builder.new()
+    b.push_line("# leading comment")
+    b.push_line("")
+    b.push_line("   # indented comment")
+    b.push_line("  save.format = \"webp\"   # trailing comment")
+    b.push_line("save.jpeg_quality=75# no space before comment")
+    b.push_line("\tgeneral.delay_seconds\t=\t10")
+    b.push_line("annotation.width = 2")
+    b.push_line("annotation.opacity = 0.25")
+    b.push_line("hotkeys.area = \"ctrl+shift+a\"")
+    let text = b.finish()
+    let cfg = match parse_config(text) {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    assert key_eq(cfg, "save.format", "webp")
+    assert key_eq(cfg, "save.jpeg_quality", "75")
+    assert key_eq(cfg, "general.delay_seconds", "10")
+    assert key_eq(cfg, "annotation.width", "2.0")
+    assert key_eq(cfg, "annotation.opacity", "0.25")
+    assert key_eq(cfg, "hotkeys.area", "shift+ctrl+a")
+    // untouched defaults
+    assert key_eq(cfg, "save.dir", "~/Pictures/Sanguine")
+    assert key_eq(cfg, "scroll.max_height", "20000")
+    assert key_eq(cfg, "annotation.color", "#ff3b30")
+    // CRLF line endings
+    let crlf = "save.format = \"jpeg\"\r\nsave.retina_1x = true\r\n"
+    let cfg2 = match parse_config(crlf) {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    assert key_eq(cfg2, "save.format", "jpeg")
+    assert key_eq(cfg2, "save.retina_1x", "true")
+    // empty document = defaults
+    let cfg3 = match parse_config("") {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    assert cfg3 == Config.default()
+    // last assignment wins
+    let cfg4 = match parse_config("save.format = \"jpeg\"\nsave.format = \"webp\"\nscroll.step_px = 300\nscroll.step_px = 400\n") {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    assert key_eq(cfg4, "save.format", "webp")
+    assert key_eq(cfg4, "scroll.step_px", "400")
+}
+
+test "parse_config: string escapes and values containing # or =" {
+    let text = "save.dir = \"/tmp/a\\\"b\\\\c\"\nsave.template = \"shot #1 = {date}\"\nsave.format = \"png\" # c\n"
+    let cfg = match parse_config(text) {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    assert cfg.save.dir == "/tmp/a\"b\\c"
+    assert key_eq(cfg, "save.template", "shot #1 = {date}")
+    // raw UTF-8 passes through
+    let utf = "save.dir = \"/tmp/写真\"\n"
+    let cfg2 = match parse_config(utf) {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    assert cfg2.save.dir == "/tmp/写真"
+    // escaped \n and \t decode to control characters, which string settings reject
+    assert config_error_is("save.dir = \"/tmp/a\\nb\"\n", .BadValue, "control characters")
+    assert config_error_is("save.dir = \"/tmp/a\\tb\"\n", .BadValue, "control characters")
+    assert parse_error_at("save.dir = \"/tmp/a\\qb\"\n", .Syntax, 1u32, "save.dir")
+    assert parse_error_at("save.dir = \"/tmp/a\\\"\n", .Syntax, 1u32, "save.dir")
+    assert parse_error_at("save.dir = \"/tmp/a\" extra\n", .Syntax, 1u32, "save.dir")
+    assert parse_error_at("save.dir = \"/tmp/a\" # ok\n", .Syntax, 1u32, "save.dir") == false
+    assert parse_error_at("save.dir = \"/tmp/a\n", .Syntax, 1u32, "save.dir")
+}
+
+test "parse_config rejects malformed lines and keys with clear errors" {
+    assert config_error_is("save.dir\n", .Syntax, "expected 'key = value'")
+    assert config_error_is("just some text\n", .Syntax, "expected 'key = value'")
+    assert config_error_is("= \"/tmp/x\"\n", .Syntax, "missing key")
+    assert config_error_is("save.dir = \n", .Syntax, "missing value")
+    assert config_error_is("save.dir = # comment only\n", .Syntax, "missing value")
+    assert config_error_is("[save]\ndir = \"/tmp\"\n", .Syntax, "TOML tables are not supported")
+    assert parse_error_at("[save]\n", .Syntax, 1u32, "")
+    assert parse_error_at("Save.Dir = \"/tmp\"\n", .Syntax, 1u32, "Save.Dir")
+    assert parse_error_at("save..dir = \"/tmp\"\n", .Syntax, 1u32, "save..dir")
+    assert parse_error_at("save.dir.x = \"/tmp\"\n", .UnknownKey, 1u32, "save.dir.x")
+    assert parse_error_at("save.colour = \"#fff\"\n", .UnknownKey, 1u32, "save.colour")
+    assert config_error_is("save.colour = \"#fff\"\n", .UnknownKey, "unknown key")
+    // error line numbers point at the offending line
+    let text = "# c\n\nsave.format = \"png\"\nbogus.key = 1\n"
+    assert parse_error_at(text, .UnknownKey, 4u32, "bogus.key")
+    // the first error wins
+    let text2 = "save.format = \"gif\"\nbogus.key = 1\n"
+    assert parse_error_at(text2, .BadValue, 1u32, "save.format")
+}
+
+test "parse_config rejects wrong value types" {
+    assert config_error_is("save.jpeg_quality = \"90\"\n", .BadType, "an integer expected, got a string")
+    assert parse_error_at("save.jpeg_quality = \"90\"\n", .BadType, 1u32, "save.jpeg_quality")
+    assert config_error_is("save.dir = /tmp/x\n", .BadType, "double-quoted string")
+    assert config_error_is("save.format = png\n", .BadType, "double-quoted string")
+    assert config_error_is("save.retina_1x = \"true\"\n", .BadType, "a boolean expected, got a string")
+    assert config_error_is("save.retina_1x = yes\n", .BadType, "expected true or false")
+    assert config_error_is("save.retina_1x = True\n", .BadType, "expected true or false")
+    assert config_error_is("save.retina_1x = 1\n", .BadType, "expected true or false")
+    assert config_error_is("save.jpeg_quality = 90.0\n", .BadType, "non-negative integer")
+    assert config_error_is("save.jpeg_quality = -5\n", .BadType, "non-negative integer")
+    assert config_error_is("save.jpeg_quality = +5\n", .BadType, "non-negative integer")
+    assert config_error_is("save.jpeg_quality = 0x10\n", .BadType, "non-negative integer")
+    assert config_error_is("save.jpeg_quality = abc\n", .BadType, "non-negative integer")
+    assert config_error_is("annotation.width = abc\n", .BadType, "expected a number")
+    assert config_error_is("annotation.width = true\n", .BadType, "expected a number")
+    assert config_error_is("annotation.opacity = \"0.5\"\n", .BadType, "a number expected, got a string")
+}
+
+test "parse_config rejects invalid values of the right type" {
+    assert config_error_is("save.format = \"gif\"\n", .BadValue, "png, jpeg or webp")
+    assert config_error_is("save.format = \"jpg\"\n", .BadValue, "png, jpeg or webp")
+    assert parse_error_at("save.format = \"gif\"\n", .BadValue, 1u32, "save.format")
+    assert config_error_is("save.jpeg_quality = 0\n", .BadValue, "between 1 and 100")
+    assert config_error_is("save.jpeg_quality = 101\n", .BadValue, "between 1 and 100")
+    assert config_error_is("save.dir = \"\"\n", .BadValue, "must not be empty")
+    assert config_error_is("save.template = \"\"\n", .BadValue, "must not be empty")
+    assert config_error_is("save.template = \"a/b\"\n", .BadValue, "must not contain '/'")
+    assert config_error_is("general.delay_seconds = 61\n", .BadValue, "between 0 and 60")
+    assert config_error_is("scroll.max_height = 99\n", .BadValue, "between 100 and 100000")
+    assert config_error_is("scroll.step_px = 0\n", .BadValue, "between 1 and 10000")
+    assert config_error_is("annotation.color = \"red\"\n", .BadValue, "hex color")
+    assert config_error_is("annotation.color = \"#12345\"\n", .BadValue, "hex color")
+    assert config_error_is("annotation.width = 0.5\n", .BadValue, "between 1.0 and 100.0")
+    assert config_error_is("annotation.opacity = 1.5\n", .BadValue, "between 0.0 and 1.0")
+    assert config_error_is("annotation.font_size = 3\n", .BadValue, "between 4 and 400")
+    assert config_error_is("annotation.blur_radius = 0\n", .BadValue, "between 1 and 100")
+    assert config_error_is("annotation.pixelate_block = 201\n", .BadValue, "between 1 and 200")
+    assert config_error_is("annotation.backdrop_margin = 501\n", .BadValue, "between 0 and 500")
+    assert config_error_is("annotation.backdrop_radius = 201\n", .BadValue, "between 0 and 200")
+    assert config_error_is("hotkeys.fullscreen = \"cmd+shift+99\"\n", .BadValue, "must be a hotkey")
+    assert config_error_is("hotkeys.area = \"cmd\"\n", .BadValue, "must be a hotkey")
+    assert config_error_is("hotkeys.scroll = \"bogus+a\"\n", .BadValue, "must be a hotkey")
+}
+
+test "set_value accepts, normalizes and rejects values; failed sets leave config unchanged" {
+    let cfg = Config.default()
+    // strings
+    assert set_value(mut cfg, "save.dir", "/tmp/out")
+    assert key_eq(cfg, "save.dir", "/tmp/out")
+    assert !set_value(mut cfg, "save.dir", "")
+    assert key_eq(cfg, "save.dir", "/tmp/out")
+    assert set_value(mut cfg, "save.template", "shot-{unix_ms}")
+    assert key_eq(cfg, "save.template", "shot-{unix_ms}")
+    assert !set_value(mut cfg, "save.template", "a/b")
+    assert !set_value(mut cfg, "save.template", "")
+    assert key_eq(cfg, "save.template", "shot-{unix_ms}")
+    assert set_value(mut cfg, "save.dir", "/tmp/tab\there") == false
+    // format enum: case-insensitive, stored lowercase
+    assert set_value(mut cfg, "save.format", "JPEG")
+    assert key_eq(cfg, "save.format", "jpeg")
+    assert set_value(mut cfg, "save.format", "webp")
+    assert key_eq(cfg, "save.format", "webp")
+    assert !set_value(mut cfg, "save.format", "gif")
+    assert !set_value(mut cfg, "save.format", "jpg")
+    assert !set_value(mut cfg, "save.format", "")
+    assert key_eq(cfg, "save.format", "webp")
+    // integers with bounds
+    assert set_value(mut cfg, "save.jpeg_quality", "1")
+    assert set_value(mut cfg, "save.jpeg_quality", "100")
+    assert !set_value(mut cfg, "save.jpeg_quality", "0")
+    assert !set_value(mut cfg, "save.jpeg_quality", "101")
+    assert !set_value(mut cfg, "save.jpeg_quality", "abc")
+    assert !set_value(mut cfg, "save.jpeg_quality", "-5")
+    assert !set_value(mut cfg, "save.jpeg_quality", "+5")
+    assert !set_value(mut cfg, "save.jpeg_quality", "85.0")
+    assert key_eq(cfg, "save.jpeg_quality", "100")
+    assert set_value(mut cfg, "general.delay_seconds", "0")
+    assert set_value(mut cfg, "general.delay_seconds", "60")
+    assert !set_value(mut cfg, "general.delay_seconds", "61")
+    assert key_eq(cfg, "general.delay_seconds", "60")
+    assert set_value(mut cfg, "scroll.max_height", "100")
+    assert set_value(mut cfg, "scroll.max_height", "100000")
+    assert !set_value(mut cfg, "scroll.max_height", "99")
+    assert !set_value(mut cfg, "scroll.max_height", "100001")
+    assert key_eq(cfg, "scroll.max_height", "100000")
+    assert set_value(mut cfg, "scroll.step_px", "1")
+    assert set_value(mut cfg, "scroll.step_px", "10000")
+    assert !set_value(mut cfg, "scroll.step_px", "0")
+    assert !set_value(mut cfg, "scroll.step_px", "10001")
+    assert set_value(mut cfg, "scroll.settle_ms", "0")
+    assert set_value(mut cfg, "scroll.settle_ms", "10000")
+    assert !set_value(mut cfg, "scroll.settle_ms", "10001")
+    assert set_value(mut cfg, "scroll.overlap_min", "0")
+    assert set_value(mut cfg, "scroll.overlap_min", "10000")
+    assert !set_value(mut cfg, "scroll.overlap_min", "10001")
+    assert set_value(mut cfg, "annotation.font_size", "4")
+    assert set_value(mut cfg, "annotation.font_size", "400")
+    assert !set_value(mut cfg, "annotation.font_size", "3")
+    assert !set_value(mut cfg, "annotation.font_size", "401")
+    assert set_value(mut cfg, "annotation.blur_radius", "1")
+    assert set_value(mut cfg, "annotation.blur_radius", "100")
+    assert !set_value(mut cfg, "annotation.blur_radius", "0")
+    assert !set_value(mut cfg, "annotation.blur_radius", "101")
+    assert set_value(mut cfg, "annotation.pixelate_block", "1")
+    assert set_value(mut cfg, "annotation.pixelate_block", "200")
+    assert !set_value(mut cfg, "annotation.pixelate_block", "0")
+    assert !set_value(mut cfg, "annotation.pixelate_block", "201")
+    assert set_value(mut cfg, "annotation.backdrop_margin", "0")
+    assert set_value(mut cfg, "annotation.backdrop_margin", "500")
+    assert !set_value(mut cfg, "annotation.backdrop_margin", "501")
+    assert set_value(mut cfg, "annotation.backdrop_radius", "0")
+    assert set_value(mut cfg, "annotation.backdrop_radius", "200")
+    assert !set_value(mut cfg, "annotation.backdrop_radius", "201")
+    // floats
+    assert set_value(mut cfg, "annotation.width", "1.0")
+    assert set_value(mut cfg, "annotation.width", "100")
+    assert !set_value(mut cfg, "annotation.width", "0.99")
+    assert !set_value(mut cfg, "annotation.width", "100.01")
+    assert !set_value(mut cfg, "annotation.width", "abc")
+    assert !set_value(mut cfg, "annotation.width", "nan")
+    assert key_eq(cfg, "annotation.width", "100.0")
+    assert set_value(mut cfg, "annotation.width", "6.5")
+    assert key_eq(cfg, "annotation.width", "6.5")
+    assert set_value(mut cfg, "annotation.opacity", "0")
+    assert set_value(mut cfg, "annotation.opacity", "1")
+    assert !set_value(mut cfg, "annotation.opacity", "1.01")
+    assert !set_value(mut cfg, "annotation.opacity", "-0.01")
+    assert set_value(mut cfg, "annotation.opacity", "0.5")
+    assert key_eq(cfg, "annotation.opacity", "0.5")
+    assert set_value(mut cfg, "annotation.highlighter_opacity", "0.25")
+    assert !set_value(mut cfg, "annotation.highlighter_opacity", "1.5")
+    assert key_eq(cfg, "annotation.highlighter_opacity", "0.25")
+    assert set_value(mut cfg, "annotation.spotlight_opacity", "0.75")
+    assert !set_value(mut cfg, "annotation.spotlight_opacity", "2")
+    assert key_eq(cfg, "annotation.spotlight_opacity", "0.75")
+    // booleans
+    assert set_value(mut cfg, "save.retina_1x", "true")
+    assert key_eq(cfg, "save.retina_1x", "true")
+    assert !set_value(mut cfg, "save.retina_1x", "yes")
+    assert !set_value(mut cfg, "save.retina_1x", "1")
+    assert !set_value(mut cfg, "save.retina_1x", "True")
+    assert key_eq(cfg, "save.retina_1x", "true")
+    assert set_value(mut cfg, "general.after_capture.show", "false")
+    assert set_value(mut cfg, "general.after_capture.copy", "true")
+    assert set_value(mut cfg, "general.after_capture.save", "true")
+    assert set_value(mut cfg, "general.hide_preview", "true")
+    assert set_value(mut cfg, "general.ocr_strip_newlines", "true")
+    assert set_value(mut cfg, "annotation.fill", "true")
+    assert set_value(mut cfg, "annotation.backdrop_enabled", "true")
+    assert set_value(mut cfg, "annotation.backdrop_shadow", "false")
+    assert key_eq(cfg, "general.after_capture.show", "false")
+    assert key_eq(cfg, "general.after_capture.copy", "true")
+    assert key_eq(cfg, "general.after_capture.save", "true")
+    assert key_eq(cfg, "general.hide_preview", "true")
+    assert key_eq(cfg, "general.ocr_strip_newlines", "true")
+    assert key_eq(cfg, "annotation.fill", "true")
+    assert key_eq(cfg, "annotation.backdrop_enabled", "true")
+    assert key_eq(cfg, "annotation.backdrop_shadow", "false")
+    // colors: #rrggbb, stored lowercase
+    assert set_value(mut cfg, "annotation.color", "#ABCDEF")
+    assert key_eq(cfg, "annotation.color", "#abcdef")
+    assert !set_value(mut cfg, "annotation.color", "#abc")
+    assert !set_value(mut cfg, "annotation.color", "ff3b30")
+    assert !set_value(mut cfg, "annotation.color", "#gggggg")
+    assert !set_value(mut cfg, "annotation.color", "red")
+    assert key_eq(cfg, "annotation.color", "#abcdef")
+    assert set_value(mut cfg, "annotation.highlighter_color", "#A1B2C3")
+    assert key_eq(cfg, "annotation.highlighter_color", "#a1b2c3")
+    assert set_value(mut cfg, "annotation.ruler_color", "#010203")
+    assert key_eq(cfg, "annotation.ruler_color", "#010203")
+    assert set_value(mut cfg, "annotation.backdrop_color", "#111111")
+    assert set_value(mut cfg, "annotation.backdrop_color2", "#222222")
+    assert key_eq(cfg, "annotation.backdrop_color", "#111111")
+    assert key_eq(cfg, "annotation.backdrop_color2", "#222222")
+    // hotkeys: validated and stored canonically
+    assert set_value(mut cfg, "hotkeys.fullscreen", "shift+cmd+7")
+    assert key_eq(cfg, "hotkeys.fullscreen", "cmd+shift+7")
+    assert set_value(mut cfg, "hotkeys.area", "alt+ctrl+F5")
+    assert key_eq(cfg, "hotkeys.area", "opt+ctrl+f5")
+    assert !set_value(mut cfg, "hotkeys.area", "cmd+cmd+a")
+    assert !set_value(mut cfg, "hotkeys.area", "cmd+a+b")
+    assert !set_value(mut cfg, "hotkeys.area", "cmd")
+    assert !set_value(mut cfg, "hotkeys.area", "")
+    assert !set_value(mut cfg, "hotkeys.area", "cmd+bogus")
+    assert key_eq(cfg, "hotkeys.area", "opt+ctrl+f5")
+    assert set_value(mut cfg, "hotkeys.window", "cmd+shift+space")
+    assert set_value(mut cfg, "hotkeys.scroll", "opt+cmd+p")
+    assert key_eq(cfg, "hotkeys.window", "cmd+shift+space")
+    assert key_eq(cfg, "hotkeys.scroll", "cmd+opt+p")
+    // unknown keys rejected
+    assert !set_value(mut cfg, "save.colour", "#fff")
+    assert !set_value(mut cfg, "Save.dir", "/tmp")
+    assert !set_value(mut cfg, "", "x")
+    assert !set_value(mut cfg, "hotkeys.fullscreen.extra", "cmd+a")
+}
+
+test "set_value then get_value roundtrip for every sample key; get(sample) feeds set" {
+    let want = match parse_config(sample_toml()) {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    let cfg = Config.default()
+    assert set_value(mut cfg, "save.dir", "/tmp/sanguine-shots")
+    assert set_value(mut cfg, "save.format", "jpeg")
+    assert set_value(mut cfg, "save.jpeg_quality", "80")
+    assert set_value(mut cfg, "save.template", "shot-{date}_{time}_{unix_ms}")
+    assert set_value(mut cfg, "save.retina_1x", "true")
+    assert set_value(mut cfg, "general.after_capture.show", "false")
+    assert set_value(mut cfg, "general.after_capture.copy", "true")
+    assert set_value(mut cfg, "general.after_capture.save", "true")
+    assert set_value(mut cfg, "general.hide_preview", "true")
+    assert set_value(mut cfg, "general.delay_seconds", "5")
+    assert set_value(mut cfg, "general.ocr_strip_newlines", "true")
+    assert set_value(mut cfg, "scroll.max_height", "8000")
+    assert set_value(mut cfg, "scroll.step_px", "500")
+    assert set_value(mut cfg, "scroll.settle_ms", "200")
+    assert set_value(mut cfg, "scroll.overlap_min", "32")
+    assert set_value(mut cfg, "annotation.color", "#00AAFF")
+    assert set_value(mut cfg, "annotation.fill", "true")
+    assert set_value(mut cfg, "annotation.width", "6.5")
+    assert set_value(mut cfg, "annotation.opacity", "0.75")
+    assert set_value(mut cfg, "annotation.font_size", "28")
+    assert set_value(mut cfg, "annotation.highlighter_color", "#00ff00")
+    assert set_value(mut cfg, "annotation.highlighter_opacity", "0.3")
+    assert set_value(mut cfg, "annotation.spotlight_opacity", "0.6")
+    assert set_value(mut cfg, "annotation.blur_radius", "20")
+    assert set_value(mut cfg, "annotation.pixelate_block", "16")
+    assert set_value(mut cfg, "annotation.ruler_color", "#112233")
+    assert set_value(mut cfg, "annotation.backdrop_enabled", "true")
+    assert set_value(mut cfg, "annotation.backdrop_color", "#101010")
+    assert set_value(mut cfg, "annotation.backdrop_color2", "#202020")
+    assert set_value(mut cfg, "annotation.backdrop_margin", "48")
+    assert set_value(mut cfg, "annotation.backdrop_radius", "24")
+    assert set_value(mut cfg, "annotation.backdrop_shadow", "false")
+    assert set_value(mut cfg, "hotkeys.fullscreen", "cmd+shift+7")
+    assert set_value(mut cfg, "hotkeys.area", "ctrl+opt+a")
+    assert set_value(mut cfg, "hotkeys.window", "cmd+alt+f5")
+    assert set_value(mut cfg, "hotkeys.scroll", "shift+cmd+space")
+    assert cfg == want
+    // Every get_value result must be accepted back by set_value without changing it.
+    let keys = ["save.dir", "save.format", "save.jpeg_quality", "save.template", "save.retina_1x",
+        "general.after_capture.show", "general.after_capture.copy", "general.after_capture.save",
+        "general.hide_preview", "general.delay_seconds", "general.ocr_strip_newlines",
+        "scroll.max_height", "scroll.step_px", "scroll.settle_ms", "scroll.overlap_min",
+        "annotation.color", "annotation.fill", "annotation.width", "annotation.opacity",
+        "annotation.font_size", "annotation.highlighter_color", "annotation.highlighter_opacity",
+        "annotation.spotlight_opacity", "annotation.blur_radius", "annotation.pixelate_block",
+        "annotation.ruler_color", "annotation.backdrop_enabled", "annotation.backdrop_color",
+        "annotation.backdrop_color2", "annotation.backdrop_margin", "annotation.backdrop_radius",
+        "annotation.backdrop_shadow", "hotkeys.fullscreen", "hotkeys.area", "hotkeys.window",
+        "hotkeys.scroll"]
+    let copy = Config.default()
+    let i = 0u64
+    while i < keys.len() {
+        let k = keys[i]
+        let v = get_value(want, k) ?? ""
+        assert v.len() > 0u64
+        assert set_value(mut copy, k, v)
+        i += 1u64
+    }
+    assert copy == want
+    assert keys.len() == 36u64
+}
+
+test "render_config: canonical TOML with section comments and all 36 keys" {
+    let out = render_config(Config.default())
+    assert out.starts_with("# Sanguine configuration")
+    assert out.ends_with("\n")
+    assert out.contains("# ---- Save ----\n")
+    assert out.contains("# ---- General ----\n")
+    assert out.contains("# ---- Scroll capture ----\n")
+    assert out.contains("# ---- Annotation defaults ----\n")
+    assert out.contains("# ---- Hotkeys ----\n")
+    assert out.contains("save.dir = \"~/Pictures/Sanguine\"\n")
+    assert out.contains("save.format = \"png\"\n")
+    assert out.contains("save.jpeg_quality = 90\n")
+    assert out.contains("save.template = \"sanguine-{date}-{time}\"\n")
+    assert out.contains("save.retina_1x = false\n")
+    assert out.contains("general.after_capture.show = true\n")
+    assert out.contains("general.after_capture.copy = false\n")
+    assert out.contains("general.after_capture.save = false\n")
+    assert out.contains("general.hide_preview = false\n")
+    assert out.contains("general.delay_seconds = 3\n")
+    assert out.contains("general.ocr_strip_newlines = false\n")
+    assert out.contains("scroll.max_height = 20000\n")
+    assert out.contains("scroll.step_px = 600\n")
+    assert out.contains("scroll.settle_ms = 150\n")
+    assert out.contains("scroll.overlap_min = 24\n")
+    assert out.contains("annotation.color = \"#ff3b30\"\n")
+    assert out.contains("annotation.fill = false\n")
+    assert out.contains("annotation.width = 4.0\n")
+    assert out.contains("annotation.opacity = 1.0\n")
+    assert out.contains("annotation.font_size = 40\n")
+    assert out.contains("annotation.highlighter_color = \"#ffeb3b\"\n")
+    assert out.contains("annotation.highlighter_opacity = 0.4\n")
+    assert out.contains("annotation.spotlight_opacity = 0.55\n")
+    assert out.contains("annotation.blur_radius = 12\n")
+    assert out.contains("annotation.pixelate_block = 12\n")
+    assert out.contains("annotation.ruler_color = \"#ff3b30\"\n")
+    assert out.contains("annotation.backdrop_enabled = false\n")
+    assert out.contains("annotation.backdrop_color = \"#ffffff\"\n")
+    assert out.contains("annotation.backdrop_color2 = \"#e5e7eb\"\n")
+    assert out.contains("annotation.backdrop_margin = 32\n")
+    assert out.contains("annotation.backdrop_radius = 16\n")
+    assert out.contains("annotation.backdrop_shadow = true\n")
+    assert out.contains("hotkeys.fullscreen = \"cmd+shift+3\"\n")
+    assert out.contains("hotkeys.area = \"cmd+shift+4\"\n")
+    assert out.contains("hotkeys.window = \"cmd+shift+5\"\n")
+    assert out.contains("hotkeys.scroll = \"cmd+shift+6\"\n")
+    // every non-comment line is a unique key = value assignment
+    let lines = out.lines()
+    let count = 0u64
+    let prev = ""
+    for raw in lines {
+        let l = raw.trim()
+        if l.len() == 0u64 || l.starts_with("#") {
+            continue
+        }
+        assert l != prev
+        prev = l.clone()
+        count += 1u64
+    }
+    assert count == 36u64
+}
+
+test "render_config roundtrips through parse_config" {
+    // defaults
+    let cfg = Config.default()
+    let rendered = render_config(cfg)
+    let back = match parse_config(rendered) {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    assert back == cfg
+    assert render_config(back) == rendered
+    // non-default sample
+    let sample = match parse_config(sample_toml()) {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    let rendered2 = render_config(sample)
+    let back2 = match parse_config(rendered2) {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    assert back2 == sample
+    assert render_config(back2) == rendered2
+    // floats are rendered with a fractional part and exact values
+    assert rendered2.contains("annotation.width = 6.5\n")
+    assert rendered2.contains("annotation.opacity = 0.75\n")
+    assert rendered2.contains("annotation.highlighter_opacity = 0.3\n")
+    assert rendered2.contains("annotation.spotlight_opacity = 0.6\n")
+    assert rendered2.contains("save.format = \"jpeg\"\n")
+    assert rendered2.contains("hotkeys.window = \"cmd+opt+f5\"\n")
+}
+
+test "render_config escapes strings so # = quotes and UTF-8 survive the roundtrip" {
+    let cfg = Config.default()
+    assert set_value(mut cfg, "save.dir", "/tmp/a\"b\\c 写真")
+    assert set_value(mut cfg, "save.template", "shot #1 = {date} \"q\" \\ {time}")
+    let out = render_config(cfg)
+    assert out.contains("save.dir = \"/tmp/a\\\"b\\\\c 写真\"\n")
+    assert out.contains("save.template = \"shot #1 = {date} \\\"q\\\" \\\\ {time}\"\n")
+    let back = match parse_config(out) {
+        .Ok(c) => c,
+        .Err(_) => {
+            assert false
+            return
+        },
+    }
+    assert back == cfg
+    assert back.save.dir == "/tmp/a\"b\\c 写真"
+    assert back.save.template == "shot #1 = {date} \"q\" \\ {time}"
+}
+
+test "ConfigError.describe formats line, key and message" {
+    let e = ConfigError { kind: .BadValue, line: 3u32, key: "save.format".clone(), message: "must be png, jpeg or webp (got 'gif')".clone() }
+    assert e.describe() == "line 3: save.format: must be png, jpeg or webp (got 'gif')"
+    let e2 = ConfigError { kind: .Syntax, line: 2u32, key: "".clone(), message: "expected 'key = value'".clone() }
+    assert e2.describe() == "line 2: expected 'key = value'"
+    let e3 = ConfigError { kind: .Io, line: 0u32, key: "".clone(), message: "cannot read config file '/x'".clone() }
+    assert e3.describe() == "cannot read config file '/x'"
+    match parse_config("save.format = \"gif\"\n") {
+        .Err(err) => {
+            assert err.kind == .BadValue
+            assert err.line == 1u32
+            assert err.key == "save.format"
+            assert err.describe() == "line 1: save.format: must be png, jpeg or webp (got 'gif')"
+        },
+        .Ok(_) => assert false,
+    }
+}
+
+test "render_template: tokens, repeated tokens, unknown tokens, unicode, no rescan" {
+    assert render_template("sanguine-{date}-{time}", "2026-12-26", "19-11-54", 1790000000000u64) == "sanguine-2026-12-26-19-11-54"
+    assert render_template("{date}_{date}_{time}_{unix_ms}_{unix_ms}", "D", "T", 42u64) == "D_D_T_42_42"
+    assert render_template("plain", "D", "T", 1u64) == "plain"
+    assert render_template("", "D", "T", 1u64) == ""
+    assert render_template("{date}{time}{unix_ms}", "D", "T", 0u64) == "DT0"
+    assert render_template("{unix_ms}", "D", "T", 18446744073709551615u64) == "18446744073709551615"
+    // unknown tokens / partial / wrong case / stray braces stay intact
+    assert render_template("{unknown}-{Date}-{time", "D", "T", 5u64) == "{unknown}-{Date}-{time"
+    assert render_template("{{date}}", "D", "T", 3u64) == "{D}"
+    assert render_template("{unix_m", "D", "T", 3u64) == "{unix_m"
+    assert render_template("{unix_ms", "D", "T", 3u64) == "{unix_ms"
+    assert render_template("}{date}{", "D", "T", 3u64) == "}D{"
+    // non-ASCII text around and between tokens
+    assert render_template("写真-{date}-📸-{time}-{unix_ms}", "2026", "12", 7u64) == "写真-2026-📸-12-7"
+    // inserted values are not scanned for further tokens
+    assert render_template("{date}|{time}|{unix_ms}", "x{time}y", "{date}", 9u64) == "x{time}y|{date}|9"
+    // a bare prefix that is not a token is copied through
+    assert render_template("days-{datey}-{timez}", "D", "T", 1u64) == "days-{datey}-{timez}"
+    // default template shape
+    assert render_template("sanguine-{date}-{time}", "20261226", "191154", 0u64) == "sanguine-20261226-191154"
+}
+
+test "format_float always keeps a fractional part" {
+    assert format_float(4.0f64) == "4.0"
+    assert format_float(1.0f64) == "1.0"
+    assert format_float(0.0f64) == "0.0"
+    assert format_float(0.4f64) == "0.4"
+    assert format_float(0.55f64) == "0.55"
+    assert format_float(6.5f64) == "6.5"
+    assert format_float(100.0f64) == "100.0"
+    assert format_float(0.125f64) == "0.125"
+}
+
+test "is_hex_color accepts #rrggbb only" {
+    assert is_hex_color("#ff3b30")
+    assert is_hex_color("#FF3B30")
+    assert is_hex_color("#000000")
+    assert is_hex_color("#abcdef")
+    assert !is_hex_color("#fff")
+    assert !is_hex_color("ff3b30")
+    assert !is_hex_color("#ff3b300")
+    assert !is_hex_color("#gggggg")
+    assert !is_hex_color("#ff3b3")
+    assert !is_hex_color("")
+    assert !is_hex_color("#ff3b3z")
+    assert !is_hex_color("##ff3b3")
+}
+
+test "parse_hotkey: letters map to Carbon key codes" {
+    assert hotkey_is("a", 0u32, false, false, false, false)
+    assert hotkey_is("s", 1u32, false, false, false, false)
+    assert hotkey_is("d", 2u32, false, false, false, false)
+    assert hotkey_is("f", 3u32, false, false, false, false)
+    assert hotkey_is("h", 4u32, false, false, false, false)
+    assert hotkey_is("g", 5u32, false, false, false, false)
+    assert hotkey_is("z", 6u32, false, false, false, false)
+    assert hotkey_is("x", 7u32, false, false, false, false)
+    assert hotkey_is("c", 8u32, false, false, false, false)
+    assert hotkey_is("v", 9u32, false, false, false, false)
+    assert hotkey_is("b", 11u32, false, false, false, false)
+    assert hotkey_is("q", 12u32, false, false, false, false)
+    assert hotkey_is("w", 13u32, false, false, false, false)
+    assert hotkey_is("e", 14u32, false, false, false, false)
+    assert hotkey_is("r", 15u32, false, false, false, false)
+    assert hotkey_is("y", 16u32, false, false, false, false)
+    assert hotkey_is("t", 17u32, false, false, false, false)
+    assert hotkey_is("o", 31u32, false, false, false, false)
+    assert hotkey_is("u", 32u32, false, false, false, false)
+    assert hotkey_is("i", 34u32, false, false, false, false)
+    assert hotkey_is("p", 35u32, false, false, false, false)
+    assert hotkey_is("l", 37u32, false, false, false, false)
+    assert hotkey_is("j", 38u32, false, false, false, false)
+    assert hotkey_is("k", 40u32, false, false, false, false)
+    assert hotkey_is("n", 45u32, false, false, false, false)
+    assert hotkey_is("m", 46u32, false, false, false, false)
+}
+
+test "parse_hotkey: digits, punctuation, specials, arrows and function keys" {
+    assert hotkey_is("1", 18u32, false, false, false, false)
+    assert hotkey_is("2", 19u32, false, false, false, false)
+    assert hotkey_is("3", 20u32, false, false, false, false)
+    assert hotkey_is("4", 21u32, false, false, false, false)
+    assert hotkey_is("5", 23u32, false, false, false, false)
+    assert hotkey_is("6", 22u32, false, false, false, false)
+    assert hotkey_is("7", 26u32, false, false, false, false)
+    assert hotkey_is("8", 28u32, false, false, false, false)
+    assert hotkey_is("9", 25u32, false, false, false, false)
+    assert hotkey_is("0", 29u32, false, false, false, false)
+    // literal punctuation tokens
+    assert hotkey_is("-", 27u32, false, false, false, false)
+    assert hotkey_is("=", 24u32, false, false, false, false)
+    assert hotkey_is("[", 33u32, false, false, false, false)
+    assert hotkey_is("]", 30u32, false, false, false, false)
+    assert hotkey_is("\\", 42u32, false, false, false, false)
+    assert hotkey_is(";", 41u32, false, false, false, false)
+    assert hotkey_is("'", 39u32, false, false, false, false)
+    assert hotkey_is(",", 43u32, false, false, false, false)
+    assert hotkey_is(".", 47u32, false, false, false, false)
+    assert hotkey_is("/", 44u32, false, false, false, false)
+    assert hotkey_is("`", 50u32, false, false, false, false)
+    // punctuation names and aliases
+    assert hotkey_is("minus", 27u32, false, false, false, false)
+    assert hotkey_is("equal", 24u32, false, false, false, false)
+    assert hotkey_is("leftbracket", 33u32, false, false, false, false)
+    assert hotkey_is("rightbracket", 30u32, false, false, false, false)
+    assert hotkey_is("backslash", 42u32, false, false, false, false)
+    assert hotkey_is("semicolon", 41u32, false, false, false, false)
+    assert hotkey_is("quote", 39u32, false, false, false, false)
+    assert hotkey_is("comma", 43u32, false, false, false, false)
+    assert hotkey_is("period", 47u32, false, false, false, false)
+    assert hotkey_is("slash", 44u32, false, false, false, false)
+    assert hotkey_is("backquote", 50u32, false, false, false, false)
+    // special keys
+    assert hotkey_is("return", 36u32, false, false, false, false)
+    assert hotkey_is("enter", 36u32, false, false, false, false)
+    assert hotkey_is("tab", 48u32, false, false, false, false)
+    assert hotkey_is("space", 49u32, false, false, false, false)
+    assert hotkey_is("delete", 51u32, false, false, false, false)
+    assert hotkey_is("backspace", 51u32, false, false, false, false)
+    assert hotkey_is("forwarddelete", 117u32, false, false, false, false)
+    assert hotkey_is("escape", 53u32, false, false, false, false)
+    assert hotkey_is("esc", 53u32, false, false, false, false)
+    // arrows
+    assert hotkey_is("left", 123u32, false, false, false, false)
+    assert hotkey_is("right", 124u32, false, false, false, false)
+    assert hotkey_is("down", 125u32, false, false, false, false)
+    assert hotkey_is("up", 126u32, false, false, false, false)
+    assert hotkey_is("leftarrow", 123u32, false, false, false, false)
+    // function keys
+    assert hotkey_is("f1", 122u32, false, false, false, false)
+    assert hotkey_is("f2", 120u32, false, false, false, false)
+    assert hotkey_is("f3", 99u32, false, false, false, false)
+    assert hotkey_is("f4", 118u32, false, false, false, false)
+    assert hotkey_is("f5", 96u32, false, false, false, false)
+    assert hotkey_is("f6", 97u32, false, false, false, false)
+    assert hotkey_is("f7", 98u32, false, false, false, false)
+    assert hotkey_is("f8", 100u32, false, false, false, false)
+    assert hotkey_is("f9", 101u32, false, false, false, false)
+    assert hotkey_is("f10", 109u32, false, false, false, false)
+    assert hotkey_is("f11", 103u32, false, false, false, false)
+    assert hotkey_is("f12", 111u32, false, false, false, false)
+}
+
+test "parse_hotkey: modifiers, aliases, order, case and whitespace" {
+    assert hotkey_is("cmd+shift+3", 20u32, true, true, false, false)
+    assert hotkey_is("command+shift+3", 20u32, true, true, false, false)
+    assert hotkey_is("shift+cmd+3", 20u32, true, true, false, false)
+    assert hotkey_is("CMD+SHIFT+3", 20u32, true, true, false, false)
+    assert hotkey_is("  Cmd + Shift + 3  ", 20u32, true, true, false, false)
+    assert hotkey_is("opt+a", 0u32, false, false, true, false)
+    assert hotkey_is("option+a", 0u32, false, false, true, false)
+    assert hotkey_is("alt+a", 0u32, false, false, true, false)
+    assert hotkey_is("ctrl+a", 0u32, false, false, false, true)
+    assert hotkey_is("control+a", 0u32, false, false, false, true)
+    assert hotkey_is("cmd+shift+opt+ctrl+n", 45u32, true, true, true, true)
+    assert hotkey_is("ctrl+opt+shift+cmd+n", 45u32, true, true, true, true)
+    assert hotkey_is("command+option+control+shift+space", 49u32, true, true, true, true)
+    assert hotkey_is("cmd+escape", 53u32, true, false, false, false)
+    assert hotkey_is("cmd+shift+f12", 111u32, true, true, false, false)
+    // modifiers are optional but a key is required
+    assert hotkey_is("f1", 122u32, false, false, false, false)
+    assert hotkey_is("space", 49u32, false, false, false, false)
+}
+
+test "parse_hotkey rejects invalid, duplicate and missing keys" {
+    assert hotkey_rejected("")
+    assert hotkey_rejected("cmd")
+    assert hotkey_rejected("cmd+shift")
+    assert hotkey_rejected("cmd+")
+    assert hotkey_rejected("+a")
+    assert hotkey_rejected("cmd++a")
+    assert hotkey_rejected("cmd + + a")
+    assert hotkey_rejected("cmd+cmd+a")
+    assert hotkey_rejected("cmd+command+a")
+    assert hotkey_rejected("shift+shift+a")
+    assert hotkey_rejected("alt+option+a")
+    assert hotkey_rejected("opt+alt+a")
+    assert hotkey_rejected("ctrl+control+a")
+    assert hotkey_rejected("cmd+a+b")
+    assert hotkey_rejected("cmd+a+a")
+    assert hotkey_rejected("a+b")
+    assert hotkey_rejected("cmd+bogus")
+    assert hotkey_rejected("cmd+ab")
+    assert hotkey_rejected("cmd+F13")
+    assert hotkey_rejected("cmd+shift+3+")
+    assert hotkey_rejected("cmd+3+")
+    assert hotkey_rejected("+")
+    assert hotkey_rejected("cmd+ctrl+cmd+a")
+}
+
+test "format_hotkey and normalize_hotkey produce canonical spellings" {
+    let all = [0u32, 1u32, 2u32, 3u32, 4u32, 5u32, 6u32, 7u32, 8u32, 9u32, 11u32, 12u32, 13u32, 14u32, 15u32, 16u32, 17u32, 18u32, 19u32, 20u32, 21u32, 22u32, 23u32, 24u32, 25u32, 26u32, 27u32, 28u32, 29u32, 30u32, 31u32, 32u32, 33u32, 34u32, 35u32, 36u32, 37u32, 38u32, 39u32, 40u32, 41u32, 42u32, 43u32, 44u32, 45u32, 46u32, 47u32, 48u32, 49u32, 50u32, 51u32, 53u32, 96u32, 97u32, 98u32, 99u32, 100u32, 101u32, 103u32, 109u32, 111u32, 117u32, 118u32, 120u32, 122u32, 123u32, 124u32, 125u32, 126u32]
+    let i = 0u64
+    while i < all.len() {
+        let hk = Hotkey { key_code: all[i], cmd: true, shift: true, opt: true, ctrl: true }
+        let text = format_hotkey(hk)
+        assert text.starts_with("cmd+shift+opt+ctrl+")
+        match parse_hotkey(text) {
+            .Some(back) => assert back == hk,
+            .None => assert false,
+        }
+        i += 1u64
+    }
+    assert all.len() == 69u64
+    assert format_hotkey(Hotkey { key_code: 20u32, cmd: true, shift: true, opt: false, ctrl: false }) == "cmd+shift+3"
+    assert format_hotkey(Hotkey { key_code: 0u32, cmd: false, shift: false, opt: true, ctrl: false }) == "opt+a"
+    assert format_hotkey(Hotkey { key_code: 49u32, cmd: false, shift: false, opt: false, ctrl: true }) == "ctrl+space"
+    // canonical modifier order regardless of input order / alias spelling
+    assert (normalize_hotkey("shift+cmd+3") ?? "") == "cmd+shift+3"
+    assert (normalize_hotkey("alt+control+command+a") ?? "") == "cmd+opt+ctrl+a"
+    assert (normalize_hotkey("option+shift+f12") ?? "") == "shift+opt+f12"
+    assert normalize_hotkey("cmd+cmd+a") is .None
+    assert normalize_hotkey("bogus") is .None
+    assert normalize_hotkey("") is .None
+}
+
+test "expand_home: leading ~ and ~/ only" {
+    assert expand_home("~/Pictures/Sanguine", "/Users/me") == "/Users/me/Pictures/Sanguine"
+    assert expand_home("~", "/Users/me") == "/Users/me"
+    assert expand_home("~/", "/Users/me") == "/Users/me/"
+    assert expand_home("~/Pictures", "/Users/me/") == "/Users/me/Pictures"
+    assert expand_home("/absolute/path", "/Users/me") == "/absolute/path"
+    assert expand_home("relative/path", "/Users/me") == "relative/path"
+    assert expand_home("~other/path", "/Users/me") == "~other/path"
+    assert expand_home("mid~/x", "/Users/me") == "mid~/x"
+    assert expand_home("", "/Users/me") == ""
+    assert expand_home("~/Pictures", "") == "~/Pictures"
+    assert expand_home("~", "") == "~"
+    assert expand_home("~/x", "/") == "/x"
+}
+
+test "config_path: SANGUINE_CONFIG > XDG_CONFIG_HOME > HOME/.config" {
+    assert config_path("", "", "/Users/me") == "/Users/me/.config/sanguine/config.toml"
+    assert config_path("", "/xdg/cfg", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
+    assert config_path("/etc/sanguine.toml", "/xdg/cfg", "/Users/me") == "/etc/sanguine.toml"
+    assert config_path("/etc/sanguine.toml", "", "/Users/me") == "/etc/sanguine.toml"
+    // ~ in the override and in XDG_CONFIG_HOME is expanded with home
+    assert config_path("~/custom.toml", "/xdg/cfg", "/Users/me") == "/Users/me/custom.toml"
+    assert config_path("", "~/xdg", "/Users/me") == "/Users/me/xdg/sanguine/config.toml"
+    // trailing slashes are not doubled
+    assert config_path("", "/xdg/cfg/", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
+    assert config_path("", "", "/Users/me/") == "/Users/me/.config/sanguine/config.toml"
+    assert config_path("", "", "/") == "/.config/sanguine/config.toml"
+    // blank/whitespace values fall through to the next source
+    assert config_path("  ", "/xdg/cfg", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
+    assert config_path("   ", "  ", "/Users/me") == "/Users/me/.config/sanguine/config.toml"
+    // surrounding whitespace is trimmed
+    assert config_path("  /etc/sanguine.toml  ", "/xdg", "/Users/me") == "/etc/sanguine.toml"
+    assert config_path("", "  /xdg/cfg  ", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
+    // empty home degrades to a relative path
+    assert config_path("", "", "") == ".config/sanguine/config.toml"
+    // relative override is used as-is
+    assert config_path("cfg/sanguine.toml", "/xdg", "/Users/me") == "cfg/sanguine.toml"
+}
+
+test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/home/me")
+        // missing file: defaults, no error
+        assert load_config() == Config.default()
+        match try_load_config() {
+            .Ok(c) => assert c == Config.default(),
+            .Err(_) => assert false,
+        }
+        // save creates the parent directory and writes canonical TOML
+        let cfg = Config.default()
+        assert set_value(mut cfg, "save.format", "webp")
+        assert set_value(mut cfg, "save.dir", "/tmp/out")
+        assert set_value(mut cfg, "hotkeys.area", "ctrl+shift+a")
+        assert set_value(mut cfg, "annotation.spotlight_opacity", "0.7")
+        assert save_config(cfg)
+        assert std.sys.Fs.exists("/home/me/.config/sanguine/config.toml") catch { _ => false }
+        assert std.sys.Fs.exists("/home/me/.config/sanguine") catch { _ => false }
+        let text = std.sys.Fs.read_text("/home/me/.config/sanguine/config.toml") catch { _ => "" }
+        assert text == render_config(cfg)
+        let loaded = load_config()
+        assert loaded == cfg
+        assert key_eq(loaded, "save.format", "webp")
+        assert key_eq(loaded, "save.dir", "/tmp/out")
+        assert key_eq(loaded, "hotkeys.area", "shift+ctrl+a")
+        assert key_eq(loaded, "annotation.spotlight_opacity", "0.7")
+        // SANGUINE_CONFIG overrides the default location
+        std.sys.Env.Test.set("SANGUINE_CONFIG", "/custom/sanguine.toml")
+        assert save_config(cfg)
+        assert std.sys.Fs.exists("/custom/sanguine.toml") catch { _ => false }
+        assert load_config() == cfg
+        // malformed file: try_load_config reports line/key/kind; load_config falls back to defaults
+        std.sys.write_text("/custom/sanguine.toml", "save.format = \"png\"\nsave.format = \"gif\"\n") catch {
+            _ => {
+                assert false
+                return
+            },
+        }
+        assert load_config() == Config.default()
+        match try_load_config() {
+            .Err(e) => {
+                assert e.kind == .BadValue
+                assert e.line == 2u32
+                assert e.key == "save.format"
+                assert e.describe().contains("line 2: save.format:")
+            },
+            .Ok(_) => assert false,
+        }
+        // XDG_CONFIG_HOME is used when SANGUINE_CONFIG is unset
+        std.sys.Env.Test.unset("SANGUINE_CONFIG")
+        std.sys.Env.Test.set("XDG_CONFIG_HOME", "/xdg")
+        assert load_config() == Config.default()
+        assert save_config(cfg)
+        assert std.sys.Fs.exists("/xdg/sanguine/config.toml") catch { _ => false }
+        assert load_config() == cfg
+        // non-UTF-8 file: Io error, load falls back to defaults
+        std.sys.Fs.write("/xdg/sanguine/config.toml", [0xffu8, 0xfeu8]) catch {
+            _ => {
+                assert false
+                return
+            },
+        }
+        assert load_config() == Config.default()
+        match try_load_config() {
+            .Err(e) => {
+                assert e.kind == .Io
+                assert e.line == 0u32
+                assert e.key == ""
+                assert e.describe().contains("not valid UTF-8")
+            },
+            .Ok(_) => assert false,
+        }
+        // write failure is reported as Io
+        std.sys.Env.Test.set("SANGUINE_CONFIG", "/blocked/dir/config.toml")
+        std.sys.Fs.write("/blocked", [1u8]) catch {
+            _ => {
+                assert false
+                return
+            },
+        }
+        assert !save_config(cfg)
+        match try_save_config(cfg) {
+            .Err(e) => {
+                assert e.kind == .Io
+                assert e.line == 0u32
+                assert e.describe().contains("cannot create config directory")
+            },
+            .Ok(_) => assert false,
+        }
+    }
+}

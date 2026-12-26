@@ -1,0 +1,156 @@
+namespace sanguine
+
+/// Thin macOS Vision/ImageIO boundary (native/sanguine_vision.m).
+///
+/// `ocr_image` takes encoded image file bytes (PNG/JPEG/WebP/HEIC/...) and
+/// writes compact UTF-8 JSON `{"text":"...","lines":[...],"qr":[...]}`:
+///   - `lines`: recognized text in reading order (top-to-bottom; observations
+///     sharing a visual row are joined left-to-right with one space),
+///   - `text`: `lines` joined with `\n`,
+///   - `qr`: QR payloads in reading order (duplicates dropped).
+/// It returns the required JSON byte count, writing nothing when `out` is too
+/// small, so callers size a second pass from the first result. Negative codes:
+/// -1 invalid arguments, -2 image decode failed, -3 Vision/JSON failed.
+pub extern service SanguineVision {
+    fn ocr_image(data: [u8], mut out: [u8]) -> i64 = "sg_ocr_image"
+}
+
+/// OCR text and QR payloads for one image. `text` is `lines` joined by "\n".
+pub struct OcrResult {
+    pub text: str
+    pub lines: Vec<str>
+    pub qr: Vec<str>
+}
+
+/// Failures of `recognize`: the helper could not decode the image bytes
+/// (`ImageDecode`, helper code -2) or Vision text/QR detection failed
+/// (`VisionFailed`, helper code -3 or any other negative result).
+@derive(Copy, Eq)
+pub enum OcrError {
+    ImageDecode
+    VisionFailed
+}
+
+/// Shape of the helper's JSON, decoded privately before building `OcrResult`.
+@derive(std.Json)
+struct RawOcr {
+    text: str
+    lines: Vec<str>
+    qr: Vec<str>
+}
+
+fn helper_error(code: i64) -> OcrError {
+    if code == -2i64 {
+        .ImageDecode
+    } else {
+        .VisionFailed
+    }
+}
+
+/// Recognizes Japanese + English text and QR codes in encoded image bytes.
+/// Two-pass buffer sizing: the first call asks the helper for the required
+/// JSON size, the second writes into an exactly sized buffer. Empty input is
+/// rejected as `ImageDecode` without calling the helper.
+pub fn recognize(bytes: [u8]) -> Result<OcrResult, OcrError> needs { SanguineVision } {
+    if bytes.len() == 0u64 {
+        return .Err(.ImageDecode)
+    }
+    let probe: [u8; 0] = []
+    let needed = SanguineVision.ocr_image(bytes, mut probe)
+    if needed < 0i64 {
+        return .Err(helper_error(needed))
+    }
+    let size = needed.to_u64()
+    if size == 0u64 {
+        return .Err(.VisionFailed)
+    }
+    let out = Vec.zeroed_u8(size)
+    let written = SanguineVision.ocr_image(bytes, mut out)
+    if written < 0i64 {
+        return .Err(helper_error(written))
+    }
+    if written.to_u64() != size {
+        return .Err(.VisionFailed)
+    }
+    let raw = std.json.decode_bytes<RawOcr>(out[0..size]) catch { _ => return .Err(.VisionFailed) }
+    .Ok(OcrResult { text: raw.text, lines: raw.lines, qr: raw.qr })
+}
+
+/// Cleans up recognized text before it is shown or copied.
+///
+/// - Runs of ASCII spaces (0x20) collapse to one space.
+/// - Spaces at the start/end of the text and directly before or after a
+///   newline are dropped.
+/// - With `strip_newlines == false`, newlines (`\n`) are kept; consecutive
+///   newlines are kept as-is (no space is inserted around them).
+/// - With `strip_newlines == true`, newline characters are removed and the
+///   surrounding lines are concatenated without a space, so
+///   `"a \n b"` becomes `"ab"` and `"a\nb"` becomes `"ab"`.
+/// - Only ASCII space and `\n` are treated specially; tabs and other
+///   whitespace, as well as all non-ASCII text (Japanese etc.), pass through.
+pub fn normalize_text(text: str, strip_newlines: bool) -> str {
+    let out = std.bytes.Bytes.with_capacity(text.len() + 1u64)
+    let i = 0u64
+    let pending_space = false
+    let at_line_start = true
+    while i < text.len() {
+        let b = text.byte(i)
+        if b == 32u8 {
+            pending_space = true
+        } else if b == 10u8 {
+            if !strip_newlines {
+                out.push_byte(10u8)
+            }
+            pending_space = false
+            at_line_start = true
+        } else {
+            if pending_space && !at_line_start {
+                out.push_byte(32u8)
+            }
+            pending_space = false
+            at_line_start = false
+            out.push_byte(b)
+        }
+        i += 1u64
+    }
+    out.to_str() ?? ""
+}
+
+test "normalize_text collapses runs of ASCII spaces" {
+    assert normalize_text("a  b", false) == "a b"
+    assert normalize_text("  a   b  ", false) == "a b"
+    assert normalize_text("SANGUINE  123", false) == "SANGUINE 123"
+    assert normalize_text("a\t\tb", false) == "a\t\tb"
+}
+
+test "normalize_text keeps newlines and trims spaces around them" {
+    assert normalize_text("line one  \n  line two", false) == "line one\nline two"
+    assert normalize_text("a \n b", false) == "a\nb"
+    assert normalize_text("a\n\nb", false) == "a\n\nb"
+    assert normalize_text("  a\n b  ", false) == "a\nb"
+    assert normalize_text("\n\na", false) == "\n\na"
+}
+
+test "normalize_text strips newlines when asked" {
+    assert normalize_text("line one\nline two", true) == "line oneline two"
+    assert normalize_text("line one \n line two", true) == "line oneline two"
+    assert normalize_text("a \n b", true) == "ab"
+    assert normalize_text("a\n\nb", true) == "ab"
+    assert normalize_text("  a   b \n  c  ", true) == "a bc"
+}
+
+test "normalize_text handles Japanese text" {
+    assert normalize_text("日本語  テスト", false) == "日本語 テスト"
+    assert normalize_text("こんにちは\n世界", false) == "こんにちは\n世界"
+    assert normalize_text("こんにちは  \n  世界", true) == "こんにちは世界"
+    assert normalize_text("日本語の  文章", false) == "日本語の 文章"
+}
+
+test "normalize_text handles empty and whitespace-only input" {
+    assert normalize_text("", false) == ""
+    assert normalize_text("", true) == ""
+    assert normalize_text("   ", false) == ""
+    assert normalize_text("   ", true) == ""
+    assert normalize_text("\n", false) == "\n"
+    assert normalize_text("\n", true) == ""
+}

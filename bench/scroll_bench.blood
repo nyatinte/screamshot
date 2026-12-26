@@ -1,0 +1,72 @@
+namespace sanguine
+
+// Vertical scroll-stitch benchmark (scroll.blood).
+// Run:  blood bench --samples 5 -k scroll   (or ./bench/run.sh)
+//
+// Synthetic RGBA frames only: no files, no TCC, no GUI. The tall page is a
+// deterministic 64-bit-mixed gradient/noise pattern, so every row has distinct
+// content and row hashing plus pixel verification do real work (uniform rows
+// would make every candidate a hash hit).
+//
+// Workload: 10 strips of 3420x600, captured every 480 rows (120-row overlap),
+// stitched into a 3420x4920 RGBA result (~67 MB). 3420 px matches the Retina
+// screen width used by bench/image_bench.blood and 4920 rows is roughly 2.2
+// screens of a long page. The 10 strips are generated once before the first
+// b.step() (untimed) and stitch_vertical borrows them, so every sample reuses
+// the same prebuilt Vec<ScrollFrame> and measures only row hashing, overlap
+// verification, copying and allocation of the result.
+
+/// One synthetic capture frame showing rows `y0 .. y0 + rows` of the tall page.
+/// Pixel content depends only on the absolute row/column, so two frames that
+/// overlap in page rows carry identical pixels there -- exactly like real
+/// consecutive captures -- without materializing the whole tall page.
+priv fn scroll_synthetic_strip(w: u32, y0: u32, rows: u32) -> ScrollFrame {
+    let ww = w.to_u64()
+    let pixels = Vec.zeroed_u8(ww * rows.to_u64() * 4u64)
+    for ry in 0..rows.to_u64() {
+        let y = y0.to_u64() + ry
+        let row_seed = y.wrapping_mul(0x9e3779b97f4a7c15u64)
+        // "Section" tint every 64 rows so the page is not just row noise.
+        let band = ((y >> 6u64) & 7u64).wrapping_mul(29u64)
+        let row_start = ry * ww
+        for x in 0..ww {
+            let mixed = (row_seed ^ x.wrapping_mul(0xbf58476d1ce4e5b9u64)).wrapping_mul(0x94d049bb133111ebu64)
+            let hsh = (mixed ^ (mixed >> 31u64)) ^ band
+            let o = (row_start + x) * 4u64
+            pixels[o] = (hsh & 0xffu64).to_u8()
+            pixels[o + 1u64] = ((hsh >> 8u64) & 0xffu64).to_u8()
+            pixels[o + 2u64] = ((hsh >> 16u64) & 0xffu64).to_u8()
+            pixels[o + 3u64] = 255u8
+        }
+    }
+    ScrollFrame { w, h: rows, pixels }
+}
+
+pub fn bench_scroll_stitch(mut b: std.perf.Bencher) -> u64 {
+    let w = 3420u32
+    let strip_h = 600u32
+    let overlap = 120u32
+    let steps = 10u64
+    let step = strip_h - overlap
+    // Prebuilt once, untimed: just the 10 captured frames (~82 MB), as a real
+    // capture flow would hand to the stitcher.
+    let frames: Vec<ScrollFrame> = []
+    for i in 0..steps {
+        frames.push(scroll_synthetic_strip(w, (i * step.to_u64()).to_u32(), strip_h))
+    }
+    let opts = ScrollOptions { max_height: 20000u32, min_overlap: 16u32 }
+    let acc: u64 = 0u64
+    while b.step() {
+        let out = match stitch_vertical(frames, opts) {
+            .Ok(out) => out,
+            .Err(_) => return 0u64,
+        }
+        let n = out.pixels.len()
+        acc = acc.wrapping_add(out.w.to_u64())
+        acc = acc.wrapping_add(out.h.to_u64() << 32u64)
+        acc = acc.wrapping_add(out.pixels[0].to_u64())
+        acc = acc.wrapping_add(out.pixels[n / 2u64].to_u64() << 8u64)
+        acc = acc.wrapping_add(out.pixels[n - 1u64].to_u64() << 16u64)
+    }
+    acc
+}

@@ -1,0 +1,700 @@
+namespace sanguine.url
+
+// ============================================================================
+// Public types
+// ============================================================================
+
+/// A follow-up action requested through the `then=` query parameter, applied in the
+/// order listed (after de-duplication). `Copy` puts the capture on the clipboard,
+/// `Save` writes it to `save.dir`, `Edit` opens it in the editor, `Pin` pins it as a
+/// floating window.
+@derive(Copy, Eq)
+pub enum ThenAction {
+    /// `then=copy`: copy the result to the clipboard.
+    Copy
+    /// `then=save`: save the result to the configured destination.
+    Save
+    /// `then=edit`: open the result in the editor.
+    Edit
+    /// `then=pin`: pin the result as a floating window.
+    Pin
+}
+
+/// The primary action of a `sanguine://` URL (before any `then=` actions).
+@derive(Copy, Eq)
+pub enum UrlAction {
+    /// `sanguine://grab/fullscreen`: grab the full screen.
+    GrabFullscreen
+    /// `sanguine://grab/area`: grab a user-selected area.
+    GrabArea
+    /// `sanguine://grab/window`: grab a user-selected window.
+    GrabWindow
+    /// `sanguine://grab/scrolling`: grab a scrolling capture.
+    GrabScrolling
+    /// `sanguine://grab/delayed` (uses the `general.delay_seconds` default) or
+    /// `sanguine://grab/delayed=N` with N in 1..=60: grab the full screen after a delay.
+    GrabDelayed { seconds: Option<u32> }
+    /// `sanguine://grab/repeat`: repeat the previous area capture.
+    GrabRepeat
+    /// `sanguine://grab/append`: add another capture to the current canvas.
+    GrabAppend
+    /// `sanguine://ocr`: run OCR on the clipboard image.
+    Ocr
+    /// `sanguine://show`: show the most recent capture.
+    Show
+    /// `sanguine://settings`: open the Preferences window.
+    Settings
+    /// `sanguine://load/clipboard`: load the clipboard image into the editor.
+    LoadClipboard
+}
+
+/// A parsed `sanguine://` request: the primary action plus the de-duplicated
+/// `then=` actions in the order they first appear (empty when no `then=` is given).
+@derive(Eq)
+pub struct UrlRequest {
+    /// The primary action selected by the route.
+    pub action: UrlAction
+    /// Follow-up actions from `then=...`, order preserved, duplicates removed.
+    pub then: Vec<ThenAction>
+}
+
+/// Classification of a `sanguine://` URL parse failure. See `parse_url`.
+@derive(Copy, Eq)
+pub enum UrlErrorKind {
+    /// The string does not start with `sanguine://` (scheme matching is case-insensitive).
+    NotSanguine
+    /// The URL has no route (`sanguine://`, `sanguine://?then=...`, `sanguine:///...`).
+    EmptyRoute
+    /// Unknown route, sub-route, or wrong number of path segments (e.g. `grab`, `grab/x`,
+    /// `load/file`, `ocr/extra`).
+    UnknownRoute
+    /// `grab/delayed=N` with a non-numeric, zero, out-of-range or overflowing N
+    /// (valid: digits only, 1..=60).
+    InvalidDelayed
+    /// A query parameter other than `then` (including an empty key).
+    UnknownQuery
+    /// Syntactically bad `then` query: empty parameter, missing `=`, duplicate `then`,
+    /// empty action list, or an empty action between commas.
+    InvalidQuery
+    /// A `then` action name other than `copy`, `save`, `edit` or `pin`.
+    UnknownThenAction
+    /// Malformed URL: bad percent escape, a `#fragment`, or (through the wrapper)
+    /// non-sanguine text.
+    Malformed
+}
+
+/// A URL parse error: `kind` classifies it and `message` is a human-readable explanation.
+/// `UrlError.describe` returns the message. Nothing is partially parsed: on error no
+/// `UrlRequest` is produced.
+@derive(Eq)
+pub struct UrlError {
+    /// Machine-readable category of the failure.
+    pub kind: UrlErrorKind
+    /// Human-readable explanation (names the offending route/query/action when known).
+    pub message: str
+}
+
+/// Returns the human-readable message of a parse failure (same text as `message`).
+pub fn UrlError.describe(e: UrlError) -> str {
+    e.message.clone()
+}
+
+fn url_error(kind: UrlErrorKind, message: str) -> UrlError {
+    UrlError { kind, message: message.clone() }
+}
+
+// ============================================================================
+// Parsing
+// ============================================================================
+
+/// Parses a `sanguine://` URL into a `UrlRequest`. Pure: no I/O, no side effects.
+///
+/// ## Accepted grammar
+///
+/// ```text
+/// sanguine://<route>[/] [ ? then=<action>[,<action>...] ]
+/// ```
+///
+/// - **Case:** the whole URL is matched ASCII case-insensitively (scheme, route,
+///   query key and `then` action names); surrounding ASCII whitespace is trimmed.
+///   Route text is otherwise literal: percent escapes are **validated but never
+///   decoded**, so `%61rea` is not `area`. Malformed percent escapes are `Malformed`.
+/// - **Routes:**
+///   - `grab/fullscreen` -> `GrabFullscreen`
+///   - `grab/area` -> `GrabArea`
+///   - `grab/window` -> `GrabWindow`
+///   - `grab/scrolling` -> `GrabScrolling`
+///   - `grab/delayed` -> `GrabDelayed { seconds: None }` (use the configured default delay)
+///   - `grab/delayed=N` -> `GrabDelayed { seconds: Some(N) }`, N = digits only, 1..=60
+///   - `grab/repeat` -> `GrabRepeat`
+///   - `grab/append` -> `GrabAppend`
+///   - `ocr` -> `Ocr`
+///   - `show` -> `Show`
+///   - `settings` -> `Settings`
+///   - `load/clipboard` -> `LoadClipboard`
+/// - **Trailing slashes** after the route are ignored (`grab/area/`, `ocr/`); a bare
+///   `grab` or `load` (no sub-route) is `UnknownRoute`, and so is any extra path
+///   segment (`grab/area/x`, `ocr/x`, `load/clipboard/x`).
+/// - **Query:** only `then=...` is accepted, on any route. Its value is a
+///   comma-separated list of `copy`, `save`, `edit`, `pin` in any order. Results keep
+///   the listed order and remove duplicates (first occurrence wins), so
+///   `then=pin,copy,pin` yields `[Pin, Copy]`. Whitespace around each action is
+///   ignored. An empty query (`?`) is the same as no query; a `then` with an empty
+///   list, an empty item (`then=copy,`), a missing `=`, a duplicate `then` key, or
+///   any other query key / malformed parameter is rejected. Fragments (`#...`) are
+///   not supported (`Malformed`).
+///
+/// ## Errors
+///
+/// Returns `UrlError { kind, message }`. Route errors are reported before query
+/// errors: the host/path is parsed first, then the query. Parsing stops at the first
+/// problem. See `UrlErrorKind` for the categories.
+pub fn parse_url(url: str) -> Result<UrlRequest, UrlError> {
+    let raw = url.trim()
+    match first_bad_percent(raw) {
+        .Some(pos) => return .Err(url_error(.Malformed, "malformed percent escape at byte ${pos} (expected %XX with two hex digits)")),
+        .None => {}
+    }
+    let low = std.text.ascii_lower_str(raw)
+    if !low.starts_with("sanguine://") {
+        return .Err(url_error(.NotSanguine, "not a sanguine:// URL"))
+    }
+    let rest = std.text.strip_prefix(low, "sanguine://") catch {
+        _ => return .Err(url_error(.NotSanguine, "not a sanguine:// URL")),
+    }
+    let hash_at = std.text.find(rest, "#") catch { _ => rest.len() }
+    if hash_at < rest.len() {
+        return .Err(url_error(.Malformed, "fragments ('#...') are not supported"))
+    }
+    let q_at = std.text.find(rest, "?") catch { _ => rest.len() }
+    let before = rest[0..q_at].clone()
+    let query = if q_at < rest.len() {
+        rest[q_at + 1u64..rest.len()].clone()
+    } else {
+        "".clone()
+    }
+    if before.len() == 0u64 {
+        return .Err(url_error(.EmptyRoute, "missing route after 'sanguine://' (expected grab/..., ocr, show, settings or load/clipboard)"))
+    }
+    let slash = std.text.find(before, "/") catch { _ => before.len() }
+    let host = before[0..slash].clone()
+    if host.len() == 0u64 {
+        return .Err(url_error(.EmptyRoute, "missing route after 'sanguine://' (a path cannot be the first segment)"))
+    }
+    let path = if slash < before.len() {
+        before[slash + 1u64..before.len()].clone()
+    } else {
+        "".clone()
+    }
+    // Ignore trailing slashes on the route path.
+    let end = path.len()
+    while end > 0u64 && path.byte(end - 1u64) == '/' {
+        end -= 1u64
+    }
+    let clean = path[0..end].clone()
+    let segs: Vec<str> = if clean.len() == 0u64 {
+        Vec.new<str>()
+    } else {
+        clean.split("/")
+    }
+    let action = route_for(host, segs)?;
+    let then = parse_then(query)?;
+    .Ok(UrlRequest { action, then })
+}
+
+// Validates percent escapes and returns the byte offset of the first malformed one.
+fn first_bad_percent(s: str) -> Option<u64> {
+    let i = 0u64
+    while i < s.len() {
+        if s.byte(i) == '%' {
+            if i + 2u64 >= s.len() {
+                return .Some(i)
+            }
+            if !std.text.is_ascii_hexdigit(s.byte(i + 1u64)) || !std.text.is_ascii_hexdigit(s.byte(i + 2u64)) {
+                return .Some(i)
+            }
+            i += 3u64
+            continue
+        }
+        i += 1u64
+    }
+    .None
+}
+
+fn is_digits(s: str) -> bool {
+    if s.len() == 0u64 {
+        return false
+    }
+    let i = 0u64
+    while i < s.len() {
+        if !std.text.is_ascii_digit(s.byte(i)) {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}
+
+// Maps a lowercased host and its path segments (trailing slashes already removed,
+// empty path = no segments) to the primary action.
+fn route_for(host: str, segs: Vec<str>) -> Result<UrlAction, UrlError> {
+    if host == "grab" {
+        if segs.len() != 1u64 {
+            return .Err(url_error(.UnknownRoute, "grab requires one sub-route: fullscreen, area, window, scrolling, delayed, delayed=N, repeat or append"))
+        }
+        let sub = segs[0u64].clone()
+        if sub == "fullscreen" {
+            return .Ok(.GrabFullscreen)
+        }
+        if sub == "area" {
+            return .Ok(.GrabArea)
+        }
+        if sub == "window" {
+            return .Ok(.GrabWindow)
+        }
+        if sub == "scrolling" {
+            return .Ok(.GrabScrolling)
+        }
+        if sub == "repeat" {
+            return .Ok(.GrabRepeat)
+        }
+        if sub == "append" {
+            return .Ok(.GrabAppend)
+        }
+        if sub == "delayed" {
+            return .Ok(.GrabDelayed { seconds: .None })
+        }
+        if sub.starts_with("delayed=") {
+            let spec = std.text.strip_prefix(sub, "delayed=") catch { _ => "".clone() }
+            if !is_digits(spec) {
+                return .Err(url_error(.InvalidDelayed, "delayed seconds must be digits only, 1-60 (got '${spec}')"))
+            }
+            let n = std.num.parse_u64(spec) catch {
+                _ => return .Err(url_error(.InvalidDelayed, "delayed seconds '${spec}' is out of range (expected 1-60)")),
+            }
+            if n < 1u64 || n > 60u64 {
+                return .Err(url_error(.InvalidDelayed, "delayed seconds must be between 1 and 60 (got '${spec}')"))
+            }
+            return .Ok(.GrabDelayed { seconds: .Some(n.to_u32()) })
+        }
+        return .Err(url_error(.UnknownRoute, "unknown grab sub-route '${sub}' (expected fullscreen, area, window, scrolling, delayed, delayed=N, repeat or append)"))
+    }
+    if host == "ocr" {
+        if segs.len() != 0u64 {
+            return .Err(url_error(.UnknownRoute, "ocr takes no sub-path"))
+        }
+        return .Ok(.Ocr)
+    }
+    if host == "show" {
+        if segs.len() != 0u64 {
+            return .Err(url_error(.UnknownRoute, "show takes no sub-path"))
+        }
+        return .Ok(.Show)
+    }
+    if host == "settings" {
+        if segs.len() != 0u64 {
+            return .Err(url_error(.UnknownRoute, "settings takes no sub-path"))
+        }
+        return .Ok(.Settings)
+    }
+    if host == "load" {
+        if segs.len() == 1u64 && segs[0u64] == "clipboard" {
+            return .Ok(.LoadClipboard)
+        }
+        return .Err(url_error(.UnknownRoute, "unknown load target (expected load/clipboard)"))
+    }
+    .Err(url_error(.UnknownRoute, "unknown route '${host}' (expected grab/..., ocr, show, settings or load/clipboard)"))
+}
+
+// Parses the query string (without the leading '?'). Only `then=...` is accepted.
+fn parse_then(query: str) -> Result<Vec<ThenAction>, UrlError> {
+    let then: Vec<ThenAction> = Vec.new<ThenAction>()
+    if query.len() == 0u64 {
+        return .Ok(then)
+    }
+    let params = query.split("&")
+    let seen = false
+    for param in params {
+        if param.len() == 0u64 {
+            return .Err(url_error(.InvalidQuery, "empty query parameter (expected then=copy,save,edit,pin)"))
+        }
+        let pair = std.text.split_once(param, "=") catch {
+            _ => return .Err(url_error(.InvalidQuery, "query parameter must be key=value (got '${param}')")),
+        }
+        let qkey = pair.before.trim()
+        if qkey != "then" {
+            return .Err(url_error(.UnknownQuery, "unknown query key '${qkey}' (only 'then' is supported)"))
+        }
+        if seen {
+            return .Err(url_error(.InvalidQuery, "duplicate 'then' query key"))
+        }
+        seen = true
+        let list = pair.after.trim()
+        if list.len() == 0u64 {
+            return .Err(url_error(.InvalidQuery, "'then' needs at least one action (copy, save, edit or pin)"))
+        }
+        let items = list.split(",")
+        for item in items {
+            let name = item.trim()
+            if name.len() == 0u64 {
+                return .Err(url_error(.InvalidQuery, "empty action in the 'then' list (expected copy, save, edit or pin)"))
+            }
+            let act: ThenAction = if name == "copy" {
+                .Copy
+            } else if name == "save" {
+                .Save
+            } else if name == "edit" {
+                .Edit
+            } else if name == "pin" {
+                .Pin
+            } else {
+                return .Err(url_error(.UnknownThenAction, "unknown then action '${name}' (expected copy, save, edit or pin)"))
+            }
+            if !then.contains(act) {
+                then.push(act)
+            }
+        }
+    }
+    .Ok(then)
+}
+
+// ============================================================================
+// Test helpers (pure; used only by the test blocks below)
+// ============================================================================
+
+fn ok(url: str) -> UrlRequest {
+    match parse_url(url) {
+        .Ok(r) => r,
+        .Err(_) => {
+            assert false
+            UrlRequest { action: .Show, then: Vec.new<ThenAction>() }
+        },
+    }
+}
+
+fn err_of(url: str) -> UrlError {
+    match parse_url(url) {
+        .Err(e) => e,
+        .Ok(_) => {
+            assert false
+            UrlError { kind: .Malformed, message: "".clone() }
+        },
+    }
+}
+
+fn action_is(url: str, want: UrlAction) -> bool {
+    match parse_url(url) {
+        .Ok(r) => r.action == want,
+        .Err(_) => false,
+    }
+}
+
+fn then_is(url: str, want: [ThenAction]) -> bool {
+    match parse_url(url) {
+        .Ok(r) => {
+            if r.then.len() != want.len() {
+                return false
+            }
+            let i = 0u64
+            while i < want.len() {
+                if r.then[i] != want[i] {
+                    return false
+                }
+                i += 1u64
+            }
+            true
+        },
+        .Err(_) => false,
+    }
+}
+
+fn err_kind_is(url: str, kind: UrlErrorKind) -> bool {
+    match parse_url(url) {
+        .Err(e) => e.kind == kind,
+        .Ok(_) => false,
+    }
+}
+
+fn err_contains(url: str, kind: UrlErrorKind, part: str) -> bool {
+    match parse_url(url) {
+        .Err(e) => e.kind == kind && e.message.contains(part),
+        .Ok(_) => false,
+    }
+}
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+test "grab routes: fullscreen, area, window, scrolling, repeat, append" {
+    assert action_is("sanguine://grab/fullscreen", .GrabFullscreen)
+    assert action_is("sanguine://grab/area", .GrabArea)
+    assert action_is("sanguine://grab/window", .GrabWindow)
+    assert action_is("sanguine://grab/scrolling", .GrabScrolling)
+    assert action_is("sanguine://grab/repeat", .GrabRepeat)
+    assert action_is("sanguine://grab/append", .GrabAppend)
+    // all are reachable through the public request shape with empty then
+    let r = ok("sanguine://grab/area")
+    assert r.action == .GrabArea
+    assert r.then.len() == 0u64
+    assert r == UrlRequest { action: .GrabArea, then: Vec.new<ThenAction>() }
+}
+
+test "grab/delayed and grab/delayed=N (N = 1..=60)" {
+    assert action_is("sanguine://grab/delayed", .GrabDelayed { seconds: .None })
+    assert action_is("sanguine://grab/delayed=1", .GrabDelayed { seconds: .Some(1u32) })
+    assert action_is("sanguine://grab/delayed=3", .GrabDelayed { seconds: .Some(3u32) })
+    assert action_is("sanguine://grab/delayed=10", .GrabDelayed { seconds: .Some(10u32) })
+    assert action_is("sanguine://grab/delayed=60", .GrabDelayed { seconds: .Some(60u32) })
+    assert action_is("sanguine://grab/delayed=05", .GrabDelayed { seconds: .Some(5u32) })
+    // trailing slashes are ignored
+    assert action_is("sanguine://grab/delayed/", .GrabDelayed { seconds: .None })
+    assert action_is("sanguine://grab/delayed=7/", .GrabDelayed { seconds: .Some(7u32) })
+    // exact payload check
+    let r = ok("sanguine://grab/delayed=12")
+    match r.action {
+        .GrabDelayed { seconds } => {
+            assert seconds is .Some(v) && v == 12u32
+        },
+        _ => assert false,
+    }
+    let r2 = ok("sanguine://grab/delayed")
+    match r2.action {
+        .GrabDelayed { seconds } => assert seconds is .None,
+        _ => assert false,
+    }
+}
+
+test "grab/delayed=N rejects bad, zero, out-of-range and overflowing N" {
+    assert err_kind_is("sanguine://grab/delayed=0", .InvalidDelayed)
+    assert err_kind_is("sanguine://grab/delayed=00", .InvalidDelayed)
+    assert err_kind_is("sanguine://grab/delayed=61", .InvalidDelayed)
+    assert err_kind_is("sanguine://grab/delayed=100", .InvalidDelayed)
+    assert err_kind_is("sanguine://grab/delayed=99999999999999999999999999", .InvalidDelayed)
+    assert err_kind_is("sanguine://grab/delayed=", .InvalidDelayed)
+    assert err_kind_is("sanguine://grab/delayed=abc", .InvalidDelayed)
+    assert err_kind_is("sanguine://grab/delayed=-1", .InvalidDelayed)
+    assert err_kind_is("sanguine://grab/delayed=+5", .InvalidDelayed)
+    assert err_kind_is("sanguine://grab/delayed=1.5", .InvalidDelayed)
+    assert err_kind_is("sanguine://grab/delayed=5s", .InvalidDelayed)
+    assert err_kind_is("sanguine://grab/delayed=5%20", .InvalidDelayed)
+    assert err_contains("sanguine://grab/delayed=61", .InvalidDelayed, "between 1 and 60")
+    assert err_contains("sanguine://grab/delayed=0", .InvalidDelayed, "between 1 and 60")
+    assert err_contains("sanguine://grab/delayed=abc", .InvalidDelayed, "digits only")
+    // delayed=1/2 is an extra path segment, i.e. an unknown route, not a delay value
+    assert err_kind_is("sanguine://grab/delayed=1/2", .UnknownRoute)
+    assert err_kind_is("sanguine://grab/delayed=5/x", .UnknownRoute)
+}
+
+test "non-grab routes: ocr, show, settings, load/clipboard" {
+    assert action_is("sanguine://ocr", .Ocr)
+    assert action_is("sanguine://show", .Show)
+    assert action_is("sanguine://settings", .Settings)
+    assert action_is("sanguine://load/clipboard", .LoadClipboard)
+    // trailing slashes are allowed on bare hosts and on load/clipboard
+    assert action_is("sanguine://ocr/", .Ocr)
+    assert action_is("sanguine://show/", .Show)
+    assert action_is("sanguine://settings/", .Settings)
+    assert action_is("sanguine://load/clipboard/", .LoadClipboard)
+    let r = ok("sanguine://load/clipboard")
+    assert r == UrlRequest { action: .LoadClipboard, then: Vec.new<ThenAction>() }
+}
+
+test "case-insensitive scheme, host, route, query key and actions; whitespace trimmed" {
+    assert action_is("SANGUINE://GRAB/FULLSCREEN", .GrabFullscreen)
+    assert action_is("Sanguine://Grab/Area", .GrabArea)
+    assert action_is("sanguine://GRAB/DELAYED=9", .GrabDelayed { seconds: .Some(9u32) })
+    assert action_is("sanguine://Show", .Show)
+    assert action_is("sanguine://OCR/", .Ocr)
+    assert action_is("sanguine://Load/Clipboard", .LoadClipboard)
+    assert then_is("sanguine://grab/area?then=COPY,Save", [.Copy, .Save])
+    assert then_is("sanguine://grab/area?THEN=pin", [.Pin])
+    assert then_is("sanguine://grab/area?Then=Edit", [.Edit])
+    // leading/trailing whitespace around the URL is trimmed
+    assert action_is("  sanguine://show  ", .Show)
+    assert action_is("\tsanguine://grab/window\n", .GrabWindow)
+    assert then_is("  sanguine://grab/area?then=copy  ", [.Copy])
+}
+
+test "then actions: all four, order preserved, duplicates removed" {
+    assert then_is("sanguine://grab/fullscreen?then=copy", [.Copy])
+    assert then_is("sanguine://grab/fullscreen?then=save", [.Save])
+    assert then_is("sanguine://grab/fullscreen?then=edit", [.Edit])
+    assert then_is("sanguine://grab/fullscreen?then=pin", [.Pin])
+    assert then_is("sanguine://grab/fullscreen?then=copy,save,edit,pin", [.Copy, .Save, .Edit, .Pin])
+    assert then_is("sanguine://grab/fullscreen?then=pin,edit,save,copy", [.Pin, .Edit, .Save, .Copy])
+    assert then_is("sanguine://grab/fullscreen?then=save,pin", [.Save, .Pin])
+    assert then_is("sanguine://grab/fullscreen?then=copy,copy,save,copy", [.Copy, .Save])
+    assert then_is("sanguine://grab/fullscreen?then=pin,pin,pin", [.Pin])
+    assert then_is("sanguine://grab/fullscreen?then=edit,edit,copy,edit", [.Edit, .Copy])
+    // whitespace around actions is ignored
+    assert then_is("sanguine://grab/fullscreen?then= copy , save ,edit ", [.Copy, .Save, .Edit])
+    // the parsed Vec has the same contents
+    let r = ok("sanguine://grab/fullscreen?then=pin,copy,pin,save")
+    assert r.then.len() == 3u64
+    assert r.then[0u64] == .Pin
+    assert r.then[1u64] == .Copy
+    assert r.then[2u64] == .Save
+    assert r.action == .GrabFullscreen
+}
+
+test "then works on every route, and an empty query means no then actions" {
+    assert then_is("sanguine://grab/area?then=copy,save", [.Copy, .Save])
+    assert then_is("sanguine://grab/window?then=edit", [.Edit])
+    assert then_is("sanguine://grab/scrolling?then=copy,pin", [.Copy, .Pin])
+    assert then_is("sanguine://grab/delayed=5?then=save", [.Save])
+    assert then_is("sanguine://grab/delayed?then=copy", [.Copy])
+    assert then_is("sanguine://grab/repeat?then=copy", [.Copy])
+    assert then_is("sanguine://grab/append?then=pin", [.Pin])
+    assert then_is("sanguine://ocr?then=copy", [.Copy])
+    assert then_is("sanguine://show?then=edit", [.Edit])
+    assert then_is("sanguine://settings?then=pin", [.Pin])
+    assert then_is("sanguine://load/clipboard?then=save", [.Save])
+    // bare '?' is an empty query and therefore no then actions
+    let r = ok("sanguine://show?")
+    assert r.then.len() == 0u64
+    assert r.action == .Show
+}
+
+test "unknown routes, bad paths and empty routes are rejected" {
+    // empty route / missing host
+    assert err_kind_is("sanguine://", .EmptyRoute)
+    assert err_kind_is("sanguine://?then=copy", .EmptyRoute)
+    assert err_kind_is("sanguine:///", .EmptyRoute)
+    assert err_kind_is("sanguine:///ocr", .EmptyRoute)
+    assert err_contains("sanguine://", .EmptyRoute, "missing route")
+    // unknown host
+    assert err_kind_is("sanguine://unknown", .UnknownRoute)
+    assert err_kind_is("sanguine://grabx/area", .UnknownRoute)
+    assert err_kind_is("sanguine://grave/area", .UnknownRoute)
+    assert err_contains("sanguine://unknown", .UnknownRoute, "unknown route 'unknown'")
+    // grab with missing/unknown/extra sub-route
+    assert err_kind_is("sanguine://grab", .UnknownRoute)
+    assert err_kind_is("sanguine://grab/", .UnknownRoute)
+    assert err_kind_is("sanguine://grab/unknown", .UnknownRoute)
+    assert err_kind_is("sanguine://grab/area/extra", .UnknownRoute)
+    assert err_kind_is("sanguine://grab/scrolling/reverse", .UnknownRoute)
+    assert err_kind_is("sanguine://grab//area", .UnknownRoute)
+    assert err_kind_is("sanguine://grab/area%20", .UnknownRoute)
+    assert err_kind_is("sanguine://grab/%61rea", .UnknownRoute)
+    assert err_contains("sanguine://grab/unknown", .UnknownRoute, "unknown grab sub-route 'unknown'")
+    assert err_contains("sanguine://grab", .UnknownRoute, "grab requires one sub-route")
+    // load with missing/unknown/extra target
+    assert err_kind_is("sanguine://load", .UnknownRoute)
+    assert err_kind_is("sanguine://load/", .UnknownRoute)
+    assert err_kind_is("sanguine://load/file", .UnknownRoute)
+    assert err_kind_is("sanguine://load/clipboard/extra", .UnknownRoute)
+    assert err_contains("sanguine://load/file", .UnknownRoute, "load/clipboard")
+    // bare hosts with an unexpected sub-path
+    assert err_kind_is("sanguine://ocr/x", .UnknownRoute)
+    assert err_kind_is("sanguine://show/x", .UnknownRoute)
+    assert err_kind_is("sanguine://settings/x", .UnknownRoute)
+    assert err_contains("sanguine://ocr/x", .UnknownRoute, "takes no sub-path")
+    // route errors win over query errors (route is parsed first)
+    assert err_kind_is("sanguine://bogus?foo=bar", .UnknownRoute)
+    assert err_kind_is("sanguine://grab?then=copy", .UnknownRoute)
+}
+
+test "query errors: unknown keys, duplicates, empty and malformed params" {
+    assert err_kind_is("sanguine://grab/area?foo=bar", .UnknownQuery)
+    assert err_kind_is("sanguine://grab/area?then=copy&foo=bar", .UnknownQuery)
+    assert err_kind_is("sanguine://grab/area?foo=bar&then=copy", .UnknownQuery)
+    assert err_kind_is("sanguine://grab/area?=copy", .UnknownQuery)
+    assert err_contains("sanguine://grab/area?foo=bar", .UnknownQuery, "unknown query key 'foo'")
+    assert err_contains("sanguine://grab/area?foo=bar", .UnknownQuery, "only 'then'")
+    // duplicate then key
+    assert err_kind_is("sanguine://grab/area?then=copy&then=save", .InvalidQuery)
+    assert err_contains("sanguine://grab/area?then=copy&then=save", .InvalidQuery, "duplicate 'then'")
+    // empty then list
+    assert err_kind_is("sanguine://grab/area?then=", .InvalidQuery)
+    assert err_contains("sanguine://grab/area?then=", .InvalidQuery, "at least one action")
+    // query param without '='
+    assert err_kind_is("sanguine://grab/area?then", .InvalidQuery)
+    assert err_kind_is("sanguine://grab/area?then=copy&flag", .InvalidQuery)
+    assert err_contains("sanguine://grab/area?then", .InvalidQuery, "key=value")
+    // empty parameters / empty actions
+    assert err_kind_is("sanguine://grab/area?then=copy&", .InvalidQuery)
+    assert err_kind_is("sanguine://grab/area?&then=copy", .InvalidQuery)
+    assert err_kind_is("sanguine://grab/area?then=copy&&save", .InvalidQuery)
+    assert err_kind_is("sanguine://grab/area?then=copy,", .InvalidQuery)
+    assert err_kind_is("sanguine://grab/area?then=,copy", .InvalidQuery)
+    assert err_kind_is("sanguine://grab/area?then=copy,,save", .InvalidQuery)
+    assert err_contains("sanguine://grab/area?then=copy,", .InvalidQuery, "empty action")
+    assert err_contains("sanguine://grab/area?then=copy&", .InvalidQuery, "empty query parameter")
+}
+
+test "unknown then actions are rejected" {
+    assert err_kind_is("sanguine://grab/area?then=bogus", .UnknownThenAction)
+    assert err_kind_is("sanguine://grab/area?then=copy,bogus", .UnknownThenAction)
+    assert err_kind_is("sanguine://grab/area?then=thumbnail", .UnknownThenAction)
+    assert err_kind_is("sanguine://grab/area?then=copy,save,edit,pin,delete", .UnknownThenAction)
+    assert err_kind_is("sanguine://grab/area?then=copy+save", .UnknownThenAction)
+    assert err_kind_is("sanguine://grab/area?then=copy;save", .UnknownThenAction)
+    // percent escapes are validated but not decoded, so %63opy is not copy
+    assert err_kind_is("sanguine://grab/area?then=copy%2Csave", .UnknownThenAction)
+    assert err_kind_is("sanguine://grab/area?then=%63opy", .UnknownThenAction)
+    assert err_contains("sanguine://grab/area?then=bogus", .UnknownThenAction, "unknown then action 'bogus'")
+    assert err_contains("sanguine://grab/area?then=bogus", .UnknownThenAction, "copy, save, edit or pin")
+}
+
+test "not a sanguine URL, fragments and malformed percent escapes" {
+    assert err_kind_is("http://grab/area", .NotSanguine)
+    assert err_kind_is("https://sanguine.example/grab/area", .NotSanguine)
+    assert err_kind_is("sanguine:grab/area", .NotSanguine)
+    assert err_kind_is("sanguine:/grab/area", .NotSanguine)
+    assert err_kind_is("grab/area", .NotSanguine)
+    assert err_kind_is("", .NotSanguine)
+    assert err_kind_is("   ", .NotSanguine)
+    assert err_kind_is("xsanguine://show", .NotSanguine)
+    assert err_contains("http://grab/area", .NotSanguine, "not a sanguine:// URL")
+    // fragments are not supported, anywhere
+    assert err_kind_is("sanguine://show#frag", .Malformed)
+    assert err_kind_is("sanguine://grab/area?then=copy#frag", .Malformed)
+    assert err_kind_is("sanguine://grab/area#?then=copy", .Malformed)
+    assert err_contains("sanguine://show#frag", .Malformed, "fragments")
+    // malformed percent escapes
+    assert err_kind_is("sanguine://grab/area%", .Malformed)
+    assert err_kind_is("sanguine://grab/area%2", .Malformed)
+    assert err_kind_is("sanguine://grab/area%zz", .Malformed)
+    assert err_kind_is("sanguine://grab/area%2g", .Malformed)
+    assert err_kind_is("sanguine://grab/area?then=copy%", .Malformed)
+    assert err_kind_is("sanguine://grab/area?then=copy%2", .Malformed)
+    assert err_kind_is("sanguine://grab/area?then=copy%zz", .Malformed)
+    assert err_contains("sanguine://grab/area%zz", .Malformed, "malformed percent escape")
+    // well-formed escapes are accepted syntactically (but not decoded): %20 is a literal
+    assert err_kind_is("sanguine://grab/area%20", .UnknownRoute)
+    assert err_kind_is("sanguine://grab/area?then=copy%2Csave", .UnknownThenAction)
+}
+
+test "UrlError keeps kind and message; describe returns the message" {
+    let e = err_of("sanguine://grab/delayed=99")
+    assert e.kind == .InvalidDelayed
+    assert e.message.contains("between 1 and 60")
+    assert e.message.contains("99")
+    assert e.describe() == e.message
+    assert e.describe().len() > 0u64
+    let e2 = err_of("sanguine://bogus")
+    assert e2.kind == .UnknownRoute
+    assert e2.describe().contains("unknown route 'bogus'")
+    let e3 = err_of("nope")
+    assert e3.kind == .NotSanguine
+    assert e3.describe().contains("sanguine://")
+}
+
+test "full request examples: action plus then" {
+    let r1 = ok("sanguine://grab/area?then=copy,save,edit,pin")
+    assert r1.action == .GrabArea
+    assert then_is("sanguine://grab/area?then=copy,save,edit,pin", [.Copy, .Save, .Edit, .Pin])
+    let r2 = ok("sanguine://grab/fullscreen?then=save")
+    assert r2.action == .GrabFullscreen
+    assert then_is("sanguine://grab/fullscreen?then=save", [.Save])
+    let r3 = ok("Sanguine://Grab/Delayed=10/?then=pin,edit")
+    assert r3.action == .GrabDelayed { seconds: .Some(10u32) }
+    assert then_is("Sanguine://Grab/Delayed=10/?then=pin,edit", [.Pin, .Edit])
+    let r4 = ok("sanguine://load/clipboard/")
+    assert r4.action == .LoadClipboard
+    assert r4.then.len() == 0u64
+    let r5 = ok("sanguine://settings?then=pin")
+    assert r5.action == .Settings
+    assert r5.then.len() == 1u64 && r5.then[0u64] == .Pin
+}

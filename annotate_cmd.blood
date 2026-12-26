@@ -1,0 +1,308 @@
+namespace sanguine.cli
+
+// Headless annotation CLI: the same model/rasterizer as the GUI editor is used here.
+// Contract: docs/annotations.md + docs/cli-and-agent.md.
+
+@derive(std.Json)
+struct AnnotateTimings {
+    decode: f64
+    annotate: f64
+    encode: f64
+    total: f64
+}
+
+@derive(std.Json)
+struct AnnotateSuccess {
+    ok: bool
+    path: str
+    format: str
+    width: u32
+    height: u32
+    bytes: u64
+    ops: u64
+    timings_ms: AnnotateTimings
+}
+
+pub struct AnnotateOptions {
+    pub input: Option<str> = .None
+    pub ops: Option<str> = .None
+    pub out: Option<str> = .None
+    pub format: Option<sanguine.OutputFormat> = .None
+    pub quality: u32 = 90u32
+    pub json: bool = false
+}
+
+pub enum AnnotateOutcome {
+    Help
+    Run(AnnotateOptions)
+    Error(UsageError)
+}
+
+pub fn annotate_help() -> str {
+    "sanguine annotate - apply annotation ops JSON to an image headlessly\n\nUSAGE:\n    sanguine annotate --in <image> --ops <ops.json> --out <path> [--format png|jpeg|webp] [--quality 1-100] [--json]\n\nOPTIONS:\n    --in <image>            Input image (PNG, JPEG, WebP, GIF, BMP, QOI or PPM). Required\n    --ops <ops.json>        Annotation document (schema: docs/annotations.md). Required\n    --out <path>            Output file path. Required. Parent directory is not created\n    --format png|jpeg|webp  Output format. Default: inferred from --out, else png\n    --quality 1-100         JPEG quality (default 90; ignored for png/webp)\n    --json                  Print exactly one JSON object to stdout\n\n    --in=..., --ops=..., --out=..., --format=... and --quality=... are also accepted.\n    -h/--help prints this help and exits 0.\n\nSUCCESS JSON:\n    {\"ok\":true,\"path\":\"...\",\"format\":\"png\",\"width\":800,\"height\":600,\"bytes\":12345,\n     \"ops\":7,\"timings_ms\":{\"decode\":1.2,\"annotate\":3.4,\"encode\":5.6,\"total\":10.2}}\n\nERROR CODES:\n    usage (2), decode_failed (1), encode_failed (1), io_failed (1)\n\nEXAMPLES:\n    sanguine annotate --in shot.png --ops ops.json --out annotated.png --json\n    sanguine annotate --in shot.jpg --ops ops.json --out annotated.webp --format webp --json\n"
+}
+
+pub fn parse_annotate_args(args: [str]) -> AnnotateOutcome {
+    if has_arg(args, "--help") || has_arg(args, "-h") {
+        return .Help
+    }
+    let json_seen = has_arg(args, "--json")
+    let opts = AnnotateOptions { json: json_seen }
+    let hint = "Run 'sanguine annotate --help' for usage."
+    let i = 0u64
+    while i < args.len() {
+        let arg = args[i]
+        if arg == "--json" {
+            opts.json = true
+            i += 1u64
+            continue
+        }
+        if arg == "--in" || arg == "--ops" || arg == "--out" {
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
+                return .Error(UsageError { message: "missing value for ${arg}", hint: hint.clone(), json: json_seen })
+            }
+            let value = args[i + 1u64].clone()
+            if value.len() == 0u64 {
+                return .Error(UsageError { message: "${arg} requires a non-empty value", hint: hint.clone(), json: json_seen })
+            }
+            if arg == "--in" { opts.input = .Some(value) }
+            else if arg == "--ops" { opts.ops = .Some(value) }
+            else { opts.out = .Some(value) }
+            i += 2u64
+            continue
+        }
+        if arg == "--format" {
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
+                return .Error(UsageError { message: "missing value for --format png|jpeg|webp", hint: hint.clone(), json: json_seen })
+            }
+            let raw = args[i + 1u64].clone()
+            match parse_format_value(raw) {
+                .Some(f) => opts.format = .Some(f),
+                .None => return .Error(UsageError { message: "unsupported --format '${raw}' (expected png, jpeg or webp)", hint: hint.clone(), json: json_seen }),
+            }
+            i += 2u64
+            continue
+        }
+        if arg == "--quality" {
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
+                return .Error(UsageError { message: "missing value for --quality <1-100>", hint: hint.clone(), json: json_seen })
+            }
+            let raw = args[i + 1u64].clone()
+            match parse_quality(raw) {
+                .Some(q) => opts.quality = q,
+                .None => return .Error(UsageError { message: "--quality must be an integer between 1 and 100", hint: hint.clone(), json: json_seen }),
+            }
+            i += 2u64
+            continue
+        }
+        if arg.starts_with("--in=") || arg.starts_with("--ops=") || arg.starts_with("--out=") {
+            let is_in = arg.starts_with("--in=")
+            let is_ops = arg.starts_with("--ops=")
+            let raw = if is_in { std.text.strip_prefix(arg, "--in=") catch { _ => "" } }
+                else if is_ops { std.text.strip_prefix(arg, "--ops=") catch { _ => "" } }
+                else { std.text.strip_prefix(arg, "--out=") catch { _ => "" } }
+            if raw.len() == 0u64 {
+                return .Error(UsageError { message: "option requires a non-empty value", hint: hint.clone(), json: json_seen })
+            }
+            if is_in { opts.input = .Some(raw) }
+            else if is_ops { opts.ops = .Some(raw) }
+            else { opts.out = .Some(raw) }
+            i += 1u64
+            continue
+        }
+        if arg.starts_with("--format=") {
+            let raw = std.text.strip_prefix(arg, "--format=") catch { _ => "" }
+            match parse_format_value(raw) {
+                .Some(f) => opts.format = .Some(f),
+                .None => return .Error(UsageError { message: "unsupported --format '${raw}' (expected png, jpeg or webp)", hint: hint.clone(), json: json_seen }),
+            }
+            i += 1u64
+            continue
+        }
+        if arg.starts_with("--quality=") {
+            let raw = std.text.strip_prefix(arg, "--quality=") catch { _ => "" }
+            match parse_quality(raw) {
+                .Some(q) => opts.quality = q,
+                .None => return .Error(UsageError { message: "--quality must be an integer between 1 and 100", hint: hint.clone(), json: json_seen }),
+            }
+            i += 1u64
+            continue
+        }
+        if arg.starts_with("--") {
+            return .Error(UsageError { message: "unknown option '${arg}'", hint: hint.clone(), json: json_seen })
+        }
+        return .Error(UsageError { message: "unexpected argument '${arg}'", hint: hint.clone(), json: json_seen })
+    }
+    if opts.input is .None {
+        return .Error(UsageError { message: "missing required option --in <image>", hint: hint.clone(), json: json_seen })
+    }
+    if opts.ops is .None {
+        return .Error(UsageError { message: "missing required option --ops <ops.json>", hint: hint.clone(), json: json_seen })
+    }
+    if opts.out is .None {
+        return .Error(UsageError { message: "missing required option --out <path>", hint: hint.clone(), json: json_seen })
+    }
+    .Run(opts)
+}
+
+fn ann_elapsed_ms(start_ns: u64, end_ns: u64) -> f64 {
+    if end_ns <= start_ns { return 0.0 }
+    (end_ns - start_ns).to_f64() / 1_000_000.0
+}
+
+fn execute_annotate(opts: AnnotateOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineOs } {
+    let json = opts.json
+    let quality = opts.quality
+    let in_path = match opts.input { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --in <image>", "See 'sanguine annotate --help'.", EXIT_USAGE, json) }
+    let ops_path = match opts.ops { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --ops <ops.json>", "See 'sanguine annotate --help'.", EXIT_USAGE, json) }
+    let out_path = match opts.out { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --out <path>", "See 'sanguine annotate --help'.", EXIT_USAGE, json) }
+    let format = match opts.format { .Some(f) => f, .None => format_for_path(out_path) }
+    let fmt_name = format_name(format)
+
+    let t0 = std.perf.now_ns()
+    let input_bytes = std.sys.Fs.read(in_path) catch {
+        _ => return emit_error(CODE_IO, "failed to read input image: ${in_path}", "Check that the input path exists and is readable.", EXIT_FAILURE, json),
+    }
+    let base = match sanguine.decode_image(input_bytes) {
+        .Ok(img) => img,
+        .Err(_) => return emit_error("decode_failed", "failed to decode input image: ${in_path}", "Use a PNG, JPEG, WebP, GIF, BMP, QOI or PPM image.", EXIT_FAILURE, json),
+    }
+    let t1 = std.perf.now_ns()
+
+    let ops_text = std.sys.Fs.read_text(ops_path) catch {
+        _ => return emit_error(CODE_IO, "failed to read ops file: ${ops_path}", "Check that the ops JSON path exists and is valid UTF-8.", EXIT_FAILURE, json),
+    }
+    let doc = match sanguine.parse_doc(ops_text) {
+        .Ok(d) => d,
+        .Err(e) => return emit_error(CODE_USAGE, "invalid ops: ${e.message}", "See docs/annotations.md for the ops JSON schema.", EXIT_USAGE, json),
+    }
+    let ops_count = doc.ops.len()
+    let assets = match sanguine.load_assets(doc) {
+        .Ok(a) => a,
+        .Err(e) => return emit_error(CODE_IO, "overlay asset error: ${e.message}", "Check overlay src paths and image files.", EXIT_FAILURE, json),
+    }
+    let backdrop = doc.backdrop.clone()
+    let transformed = match sanguine.apply_canvas(doc, base.clone()) {
+        .Ok(pair) => pair,
+        .Err(e) => return emit_error(CODE_USAGE, "invalid canvas ops: ${e.message}", "See docs/annotations.md for canvas crop/rotate/resize.", EXIT_USAGE, json),
+    }
+    let base2 = transformed.0
+    let ops2 = transformed.1
+    let render_doc = sanguine.Doc { ops: ops2, backdrop, canvas: sanguine.CanvasSpec {} }
+    let rendered = sanguine.render_doc(render_doc, base2, assets)
+    let width = rendered.w
+    let height = rendered.h
+    let t2 = std.perf.now_ns()
+
+    let encoded = match sanguine.encode_image(rendered, format, quality) {
+        .Ok(b) => b,
+        .Err(_) => return emit_error(CODE_ENCODE, "failed to encode ${fmt_name} output", "Try --format png or another quality.", EXIT_FAILURE, json),
+    }
+    let byte_count = encoded.len()
+    std.sys.Fs.write(out_path, encoded) catch {
+        _ => return emit_error(CODE_IO, "failed to write output file: ${out_path}", "Check that the parent directory exists and is writable.", EXIT_FAILURE, json),
+    }
+    let t3 = std.perf.now_ns()
+    let decode_ms = ann_elapsed_ms(t0, t1)
+    let annotate_ms = ann_elapsed_ms(t1, t2)
+    let encode_ms = ann_elapsed_ms(t2, t3)
+    let total_ms = decode_ms + annotate_ms + encode_ms
+    if json {
+        let resp = AnnotateSuccess { ok: true, path: out_path.clone(), format: fmt_name, width, height, bytes: byte_count, ops: ops_count, timings_ms: AnnotateTimings { decode: decode_ms, annotate: annotate_ms, encode: encode_ms, total: total_ms } }
+        let text = std.json.encode(resp)
+        write_out("${text}\n")
+    } else {
+        write_out("sanguine: annotated ${width}x${height} ${std.text.ascii_upper_str(fmt_name)} (${ops_count} ops) -> ${out_path}\n")
+        write_out("sanguine: decode ${decode_ms} ms, annotate ${annotate_ms} ms, encode ${encode_ms} ms, total ${total_ms} ms, ${byte_count} bytes\n")
+    }
+    EXIT_OK
+}
+
+pub fn run_annotate(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineOs } {
+    match parse_annotate_args(args) {
+        .Help => {
+            write_out(annotate_help())
+            EXIT_OK
+        },
+        .Error(err) => emit_usage(err),
+        .Run(opts) => execute_annotate(opts),
+    }
+}
+
+// ---- Pure parser tests -----------------------------------------------------------
+
+fn expect_ann_run(args: [str]) -> AnnotateOptions {
+    match parse_annotate_args(args) {
+        .Run(o) => o,
+        .Help => {
+            assert false
+            AnnotateOptions {}
+        },
+        .Error(_) => {
+            assert false
+            AnnotateOptions {}
+        },
+    }
+}
+
+fn expect_ann_error(args: [str]) -> UsageError {
+    match parse_annotate_args(args) {
+        .Error(e) => e,
+        _ => {
+            assert false
+            UsageError { message: "", hint: "", json: false }
+        },
+    }
+}
+
+test "annotate args: minimal run and defaults" {
+    let o = expect_ann_run(["--in", "/tmp/a.png", "--ops", "/tmp/ops.json", "--out", "/tmp/out.png"])
+    assert o.json == false
+    assert o.quality == 90u32
+    assert o.format is .None
+    match o.input {
+        .Some(p) => assert p == "/tmp/a.png",
+        .None => assert false,
+    }
+    match o.ops {
+        .Some(p) => assert p == "/tmp/ops.json",
+        .None => assert false,
+    }
+    match o.out {
+        .Some(p) => assert p == "/tmp/out.png",
+        .None => assert false,
+    }
+}
+
+test "annotate args: equals forms, format, quality, json and help" {
+    let o = expect_ann_run(["--in=/tmp/a.png", "--ops=/tmp/o.json", "--out=/tmp/x.webp", "--format=webp", "--quality=75", "--json"])
+    assert o.json && o.quality == 75u32
+    match o.format {
+        .Some(f) => assert f == sanguine.OutputFormat.Webp,
+        .None => assert false,
+    }
+    assert parse_annotate_args(["--help"]) is .Help
+    assert parse_annotate_args(["--in", "/tmp/a.png", "-h"]) is .Help
+    assert parse_annotate_args(["--bogus", "--help"]) is .Help
+}
+
+test "annotate args: usage errors carry json intent" {
+    let e1 = expect_ann_error(["--ops", "/tmp/o.json", "--out", "/tmp/x.png", "--json"])
+    assert e1.json && e1.message.contains("--in")
+    let e2 = expect_ann_error(["--in", "/tmp/a.png", "--out", "/tmp/x.png", "--json"])
+    assert e2.json && e2.message.contains("--ops")
+    let e3 = expect_ann_error(["--in", "/tmp/a.png", "--ops", "/tmp/o.json", "--json"])
+    assert e3.json && e3.message.contains("--out")
+    let e4 = expect_ann_error(["--in", "/tmp/a.png", "--ops", "/tmp/o.json", "--out", "/tmp/x.png", "--format", "gif", "--json"])
+    assert e4.json && e4.message.contains("unsupported --format")
+    let e5 = expect_ann_error(["--in", "/tmp/a.png", "--ops", "/tmp/o.json", "--out", "/tmp/x.png", "--quality", "101"])
+    assert e5.message.contains("--quality")
+    let e6 = expect_ann_error(["--in", "--ops", "/tmp/o.json", "--out", "/tmp/x.png"])
+    assert e6.message.contains("--in")
+    let e7 = expect_ann_error(["--in", "/tmp/a.png", "--ops", "/tmp/o.json", "--out", "/tmp/x.png", "--wat"])
+    assert e7.message.contains("unknown option")
+    let e8 = expect_ann_error(["--in", "/tmp/a.png", "--ops", "/tmp/o.json", "--out", "/tmp/x.png", "--format=jpg", "--json"])
+    assert e8.json && e8.message.contains("unsupported --format")
+    let e9 = expect_ann_error(["--in=/tmp/a.png", "--ops=/tmp/o.json", "--out=", "--json"])
+    assert e9.message.contains("non-empty")
+}

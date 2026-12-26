@@ -195,7 +195,7 @@ pub fn parse_capture_args(args: [str]) -> ParseOutcome {
     .Run(opts)
 }
 
-fn parse_quality(raw: str) -> Option<u32> {
+pub fn parse_quality(raw: str) -> Option<u32> {
     let q = std.num.parse_u64(raw) catch { _ => return .None }
     if q < 1u64 || q > 100u64 {
         return .None
@@ -249,7 +249,7 @@ fn elapsed_ms(start_ns: u64, end_ns: u64) -> f64 {
     (end_ns - start_ns).to_f64() / 1_000_000.0
 }
 
-fn emit_error(code: str, message: str, hint: str, exit_code: u8, json: bool) -> u8 needs { std.sys.Stdio } {
+pub fn emit_error(code: str, message: str, hint: str, exit_code: u8, json: bool) -> u8 needs { std.sys.Stdio } {
     if json {
         let resp = ErrorResponse { ok: false, error: ErrorBody { code: code.clone(), message: message.clone(), hint: hint.clone() } }
         let text = std.json.encode(resp)
@@ -295,7 +295,7 @@ fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs
     let capture_ms = elapsed_ms(cap_start, cap_end)
     let width = shot.width
     let height = shot.height
-    let encoded = match sanguine.encode_rgba(shot.rgba, width, height, format, quality) {
+    let encoded = match sanguine.encode_image(sanguine.shot_to_image(shot), format, quality) {
         .Ok(bytes) => bytes,
         .Err(_) => return emit_error(CODE_ENCODE, "failed to encode ${fmt_name} output", "Retry with --format png; if the problem persists, report the captured resolution.", EXIT_FAILURE, json),
     }

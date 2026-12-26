@@ -133,11 +133,11 @@ pub fn bench_png_decode_area(mut b: std.perf.Bencher) -> u64 {
     acc
 }
 
-// --- M1: raw RGBA -> pkg/image bridge and encode-from-capture stage -------------------
-// The screen capture helper returns RGBA8. pkg/image 0.1.0 exposes no public raw-RGBA
-// Image constructor, so the shared core bridges through P6 PPM in Blood
-// (`sanguine.rgba_to_ppm`) before calling pkg/image encoders. These benchmarks isolate
-// that bridge and the whole raw-RGBA -> encoded-bytes stage without needing TCC.
+// --- Raw RGBA -> encoded bytes (capture encode stage) --------------------------------
+// The screen capture helper returns RGBA8. v1.0 constructs image.Image directly from
+// that buffer (M6 removed the M1 PPM bridge). These benchmarks measure the shared
+// raw-RGBA -> encoded-bytes stage without needing TCC; each iteration includes a copy
+// of the source buffer, matching callers that must keep the capture resident.
 
 fn synthetic_rgba(w: u32, h: u32) -> Vec<u8> {
     let ww = w.to_u64()
@@ -153,16 +153,6 @@ fn synthetic_rgba(w: u32, h: u32) -> Vec<u8> {
         }
     }
     px
-}
-
-pub fn bench_rgba_to_ppm_screen(mut b: std.perf.Bencher) -> u64 {
-    let rgba = synthetic_rgba(3420u32, 2214u32)
-    let acc: u64 = 0
-    while b.step() {
-        let ppm = rgba_to_ppm(rgba, 3420u32, 2214u32)
-        acc = acc.wrapping_add(ppm.len() ^ 0x5a17u64)
-    }
-    acc
 }
 
 pub fn bench_encode_rgba_png_screen(mut b: std.perf.Bencher) -> u64 {

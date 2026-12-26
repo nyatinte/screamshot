@@ -1,0 +1,787 @@
+namespace sanguine
+
+/// Annotation tool kinds supported by the v1.0 editor and `sanguine annotate`.
+@derive(Copy, Eq, Show)
+pub enum OpKind {
+    Rect
+    Ellipse
+    Line
+    Arrow
+    Text
+    Highlight
+    Freehand
+    Spotlight
+    Blur
+    Pixelate
+    Ruler
+    Picker
+    Magnifier
+    Overlay
+}
+
+@derive(Copy, Eq, Show)
+pub enum BackdropMode {
+    Solid
+    Gradient
+}
+
+/// Callout / backdrop configuration. Coordinates in ops stay in source-image pixels;
+/// the backdrop adds a margin around the base when rendering.
+pub struct Backdrop {
+    pub enabled: bool = false
+    pub mode: BackdropMode = .Gradient
+    pub color: str = "#111827"
+    pub color2: str = "#312e81"
+    pub margin: u32 = 24u32
+    pub radius: u32 = 12u32
+    pub shadow: bool = true
+}
+
+/// Canvas transforms applied before annotation rendering (CLI `annotate` only; the GUI
+/// applies them to its base image and ops immediately).
+pub struct CanvasSpec {
+    pub crop: Option<(f64, f64, f64, f64)> = .None
+    pub rotate: i32 = 0i32
+    pub resize: Option<(u32, u32)> = .None
+}
+
+@derive(Copy, Eq, Show)
+pub struct Pt {
+    pub x: f64
+    pub y: f64
+}
+
+/// Non-destructive annotation layer. One flat shape for every tool keeps selection,
+/// movement, resizing and property editing uniform in the GUI. Box tools use (x,y,w,h);
+/// line/arrow/ruler use (x,y) as the start and (w,h) as the signed delta; freehand uses
+/// `points`. All coordinates are source-image pixels.
+pub struct AnnOp {
+    pub kind: OpKind = .Rect
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub w: f64 = 0.0
+    pub h: f64 = 0.0
+    pub color: str = "#ff3b30"
+    pub fill: str = ""
+    pub width: f64 = 4.0
+    pub opacity: f64 = 1.0
+    pub text: str = ""
+    pub font_size: f64 = 40.0
+    pub points: Vec<Pt> = []
+    pub radius: f64 = 12.0
+    pub block: f64 = 12.0
+    pub zoom: f64 = 2.0
+    pub src: str = ""
+    pub src_x: f64 = 0.0
+    pub src_y: f64 = 0.0
+}
+
+pub struct Doc {
+    pub ops: Vec<AnnOp> = []
+    pub backdrop: Backdrop = Backdrop {}
+    pub canvas: CanvasSpec = CanvasSpec {}
+}
+
+/// Error returned by ops JSON parsing / validation. `message` is shown by the CLI.
+@derive(Show)
+pub struct OpsError {
+    pub message: str
+}
+
+// ---- JSON input shapes (permissive structs; unknown keys are ignored by std.json) ----
+
+@derive(std.Json)
+struct RawOp {
+    op: str = ""
+    x: Option<f64> = .None
+    y: Option<f64> = .None
+    w: Option<f64> = .None
+    h: Option<f64> = .None
+    x1: Option<f64> = .None
+    y1: Option<f64> = .None
+    x2: Option<f64> = .None
+    y2: Option<f64> = .None
+    color: Option<str> = .None
+    fill: Option<str> = .None
+    width: Option<f64> = .None
+    opacity: Option<f64> = .None
+    text: Option<str> = .None
+    size: Option<f64> = .None
+    points: Option<Vec<Vec<f64>>> = .None
+    radius: Option<f64> = .None
+    block: Option<f64> = .None
+    zoom: Option<f64> = .None
+    src: Option<str> = .None
+    src_x: Option<f64> = .None
+    src_y: Option<f64> = .None
+}
+
+@derive(std.Json)
+struct RawBackdrop {
+    enabled: Option<bool> = .None
+    mode: Option<str> = .None
+    color: Option<str> = .None
+    color2: Option<str> = .None
+    margin: Option<u32> = .None
+    radius: Option<u32> = .None
+    shadow: Option<bool> = .None
+}
+
+@derive(std.Json)
+struct RawCanvas {
+    crop: Option<Vec<f64>> = .None
+    rotate: Option<i64> = .None
+    resize: Option<Vec<f64>> = .None
+}
+
+@derive(std.Json)
+struct RawDoc {
+    ops: Vec<RawOp> = []
+    backdrop: Option<RawBackdrop> = .None
+    canvas: Option<RawCanvas> = .None
+}
+
+// ---- Colour helpers (0xRRGGBBAA) -------------------------------------------------
+
+fn hex_digit(b: u8) -> Option<u32> {
+    if b >= '0' && b <= '9' {
+        return .Some((b - '0').to_u32())
+    }
+    if b >= 'a' && b <= 'f' {
+        return .Some((b - 'a' + 10u8).to_u32())
+    }
+    if b >= 'A' && b <= 'F' {
+        return .Some((b - 'A' + 10u8).to_u32())
+    }
+    .None
+}
+
+fn byte_at(s: str, i: u64) -> u8 {
+    std.text.byte(s, i)
+}
+
+/// Parses `#rgb`, `#rrggbb` or `#rrggbbaa` into 0xRRGGBBAA.
+pub fn parse_color(text: str) -> Option<u32> {
+    if text.len() == 0u64 || byte_at(text, 0u64) != '#' {
+        return .None
+    }
+    let n = text.len() - 1u64
+    if n == 3u64 {
+        let r = hex_digit(byte_at(text, 1u64)) ?? return .None
+        let g = hex_digit(byte_at(text, 2u64)) ?? return .None
+        let b = hex_digit(byte_at(text, 3u64)) ?? return .None
+        return .Some(((r * 17u32) << 24u32) | ((g * 17u32) << 16u32) | ((b * 17u32) << 8u32) | 0xffu32)
+    }
+    if n == 6u64 || n == 8u64 {
+        let r1 = hex_digit(byte_at(text, 1u64)) ?? return .None
+        let r2 = hex_digit(byte_at(text, 2u64)) ?? return .None
+        let g1 = hex_digit(byte_at(text, 3u64)) ?? return .None
+        let g2 = hex_digit(byte_at(text, 4u64)) ?? return .None
+        let b1 = hex_digit(byte_at(text, 5u64)) ?? return .None
+        let b2 = hex_digit(byte_at(text, 6u64)) ?? return .None
+        let a: u32 = 255u32
+        if n == 8u64 {
+            let a1 = hex_digit(byte_at(text, 7u64)) ?? return .None
+            let a2 = hex_digit(byte_at(text, 8u64)) ?? return .None
+            a = (a1 << 4u32) | a2
+        }
+        let rv = (r1 << 4u32) | r2
+        let gv = (g1 << 4u32) | g2
+        let bv = (b1 << 4u32) | b2
+        return .Some((rv << 24u32) | (gv << 16u32) | (bv << 8u32) | a)
+    }
+    .None
+}
+
+/// Formats 0xRRGGBBAA as `#rrggbb` (or `#rrggbbaa` when `with_alpha`).
+pub fn format_color(rgba: u32, with_alpha: bool) -> str {
+    let hex = "0123456789abcdef"
+    let out = std.bytes.Bytes.with_capacity(12u64)
+    out.push_byte('#')
+    let shifts: [u32; 4] = [24u32, 16u32, 8u32, 0u32]
+    let count: u64 = if with_alpha { 4u64 } else { 3u64 }
+    let i: u64 = 0u64
+    while i < count {
+        let v = (rgba >> shifts[i]) & 0xffu32
+        let hi = (v >> 4u32) & 0xfu32
+        let lo = v & 0xfu32
+        out.push_byte(std.text.byte(hex, hi.to_u64()))
+        out.push_byte(std.text.byte(hex, lo.to_u64()))
+        i += 1u64
+    }
+    std.bytes.Bytes.into_str(move out) ?? "#000000"
+}
+
+pub fn with_alpha(rgba: u32, alpha: u8) -> u32 {
+    (rgba & 0xffffff00u32) | alpha.to_u32()
+}
+
+pub fn color_channels(rgba: u32) -> (u8, u8, u8, u8) {
+    (
+        ((rgba >> 24u32) & 0xffu32).to_u8(),
+        ((rgba >> 16u32) & 0xffu32).to_u8(),
+        ((rgba >> 8u32) & 0xffu32).to_u8(),
+        (rgba & 0xffu32).to_u8(),
+    )
+}
+
+// ---- Field helpers ---------------------------------------------------------------
+
+fn opt_f(v: Option<f64>, fallback: f64) -> f64 {
+    match v {
+        .Some(x) => x
+        .None => fallback
+    }
+}
+
+fn opt_str(v: Option<str>, fallback: str) -> str {
+    match v {
+        .Some(s) => s.clone()
+        .None => fallback.clone()
+    }
+}
+
+fn op_error(message: str) -> OpsError {
+    OpsError { message: message.clone() }
+}
+
+fn kind_from_name(name: str) -> Option<OpKind> {
+    match name {
+        "rect" => .Some(.Rect)
+        "ellipse" => .Some(.Ellipse)
+        "line" => .Some(.Line)
+        "arrow" => .Some(.Arrow)
+        "text" => .Some(.Text)
+        "highlight" | "highlighter" => .Some(.Highlight)
+        "freehand" => .Some(.Freehand)
+        "spotlight" => .Some(.Spotlight)
+        "blur" => .Some(.Blur)
+        "pixelate" => .Some(.Pixelate)
+        "ruler" => .Some(.Ruler)
+        "picker" => .Some(.Picker)
+        "magnifier" => .Some(.Magnifier)
+        "overlay" | "image" => .Some(.Overlay)
+        _ => .None,
+    }
+}
+
+pub fn kind_name(kind: OpKind) -> str {
+    match kind {
+        .Rect => "rect",
+        .Ellipse => "ellipse",
+        .Line => "line",
+        .Arrow => "arrow",
+        .Text => "text",
+        .Highlight => "highlight",
+        .Freehand => "freehand",
+        .Spotlight => "spotlight",
+        .Blur => "blur",
+        .Pixelate => "pixelate",
+        .Ruler => "ruler",
+        .Picker => "picker",
+        .Magnifier => "magnifier",
+        .Overlay => "overlay",
+    }
+}
+
+fn validate_color(text: str, field: str, index: u64) -> Result<(), OpsError> {
+    if parse_color(text) is .None {
+        return .Err(op_error("op ${index}: invalid ${field} colour '${text}' (use #rgb, #rrggbb or #rrggbbaa)"))
+    }
+    .Ok(())
+}
+
+fn parse_pt(v: Vec<f64>) -> Option<Pt> {
+    if v.len() != 2u64 {
+        return .None
+    }
+    .Some(Pt { x: v[0u64], y: v[1u64] })
+}
+
+fn is_box_kind(kind: OpKind) -> bool {
+    match kind {
+        .Rect | .Ellipse | .Highlight | .Spotlight | .Blur | .Pixelate | .Magnifier | .Overlay => true,
+        _ => false,
+    }
+}
+
+fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
+    let name = raw.op.clone()
+    let kind = match kind_from_name(name) {
+        .Some(k) => k
+        .None => return .Err(op_error("op ${index}: unknown op '${name}'")),
+    }
+    let op = AnnOp { kind }
+    match kind {
+        .Rect | .Ellipse => {
+            if raw.x is .None || raw.y is .None || raw.w is .None || raw.h is .None {
+                return .Err(op_error("op ${index} (${name}): x, y, w and h are required"))
+            }
+            op.x = opt_f(raw.x, 0.0)
+            op.y = opt_f(raw.y, 0.0)
+            op.w = opt_f(raw.w, 0.0)
+            op.h = opt_f(raw.h, 0.0)
+            op.color = opt_str(raw.color, "#ff3b30")
+            op.fill = opt_str(raw.fill, "")
+            op.width = opt_f(raw.width, 4.0)
+            op.opacity = opt_f(raw.opacity, 1.0)
+        },
+        .Highlight => {
+            if raw.x is .None || raw.y is .None || raw.w is .None || raw.h is .None {
+                return .Err(op_error("op ${index} (highlight): x, y, w and h are required"))
+            }
+            op.x = opt_f(raw.x, 0.0)
+            op.y = opt_f(raw.y, 0.0)
+            op.w = opt_f(raw.w, 0.0)
+            op.h = opt_f(raw.h, 0.0)
+            op.color = opt_str(raw.color, "#ffeb3b")
+            op.opacity = opt_f(raw.opacity, 0.4)
+            op.width = 0.0
+        },
+        .Spotlight => {
+            if raw.x is .None || raw.y is .None || raw.w is .None || raw.h is .None {
+                return .Err(op_error("op ${index} (spotlight): x, y, w and h are required"))
+            }
+            op.x = opt_f(raw.x, 0.0)
+            op.y = opt_f(raw.y, 0.0)
+            op.w = opt_f(raw.w, 0.0)
+            op.h = opt_f(raw.h, 0.0)
+            op.color = opt_str(raw.color, "#000000")
+            op.opacity = opt_f(raw.opacity, 0.55)
+        },
+        .Blur | .Pixelate => {
+            if raw.x is .None || raw.y is .None || raw.w is .None || raw.h is .None {
+                return .Err(op_error("op ${index} (${name}): x, y, w and h are required"))
+            }
+            op.x = opt_f(raw.x, 0.0)
+            op.y = opt_f(raw.y, 0.0)
+            op.w = opt_f(raw.w, 0.0)
+            op.h = opt_f(raw.h, 0.0)
+            if kind is .Blur {
+                op.radius = opt_f(raw.radius, 12.0)
+            } else {
+                op.block = opt_f(raw.block, 12.0)
+            }
+        },
+        .Line | .Arrow | .Ruler => {
+            if raw.x1 is .None || raw.y1 is .None || raw.x2 is .None || raw.y2 is .None {
+                return .Err(op_error("op ${index} (${name}): x1, y1, x2 and y2 are required"))
+            }
+            let x1 = opt_f(raw.x1, 0.0)
+            let y1 = opt_f(raw.y1, 0.0)
+            let x2 = opt_f(raw.x2, 0.0)
+            let y2 = opt_f(raw.y2, 0.0)
+            op.x = x1
+            op.y = y1
+            op.w = x2 - x1
+            op.h = y2 - y1
+            op.color = opt_str(raw.color, "#ff3b30")
+            op.width = opt_f(raw.width, 4.0)
+            op.opacity = opt_f(raw.opacity, 1.0)
+            if kind is .Ruler {
+                op.font_size = opt_f(raw.size, 32.0)
+            }
+        },
+        .Text => {
+            if raw.x is .None || raw.y is .None {
+                return .Err(op_error("op ${index} (text): x and y are required"))
+            }
+            op.x = opt_f(raw.x, 0.0)
+            op.y = opt_f(raw.y, 0.0)
+            op.text = opt_str(raw.text, "")
+            if op.text.len() == 0u64 {
+                return .Err(op_error("op ${index} (text): non-empty text is required"))
+            }
+            op.color = opt_str(raw.color, "#ff3b30")
+            op.font_size = opt_f(raw.size, 40.0)
+            op.opacity = opt_f(raw.opacity, 1.0)
+            op.width = 0.0
+        },
+        .Freehand => {
+            let raw_pts = match raw.points {
+                .Some(p) => p
+                .None => return .Err(op_error("op ${index} (freehand): points is required")),
+            }
+            if raw_pts.len() < 2u64 {
+                return .Err(op_error("op ${index} (freehand): at least two points are required"))
+            }
+            let pts: Vec<Pt> = []
+            for rp in raw_pts {
+                match parse_pt(rp) {
+                    .Some(p) => pts.push(p)
+                    .None => return .Err(op_error("op ${index} (freehand): each point must be [x, y]")),
+                }
+            }
+            op.points = move pts
+            op.color = opt_str(raw.color, "#ff3b30")
+            op.width = opt_f(raw.width, 4.0)
+            op.opacity = opt_f(raw.opacity, 1.0)
+        },
+        .Picker => {
+            if raw.x is .None || raw.y is .None {
+                return .Err(op_error("op ${index} (picker): x and y are required"))
+            }
+            op.x = opt_f(raw.x, 0.0)
+            op.y = opt_f(raw.y, 0.0)
+        },
+        .Magnifier => {
+            if raw.x is .None || raw.y is .None || raw.w is .None || raw.h is .None {
+                return .Err(op_error("op ${index} (magnifier): x, y, w and h are required"))
+            }
+            op.x = opt_f(raw.x, 0.0)
+            op.y = opt_f(raw.y, 0.0)
+            op.w = opt_f(raw.w, 0.0)
+            op.h = opt_f(raw.h, 0.0)
+            op.zoom = opt_f(raw.zoom, 2.0)
+            op.src_x = opt_f(raw.src_x, op.x)
+            op.src_y = opt_f(raw.src_y, op.y)
+            op.color = opt_str(raw.color, "#ff3b30")
+            op.width = opt_f(raw.width, 3.0)
+            op.opacity = opt_f(raw.opacity, 1.0)
+        },
+        .Overlay => {
+            if raw.x is .None || raw.y is .None || raw.w is .None || raw.h is .None {
+                return .Err(op_error("op ${index} (overlay): x, y, w and h are required"))
+            }
+            op.x = opt_f(raw.x, 0.0)
+            op.y = opt_f(raw.y, 0.0)
+            op.w = opt_f(raw.w, 0.0)
+            op.h = opt_f(raw.h, 0.0)
+            op.src = opt_str(raw.src, "")
+            op.opacity = opt_f(raw.opacity, 1.0)
+        },
+    }
+    // Common validation / normalisation.
+    if op.font_size <= 0.0 || op.font_size > 4096.0 {
+        return .Err(op_error("op ${index} (${name}): size must be in (0, 4096]"))
+    }
+    if op.width < 0.0 || op.width > 1024.0 {
+        return .Err(op_error("op ${index} (${name}): width must be in [0, 1024]"))
+    }
+    if op.opacity < 0.0 || op.opacity > 1.0 {
+        return .Err(op_error("op ${index} (${name}): opacity must be in [0, 1]"))
+    }
+    if op.zoom < 1.0 || op.zoom > 16.0 {
+        return .Err(op_error("op ${index} (${name}): zoom must be in [1, 16]"))
+    }
+    if is_box_kind(kind) {
+        if op.w < 0.0 { op.x += op.w; op.w = -op.w }
+        if op.h < 0.0 { op.y += op.h; op.h = -op.h }
+        if op.w <= 0.0 || op.h <= 0.0 {
+            return .Err(op_error("op ${index} (${name}): w and h must be positive"))
+        }
+    }
+    if kind is .Blur {
+        if op.radius < 1.0 || op.radius > 256.0 {
+            return .Err(op_error("op ${index} (blur): radius must be in [1, 256]"))
+        }
+    }
+    if kind is .Pixelate {
+        if op.block < 2.0 || op.block > 512.0 {
+            return .Err(op_error("op ${index} (pixelate): block must be in [2, 512]"))
+        }
+    }
+    match validate_color(op.color, "color", index) {
+        .Ok(()) => ()
+        .Err(e) => return .Err(e),
+    }
+    if op.fill.len() > 0u64 {
+        match validate_color(op.fill, "fill", index) {
+            .Ok(()) => ()
+            .Err(e) => return .Err(e),
+        }
+    }
+    if kind is .Text {
+        // Approximate bounds for hit-testing/property UI; the rasterizer uses the real
+        // CoreText glyph metrics. The GUI refreshes these after text metrics are known.
+        let lines = op.text.split("\n")
+        let max_len = 0u64
+        for line in lines {
+            if line.len() > max_len { max_len = line.len() }
+        }
+        op.w = (max_len.to_f64() * op.font_size * 0.60f64).max(op.font_size)
+        op.h = (lines.len().to_f64() * op.font_size * 1.30f64).max(op.font_size)
+    }
+    .Ok(op)
+}
+
+fn parse_backdrop(raw: Option<RawBackdrop>) -> Result<Backdrop, OpsError> {
+    let bd = Backdrop {}
+    match raw {
+        .None => return .Ok(bd),
+        .Some(r) => {
+            bd.enabled = match r.enabled { .Some(v) => v, .None => false }
+            match r.mode {
+                .None => ()
+                .Some(m) => {
+                    let low = std.text.ascii_lower_str(m)
+                    if low == "solid" { bd.mode = .Solid }
+                    else if low == "gradient" { bd.mode = .Gradient }
+                    else { return .Err(op_error("backdrop.mode must be 'solid' or 'gradient'")) }
+                },
+            }
+            if r.color is .Some(c) { bd.color = c.clone() }
+            if r.color2 is .Some(c) { bd.color2 = c.clone() }
+            if r.margin is .Some(v) { bd.margin = v }
+            if r.radius is .Some(v) { bd.radius = v }
+            if r.shadow is .Some(v) { bd.shadow = v }
+            if bd.margin > 1024u32 { return .Err(op_error("backdrop.margin must be <= 1024")) }
+            if bd.radius > 1024u32 { return .Err(op_error("backdrop.radius must be <= 1024")) }
+            validate_color(bd.color, "backdrop.color", 9999u64)?
+            if bd.mode is .Gradient {
+                validate_color(bd.color2, "backdrop.color2", 9999u64)?
+            }
+        },
+    }
+    .Ok(bd)
+}
+
+fn parse_canvas(raw: Option<RawCanvas>) -> Result<CanvasSpec, OpsError> {
+    let cs = CanvasSpec {}
+    match raw {
+        .None => return .Ok(cs),
+        .Some(r) => {
+            if r.crop is .Some(c) {
+                if c.len() != 4u64 { return .Err(op_error("canvas.crop must be [x, y, w, h]")) }
+                cs.crop = .Some((c[0u64], c[1u64], c[2u64], c[3u64]))
+            }
+            if r.rotate is .Some(deg) {
+                if deg != 0i64 && deg != 90i64 && deg != -90i64 && deg != 270i64 {
+                    return .Err(op_error("canvas.rotate must be 0, 90, -90 or 270"))
+                }
+                cs.rotate = deg.to_i32()
+            }
+            if r.resize is .Some(dim) {
+                if dim.len() != 2u64 { return .Err(op_error("canvas.resize must be [w, h]")) }
+                let w = dim[0u64]
+                let h = dim[1u64]
+                if w < 1.0 || h < 1.0 || w > 16384.0 || h > 16384.0 {
+                    return .Err(op_error("canvas.resize dimensions must be in [1, 16384]"))
+                }
+                cs.resize = .Some((w.to_u32(), h.to_u32()))
+            }
+        },
+    }
+    .Ok(cs)
+}
+
+/// Parses an ops JSON document. Unknown `op` names and invalid fields are errors (the
+/// CLI maps them to exit 2 / error.code "usage").
+pub fn parse_doc(json: str) -> Result<Doc, OpsError> {
+    let raw = std.json.decode<RawDoc>(json) catch { _ => return .Err(op_error("invalid ops JSON")) }
+    if raw.ops.len() > 512u64 {
+        return .Err(op_error("too many ops (max 512)"))
+    }
+    let backdrop = match parse_backdrop(raw.backdrop) {
+        .Ok(b) => b
+        .Err(e) => return .Err(e),
+    }
+    let canvas = match parse_canvas(raw.canvas) {
+        .Ok(c) => c
+        .Err(e) => return .Err(e),
+    }
+    let ops: Vec<AnnOp> = []
+    let i: u64 = 0u64
+    for ro in raw.ops {
+        match parse_op(ro, i) {
+            .Ok(op) => ops.push(op)
+            .Err(e) => return .Err(e),
+        }
+        i += 1u64
+    }
+    .Ok(Doc { ops: move ops, backdrop, canvas })
+}
+
+// ---- Geometry helpers ------------------------------------------------------------
+
+/// Returns (x, y, w, h) of the op's bounding box in source pixels. Line-like ops use
+/// their start/delta; freehand uses the point extent; text uses its estimated/measured box.
+pub fn bounds(op: AnnOp) -> (f64, f64, f64, f64) {
+    if op.kind is .Freehand {
+        if op.points.len() == 0u64 {
+            return (op.x, op.y, 0.0, 0.0)
+        }
+        let minx = op.points[0u64].x
+        let maxx = minx
+        let miny = op.points[0u64].y
+        let maxy = miny
+        for p in op.points {
+            if p.x < minx { minx = p.x }
+            if p.x > maxx { maxx = p.x }
+            if p.y < miny { miny = p.y }
+            if p.y > maxy { maxy = p.y }
+        }
+        return (minx, miny, maxx - minx, maxy - miny)
+    }
+    if op.kind is .Line || op.kind is .Arrow || op.kind is .Ruler {
+        let x = op.x.min(op.x + op.w)
+        let y = op.y.min(op.y + op.h)
+        return (x, y, op.w.abs(), op.h.abs())
+    }
+    if op.kind is .Picker {
+        return (op.x, op.y, 0.0, 0.0)
+    }
+    (op.x, op.y, op.w, op.h)
+}
+
+pub fn translate(op: AnnOp, dx: f64, dy: f64) -> AnnOp {
+    let out = op.clone()
+    out.x += dx
+    out.y += dy
+    if out.kind is .Freehand {
+        for p in mut out.points {
+            p.x += dx
+            p.y += dy
+        }
+    }
+    if out.kind is .Magnifier {
+        out.src_x += dx
+        out.src_y += dy
+    }
+    out
+}
+
+pub fn scale_by(op: AnnOp, sx: f64, sy: f64) -> AnnOp {
+    let out = op.clone()
+    let s = (sx + sy) * 0.5f64
+    out.x *= sx
+    out.y *= sy
+    if out.kind is .Freehand {
+        for p in mut out.points {
+            p.x *= sx
+            p.y *= sy
+        }
+    } else {
+        out.w *= sx
+        out.h *= sy
+    }
+    if out.kind is .Magnifier {
+        out.src_x *= sx
+        out.src_y *= sy
+    }
+    if out.kind is .Text || out.kind is .Ruler {
+        out.font_size *= s
+    }
+    if out.kind is .Blur {
+        out.radius *= s
+    }
+    if out.kind is .Pixelate {
+        out.block *= s
+    }
+    out.width *= s
+    out
+}
+
+/// Applies a translation to every op, returning a new Vec (input stays available for undo).
+pub fn translate_ops(ops: Vec<AnnOp>, dx: f64, dy: f64) -> Vec<AnnOp> {
+    let out: Vec<AnnOp> = []
+    for op in ops {
+        out.push(translate(op, dx, dy))
+    }
+    out
+}
+
+/// Applies a scale to every op, returning a new Vec.
+pub fn scale_ops(ops: Vec<AnnOp>, sx: f64, sy: f64) -> Vec<AnnOp> {
+    let out: Vec<AnnOp> = []
+    for op in ops {
+        out.push(scale_by(op, sx, sy))
+    }
+    out
+}
+
+/// Rotates annotation geometry clockwise 90 degrees in an image of height `frame_h`.
+/// Text stays upright at its rotated anchor (glyph rotation is out of scope for v1.0).
+pub fn rotate_ops_cw(ops: Vec<AnnOp>, frame_h: f64) -> Vec<AnnOp> {
+    let out: Vec<AnnOp> = []
+    for op in ops {
+        out.push(rotate_op_cw(op, frame_h))
+    }
+    out
+}
+
+fn rotate_op_cw(op: AnnOp, frame_h: f64) -> AnnOp {
+    let n = op.clone()
+    if n.kind is .Freehand {
+        for p in mut n.points {
+            let old_x = p.x
+            let old_y = p.y
+            p.x = frame_h - old_y
+            p.y = old_x
+        }
+        return n
+    }
+    if n.kind is .Line || n.kind is .Arrow || n.kind is .Ruler {
+        let sx = n.x
+        let sy = n.y
+        let ex = n.x + n.w
+        let ey = n.y + n.h
+        n.x = frame_h - sy
+        n.y = sx
+        n.w = -(ey - sy)
+        n.h = ex - sx
+        return n
+    }
+    let old_x = n.x
+    let old_y = n.y
+    let old_w = n.w
+    let old_h = n.h
+    n.x = frame_h - (old_y + old_h)
+    n.y = old_x
+    n.w = old_h
+    n.h = old_w
+    n
+}
+
+/// Rotates annotation geometry counterclockwise 90 degrees in an image of width `frame_w`.
+pub fn rotate_ops_ccw(ops: Vec<AnnOp>, frame_w: f64) -> Vec<AnnOp> {
+    let out: Vec<AnnOp> = []
+    for op in ops {
+        out.push(rotate_op_ccw(op, frame_w))
+    }
+    out
+}
+
+fn rotate_op_ccw(op: AnnOp, frame_w: f64) -> AnnOp {
+    let n = op.clone()
+    if n.kind is .Freehand {
+        for p in mut n.points {
+            let old_x = p.x
+            let old_y = p.y
+            p.x = old_y
+            p.y = frame_w - old_x
+        }
+        return n
+    }
+    if n.kind is .Line || n.kind is .Arrow || n.kind is .Ruler {
+        let sx = n.x
+        let sy = n.y
+        let ex = n.x + n.w
+        let ey = n.y + n.h
+        n.x = sy
+        n.y = frame_w - sx
+        n.w = ey - sy
+        n.h = -(ex - sx)
+        return n
+    }
+    let old_x = n.x
+    let old_y = n.y
+    let old_w = n.w
+    let old_h = n.h
+    n.x = old_y
+    n.y = frame_w - (old_x + old_w)
+    n.w = old_h
+    n.h = old_w
+    n
+}
+
+/// Scales an op from an old bounding box into a new one (GUI resize-handle drag).
+pub fn resize_op(start: AnnOp, old_x: f64, old_y: f64, old_w: f64, old_h: f64, new_x: f64, new_y: f64, new_w: f64, new_h: f64) -> AnnOp {
+    let bx = bounds(start)
+    let (bx0, by0, bw, bh) = bx
+    let sx = if bw > 0.0001f64 { new_w / bw } else { 1.0f64 }
+    let sy = if bh > 0.0001f64 { new_h / bh } else { 1.0f64 }
+    let op = translate(start, -bx0, -by0)
+    let op = scale_by(op, sx, sy)
+    translate(op, new_x, new_y)
+}
