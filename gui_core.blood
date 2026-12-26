@@ -212,6 +212,14 @@ fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     let doc = sanguine.Doc { ops: s.ops.clone(), backdrop: s.backdrop.clone() }
     let rendered = sanguine.render_doc(doc, s.base, sanguine.Assets {})
     let margin = if s.backdrop.enabled { s.backdrop.margin } else { 0u32 }
+    let vm = sanguine.compute_view(rendered.w, rendered.h, s.zoom, s.pan_x, s.pan_y)
+    // Transparency preview: composite a gray/white checkerboard into the preview copy only
+    // (before selection/crop overlays) so cut-out backgrounds are visibly transparent.
+    // Save / Copy / Pin / OCR still use the unmodified RGBA render_full.
+    if sanguine.has_transparency(rendered) {
+        let tile = sanguine.checker_tile_for_scale(vm.scale)
+        rendered = sanguine.composite_checkerboard(rendered, tile)
+    }
     s.out_w = rendered.w
     s.out_h = rendered.h
     s.margin = margin
@@ -225,7 +233,6 @@ fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     if s.tool is .Crop && s.crop_pending {
         sanguine.draw_crop_overlay(mut rendered, margin, s.crop_x, s.crop_y, s.crop_w, s.crop_h)
     }
-    let vm = sanguine.compute_view(rendered.w, rendered.h, s.zoom, s.pan_x, s.pan_y)
     s.zoom = vm.scale / vm.fit
     s.pan_x = vm.pan_x
     s.pan_y = vm.pan_y
