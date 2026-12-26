@@ -1818,10 +1818,36 @@ fn tool_symbol(t: Tool) -> str {
     }
 }
 
+// Larger tool button (40 pt) with a 20 pt SF Symbol: similar structure to ui.kit.icon_button
+// but with bigger glyphs than the kit's Md preset (32 pt / 14 pt) so the tool row reads well.
 fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
-    v.stack(key, ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 } }) { mut v =>
-        let kind = if active { ui.kit.ButtonKind.Primary } else { ui.kit.ButtonKind.Ghost }
-        ui.kit.icon_button(mut v, "btn", tool_name(tool), tool_symbol(tool), .Md, kind, .Dark, GuiMsg.Tool { tool })
+    let side = 40.0f32
+    let icon_box = 22.0f32
+    let icon_pt = 20.0f32
+    let accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
+    let clear = ui.Color.clear()
+    let bg = if active { accent } else { clear }
+    let fg = if active { ui.Color.from_rgb(0xffffffffu32, 1.0) } else { ui.Color.from_rgb(0xe7e7ecu32, 1.0) }
+    let hover_bg: Option<ui.Color> = if active { .Some(ui.Color.from_rgb(0xe5484du32, 1.0)) } else { .Some(ui.Color.from_rgb(0x24242au32, 1.0)) }
+    let pressed_bg: Option<ui.Color> = if active { .Some(ui.Color.from_rgb(0xb91c1cu32, 1.0)) } else { .Some(ui.Color.from_rgb(0x303038u32, 1.0)) }
+    let pad = (side - icon_box) * 0.5f32
+    v.stack(key, ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side } }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let action_st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, 0u8)
+            bg: .Some(bg)
+            hover_bg
+            pressed_bg
+            radius: 10.0
+            pad: ui.Insets.zero()
+            focus_for: action_id
+        })
+        v.button_box("action", tool_name(tool), .Fill, .Fill, action_st, GuiMsg.Tool { tool })
+        let overlay_st = v.style(ui.Style { pad: ui.Insets.all(pad) })
+        v.col("overlay", ui.Box { style: overlay_st, h: .Fill }) { mut v =>
+            v.decorative()
+            v.system_symbol("icon", tool_symbol(tool), icon_box, icon_pt, ui.FACE_MEDIUM, ui.IconTint.Color { color: fg })
+        }
     }
     v.on_input(|move ev| -> ui.Reply<GuiMsg> {
         match move ev.kind {
@@ -1907,8 +1933,8 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let dim = ui.Color.from_rgb(0x73737du32, 1.0)
     let accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
 
-    let dock_st = v.style(ui.Style { bg: .Some(surface), radius: 12.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(5.0, 4.0) })
-    let chip_st = v.style(ui.Style { bg: .Some(chip_bg), radius: 12.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(11.0, 6.0) })
+    let dock_st = v.style(ui.Style { bg: .Some(surface), radius: 12.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(4.0, 4.0) })
+    let chip_st = v.style(ui.Style { bg: .Some(chip_bg), radius: 12.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(9.0, 5.0) })
     let meta_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(text) })
     let muted_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(muted) })
     let dim_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(dim) })
@@ -1923,8 +1949,8 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let help_key_box = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x25252bu32, 1.0)), radius: 5.0, pad: ui.Insets.xy(6.0, 2.0) })
 
     // Top bar: tool dock, file actions, and live metadata (colour / image size / zoom).
-    v.row("toolbar", ui.Box { w: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
-        v.row("tool_dock", ui.Box { gap: 2.0, align: .Center, style: dock_st }) { mut v =>
+    v.row("toolbar", ui.Box { w: .Fill, gap: 6.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.row("tool_dock", ui.Box { gap: 1.0, align: .Center, style: dock_st }) { mut v =>
             tool_icon_btn(mut v, "t_select", .Select, s.tool is .Select)
             tool_icon_btn(mut v, "t_pan", .Pan, s.tool is .Pan)
             tool_icon_btn(mut v, "t_rect", .Rect, s.tool is .Rect)
@@ -1944,7 +1970,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             tool_icon_btn(mut v, "t_crop", .Crop, s.tool is .Crop)
         }
         v.row("right_dock", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            v.row("file_dock", ui.Box { gap: 2.0, align: .Center, style: dock_st }) { mut v =>
+            v.row("file_dock", ui.Box { gap: 1.0, align: .Center, style: dock_st }) { mut v =>
                 action_icon_btn(mut v, "open", "画像を開く", "folder", .Open, 0u8)
                 action_icon_btn(mut v, "save", "保存", "square.and.arrow.down", .Save, 1u8)
                 action_icon_btn(mut v, "saveas", "名前を付けて保存", "square.and.arrow.down.on.square", .SaveAs, 2u8)
@@ -1956,7 +1982,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 action_icon_btn(mut v, "del", "選択中の注釈を削除", "trash", .Delete, 8u8)
                 action_icon_btn(mut v, "settings", "設定", "gearshape", .ToggleSettings, 9u8)
             }
-            v.row("meta", ui.Box { gap: 7.0, align: .Center, style: chip_st }) { mut v =>
+            v.row("meta", ui.Box { gap: 5.0, align: .Center, style: chip_st }) { mut v =>
                 v.system_symbol("swatch", "circle.fill", 14.0, 12.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: ui_color_of(current_color_hex(s)) })
                 v.text("meta_color", current_color_hex(s), meta_st)
                 v.text("meta_dot1", "·", dim_st)

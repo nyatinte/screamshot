@@ -95,7 +95,9 @@ if [ "$RETINA_1X" = "1" ]; then SAVE_W=$((EXPECT_W / 2)); SAVE_H=$((EXPECT_H / 2
 PID=$!
 wait_for 'window_open' 10 "$LOG" || fail "GUI window did not open"
 sleep 0.6
-"$PROBE" focus "$PID" >/dev/null 2>&1 || true
+# Activate (do NOT click the window center: the empty-state hero buttons now sit there;
+# a focus click could press "Capture Area" and open an overlay instead of the editor).
+"$PROBE" activate "$PID" >/dev/null 2>&1 || true
 sleep 0.2
 "$PROBE" keyto "$PID" r cmd
 if ! wait_for 'capture_fullscreen ok=1' 25 "$LOG"; then
@@ -106,7 +108,7 @@ CAP_LINE=$(grep 'capture_fullscreen ok=1' "$LOG" | tail -1)
 echo "$CAP_LINE" | grep -Eq "width=${EXPECT_W} height=${EXPECT_H}" || fail "unexpected capture dimensions (expected ${EXPECT_W}x${EXPECT_H}): $CAP_LINE"
 sleep 1.0
 
-"$PROBE" focus "$PID" >/dev/null 2>&1 || true
+"$PROBE" activate "$PID" >/dev/null 2>&1 || true
 sleep 0.2
 "$PROBE" keyto "$PID" s cmd
 wait_for 'save ok=1' 10 "$LOG" || fail "GUI save did not complete within 10s"
