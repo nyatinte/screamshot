@@ -33,8 +33,11 @@
 > Enter 確定、`⌘A` 全画面→Enter を取り込みまで実機確認済み。Text ツールの複数行入力（`hello` / Enter / `world` / Esc）と
 > `sanguine://load/clipboard` での画像読み込みも確認済み。
 > UI も刷新し、Rect 描画 → Undo → Redo、Text の複数行入力、`sanguine://load/clipboard`、範囲オーバーレイを実機確認済み。
-> ただし **ウィンドウ/スクロール選択オーバーレイ、Save As、未検証の描画ツール、選択の移動/リサイズ、Pan のマウスドラッグとズームの見た目、
-> Pin のドラッグ/リサイズ、fullscreen/window/scrolling の新既定ホットキー、メニューバーのクリック、`open` 経由の `.app` キャプチャ（TCC 未許可）** は未検証のため、
+> さらに、全 14 ツール（Overlay の画像選択・Crop 含む）、選択の移動/リサイズ、Undo/Redo、ズーム/Pan の見た目とドラッグ、
+> **ウィンドウ選択オーバーレイ**（ホバー/クリック/Esc）、**スクロールキャプチャ**（TextEdit で 13 frames → 1140×3000）、
+> **Save As**、**Pin のドラッグ/リサイズ**、4 つの既定ホットキー（`cmd+shift+opt+3/4/5/6`）、**メニューバークリック**、
+> **Preferences の Apply & Save** を実機確認済み。
+> ただし **`Open Image…`、Add Cap / Prev / Next、キャンバス変換・プロパティ・Backdrop 系ボタン、URL `grab/*`、`open` 経由の `.app` キャプチャ（TCC 未許可）** は未検証のため、
 > **全 must-have を検証し切った「完全な v1.0」とはまだ言えない**。詳細と v1.1 送りは [`docs/v1-notes.md`](docs/v1-notes.md)。
 
 > **M1 の既知制約は解消:** GUI のキャプチャは専用ワーカー実行（`/tmp/sanguine-capture-worker-<uid>`）に分離したため、
@@ -195,7 +198,7 @@ sanguine/
 未検証・未実装の詳細は [`docs/v1-notes.md`](docs/v1-notes.md) §5–6。優先順:
 
 1. `.app` に Screen Recording を許可した環境でバンドル版キャプチャを確認
-2. ウィンドウ/スクロール選択オーバーレイ、自動スクロール、Text 入力を実機で通す
+2. 残りのボタン（Add Cap / Prev / Next、キャンバス変換、プロパティ、Backdrop）と `Open Image…`、URL `grab/*`、`open` 経由の `.app` キャプチャを確認
 3. メニューバー/ホットキー発火、未検証 GUI ツール（Text, Save As 等）、Pin のドラッグ/リサイズ、Pan ドラッグを操作検証
 4. GUI キャプチャ高速化（SCK 除外 or 常駐ワーカー）
 5. ズーム/パンの見た目と Pan ドラッグの実機確認

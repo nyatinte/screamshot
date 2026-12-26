@@ -274,6 +274,40 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.Window
     }
 }
 
+fn pick_overlay_asset(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Fs } {
+    let buf = Vec.zeroed_u8(4096u64)
+    let n = sanguine.SanguineOs.open_panel(mut buf)
+    if n <= 0i64 {
+        if n == 0i64 {
+            s.status = "Overlay image cancelled."
+        } else {
+            s.status = "Overlay image failed: panel error."
+        }
+        return
+    }
+    let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch {
+        _ => {
+            s.status = "Overlay image failed: invalid path."
+            return
+        },
+    }
+    let bytes = std.sys.Fs.read(path) catch {
+        _ => {
+            s.status = "Overlay image failed: could not read ${path}."
+            return
+        },
+    }
+    let img = sanguine.decode_image(bytes) catch {
+        _ => {
+            s.status = "Overlay image failed: ${path} is not a supported image."
+            return
+        },
+    }
+    sanguine.add_overlay(mut s.overlay_assets, path.clone(), move img)
+    s.overlay_src = path.clone()
+    s.status = "Overlay image armed: ${path}. Drag on the image to place it (click the Image tool again to change it)."
+}
+
 fn do_open(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let buf = Vec.zeroed_u8(4096u64)
     let n = sanguine.SanguineOs.open_panel(mut buf)
@@ -357,7 +391,7 @@ fn drop_last_frame(mut frames: Vec<sanguine.ScrollFrame>) -> bool {
     true
 }
 
-fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
+fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
     if !ensure_worker(mut s) { return }
     set_main_visible(false)
     sleep_ms(90u64)
@@ -396,7 +430,8 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
     }
     let center_x = rect.0.to_f64() + rect.2.to_f64() * 0.5f64
     let center_y = rect.1.to_f64() + rect.3.to_f64() * 0.5f64
-    let _ = sanguine.SanguineOs.scroll_prepare_px(center_x, center_y, fw.to_f64(), fh.to_f64())
+    let prep = sanguine.SanguineOs.scroll_prepare_px(center_x, center_y, fw.to_f64(), fh.to_f64())
+    std.sys.Stdio.eprintln("sanguine[gui]: scroll rect=${rect.0},${rect.1},${rect.2},${rect.3} prep=${prep}")
     sleep_ms(120u64)
     // First frame after activating the target window.
     let first_full = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
@@ -466,6 +501,7 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
             let img = sanguine.shot_to_image(move shot)
             load_new_document(mut s, img, "Scroll capture", false)
             let n = frames.len()
+            std.sys.Stdio.eprintln("sanguine[gui]: scroll ok=1 frames=${n} width=${st.w} height=${st.h} stop=${stop_reason}")
             if n <= 1u64 {
                 s.status = "Scroll capture finished, but no scrolling was detected (check Accessibility permission for scroll events)."
             } else if stop_reason == "no_overlap" {
@@ -478,6 +514,7 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
         },
         .Err(e) => {
             s.status = "Scroll capture failed: could not stitch frames (${scroll_error_text(e)})."
+            std.sys.Stdio.eprintln("sanguine[gui]: scroll ok=0 error=${scroll_error_text(e)}")
         },
     }
 }
@@ -651,7 +688,7 @@ fn default_op_for(s: GuiState, tool: Tool, x: f64, y: f64) -> sanguine.AnnOp {
         .Pixelate => sanguine.AnnOp { kind: .Pixelate, x, y, w: 0.0, h: 0.0, block: ann.pixelate_block.to_f64() },
         .Ruler => sanguine.AnnOp { kind: .Ruler, x, y, w: 0.0, h: 0.0, color: ann.ruler_color.clone(), width: ann.width, font_size: ann.font_size.to_f64(), opacity: ann.opacity },
         .Magnifier => sanguine.AnnOp { kind: .Magnifier, x, y, w: 0.0, h: 0.0, color, width: 3.0, opacity: ann.opacity, src_x: x, src_y: y, zoom: 2.0 },
-        .Overlay => sanguine.AnnOp { kind: .Overlay, x, y, w: 0.0, h: 0.0, src: "".clone(), opacity: ann.opacity },
+        .Overlay => sanguine.AnnOp { kind: .Overlay, x, y, w: 0.0, h: 0.0, src: s.overlay_src.clone(), opacity: ann.opacity },
         .Select | .Pan | .Picker | .Crop => sanguine.AnnOp { kind: .Rect, x, y },
     }
 }
@@ -1231,7 +1268,7 @@ fn cycle_pref(mut s: GuiState, field: u8) {
         22u8 => s.cfg.general.delay_seconds = cycle_u32(s.cfg.general.delay_seconds, [1u32, 3u32, 5u32, 10u32, 15u32, 30u32], 6u64, true),
         23u8 => s.cfg.scroll.max_height = cycle_u32(s.cfg.scroll.max_height, [10000u32, 20000u32, 30000u32, 50000u32, 80000u32, 100000u32], 6u64, true),
         24u8 => s.cfg.scroll.step_px = cycle_u32(s.cfg.scroll.step_px, [200u32, 300u32, 400u32, 600u32, 800u32, 1000u32], 6u64, true),
-        25u8 => s.cfg.scroll.settle_ms = cycle_u32(s.cfg.scroll.settle_ms, [50u32, 100u32, 150u32, 250u32, 400u32, 600u32], 6u64, true),
+        25u8 => s.cfg.scroll.settle_ms = cycle_u32(s.cfg.scroll.settle_ms, [150u32, 250u32, 400u32, 500u32, 600u32, 800u32], 6u64, true),
         26u8 => s.cfg.scroll.overlap_min = cycle_u32(s.cfg.scroll.overlap_min, [8u32, 16u32, 24u32, 32u32, 48u32, 64u32], 6u64, true),
         27u8 => s.cfg.annotation.color = cycle_color(s.cfg.annotation.color.clone(), false),
         29u8 => s.cfg.annotation.width = cycle_f64s(s.cfg.annotation.width, [2.0, 4.0, 6.0, 8.0, 12.0, 16.0], 6u64, true),
@@ -1398,6 +1435,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .ApplyPrefs => apply_prefs(mut s),
         .ReloadPrefs => reload_prefs(mut s),
         .Tool { tool } => {
+            let was_overlay = s.tool is .Overlay
             s.tool = tool
             s.editing_text = false
             if !(tool is .Select) {
@@ -1405,7 +1443,11 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
                 s.drag_kind = 0u8
                 refresh(mut s)
             }
-            s.status = "Tool: ${tool_name(tool)}. ${tool_hint(tool)}"
+            if tool is .Overlay && (!was_overlay || s.overlay_src.len() == 0u64) {
+                pick_overlay_asset(mut s)
+            } else {
+                s.status = "Tool: ${tool_name(tool)}. ${tool_hint(tool)}"
+            }
         },
         .ColorCycle => mutate_selected_or_default(mut s, 0u8, true, 0.0f64),
         .WidthDown => mutate_selected_or_default(mut s, 1u8, false, 0.0f64),

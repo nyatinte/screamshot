@@ -54,8 +54,9 @@ func keyEvent(_ code: CGKeyCode, _ flags: CGEventFlags, _ pid: pid_t?) {
 }
 
 func mouse(_ type: CGEventType, _ x: Double, _ y: Double) {
-    CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)?
-        .post(tap: .cghidEventTap)
+    let ev = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)
+    ev?.flags = []
+    ev?.post(tap: .cghidEventTap)
 }
 
 func click(_ x: Double, _ y: Double) {
@@ -116,6 +117,8 @@ case "focus":
     focus(pid)
 case "click":
     click(requireDouble(2, "x"), requireDouble(3, "y"))
+case "move":
+    mouse(.mouseMoved, requireDouble(2, "x"), requireDouble(3, "y")); usleep(120_000)
 case "drag":
     let x1 = requireDouble(2, "x1"), y1 = requireDouble(3, "y1"), x2 = requireDouble(4, "x2"), y2 = requireDouble(5, "y2")
     mouse(.mouseMoved, x1, y1); usleep(50_000)
@@ -133,6 +136,13 @@ case "hotkey":
     guard args.count >= 3 else { die("hotkey <key> [mods]") }
     guard let code = keyCodes[args[2].lowercased()] else { die("unknown key \(args[2])") }
     keyEvent(code, flags(args.count > 3 ? args[3] : nil), nil)
+case "scroll":
+    let amount = Int32(requireDouble(2, "pixels"))
+    if let ev = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: -amount, wheel2: 0, wheel3: 0) {
+        ev.flags = []
+        ev.post(tap: .cghidEventTap)
+    }
+    usleep(120_000)
 case "type":
     guard args.count >= 3 else { die("type <text> [pid]") }
     guard let pid = args.count > 3 ? Int32(args[3]) : nil else {

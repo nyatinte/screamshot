@@ -36,6 +36,10 @@ pub struct HistEntry {
 pub struct GuiState {
     pub host: u64 = 0u64
     pub worker: str = ""
+    /// Path of the image inserted by the Overlay tool (chosen via the Open panel).
+    pub overlay_src: str = ""
+    /// Decoded overlay images keyed by path; render_full passes this to render_doc.
+    pub overlay_assets: sanguine.Assets = sanguine.Assets {}
     pub cfg: sanguine.settings.Config = sanguine.settings.Config {}
     pub cfg_path: str = ""
     pub cfg_dirty: bool = false
@@ -235,8 +239,7 @@ fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
         return
     }
     let doc = sanguine.Doc { ops: s.ops.clone(), backdrop: s.backdrop.clone() }
-    let assets = sanguine.new_assets()
-    let rendered = sanguine.render_doc(doc, s.base, assets)
+    let rendered = sanguine.render_doc(doc, s.base, s.overlay_assets)
     let margin = if s.backdrop.enabled { s.backdrop.margin } else { 0u32 }
     s.out_w = rendered.w
     s.out_h = rendered.h
@@ -276,8 +279,7 @@ fn render_full(s: GuiState) -> Option<image.Image> needs { sanguine.SanguineOs }
         return .None
     }
     let doc = sanguine.Doc { ops: s.ops.clone(), backdrop: s.backdrop.clone() }
-    let assets = sanguine.new_assets()
-    .Some(sanguine.render_doc(doc, s.base, assets))
+    .Some(sanguine.render_doc(doc, s.base, s.overlay_assets))
 }
 
 fn timestamp_parts() -> (str, str, u64) needs { std.sys.Clock } {

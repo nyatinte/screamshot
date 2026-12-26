@@ -432,14 +432,17 @@ int32_t sg_scroll_prepare_px(double px, double py, double img_w, double img_h) {
         CGWarpMouseCursorPosition(p);
         pid_t pid = sg_window_pid_at_point(p);
         [NSApp hide:nil];
-        usleep(120000);
+        // Commit the hide before capture; the picker overlay is already closed.
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.18]];
+        usleep(80000);
         if (pid > 0) {
             NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
             if (app != nil) {
-                [app activateWithOptions:NSApplicationActivateIgnoringOtherApps];
+                [app activateWithOptions:NSApplicationActivateAllWindows | NSApplicationActivateIgnoringOtherApps];
             }
         }
-        usleep(280000);
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.22]];
+        fprintf(stderr, "sanguine[gui]: scroll_prepare target_pid=%d cursor=%.0f,%.0f\n", (int)pid, p.x, p.y);
         return pid > 0 ? 0 : 1;
     }
 }

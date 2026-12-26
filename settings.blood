@@ -49,9 +49,9 @@ pub struct ScrollConfig {
     /// Maximum stitched height in pixels, 100..=100000. Default 20000.
     pub max_height: u32 = 20000u32
     /// Scroll step in pixels per step, 1..=10000. Default 600.
-    pub step_px: u32 = 600u32
+    pub step_px: u32 = 200u32
     /// Wait after each scroll step in milliseconds, 0..=10000. Default 150.
-    pub settle_ms: u32 = 150u32
+    pub settle_ms: u32 = 500u32
     /// Minimum vertical overlap in pixels used to stitch frames, 0..=10000. Default 24.
     pub overlap_min: u32 = 24u32
 }
@@ -1621,8 +1621,8 @@ test "defaults: every key has the documented default" {
     assert cfg.general.delay_seconds == 3u32
     assert !cfg.general.ocr_strip_newlines
     assert cfg.scroll.max_height == 20000u32
-    assert cfg.scroll.step_px == 600u32
-    assert cfg.scroll.settle_ms == 150u32
+    assert cfg.scroll.step_px == 200u32
+    assert cfg.scroll.settle_ms == 500u32
     assert cfg.scroll.overlap_min == 24u32
     assert cfg.annotation.color == "#ff3b30"
     assert !cfg.annotation.fill
@@ -1661,8 +1661,8 @@ test "get_value: logical form of every default key and unknown keys" {
     assert key_eq(cfg, "general.delay_seconds", "3")
     assert key_eq(cfg, "general.ocr_strip_newlines", "false")
     assert key_eq(cfg, "scroll.max_height", "20000")
-    assert key_eq(cfg, "scroll.step_px", "600")
-    assert key_eq(cfg, "scroll.settle_ms", "150")
+    assert key_eq(cfg, "scroll.step_px", "200")
+    assert key_eq(cfg, "scroll.settle_ms", "500")
     assert key_eq(cfg, "scroll.overlap_min", "24")
     assert key_eq(cfg, "annotation.color", "#ff3b30")
     assert key_eq(cfg, "annotation.fill", "false")
@@ -2144,8 +2144,8 @@ test "render_config: canonical TOML with section comments and all 36 keys" {
     assert out.contains("general.delay_seconds = 3\n")
     assert out.contains("general.ocr_strip_newlines = false\n")
     assert out.contains("scroll.max_height = 20000\n")
-    assert out.contains("scroll.step_px = 600\n")
-    assert out.contains("scroll.settle_ms = 150\n")
+    assert out.contains("scroll.step_px = 200\n")
+    assert out.contains("scroll.settle_ms = 500\n")
     assert out.contains("scroll.overlap_min = 24\n")
     assert out.contains("annotation.color = \"#ff3b30\"\n")
     assert out.contains("annotation.fill = false\n")
