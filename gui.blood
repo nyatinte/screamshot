@@ -1896,9 +1896,35 @@ fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
     })
 }
 
+// File/action buttons use the same 40 pt box + 20 pt symbol as tool buttons so every icon
+// in the two rows has one size. They are ghost buttons: transparent until hover, no
+// selected state, same radius/hover/pressed colors as tool_icon_btn.
 fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, move msg: GuiMsg, action: u8) {
-    v.stack(key, ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 } }) { mut v =>
-        ui.kit.icon_button(mut v, "btn", label, symbol, .Md, .Ghost, .Dark, move msg)
+    let side = 40.0f32
+    let icon_box = 22.0f32
+    let icon_pt = 20.0f32
+    let clear = ui.Color.clear()
+    let fg = ui.Color.from_rgb(0xe7e7ecu32, 1.0)
+    let hover_bg: Option<ui.Color> = .Some(ui.Color.from_rgb(0x24242au32, 1.0))
+    let pressed_bg: Option<ui.Color> = .Some(ui.Color.from_rgb(0x303038u32, 1.0))
+    let pad = (side - icon_box) * 0.5f32
+    v.stack(key, ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side } }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let action_st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, 0u8)
+            bg: .Some(clear)
+            hover_bg
+            pressed_bg
+            radius: 10.0
+            pad: ui.Insets.zero()
+            focus_for: action_id
+        })
+        v.button_box("action", label, .Fill, .Fill, action_st, move msg)
+        let overlay_st = v.style(ui.Style { pad: ui.Insets.all(pad) })
+        v.col("overlay", ui.Box { style: overlay_st, h: .Fill }) { mut v =>
+            v.decorative()
+            v.system_symbol("icon", symbol, icon_box, icon_pt, ui.FACE_MEDIUM, ui.IconTint.Color { color: fg })
+        }
     }
     v.on_input(|move ev| -> ui.Reply<GuiMsg> {
         match move ev.kind {
@@ -2041,7 +2067,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let dim = ui.Color.from_rgb(0x73737du32, 1.0)
     let accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
 
-    let dock_st = v.style(ui.Style { bg: .Some(surface), radius: 12.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(4.0, 4.0) })
+    let dock_st = v.style(ui.Style { bg: .Some(surface), radius: 12.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(4.0, 2.0) })
     let chip_st = v.style(ui.Style { bg: .Some(chip_bg), radius: 12.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(9.0, 5.0) })
     let meta_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(text) })
     let muted_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(muted) })
