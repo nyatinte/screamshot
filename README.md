@@ -98,7 +98,8 @@ sanguine/
 │   ├── measurements/
 │   │   └── 2026-12-26.md  # 初期計測レポート
 │   └── prompts/
-│       └── m1-kickoff.md  # M1 をエージェントに渡す最初のワンショットプロンプト
+│       ├── m1-kickoff.md    # M1 をエージェントに渡す最初のワンショットプロンプト
+│       └── v1-completion.md # M2〜M6 を一気通貫で v1.0 完成版まで仕上げるプロンプト
 ├── AGENTS.md              # エージェント向け作業ルール
 └── README.md
 ```
