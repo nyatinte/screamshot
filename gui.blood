@@ -2110,7 +2110,7 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         key = a_key
         desc = a_desc
         anchor_x = 80.0 + 24.0 * (s.hover_action - 20i64).to_f32()
-        anchor_y = 192.0
+        anchor_y = 158.0
     } else if s.hover_action >= 0i64 {
         let (a_sym, a_name, a_key, a_desc) = action_help(s.hover_action)
         sym = a_sym
@@ -2139,7 +2139,7 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
     if tip_x < 12.0f32 { tip_x = 12.0f32 }
     if tip_x + tip_w > 1388.0f32 { tip_x = 1388.0f32 - tip_w }
     // 26 pt = 20 pt half button + 6 pt gap. With a 30 pt single-line chip there is room above
-    // every row (tool row sits at y=10..40, action row at y=60..90, swatches at y=136..166).
+    // every row (tool row sits at y=10..40, action row at y=60..90, swatches at y=102..132).
     let above = anchor_y - 26.0f32 - tip_h
     let tip_y = if above >= 8.0f32 { above } else { anchor_y + 26.0f32 }
     // Row-1 tooltips sit in the top margin; keep them clear of the window traffic lights.
@@ -2224,11 +2224,6 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let status_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(muted) })
     let title_st = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(text) })
     let sub_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_REGULAR), color: .Some(muted) })
-    let help_st = v.style(ui.Style { bg: .Some(chip_bg), radius: 8.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(10.0, 5.0) })
-    let help_name_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), color: .Some(text) })
-    let help_desc_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(muted) })
-    let help_key_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(text) })
-    let help_key_box = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x25252bu32, 1.0)), radius: 5.0, pad: ui.Insets.xy(6.0, 2.0) })
 
     // Two icon rows: tools on the first row; file actions + live metadata on the second.
     // Splitting them keeps the 40 pt tool buttons from colliding with the metadata chip at
@@ -2287,31 +2282,6 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.text("meta_size", size_label(s), muted_st)
             v.text("meta_dot2", "·", dim_st)
             v.text("meta_zoom", zoom_label(s), muted_st)
-        }
-    }
-
-    // Hover/active help strip: shows the hovered tool or action, otherwise the active tool.
-    // The always-on help strip describes the active tool; hovered icons and swatches show a
-    // floating tooltip next to the pointer instead (see hover_tooltip_overlay).
-    let help_symbol = tool_symbol(s.tool)
-    let help_name = tool_name(s.tool)
-    let help_key = tool_shortcut(s.tool)
-    let help_desc = tool_hint(s.tool)
-    let help_color = muted
-    // The help strip keeps its height but is blank while a hover tooltip is visible, so the
-    // tooltip never overlaps a second copy of the description behind it.
-    v.row("helpbar", ui.Box { w: .Fill, gap: 8.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
-        if s.hover_tool < 0i64 && s.hover_action < 0i64 {
-            v.row("helpbar_inner", ui.Box { w: .Hug, gap: 8.0, align: .Center, style: help_st }) { mut v =>
-                v.system_symbol("help_icon", help_symbol, 16.0, 13.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: help_color })
-                v.text("help_name", help_name, help_name_st)
-                if help_key.len() > 0u64 {
-                    v.row("help_key_box", ui.Box { w: .Hug, h: .Hug, align: .Center, style: help_key_box }) { mut v =>
-                        v.text("help_key", help_key, help_key_st)
-                    }
-                }
-                v.text("help_desc", help_desc, help_desc_st)
-            }
         }
     }
 
