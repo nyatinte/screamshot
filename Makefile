@@ -7,6 +7,7 @@ BIN ?= /tmp/sanguine-bin
 F ?=
 K ?=
 NAME ?= $(shell date +%F)
+RETINA_1X ?= 0
 
 .PHONY: help check test test-one test-failed build app smoke ui-smoke bench bench-one bench-save verify verify-fast doctor
 
@@ -18,7 +19,8 @@ help:
 	@echo "  make test-failed           blood test --failed (rerun last failures)"
 	@echo "  make build                 release binary -> $(BIN) (~1s warm)"
 	@echo "  make smoke                 fast headless CLI smoke (annotate/config/help; ~1–2s)"
-	@echo "  make ui-smoke              GUI capture+save+copy smoke via logs (TCC+Accessibility; ~5s)"
+	@echo "  make ui-smoke              GUI capture+save+copy+zoom+OCR+pin smoke via logs (TCC+Accessibility; ~7–10s)"
+	@echo "  make ui-smoke RETINA_1X=1  same, expecting half-size saved PNG (save.retina_1x)"
 	@echo "  make app                   rebuild dist/Sanguine.app (Info.plist + icon)"
 	@echo "  make bench                 full blood bench --samples 5"
 	@echo "  make bench-one K=pattern   targeted bench (e.g. K=annotate, K=scroll; ~2.5s)"
@@ -53,7 +55,7 @@ smoke: build
 	scripts/smoke.sh "$(BIN)"
 
 ui-smoke: build
-	scripts/ui-smoke.sh "$(BIN)"
+	UI_SMOKE_RETINA_1X=$(RETINA_1X) scripts/ui-smoke.sh "$(BIN)"
 
 bench:
 	$(BLOOD) bench --samples 5

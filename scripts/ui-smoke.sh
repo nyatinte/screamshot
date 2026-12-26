@@ -14,6 +14,7 @@
 # The expected capture dimensions are read from the CLI preflight, so it works on
 # any display instead of assuming 3420x2214.
 # Usage: scripts/ui-smoke.sh [/tmp/sanguine-bin]
+#        UI_SMOKE_RETINA_1X=1 scripts/ui-smoke.sh [/tmp/sanguine-bin]  # expect half-size saved PNG
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN=${1:-/tmp/sanguine-bin}
@@ -81,7 +82,14 @@ fi
 export HOME="$WORK/home"
 mkdir -p "$HOME"
 export SANGUINE_CONFIG="$WORK/config.toml"
-printf 'save.dir = "%s"\nsave.format = "png"\nsave.jpeg_quality = 90\n' "$WORK/out" > "$SANGUINE_CONFIG"
+RETINA_1X=${UI_SMOKE_RETINA_1X:-0}
+{
+  printf 'save.dir = "%s"\nsave.format = "png"\nsave.jpeg_quality = 90\n' "$WORK/out"
+  if [ "$RETINA_1X" = "1" ]; then printf 'save.retina_1x = true\n'; fi
+} > "$SANGUINE_CONFIG"
+SAVE_W=$EXPECT_W
+SAVE_H=$EXPECT_H
+if [ "$RETINA_1X" = "1" ]; then SAVE_W=$((EXPECT_W / 2)); SAVE_H=$((EXPECT_H / 2)); fi
 
 "$BIN" > "$LOG" 2>&1 &
 PID=$!
@@ -105,7 +113,7 @@ wait_for 'save ok=1' 10 "$LOG" || fail "GUI save did not complete within 10s"
 SAVE_LINE=$(grep 'save ok=1' "$LOG" | tail -1)
 SAVE_PATH=$(echo "$SAVE_LINE" | sed -E 's/.* path=([^ ]+) bytes=.*/\1/')
 [ -f "$SAVE_PATH" ] || fail "save log reported a path that does not exist: $SAVE_PATH"
-python3 - "$SAVE_PATH" "$EXPECT_W" "$EXPECT_H" <<'PY'
+python3 - "$SAVE_PATH" "$SAVE_W" "$SAVE_H" <<'PY'
 import struct, sys
 p = sys.argv[1]
 ew, eh = int(sys.argv[2]), int(sys.argv[3])
@@ -159,7 +167,7 @@ PIN_LINE=$(grep 'sanguine\[gui\]: pin ok=1' "$LOG" | tail -1)
 kill "$PID" 2>/dev/null || true
 wait "$PID" 2>/dev/null || true
 PID=""
-echo "ui-smoke: OK"
+echo "ui-smoke: OK (save.retina_1x=$RETINA_1X, saved ${SAVE_W}x${SAVE_H})"
 echo "  $CAP_LINE"
 echo "  $SAVE_LINE"
 echo "  $COPY_LINE"

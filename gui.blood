@@ -231,7 +231,7 @@ fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32)> n
     .Some((std.bytes.load_u32_le(meta, 0), std.bytes.load_u32_le(meta, 4), std.bytes.load_u32_le(meta, 8), std.bytes.load_u32_le(meta, 12)))
 }
 
-fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Stdio } {
     if !ensure_worker(mut s) { return }
     set_main_visible(false)
     sleep_ms(90u64)
@@ -250,6 +250,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.Window
         .None => {
             set_main_visible(true)
             s.status = if mode == 1i32 { "Window capture cancelled." } else { "Area capture cancelled." }
+            std.sys.Stdio.eprintln("sanguine[gui]: capture_selection ok=0 mode=${mode}")
         },
         .Some(r) => {
             let fw = frozen.width
@@ -268,6 +269,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.Window
             let img = sanguine.shot_to_image(move shot)
             load_new_document(mut s, img, name, false)
             s.status = "Captured ${s.base.w}x${s.base.h} px from the screen."
+            std.sys.Stdio.eprintln("sanguine[gui]: capture_selection ok=1 mode=${mode} width=${s.base.w} height=${s.base.h} px=${r.0},${r.1}")
         },
     }
 }
@@ -1647,7 +1649,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.text("hk4_l", "Scrolling", ui.StyleId.none())
             v.field("hk4_f", "", s.cfg.hotkeys.scroll, ui.FieldSpec { w: .Fixed(300.0), h: .Fixed(30.0) }, |move value| GuiMsg.SetField { field: 5u8, value: move value })
         }
-        v.text("hk_hint", "Format: modifiers + key, e.g. cmd+shift+3, cmd+shift+4, cmd+shift+5, cmd+shift+6, opt+f1. Modifiers: cmd, shift, opt, ctrl. The same values can be set with `sanguine config set hotkeys.area 'cmd+shift+4'`.", ui.StyleId.none())
+        v.text("hk_hint", "Format: modifiers + key, e.g. cmd+shift+opt+3, cmd+shift+opt+4, cmd+shift+opt+5, cmd+shift+opt+6, opt+f1. Modifiers: cmd, shift, opt, ctrl. The same values can be set with `sanguine config set hotkeys.area 'cmd+shift+opt+4'`.", ui.StyleId.none())
     } else if s.prefs_tab == 2u8 {
         v.text("pref_title", "Save — folder, filename template, format and resolution", ui.StyleId.none())
         v.row("sv1", ui.Box { gap: 8.0, align: .Center }) { mut v =>

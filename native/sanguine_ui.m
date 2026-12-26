@@ -38,6 +38,17 @@ static char *g_pending_url = NULL;
 static EventHandlerRef g_hotkey_handler = NULL;
 static EventHotKeyRef g_hotkey_refs[5] = { NULL, NULL, NULL, NULL, NULL };
 static NSMutableArray *g_pins = nil;
+static int g_picker_active = 0;
+
+// Bring this (unbundled or bundled) app to the front. activateIgnoringOtherApps is a
+// no-op on macOS 14+, so also ask NSRunningApplication to activate all windows.
+static void sg_force_activate(void) {
+    NSRunningApplication *selfApp = [NSRunningApplication currentApplication];
+    if (selfApp != nil) {
+        [selfApp activateWithOptions:NSApplicationActivateAllWindows];
+    }
+    [NSApp activateIgnoringOtherApps:YES];
+}
 
 static void sg_post_action(int32_t action) {
     if (g_ui_host != 0u) {
@@ -67,7 +78,9 @@ int32_t sg_set_main_visible(int32_t visible) {
             // handler, and unhiding synchronously from here did not restore the window.
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
                 [NSApp unhide:nil];
-                [NSApp activateIgnoringOtherApps:YES];
+                // Do not steal key/front from an active area/window picker overlay.
+                if (g_picker_active) return;
+                sg_force_activate();
                 for (NSWindow *w in [NSApp windows]) {
                     NSString *t = w.title != nil ? w.title : @"";
                     if (![t hasPrefix:@"Item-"]) [w orderFront:nil];
@@ -83,7 +96,7 @@ int32_t sg_set_main_visible(int32_t visible) {
 
 void sg_activate_app(void) {
     @autoreleasepool {
-        [NSApp activateIgnoringOtherApps:YES];
+        sg_force_activate();
     }
 }
 
@@ -465,6 +478,13 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     return [NSScreen mainScreen];
 }
 
+@interface SgPickerWindow : NSWindow
+@end
+@implementation SgPickerWindow
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return YES; }
+@end
+
 @interface SgPickerView : NSView
 @property (nonatomic, strong) NSImage *frozen;
 @property (nonatomic) double imgW;
@@ -617,6 +637,15 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     unsigned short kc = event.keyCode;
     BOOL shift = ([NSEvent modifierFlags] & NSEventModifierFlagShift) != 0;
     double step = shift ? 10.0 : 1.0;
+    if (kc == 0u && (([NSEvent modifierFlags] & NSEventModifierFlagCommand) != 0)) { // Cmd+A: whole screen
+        _selX = 0.0;
+        _selY = 0.0;
+        _selW = _imgW;
+        _selH = _imgH;
+        _hasSelection = YES;
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (kc == 53u) { // Esc
         _cancelled = YES;
         [NSApp stopModal];
@@ -654,48 +683,50 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
 
 - (void)drawRect:(NSRect)dirtyRect {
     (void)dirtyRect;
-    if (_frozen == nil) return;
-    [_frozen drawInRect:self.bounds fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1.0 respectFlipped:YES hints:nil];
-    [[NSColor colorWithCalibratedWhite:0.0 alpha:0.42] setFill];
-    NSRectFill(self.bounds);
+    NSRect bounds = self.bounds;
     NSRect vr = NSZeroRect;
     if (_hasSelection && _selW > 0.0 && _selH > 0.0) {
-        double vx = _selX / _scaleX, vy = _selY / _scaleY;
-        double vw = _selW / _scaleX, vh = _selH / _scaleY;
-        vr = NSMakeRect(vx, vy, vw, vh);
-        NSRect clipped = NSIntersectionRect(vr, self.bounds);
-        if (!NSIsEmptyRect(clipped)) {
-            [NSGraphicsContext saveGraphicsState];
-            [[NSBezierPath bezierPathWithRect:clipped] addClip];
-            [_frozen drawInRect:self.bounds fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1.0 respectFlipped:YES hints:nil];
-            [NSGraphicsContext restoreGraphicsState];
-            [[NSColor colorWithCalibratedRed:0.25 green:0.85 blue:1.0 alpha:1.0] setStroke];
-            NSBezierPath *border = [NSBezierPath bezierPathWithRect:NSInsetRect(vr, 1.0, 1.0)];
-            border.lineWidth = 2.0;
-            [border stroke];
-            [[NSColor whiteColor] setFill];
-            double hs = 5.0;
-            NSRectFill(NSMakeRect(vr.origin.x - hs, vr.origin.y - hs, hs * 2.0, hs * 2.0));
-            NSRectFill(NSMakeRect(NSMaxX(vr) - hs, vr.origin.y - hs, hs * 2.0, hs * 2.0));
-            NSRectFill(NSMakeRect(vr.origin.x - hs, NSMaxY(vr) - hs, hs * 2.0, hs * 2.0));
-            NSRectFill(NSMakeRect(NSMaxX(vr) - hs, NSMaxY(vr) - hs, hs * 2.0, hs * 2.0));
-            NSString *sizeText = [NSString stringWithFormat:@"%.0f × %.0f px", _selW, _selH];
-            double lx = vr.origin.x + 10.0;
-            double ly = vr.origin.y + 10.0;
-            if (ly + 24.0 > self.bounds.size.height) ly = vr.origin.y - 28.0;
-            if (ly < 8.0) ly = 8.0;
-            if (lx + 130.0 > self.bounds.size.width) lx = self.bounds.size.width - 140.0;
-            if (lx < 8.0) lx = 8.0;
-            [self drawLabel:sizeText at:NSMakePoint(lx, ly)];
-        }
+        vr = NSMakeRect(_selX / _scaleX, _selY / _scaleY, _selW / _scaleX, _selH / _scaleY);
+        vr = NSIntersectionRect(vr, bounds);
+    }
+    // The frozen image is an NSImageView subview underneath; dim only the area outside
+    // the selection (the selection stays at full brightness).
+    [[NSColor colorWithCalibratedWhite:0.0 alpha:0.42] setFill];
+    if (NSIsEmptyRect(vr)) {
+        NSRectFill(bounds);
+    } else {
+        NSRectFill(NSMakeRect(bounds.origin.x, bounds.origin.y, bounds.size.width, vr.origin.y - bounds.origin.y));
+        NSRectFill(NSMakeRect(bounds.origin.x, NSMaxY(vr), bounds.size.width, NSMaxY(bounds) - NSMaxY(vr)));
+        NSRectFill(NSMakeRect(bounds.origin.x, vr.origin.y, vr.origin.x - bounds.origin.x, vr.size.height));
+        NSRectFill(NSMakeRect(NSMaxX(vr), vr.origin.y, NSMaxX(bounds) - NSMaxX(vr), vr.size.height));
+    }
+    if (!NSIsEmptyRect(vr)) {
+        [[NSColor colorWithCalibratedRed:0.25 green:0.85 blue:1.0 alpha:1.0] setStroke];
+        NSBezierPath *border = [NSBezierPath bezierPathWithRect:NSInsetRect(vr, 1.0, 1.0)];
+        border.lineWidth = 2.0;
+        [border stroke];
+        [[NSColor whiteColor] setFill];
+        double hs = 5.0;
+        NSRectFill(NSMakeRect(vr.origin.x - hs, vr.origin.y - hs, hs * 2.0, hs * 2.0));
+        NSRectFill(NSMakeRect(NSMaxX(vr) - hs, vr.origin.y - hs, hs * 2.0, hs * 2.0));
+        NSRectFill(NSMakeRect(vr.origin.x - hs, NSMaxY(vr) - hs, hs * 2.0, hs * 2.0));
+        NSRectFill(NSMakeRect(NSMaxX(vr) - hs, NSMaxY(vr) - hs, hs * 2.0, hs * 2.0));
+        NSString *sizeText = [NSString stringWithFormat:@"%.0f × %.0f px", _selW, _selH];
+        double lx = vr.origin.x + 10.0;
+        double ly = vr.origin.y + 10.0;
+        if (ly + 24.0 > bounds.size.height) ly = vr.origin.y - 28.0;
+        if (ly < 8.0) ly = 8.0;
+        if (lx + 130.0 > bounds.size.width) lx = bounds.size.width - 140.0;
+        if (lx < 8.0) lx = 8.0;
+        [self drawLabel:sizeText at:NSMakePoint(lx, ly)];
     }
     NSString *hint = _mode == 1
         ? @"Click a window to capture  ·  Esc: cancel"
-        : @"Drag to select  ·  Enter: confirm  ·  Esc: cancel  ·  Arrows: 1px  ·  Shift: square";
+        : @"Drag to select  ·  Enter: confirm  ·  Esc: cancel  ·  Arrows: 1px  ·  Shift: square  ·  ⌘A: whole screen";
     NSFont *hf = [NSFont systemFontOfSize:14.0 weight:NSFontWeightMedium];
     NSDictionary *hattrs = @{ NSFontAttributeName: hf, NSForegroundColorAttributeName: [NSColor whiteColor] };
     NSSize hsz = [hint sizeWithAttributes:hattrs];
-    NSRect hbg = NSMakeRect((self.bounds.size.width - hsz.width) * 0.5 - 12.0, 18.0, hsz.width + 24.0, hsz.height + 12.0);
+    NSRect hbg = NSMakeRect((bounds.size.width - hsz.width) * 0.5 - 12.0, 18.0, hsz.width + 24.0, hsz.height + 12.0);
     [[NSColor colorWithCalibratedRed:0.05 green:0.07 blue:0.10 alpha:0.82] setFill];
     [[NSBezierPath bezierPathWithRoundedRect:hbg xRadius:8.0 yRadius:8.0] fill];
     [hint drawAtPoint:NSMakePoint(hbg.origin.x + 12.0, hbg.origin.y + 6.0) withAttributes:hattrs];
@@ -716,7 +747,10 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
         CGRect db = CGDisplayBounds(did);
         NSRect sframe = screen.frame;
         CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-        CGDataProviderRef prov = CGDataProviderCreateWithData(NULL, frozen, (size_t)w * (size_t)h * 4u, NULL);
+        // Copy into CFData: the Blood buffer is only borrowed for this call and the
+        // provider is read lazily while the modal overlay runs.
+        NSData *frozenData = [NSData dataWithBytes:frozen length:(size_t)w * (size_t)h * 4u];
+        CGDataProviderRef prov = CGDataProviderCreateWithCFData((__bridge CFDataRef)frozenData);
         CGImageRef cg = CGImageCreate((size_t)w, (size_t)h, 8u, 32u, (size_t)w * 4u, cs,
                                       kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big,
                                       prov, NULL, false, kCGRenderingIntentDefault);
@@ -729,8 +763,18 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
         CGImageRelease(cg);
         CGDataProviderRelease(prov);
         CGColorSpaceRelease(cs);
-        SgPickerView *view = [[SgPickerView alloc] initWithFrame:NSMakeRect(0.0, 0.0, sframe.size.width, sframe.size.height)];
-        view.frozen = img;
+        NSRect rootFrame = NSMakeRect(0.0, 0.0, sframe.size.width, sframe.size.height);
+        NSView *root = [[NSView alloc] initWithFrame:rootFrame];
+        NSImageView *imageView = [[NSImageView alloc] initWithFrame:rootFrame];
+        imageView.image = img;
+        imageView.imageScaling = NSImageScaleAxesIndependently;
+        imageView.imageFrameStyle = NSImageFrameNone;
+        imageView.editable = NO;
+        imageView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [root addSubview:imageView];
+        SgPickerView *view = [[SgPickerView alloc] initWithFrame:rootFrame];
+        view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        [root addSubview:view];
         view.imgW = (double)w;
         view.imgH = (double)h;
         view.dispX = db.origin.x;
@@ -743,7 +787,7 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
         view.hasSelection = NO;
         view.confirmed = NO;
         view.cancelled = NO;
-        NSWindow *win = [[NSWindow alloc] initWithContentRect:sframe
+        SgPickerWindow *win = [[SgPickerWindow alloc] initWithContentRect:sframe
                                                     styleMask:NSWindowStyleMaskBorderless
                                                       backing:NSBackingStoreBuffered
                                                         defer:NO
@@ -755,11 +799,25 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
         win.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
         win.releasedWhenClosed = NO;
         win.acceptsMouseMovedEvents = YES;
-        win.contentView = view;
-        [NSApp activateIgnoringOtherApps:YES];
+        win.contentView = root;
+        g_picker_active = 1;
+        [NSApp unhide:nil];
+        sg_force_activate();
         [win makeKeyAndOrderFront:nil];
         [win makeFirstResponder:view];
+        // The main window's deferred unhide may still run while the picker is modal; it
+        // skips activation/orderFront when g_picker_active is set. Re-assert key once the
+        // app is unhidden and fully activated.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            if (g_picker_active) {
+                [NSApp unhide:nil];
+                sg_force_activate();
+                [win makeKeyAndOrderFront:nil];
+                [win makeFirstResponder:view];
+            }
+        });
         [NSApp runModalForWindow:win];
+        g_picker_active = 0;
         int32_t rc = 1;
         if (view.confirmed && view.hasSelection) {
             uint32_t x = (uint32_t)llround(view.selX);

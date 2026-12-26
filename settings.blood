@@ -99,14 +99,15 @@ pub struct AnnotationConfig {
 /// and stored in canonical form (`format_hotkey`), e.g. `cmd+shift+3`.
 @derive(Eq)
 pub struct HotkeysConfig {
-    /// Fullscreen capture hotkey. Default `cmd+shift+3`.
-    pub fullscreen: str = "cmd+shift+3"
-    /// Area capture hotkey. Default `cmd+shift+4`.
-    pub area: str = "cmd+shift+4"
-    /// Window capture hotkey. Default `cmd+shift+5`.
-    pub window: str = "cmd+shift+5"
-    /// Scrolling capture hotkey. Default `cmd+shift+6`.
-    pub scroll: str = "cmd+shift+6"
+    /// Fullscreen capture hotkey. Default `cmd+shift+opt+3` (avoids the system
+    /// screenshot chords and other screenshot apps such as Shottr).
+    pub fullscreen: str = "cmd+shift+opt+3"
+    /// Area capture hotkey. Default `cmd+shift+opt+4`.
+    pub area: str = "cmd+shift+opt+4"
+    /// Window capture hotkey. Default `cmd+shift+opt+5`.
+    pub window: str = "cmd+shift+opt+5"
+    /// Scrolling capture hotkey. Default `cmd+shift+opt+6`.
+    pub scroll: str = "cmd+shift+opt+6"
 }
 
 /// Complete Sanguine configuration. Groups match the flat TOML key prefixes:
@@ -1640,10 +1641,10 @@ test "defaults: every key has the documented default" {
     assert cfg.annotation.backdrop_margin == 32u32
     assert cfg.annotation.backdrop_radius == 16u32
     assert cfg.annotation.backdrop_shadow
-    assert cfg.hotkeys.fullscreen == "cmd+shift+3"
-    assert cfg.hotkeys.area == "cmd+shift+4"
-    assert cfg.hotkeys.window == "cmd+shift+5"
-    assert cfg.hotkeys.scroll == "cmd+shift+6"
+    assert cfg.hotkeys.fullscreen == "cmd+shift+opt+3"
+    assert cfg.hotkeys.area == "cmd+shift+opt+4"
+    assert cfg.hotkeys.window == "cmd+shift+opt+5"
+    assert cfg.hotkeys.scroll == "cmd+shift+opt+6"
 }
 
 test "get_value: logical form of every default key and unknown keys" {
@@ -1680,10 +1681,10 @@ test "get_value: logical form of every default key and unknown keys" {
     assert key_eq(cfg, "annotation.backdrop_margin", "32")
     assert key_eq(cfg, "annotation.backdrop_radius", "16")
     assert key_eq(cfg, "annotation.backdrop_shadow", "true")
-    assert key_eq(cfg, "hotkeys.fullscreen", "cmd+shift+3")
-    assert key_eq(cfg, "hotkeys.area", "cmd+shift+4")
-    assert key_eq(cfg, "hotkeys.window", "cmd+shift+5")
-    assert key_eq(cfg, "hotkeys.scroll", "cmd+shift+6")
+    assert key_eq(cfg, "hotkeys.fullscreen", "cmd+shift+opt+3")
+    assert key_eq(cfg, "hotkeys.area", "cmd+shift+opt+4")
+    assert key_eq(cfg, "hotkeys.window", "cmd+shift+opt+5")
+    assert key_eq(cfg, "hotkeys.scroll", "cmd+shift+opt+6")
     assert get_value(cfg, "save.colour") is .None
     assert get_value(cfg, "save.Dir") is .None
     assert get_value(cfg, "") is .None
@@ -2163,10 +2164,10 @@ test "render_config: canonical TOML with section comments and all 36 keys" {
     assert out.contains("annotation.backdrop_margin = 32\n")
     assert out.contains("annotation.backdrop_radius = 16\n")
     assert out.contains("annotation.backdrop_shadow = true\n")
-    assert out.contains("hotkeys.fullscreen = \"cmd+shift+3\"\n")
-    assert out.contains("hotkeys.area = \"cmd+shift+4\"\n")
-    assert out.contains("hotkeys.window = \"cmd+shift+5\"\n")
-    assert out.contains("hotkeys.scroll = \"cmd+shift+6\"\n")
+    assert out.contains("hotkeys.fullscreen = \"cmd+shift+opt+3\"\n")
+    assert out.contains("hotkeys.area = \"cmd+shift+opt+4\"\n")
+    assert out.contains("hotkeys.window = \"cmd+shift+opt+5\"\n")
+    assert out.contains("hotkeys.scroll = \"cmd+shift+opt+6\"\n")
     // every non-comment line is a unique key = value assignment
     let lines = out.lines()
     let count = 0u64

@@ -320,13 +320,29 @@ fn default_save_path(s: GuiState) -> Option<(str, sanguine.OutputFormat)> needs 
 }
 
 fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32) -> bool needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
-    let rendered = match render_full(s) {
+    let full = match render_full(s) {
         .Some(img) => img,
         .None => {
             s.status = "Nothing to save yet."
             return false
         },
     }
+    // Retina 1x save: halve the flattened image dimensions (pkg/image resize).
+    // Save and Save As honour save.retina_1x; Copy and Pin keep full resolution.
+    let rendered = if s.cfg.save.retina_1x {
+        let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
+        let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
+        image.resize(full, half_w, half_h) catch {
+            _ => {
+                s.status = "Save failed: Retina 1x resize failed."
+                return false
+            },
+        }
+    } else {
+        full
+    }
+    let saved_w = rendered.w
+    let saved_h = rendered.h
     let encoded = match sanguine.encode_image(rendered, fmt, quality) {
         .Ok(b) => b,
         .Err(_) => {
@@ -346,7 +362,7 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         },
     }
     s.status = "Saved ${sanguine.cli.format_name(fmt)} to ${path}"
-    std.sys.Stdio.eprintln("sanguine[gui]: save ok=1 path=${path} bytes=${byte_count}")
+    std.sys.Stdio.eprintln("sanguine[gui]: save ok=1 path=${path} bytes=${byte_count} width=${saved_w} height=${saved_h}")
     true
 }
 
