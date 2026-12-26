@@ -30,6 +30,8 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
   画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
 - 性能系は `make bench-one K=annotate` / `K=scroll`、計測保存は `make bench-save NAME=<name>`。
 - コミット前は **`make verify`**（check + test + smoke + 全 bench、~7–13 秒）。
+- テストの実効性は **`make mutation`**（mizchi/mutator + `scripts/mutator_blood.py`、既定 viewport/scroll、~3 分）で確認する。
+  結果・等価ミュータントの分類・限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。`make verify` には含めない。
 - 通常の GUI イテレーションは `make build`（`/tmp/sanguine-bin`）+ `make ui-smoke`。**`make app` は
   Info.plist / アイコン / URL / バンドル版 TCC を確認するときだけ**（`.app` キャプチャは Screen Recording 許可が必要）。
 - `.blood/` のインクリメンタルキャッシュは消さない。`blood build --release` は warm 0.5–1.0 秒。

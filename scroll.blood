@@ -337,6 +337,29 @@ pub fn stitch_vertical(frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<
 // row has distinct content and a vertical slice of a generated tall image is
 // uniquely identified without any chance of a vertical period.
 
+
+/// Builds a packed frame from grayscale rows (each pixel = (g,g,g,255)). Grayscale rows make
+/// exact equality and the RGB-only tolerance boundary easy to reason about; tests patch
+/// individual bytes for tail-pixel and last-pixel cases.
+priv fn test_gray_pixels(w: u32, grays: [u8]) -> Vec<u8> {
+    let row_bytes = w.to_u64() * 4u64
+    let out = Vec.zeroed_u8(grays.len() * row_bytes)
+    let y = 0u64
+    for g in grays {
+        let base = y * row_bytes
+        let x = 0u64
+        while x < w.to_u64() {
+            out[base + x * 4u64] = g
+            out[base + x * 4u64 + 1u64] = g
+            out[base + x * 4u64 + 2u64] = g
+            out[base + x * 4u64 + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
 priv fn test_row(w: u32, label: u32) -> Vec<u8> {
     let out = Vec.zeroed_u8(w.to_u64() * 4u64)
     let base = label.to_u64().wrapping_mul(0x9e3779b97f4a7c15u64)
@@ -633,4 +656,89 @@ test "scroll stitch: single frame round-trips unchanged" {
     assert out.w == w
     assert out.h == 3u32
     assert out.pixels == want_pixels
+}
+
+test "scroll stitch: exact overlap wins over self-similar rows with a tail-only mismatch" {
+    let w = 3u32
+    let rb = 12u64
+    // a = [0, 80, 160, 80, 160, f]; f is gray-80 except its last pixel's green channel.
+    let apx = test_gray_pixels(w, [0u8, 80u8, 160u8, 80u8, 160u8, 80u8])
+    apx[5u64 * rb + 9u64] = 200u8
+    let a = ScrollFrame { w, h: 6u32, pixels: apx }
+    // b = [80, 160, f, 160, f]. k=5 is self-similar (4/5 rows hash-equal) but row 2 only
+    // differs in the tail bytes; exact k=3 must be chosen.
+    let bpx = test_gray_pixels(w, [80u8, 160u8, 80u8, 160u8, 80u8])
+    bpx[2u64 * rb + 9u64] = 200u8
+    bpx[4u64 * rb + 9u64] = 200u8
+    let b = ScrollFrame { w, h: 5u32, pixels: bpx }
+    let out = expect_frame(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 3u32 }))
+    assert out.w == w
+    assert out.h == 8u32
+    let want = test_gray_pixels(w, [0u8, 80u8, 160u8, 80u8, 160u8, 80u8, 160u8, 80u8])
+    want[5u64 * rb + 9u64] = 200u8
+    want[7u64 * rb + 9u64] = 200u8
+    assert out.pixels == want
+}
+
+test "scroll stitch: overlap exactly min_overlap is accepted when max_k equals it" {
+    let w = 3u32
+    let a = ScrollFrame { w, h: 2u32, pixels: test_gray_pixels(w, [10u8, 20u8]) }
+    let b = ScrollFrame { w, h: 4u32, pixels: test_gray_pixels(w, [10u8, 20u8, 30u8, 40u8]) }
+    let out = expect_frame(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 2u32 }))
+    assert out.h == 4u32
+    assert out.pixels == test_gray_pixels(w, [10u8, 20u8, 30u8, 40u8])
+}
+
+test "scroll stitch: tolerant match accepts mean difference at the tolerance boundary" {
+    let w = 3u32
+    // k=4: a[1..4]=[10,20,30,40] vs b[0..3]=[10,20,40,50]; rows 0,1 exact; rows 2,3
+    // differ by exactly 10 in every sampled RGB byte. No smaller exact overlap exists.
+    let a = ScrollFrame { w, h: 5u32, pixels: test_gray_pixels(w, [0u8, 10u8, 20u8, 30u8, 40u8]) }
+    let b = ScrollFrame { w, h: 5u32, pixels: test_gray_pixels(w, [10u8, 20u8, 40u8, 50u8, 60u8]) }
+    let out = expect_frame(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 2u32 }))
+    assert out.h == 6u32
+    assert out.pixels == test_gray_pixels(w, [0u8, 10u8, 20u8, 30u8, 40u8, 60u8])
+}
+
+test "scroll stitch: at least one eighth of tolerant overlap rows must be exact" {
+    let w = 3u32
+    // k=8: a[1..8]=[10,20,30,40,50,60,70,80] vs b=[10,22,32,42,52,62,72,82]; only row 0
+    // is exact, so 1*8 == best_k is the inclusive boundary.
+    let a = ScrollFrame { w, h: 9u32, pixels: test_gray_pixels(w, [0u8, 10u8, 20u8, 30u8, 40u8, 50u8, 60u8, 70u8, 80u8]) }
+    let b = ScrollFrame { w, h: 8u32, pixels: test_gray_pixels(w, [10u8, 22u8, 32u8, 42u8, 52u8, 62u8, 72u8, 82u8]) }
+    let out = expect_frame(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 1u32 }))
+    assert out.h == 9u32
+    assert out.pixels == test_gray_pixels(w, [0u8, 10u8, 20u8, 30u8, 40u8, 50u8, 60u8, 70u8, 80u8])
+}
+
+test "scroll stitch: tolerant overlap still needs min_overlap exact rows" {
+    let w = 3u32
+    // k=5: 4 exact rows + 1 noisy-similar row; min_overlap=5 rejects because only 4 rows
+    // are exact even though every row is within the AA tolerance.
+    let a = ScrollFrame { w, h: 6u32, pixels: test_gray_pixels(w, [0u8, 10u8, 20u8, 30u8, 40u8, 50u8]) }
+    let b = ScrollFrame { w, h: 5u32, pixels: test_gray_pixels(w, [10u8, 20u8, 30u8, 40u8, 52u8]) }
+    let err = expect_error(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 5u32 }))
+    assert err is .NoOverlap
+}
+
+test "scroll stitch: a mismatch in the last pixel still rejects a tolerant overlap" {
+    let w = 3u32
+    let a = ScrollFrame { w, h: 4u32, pixels: test_gray_pixels(w, [0u8, 80u8, 110u8, 140u8]) }
+    let bpx = test_gray_pixels(w, [80u8, 110u8, 140u8])
+    // Only the last pixel's green channel of b row 2 differs (140 -> 255).
+    bpx[2u64 * 12u64 + 9u64] = 255u8
+    let b = ScrollFrame { w, h: 3u32, pixels: bpx }
+    let err = expect_error(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 2u32 }))
+    assert err is .NoOverlap
+}
+
+test "scroll stitch: tolerant tie prefers the larger overlap" {
+    let w = 3u32
+    // Candidates k=3 and k=2 both have one exact row; k=3 is all within tolerance, so it
+    // must win over k=2 (which would append b's last row and grow the output).
+    let a = ScrollFrame { w, h: 3u32, pixels: test_gray_pixels(w, [0u8, 0u8, 0u8]) }
+    let b = ScrollFrame { w, h: 3u32, pixels: test_gray_pixels(w, [10u8, 0u8, 10u8]) }
+    let out = expect_frame(stitch_vertical([a, b], ScrollOptions { max_height: 100u32, min_overlap: 1u32 }))
+    assert out.h == 3u32
+    assert out.pixels == test_gray_pixels(w, [0u8, 0u8, 0u8])
 }

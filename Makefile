@@ -8,8 +8,12 @@ F ?=
 K ?=
 NAME ?= $(shell date +%F)
 RETINA_1X ?= 0
+# Mutation testing: mizchi/mutator external runner host + Blood adapter.
+MUTATOR_DIR ?= .blood/mutator
+MUTATOR_EXEC ?= $(MUTATOR_DIR)/target/release/mutator-exec
+MUTATOR_TARGETS ?= viewport.blood,scroll.blood
 
-.PHONY: help check test test-one test-failed build app smoke ui-smoke bench bench-one bench-save verify verify-fast doctor
+.PHONY: help check test test-one test-failed build app smoke ui-smoke bench bench-one bench-save verify verify-fast doctor mutation-setup mutation mutation-list
 
 help:
 	@echo "Sanguine dev targets (fast loop first):"
@@ -27,6 +31,9 @@ help:
 	@echo "  make bench-save NAME=x.v1  full bench + save bench/results/x.v1.json"
 	@echo "  make verify-fast           check + test + smoke (no bench; pre-commit light)"
 	@echo "  make verify                verify-fast + full bench"
+	@echo "  make mutation              mutate viewport/scroll with mizchi/mutator (targets: MUTATOR_TARGETS=...; ~3 min)"
+	@echo "  make mutation-list         list Blood mutants without running them"
+	@echo "  make mutation-setup        clone/build mizchi/mutator mutator-exec into .blood/mutator (Rust)"
 	@echo "  make doctor                blood version, cache size, binary state"
 	@echo ""
 	@echo "During edits use: make check F=<changed.blood> and make test-one K=<pattern>."
@@ -56,6 +63,17 @@ smoke: build
 
 ui-smoke: build
 	UI_SMOKE_RETINA_1X=$(RETINA_1X) scripts/ui-smoke.sh "$(BIN)"
+
+mutation-setup:
+	scripts/mutator-setup.sh "$(MUTATOR_DIR)"
+
+mutation:
+	@if [ ! -x "$(MUTATOR_EXEC)" ]; then scripts/mutator-setup.sh "$(MUTATOR_DIR)"; fi
+	BLOOD="$(BLOOD)" BLOOD_MUTATOR_TARGETS="$(MUTATOR_TARGETS)" "$(MUTATOR_EXEC)" --all --json -- python3 scripts/mutator_blood.py
+
+mutation-list:
+	@if [ ! -x "$(MUTATOR_EXEC)" ]; then scripts/mutator-setup.sh "$(MUTATOR_DIR)"; fi
+	BLOOD="$(BLOOD)" BLOOD_MUTATOR_TARGETS="$(MUTATOR_TARGETS)" "$(MUTATOR_EXEC)" --all --list --json -- python3 scripts/mutator_blood.py
 
 bench:
 	$(BLOOD) bench --samples 5

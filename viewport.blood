@@ -213,3 +213,24 @@ test "viewport pointer mapping and center pan" {
     assert (mx - 1710.0f64).abs() < 1.0f64 && (my - 1107.0f64).abs() < 1.0f64
     let _ = fit
 }
+
+test "viewport zero-size images are empty" {
+    // Both fit_scale and compute_view must special-case either dimension being zero.
+    assert fit_scale(0u32, 100u32) == 0.0f64
+    assert fit_scale(100u32, 0u32) == 0.0f64
+    assert fit_scale(0u32, 0u32) == 0.0f64
+    let vm = compute_view(0u32, 100u32, 2.0f64, 5.0f64, 5.0f64)
+    assert vm.scale == 0.0f64 && vm.fit == 0.0f64
+    assert vm.crop_x == 0u32 && vm.crop_y == 0u32 && vm.crop_w == 0u32 && vm.crop_h == 0u32
+    assert vm.view_w == 0.0f64 && vm.view_h == 0.0f64
+    assert vm.max_pan_x == 0.0f64 && vm.max_pan_y == 0.0f64
+    let vm2 = compute_view(100u32, 0u32, 2.0f64, 5.0f64, 5.0f64)
+    assert vm2.scale == 0.0f64 && vm2.crop_w == 0u32 && vm2.crop_h == 0u32
+    // view_to_output must return (0,0) rather than dividing by a zero scale.
+    let (x, y) = view_to_output(vm, 5.0f64, 7.0f64)
+    assert x == 0.0f64 && y == 0.0f64
+    let (x2, y2) = view_to_output(vm2, 5.0f64, 7.0f64)
+    assert x2 == 0.0f64 && y2 == 0.0f64
+    let (px, py) = pan_for_center(0u32, 100u32, 2.0f64, 10.0f64, 10.0f64)
+    assert px == 0.0f64 && py == 0.0f64
+}

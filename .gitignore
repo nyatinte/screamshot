@@ -9,3 +9,5 @@
 /sanguine
 /dist/
 .DS_Store
+.mutator/
+scripts/__pycache__/
