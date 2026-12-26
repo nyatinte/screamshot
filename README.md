@@ -164,6 +164,12 @@ GUI の Preferences（Settings ボタン / メニューバー / `sanguine://sett
 - 新規: `bench_annotate_flatten`（20 図形、3420×2214）**4.44 ms**、`bench_scroll_stitch`（10 strips → 3420×4920）**5.20 ms**。
 - GUI キャプチャは自ウィンドウ除外のため **~1 秒前後**（M1 は 56.8 ms）に退行。詳細と注意は
   [`docs/measurements/2026-12-26-v1.md`](docs/measurements/2026-12-26-v1.md)。
+- **Shottr との比較:** 直接の head-to-head は未計測。2026-12-27 のスポット計測では、
+  GUI の hotkey→capture ログが **0.75–1.03 秒**（worker capture 180–460ms + hide pump 0.4s）で、
+  Shottr の公称「17ms grab / ~165ms show」より遅い。一方、エンコード（PNG 51ms / JPEG 10ms / WebP 14ms）、
+  注釈 20 図形 3.5ms、スクロール結合 5.2ms などのバックエンドと CLI は速い。
+  **「ベンチマーク的に Shottr より良い」とはまだ言えない**。詳細は
+  [`docs/measurements/2026-12-27-spot.md`](docs/measurements/2026-12-27-spot.md)。
 
 ## リポジトリ構成（v1）
 
