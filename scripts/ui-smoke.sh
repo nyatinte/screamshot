@@ -7,7 +7,7 @@
 # Xcode CLT (swiftc), and a built binary (make build). Without Screen Recording it
 # prints SKIPPED and exits 0 so headless environments are not broken.
 #
-# Warm-ish runtime: ~8–10 s (warm build + worker capture hide pump + launch + checks).
+# Warm-ish runtime: ~10–12 s (warm build + worker capture hide pump + launch + checks).
 # When the macOS session is locked, key events addressed to the PID still drive the app;
 # capture/save/copy/zoom are checked, but the captured frames are the lock screen. Visual
 # and mouse-driven checks need an unlocked session.
@@ -141,6 +141,20 @@ wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 4)) 5 "$LOG" || fail "fi
 ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
 echo "$ZOOM_LINE" | grep -q 'zoom=100 ' || fail "expected zoom=100 after second Cmd+0, got: $ZOOM_LINE"
 
+# OCR (Cmd+Shift+O) then Pin (Cmd+Shift+P); both are verified through structured logs.
+# OCR runs before Pin because the pin window becomes key and would swallow the editor shortcut.
+OCR_COUNT=$(grep -c 'sanguine\[gui\]: ocr ok=1' "$LOG" 2>/dev/null || true)
+OCR_COUNT=${OCR_COUNT:-0}
+"$PROBE" keyto "$PID" o cmd+shift
+wait_count 'sanguine\[gui\]: ocr ok=1' $((OCR_COUNT + 1)) 25 "$LOG" || fail "OCR shortcut produced no ocr ok=1 log"
+OCR_LINE=$(grep 'sanguine\[gui\]: ocr ok=1' "$LOG" | tail -1)
+
+PIN_COUNT=$(grep -c 'sanguine\[gui\]: pin ok=1' "$LOG" 2>/dev/null || true)
+PIN_COUNT=${PIN_COUNT:-0}
+"$PROBE" keyto "$PID" p cmd+shift
+wait_count 'sanguine\[gui\]: pin ok=1' $((PIN_COUNT + 1)) 8 "$LOG" || fail "pin shortcut produced no pin ok=1 log"
+PIN_LINE=$(grep 'sanguine\[gui\]: pin ok=1' "$LOG" | tail -1)
+
 # Quit cleanly (the window-close path is not required for this smoke test).
 kill "$PID" 2>/dev/null || true
 wait "$PID" 2>/dev/null || true
@@ -150,6 +164,8 @@ echo "  $CAP_LINE"
 echo "  $SAVE_LINE"
 echo "  $COPY_LINE"
 echo "  $ZOOM_LINE"
+echo "  $PIN_LINE"
+echo "  $OCR_LINE"
 LOCKED=$(ioreg -n Root -d1 2>/dev/null | grep -o '"CGSSessionScreenIsLocked"=[A-Za-z]*' | head -1 || true)
 case "$LOCKED" in
   *Yes*) echo "  NOTE: the session is locked; captured frames are the lock screen. Functional checks ran; visual/clean-capture checks need an unlocked session." ;;

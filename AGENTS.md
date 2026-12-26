@@ -25,8 +25,8 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
 
 - 編集中は **変更ファイルだけ** チェック: `make check F=<file>` または `blood check <file>`（70ms 前後）。
 - テストは全体が 2–3 秒（キャッシュ済み）。出力を絞るなら `make test-one K=<pattern>`、失敗再実行は `make test-failed`。
-- CLI/設定/注釈を触ったら **`make smoke`**（TCC 不要・~0.3–0.4 秒。annotate 10 ops + overlay + canvas + エラー経路 + config）。GUI のキャプチャ/保存/コピー/ズームを触ったら
-  **`make ui-smoke`**（TCC + Accessibility、~7–10 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証。ロック画面中は機能検証のみで注記が出る）。
+- CLI/設定/注釈を触ったら **`make smoke`**（TCC 不要・~0.3–0.4 秒。annotate 10 ops + overlay + canvas + エラー経路 + config）。GUI のキャプチャ/保存/コピー/ズーム/OCR/Pin を触ったら
+  **`make ui-smoke`**（TCC + Accessibility、~7–10 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
   画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
 - 性能系は `make bench-one K=annotate` / `K=scroll`、計測保存は `make bench-save NAME=<name>`。
 - コミット前は **`make verify`**（check + test + smoke + 全 bench、~7–13 秒）。

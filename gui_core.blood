@@ -436,9 +436,11 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
     let id = sanguine.SanguineOs.pin_png(png)
     if id > 0i64 {
         s.status = "Pinned image #${id}. Drag to move; scroll to resize."
+        std.sys.Stdio.eprintln("sanguine[gui]: pin ok=1 id=${id}")
         true
     } else {
         s.status = "Pin failed: could not create the pin window."
+        std.sys.Stdio.eprintln("sanguine[gui]: pin ok=0")
         false
     }
 }
@@ -484,6 +486,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
     } else {
         s.status = "OCR: no text or QR code found."
     }
+    std.sys.Stdio.eprintln("sanguine[gui]: ocr ok=1 text_len=${text.len()} qr=${result.qr.len()}")
     true
 }
 

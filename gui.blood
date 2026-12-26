@@ -1468,6 +1468,8 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods { cmd: true, shift: true }, .Redo)
     v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true }, .Open)
     v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods { cmd: true }, .Capture)
+    v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods { cmd: true, shift: true }, .Pin)
+    v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true, shift: true }, .Ocr)
     v.key(ui.KeyIn.Char { ch: '=' }, ui.Mods { cmd: true }, .ZoomIn)
     v.key(ui.KeyIn.Char { ch: '-' }, ui.Mods { cmd: true }, .ZoomOut)
     v.key(ui.KeyIn.Char { ch: '0' }, ui.Mods { cmd: true }, .ZoomFit)
