@@ -586,12 +586,15 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         },
         .Show => {
             s.screen = 0u8
+            s.tool = .Select
+            sanguine.SanguineOs.resize_window(1400u32, 900u32)
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             s.status = "Sanguine の準備ができました。"
         },
         .Settings => {
             s.screen = 1u8
+            sanguine.SanguineOs.resize_window(700u32, 680u32)
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             s.status = "URL から設定を開きました。"
@@ -611,6 +614,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         let _ = then
         s.screen = 1u8
         s.prefs_tab = 0u8
+        sanguine.SanguineOs.resize_window(700u32, 680u32)
         set_main_visible(true)
         let _ = sanguine.SanguineOs.activate_app()
         return
@@ -618,6 +622,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
     if req.action is .Show {
         let _ = then
         s.screen = 0u8
+        sanguine.SanguineOs.resize_window(1400u32, 900u32)
         set_main_visible(true)
         let _ = sanguine.SanguineOs.activate_app()
         return
@@ -637,6 +642,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
     }
     if n == 0u64 || edit_seen {
         s.screen = 0u8
+        sanguine.SanguineOs.resize_window(1400u32, 900u32)
         set_main_visible(true)
         let _ = sanguine.SanguineOs.activate_app()
     } else {
@@ -1637,11 +1643,14 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             s.screen = 1u8
             s.prefs_tab = 0u8
             s.status = "設定画面です。「適用して保存」で ${s.cfg_path} に書き込みます。"
+            // Compact preferences panel (like Shottr) instead of the full editor window.
+            sanguine.SanguineOs.resize_window(700u32, 680u32)
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
         },
         .CloseSettings => {
             s.screen = 0u8
+            sanguine.SanguineOs.resize_window(1400u32, 900u32)
             s.status = "エディタに戻りました。"
         },
         .SetPrefsTab { tab } => {
@@ -2231,10 +2240,10 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             }
             v.row("adv_ann2", ui.Box { gap: 4.0, align: .Center }) { mut v =>
                 pill_btn(mut v, "a_hl", "ハイライト: ${s.cfg.annotation.highlighter_color}", false, .PrefCycle { field: 32u8 })
-                pill_btn(mut v, "a_hlo", "ハイライト不透明度: ${s.cfg.annotation.highlighter_opacity}", false, .PrefCycle { field: 33u8 })
-                pill_btn(mut v, "a_sp", "スポットライト不透明度: ${s.cfg.annotation.spotlight_opacity}", false, .PrefCycle { field: 34u8 })
-                pill_btn(mut v, "a_blur", "ぼかし半径: ${s.cfg.annotation.blur_radius}", false, .PrefCycle { field: 35u8 })
-                pill_btn(mut v, "a_pix", "モザイクのブロック: ${s.cfg.annotation.pixelate_block}", false, .PrefCycle { field: 36u8 })
+                pill_btn(mut v, "a_hlo", "ハイライト不透明: ${s.cfg.annotation.highlighter_opacity}", false, .PrefCycle { field: 33u8 })
+                pill_btn(mut v, "a_sp", "スポット不透明: ${s.cfg.annotation.spotlight_opacity}", false, .PrefCycle { field: 34u8 })
+                pill_btn(mut v, "a_blur", "ぼかし: ${s.cfg.annotation.blur_radius}", false, .PrefCycle { field: 35u8 })
+                pill_btn(mut v, "a_pix", "モザイク: ${s.cfg.annotation.pixelate_block}", false, .PrefCycle { field: 36u8 })
             }
             ui.kit.switch(mut v, "a_fill", "新しい図形を塗りつぶす", s.cfg.annotation.fill, .PrefToggle { field: 16u8 }, .Dark)
             v.text("adv_bh", "背景の既定値", section_st)

@@ -27,6 +27,7 @@
 
 extern uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods, int64_t a, int64_t b);
 extern uint64_t blood_ui_set_visible(uint64_t host, uint64_t visible);
+extern void blood_ui_set_logical_size(uint64_t host, uint32_t w_pt, uint32_t h_pt);
 static CGDirectDisplayID sg_ui_cursor_display(void);
 
 static uint64_t g_ui_host = 0u;
@@ -57,6 +58,17 @@ static void sg_post_action(int32_t action) {
 }
 
 void sg_set_ui_host(uint64_t host) { g_ui_host = host; }
+
+// Resize the main window (logical points, top-left anchored). Used to show Settings as a
+// compact panel (like Shottr) and restore the editor size when closing it.
+void sg_resize_window(uint32_t w_pt, uint32_t h_pt) {
+    if (g_ui_host != 0u) {
+        blood_ui_set_logical_size(g_ui_host, w_pt, h_pt);
+        // pkg/ui updates the NSWindow size but does not enqueue EV_RESIZE for programmatic
+        // resizes; queue it so the Scene viewport reflows to the new logical size.
+        (void)blood_ui_post_event(g_ui_host, 2u, 0u, (int64_t)w_pt * 16, (int64_t)h_pt * 16);
+    }
+}
 
 int32_t sg_set_main_visible(int32_t visible) {
     @autoreleasepool {

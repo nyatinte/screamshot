@@ -43,6 +43,7 @@ pub extern service SanguineOs {
     fn run_capture_worker(worker: [u8], mode: [u8], x: f64, y: f64, w: f64, h: f64, out_path: [u8]) -> i32 = "sg_run_capture_worker"
     fn remove_file(path: [u8]) -> i32 = "sg_remove_file"
     fn set_ui_host(host: u64) = "sg_set_ui_host"
+    fn resize_window(w: u32, h: u32) = "sg_resize_window"
     fn set_main_visible(visible: i32) -> i32 = "sg_set_main_visible"
     fn activate_app() = "sg_activate_app"
     fn install_app() -> i32 = "sg_install_app"
