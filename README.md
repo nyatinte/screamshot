@@ -30,8 +30,9 @@
 > OCR は `⌘⇧O`、Pin は `⌘⇧P` で生成（`pin ok=1 id=1`）を検証済み。
 > `dist/Sanguine.app/Contents/MacOS/sanguine` をターミナルから直接起動した場合は `.app` バイナリでもキャプチャ/保存/コピー/ズーム/OCR/Pin が成功。
 > 範囲キャプチャは新既定ホットキー `cmd+shift+opt+4` でオーバーレイを開き、フリーズ画像表示・ドラッグ選択（Shift 正方形 800×800）・
-> Enter 確定、`⌘A` 全画面→Enter を取り込みまで実機確認済み。
-> ただし **ウィンドウ/スクロール選択オーバーレイ、Text の実文字入力、Save As、未検証の描画ツール、Pan のマウスドラッグとズームの見た目、
+> Enter 確定、`⌘A` 全画面→Enter を取り込みまで実機確認済み。Text ツールの複数行入力（`hello` / Enter / `world` / Esc）と
+> `sanguine://load/clipboard` での画像読み込みも確認済み。
+> ただし **ウィンドウ/スクロール選択オーバーレイ、Save As、未検証の描画ツール、選択の移動/リサイズと Undo/Redo、Pan のマウスドラッグとズームの見た目、
 > Pin のドラッグ/リサイズ、fullscreen/window/scrolling の新既定ホットキー、メニューバーのクリック、`open` 経由の `.app` キャプチャ（TCC 未許可）** は未検証のため、
 > **全 must-have を検証し切った「完全な v1.0」とはまだ言えない**。詳細と v1.1 送りは [`docs/v1-notes.md`](docs/v1-notes.md)。
 
