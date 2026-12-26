@@ -26,7 +26,8 @@
 
 > **v1.0 完了について（重要）:** 2026-12-26 時点で、CLI・注釈・設定/URL・画像/OCR パイプラインは自動テストまたは実測で
 > 確認済み。GUI の基本操作（起動、`⌘R` クリーンキャプチャ、矩形描画、保存、コピー、OCR、Preferences 表示、`.app` 起動、
-> `sanguine://settings`）も確認済み。ただし **範囲/ウィンドウ/スクロール選択オーバーレイ、Pin、Save As、未検証の描画ツール、
+> `sanguine://settings`）も確認済み。ズームは `make ui-smoke` でショートカット状態遷移（125% / fit / 1:1 / fit）を検証済み。
+> ただし **範囲/ウィンドウ/スクロール選択オーバーレイ、Pin、Save As、未検証の描画ツール、Pan のマウスドラッグとズームの見た目、
 > グローバルホットキー発火、メニューバーのクリック、`.app` 版キャプチャ（TCC 未許可）** は未検証のため、
 > **全 must-have を検証し切った「完全な v1.0」とはまだ言えない**。詳細と v1.1 送りは [`docs/v1-notes.md`](docs/v1-notes.md)。
 
@@ -65,7 +66,7 @@ open 'sanguine://settings'
 ```
 
 開発ループの実測とコツは [`docs/dev-workflow.md`](docs/dev-workflow.md) を参照。編集時は `make check F=<file>`、
-CLI は `make smoke`（~0.3 秒）、GUI は `make ui-smoke`、コミット前に `make verify`（~7 秒）。
+CLI は `make smoke`（~0.3 秒）、GUI は `make ui-smoke`、コミット前に `make verify`（~7–13 秒）。
 
 必要なもの: **macOS 15.2+ arm64**（検証は macOS 27.0.1 / Apple M5）、Xcode Command Line Tools、Blood 0.0.22、
 Screen Recording 権限（TCC）。CLI の Screen Recording は実行元（ターミナル等）に、`.app` はバンドルに許可が必要。
@@ -97,7 +98,7 @@ GUI の Preferences（Settings ボタン / メニューバー / `sanguine://sett
 - **注釈:** Rect / Ellipse / Line / Arrow / Text（CoreText、日本語・複数行）/ Highlighter / Freehand / Spotlight / Blur /
   Pixelate / Ruler / Picker / Magnifier / Overlay 画像 / Crop、背景（backdrop: 単色/グラデーション、角丸、影、余白）。
   選択・移動・リサイズ、Undo/Redo、前面へ、複製、削除、プロパティ（色・線幅・塗り・不透明度・フォントサイズ）、
-  キャンバス回転/リサイズ/クロップ。GUI と `annotate` CLI は同じモデル/ラスタライザを使う。
+  キャンバス回転/リサイズ/クロップ、ズーム（Fit / 100% / ±、Pan ツール）。GUI と `annotate` CLI は同じモデル/ラスタライザを使う。
 - **出力:** Save（設定の保存先・テンプレート・形式・JPEG 品質）、Save As（PNG/JPEG/WebP）、Copy、Pin（常に手前・ドラッグ移動・
   スクロールでリサイズ）、OCR/QR（結果テキストをクリップボードへ）。
 - **OCR/QR:** Vision（ja-JP/en-US）+ `VNDetectBarcodesRequest`。改行除去オプション、二重スペース防止、QR payload を含む JSON。
@@ -171,7 +172,7 @@ sanguine/
 
 1. `.app` に Screen Recording を許可した環境でバンドル版キャプチャを確認
 2. 範囲/ウィンドウ/スクロール選択オーバーレイと自動スクロールを実機で通す
-3. メニューバー/ホットキー発火、未検証 GUI ツール（Text, Pin, Save As 等）を操作検証
+3. メニューバー/ホットキー発火、未検証 GUI ツール（Text, Pin, Save As 等）と Pan ドラッグを操作検証
 4. GUI キャプチャ高速化（SCK 除外 or 常駐ワーカー）
-5. 1:1 ズーム/パン、`save.retina_1x`
+5. ズーム/パンの見た目と Pan ドラッグの実機確認、`save.retina_1x`
 6. v1.1: S3/Cloud、App Intents、手描き風/アーチ矢印/スマート選択/オブジェクト消去、印刷、ドラッグアウト、通知アニメ、テーマ切替

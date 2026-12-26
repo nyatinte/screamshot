@@ -7,7 +7,10 @@
 # Xcode CLT (swiftc), and a built binary (make build). Without Screen Recording it
 # prints SKIPPED and exits 0 so headless environments are not broken.
 #
-# Warm-ish runtime: ~6–8 s (warm build + worker capture hide pump + launch + checks).
+# Warm-ish runtime: ~8–10 s (warm build + worker capture hide pump + launch + checks).
+# When the macOS session is locked, key events addressed to the PID still drive the app;
+# capture/save/copy/zoom are checked, but the captured frames are the lock screen. Visual
+# and mouse-driven checks need an unlocked session.
 # The expected capture dimensions are read from the CLI preflight, so it works on
 # any display instead of assuming 3420x2214.
 # Usage: scripts/ui-smoke.sh [/tmp/sanguine-bin]
@@ -35,6 +38,16 @@ wait_for() { # wait_for <pattern> <seconds> <file>
   local pat="$1" limit="$2" file="$3" i=0
   while [ "$i" -lt $((limit * 10)) ]; do
     grep -q "$pat" "$file" 2>/dev/null && return 0
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+wait_count() { # wait_count <pattern> <minimum-count> <seconds> <file>
+  local pat="$1" want="$2" limit="$3" file="$4" i=0 c=0
+  while [ "$i" -lt $((limit * 10)) ]; do
+    c=$(grep -c "$pat" "$file" 2>/dev/null || true)
+    [ "${c:-0}" -ge "$want" ] && return 0
     sleep 0.1
     i=$((i + 1))
   done
@@ -108,6 +121,26 @@ PY
 wait_for 'copy ok=1' 10 "$LOG" || fail "GUI copy did not complete within 10s"
 COPY_LINE=$(grep 'copy ok=1' "$LOG" | tail -1)
 
+# Zoom shortcuts: Cmd+= (in -> 125% of fit), Cmd+0 (fit -> 100%), Cmd+1 (1:1 -> ~395%), Cmd+0.
+ZOOM_COUNT=$(grep -c 'sanguine\[gui\]: zoom ok=1' "$LOG" 2>/dev/null || true)
+ZOOM_COUNT=${ZOOM_COUNT:-0}
+"$PROBE" keyto "$PID" = cmd
+wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 1)) 5 "$LOG" || fail "zoom-in shortcut produced no log"
+ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
+echo "$ZOOM_LINE" | grep -q 'zoom=125 ' || fail "expected zoom=125 after Cmd+=, got: $ZOOM_LINE"
+"$PROBE" keyto "$PID" 0 cmd
+wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 2)) 5 "$LOG" || fail "fit shortcut produced no log"
+ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
+echo "$ZOOM_LINE" | grep -q 'zoom=100 ' || fail "expected zoom=100 after Cmd+0, got: $ZOOM_LINE"
+"$PROBE" keyto "$PID" 1 cmd
+wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 3)) 5 "$LOG" || fail "1:1 shortcut produced no log"
+ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
+echo "$ZOOM_LINE" | awk '{ for (i=1;i<=NF;i++) if ($i ~ /^zoom=/) { split($i,a,"="); exit !(a[2] >= 300) } }' || fail "expected zoom >= 300% after Cmd+1 (1:1), got: $ZOOM_LINE"
+"$PROBE" keyto "$PID" 0 cmd
+wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 4)) 5 "$LOG" || fail "fit shortcut after 1:1 produced no log"
+ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
+echo "$ZOOM_LINE" | grep -q 'zoom=100 ' || fail "expected zoom=100 after second Cmd+0, got: $ZOOM_LINE"
+
 # Quit cleanly (the window-close path is not required for this smoke test).
 kill "$PID" 2>/dev/null || true
 wait "$PID" 2>/dev/null || true
@@ -116,4 +149,9 @@ echo "ui-smoke: OK"
 echo "  $CAP_LINE"
 echo "  $SAVE_LINE"
 echo "  $COPY_LINE"
+echo "  $ZOOM_LINE"
+LOCKED=$(ioreg -n Root -d1 2>/dev/null | grep -o '"CGSSessionScreenIsLocked"=[A-Za-z]*' | head -1 || true)
+case "$LOCKED" in
+  *Yes*) echo "  NOTE: the session is locked; captured frames are the lock screen. Functional checks ran; visual/clean-capture checks need an unlocked session." ;;
+esac
 echo "  clean-capture is not asserted automatically (log/file checks only); verify visually when changing capture hide logic."

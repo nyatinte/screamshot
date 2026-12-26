@@ -122,4 +122,72 @@ corrupt = json.loads((work / "corrupt.json").read_text())
 assert corrupt["ok"] is False and corrupt["error"]["code"] == "config_failed", corrupt
 PY
 
-echo "smoke: OK (help/version, annotate 10 ops PNG+JPEG, config 36 keys + errors)"
+# Overlay (external src) + canvas transforms (crop -> rotate -> resize).
+python3 - "$WORK" <<'PY'
+import json, sys
+from pathlib import Path
+work = Path(sys.argv[1])
+w, h = 40, 30
+row = bytearray()
+for x in range(w):
+    row += bytes((255, (x * 255) // w, 40))
+with open(work / "ov.ppm", "wb") as f:
+    f.write(b"P6\n%d %d\n255\n" % (w, h))
+    for _ in range(h):
+        f.write(row)
+base = {"x": 10, "y": 10, "w": 20, "h": 12, "color": "#ff3b30", "fill": "#ff3b3080", "width": 2}
+overlay = {"op": "overlay", "x": 50, "y": 20, "w": 30, "h": 20, "src": str(work / "ov.ppm"), "opacity": 0.9}
+(work / "ops-overlay.json").write_text(json.dumps({"ops": [{"op": "rect", **base}, overlay]}))
+(work / "ops-canvas.json").write_text(json.dumps({
+    "canvas": {"crop": [20, 10, 100, 60], "rotate": 90, "resize": [120, 80]},
+    "ops": [{"op": "rect", "x": 5, "y": 6, "w": 10, "h": 8, "color": "#0a84ff"}],
+}))
+(work / "ops-bad.json").write_text(json.dumps({"ops": [{"op": "bogus"}]}))
+(work / "ops-bad-overlay.json").write_text(json.dumps({"ops": [{"op": "overlay", "src": str(work / "missing.ppm"), "x": 0, "y": 0, "w": 10, "h": 10}]}))
+(work / "not-an-image.txt").write_text("this is not an image")
+PY
+
+"$BIN" annotate --in "$WORK/in.ppm" --ops "$WORK/ops-overlay.json" --out "$WORK/overlay.png" --json > "$WORK/overlay.json" 2>"$WORK/overlay.err" || { cat "$WORK/overlay.err" >&2; fail "overlay annotate failed"; }
+python3 - "$WORK" <<'PY'
+import json, struct, sys
+from pathlib import Path
+work = Path(sys.argv[1])
+r = json.loads((work / "overlay.json").read_text())
+assert r["ok"] is True and (r["width"], r["height"]) == (200, 120) and r["ops"] == 2, r
+data = (work / "overlay.png").read_bytes()
+assert struct.unpack(">II", data[16:24]) == (200, 120)
+# The overlay changes pixels inside its rect.
+assert data != (work / "out.png").read_bytes()
+PY
+
+"$BIN" annotate --in "$WORK/in.ppm" --ops "$WORK/ops-canvas.json" --out "$WORK/canvas.png" --json > "$WORK/canvas.json" 2>"$WORK/canvas.err" || { cat "$WORK/canvas.err" >&2; fail "canvas annotate failed"; }
+python3 - "$WORK" <<'PY'
+import json, struct, sys
+from pathlib import Path
+work = Path(sys.argv[1])
+r = json.loads((work / "canvas.json").read_text())
+# 200x120 crop 100x60 -> rotate 60x100 -> resize 120x80
+assert r["ok"] is True and (r["width"], r["height"]) == (120, 80) and r["ops"] == 1, r
+data = (work / "canvas.png").read_bytes()
+assert struct.unpack(">II", data[16:24]) == (120, 80)
+PY
+
+run_err() { # run_err <expected-exit> <expected-code> <out.json> <args...>
+  local want_rc="$1" want_code="$2" out="$3"; shift 3
+  set +e
+  "$BIN" "$@" > "$out" 2>/dev/null
+  local rc=$?
+  set -e
+  [ "$rc" -eq "$want_rc" ] || fail "expected exit $want_rc, got $rc for: $*"
+  python3 - "$out" "$want_code" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d.get("ok") is False and d["error"]["code"] == sys.argv[2], d
+PY
+}
+run_err 2 usage "$WORK/e-badop.json" annotate --in "$WORK/in.ppm" --ops "$WORK/ops-bad.json" --out "$WORK/e-badop.png" --json
+run_err 1 io_failed "$WORK/e-missing.json" annotate --in "$WORK/nope.ppm" --ops "$WORK/ops.json" --out "$WORK/e.png" --json
+run_err 1 decode_failed "$WORK/e-decode.json" annotate --in "$WORK/not-an-image.txt" --ops "$WORK/ops.json" --out "$WORK/e.png" --json
+run_err 1 io_failed "$WORK/e-overlay.json" annotate --in "$WORK/in.ppm" --ops "$WORK/ops-bad-overlay.json" --out "$WORK/e.png" --json
+
+echo "smoke: OK (help/version, annotate 10 ops + overlay + canvas + 4 error paths, config 36 keys + errors)"

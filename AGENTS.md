@@ -25,11 +25,11 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
 
 - 編集中は **変更ファイルだけ** チェック: `make check F=<file>` または `blood check <file>`（70ms 前後）。
 - テストは全体が 2–3 秒（キャッシュ済み）。出力を絞るなら `make test-one K=<pattern>`、失敗再実行は `make test-failed`。
-- CLI/設定/注釈を触ったら **`make smoke`**（TCC 不要・~0.3 秒）。GUI のキャプチャ/保存/コピーを触ったら
-  **`make ui-smoke`**（TCC + Accessibility、~6–8 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証）。
+- CLI/設定/注釈を触ったら **`make smoke`**（TCC 不要・~0.3–0.4 秒。annotate 10 ops + overlay + canvas + エラー経路 + config）。GUI のキャプチャ/保存/コピー/ズームを触ったら
+  **`make ui-smoke`**（TCC + Accessibility、~7–10 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証。ロック画面中は機能検証のみで注記が出る）。
   画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
 - 性能系は `make bench-one K=annotate` / `K=scroll`、計測保存は `make bench-save NAME=<name>`。
-- コミット前は **`make verify`**（check + test + smoke + 全 bench、~7 秒）。
+- コミット前は **`make verify`**（check + test + smoke + 全 bench、~7–13 秒）。
 - 通常の GUI イテレーションは `make build`（`/tmp/sanguine-bin`）+ `make ui-smoke`。**`make app` は
   Info.plist / アイコン / URL / バンドル版 TCC を確認するときだけ**（`.app` キャプチャは Screen Recording 許可が必要）。
 - `.blood/` のインクリメンタルキャッシュは消さない。`blood build --release` は warm 0.5–1.0 秒。

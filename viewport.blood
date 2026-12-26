@@ -1,0 +1,215 @@
+namespace sanguine
+
+// Pure preview viewport math for the GUI editor (zoom / pan / crop).
+// The preview shows a cropped region of the full-resolution flattened output:
+//   scale = fit_scale * zoom        (view points per output pixel)
+//   pan_x/pan_y                     (view-point offset of the image inside the viewport)
+//   crop_*                          (integer output-pixel region uploaded to the GPU)
+// The editor maps pointer coordinates back with output = crop + view / scale.
+// Keeping this separate from pkg/ui makes the zoom/pan behavior unit-testable.
+
+pub const VIEW_MAX_W: f64 = 1300.0
+pub const VIEW_MAX_H: f64 = 590.0
+pub const VIEW_FIT_CAP: f64 = 4.0
+pub const VIEW_MIN_ZOOM: f64 = 0.5
+pub const VIEW_MAX_ZOOM: f64 = 8.0
+
+@derive(Copy)
+pub struct ViewMetrics {
+    /// View points per output pixel.
+    pub scale: f64
+    /// Fit scale at zoom = 1.0 (clamped to VIEW_FIT_CAP).
+    pub fit: f64
+    /// Clamped pan in view points (top-left image offset inside the viewport).
+    pub pan_x: f64
+    pub pan_y: f64
+    pub max_pan_x: f64
+    pub max_pan_y: f64
+    /// Integer output-pixel crop shown in the preview.
+    pub crop_x: u32
+    pub crop_y: u32
+    pub crop_w: u32
+    pub crop_h: u32
+    /// Display size in view points (crop_w * scale, crop_h * scale).
+    pub view_w: f64
+    pub view_h: f64
+}
+
+fn vp_clamp(v: f64, lo: f64, hi: f64) -> f64 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+/// Fit scale: the whole output fits inside the 1300x590 preview box. Tiny images
+/// are capped at 4x so a 20x20 icon is not blown up to 80x80 view points.
+pub fn fit_scale(out_w: u32, out_h: u32) -> f64 {
+    if out_w == 0u32 || out_h == 0u32 {
+        return 0.0f64
+    }
+    let sw = VIEW_MAX_W / out_w.to_f64()
+    let sh = VIEW_MAX_H / out_h.to_f64()
+    let f = if sw < sh { sw } else { sh }
+    if f > VIEW_FIT_CAP {
+        f = VIEW_FIT_CAP
+    }
+    f
+}
+
+pub fn clamp_zoom(z: f64) -> f64 {
+    vp_clamp(z, VIEW_MIN_ZOOM, VIEW_MAX_ZOOM)
+}
+
+/// Computes the preview crop/view for the given output size, zoom (1.0 = fit) and pan.
+/// Pan is clamped to [0, displayed - viewport]; the viewport is at most 1300x590.
+pub fn compute_view(out_w: u32, out_h: u32, zoom: f64, pan_x: f64, pan_y: f64) -> ViewMetrics {
+    if out_w == 0u32 || out_h == 0u32 {
+        return ViewMetrics { scale: 0.0f64, fit: 0.0f64, pan_x: 0.0f64, pan_y: 0.0f64, max_pan_x: 0.0f64, max_pan_y: 0.0f64, crop_x: 0u32, crop_y: 0u32, crop_w: 0u32, crop_h: 0u32, view_w: 0.0f64, view_h: 0.0f64 }
+    }
+    let ow = out_w.to_f64()
+    let oh = out_h.to_f64()
+    let fit = fit_scale(out_w, out_h)
+    let z = clamp_zoom(zoom)
+    let scale = fit * z
+    let disp_w = ow * scale
+    let disp_h = oh * scale
+    let max_pan_x = if disp_w > VIEW_MAX_W { disp_w - VIEW_MAX_W } else { 0.0f64 }
+    let max_pan_y = if disp_h > VIEW_MAX_H { disp_h - VIEW_MAX_H } else { 0.0f64 }
+    let px = vp_clamp(pan_x, 0.0f64, max_pan_x)
+    let py = vp_clamp(pan_y, 0.0f64, max_pan_y)
+    let x0 = px / scale
+    let y0 = py / scale
+    let cw_f = (ow - x0).min(VIEW_MAX_W / scale)
+    let ch_f = (oh - y0).min(VIEW_MAX_H / scale)
+    let cx = x0.round().to_i64()
+    let cy = y0.round().to_i64()
+    if cx < 0i64 { cx = 0i64 }
+    if cy < 0i64 { cy = 0i64 }
+    if cx > out_w.to_i64() - 1i64 { cx = out_w.to_i64() - 1i64 }
+    if cy > out_h.to_i64() - 1i64 { cy = out_h.to_i64() - 1i64 }
+    let cw = cw_f.round().to_i64()
+    let ch = ch_f.round().to_i64()
+    if cw < 1i64 { cw = 1i64 }
+    if ch < 1i64 { ch = 1i64 }
+    if cx + cw > out_w.to_i64() { cw = out_w.to_i64() - cx }
+    if cy + ch > out_h.to_i64() { ch = out_h.to_i64() - cy }
+    let cw32 = cw.to_u32()
+    let ch32 = ch.to_u32()
+    let crop_x = cx.to_u32()
+    let crop_y = cy.to_u32()
+    ViewMetrics {
+        scale,
+        fit,
+        pan_x: px,
+        pan_y: py,
+        max_pan_x,
+        max_pan_y,
+        crop_x,
+        crop_y,
+        crop_w: cw32,
+        crop_h: ch32,
+        view_w: cw32.to_f64() * scale,
+        view_h: ch32.to_f64() * scale,
+    }
+}
+
+/// Pan that keeps output-space point (center_x, center_y) at the viewport center.
+pub fn pan_for_center(out_w: u32, out_h: u32, zoom: f64, center_x: f64, center_y: f64) -> (f64, f64) {
+    let vm = compute_view(out_w, out_h, zoom, 0.0f64, 0.0f64)
+    if vm.scale <= 0.0f64 {
+        return (0.0f64, 0.0f64)
+    }
+    let px = vp_clamp(center_x * vm.scale - VIEW_MAX_W / 2.0f64, 0.0f64, vm.max_pan_x)
+    let py = vp_clamp(center_y * vm.scale - VIEW_MAX_H / 2.0f64, 0.0f64, vm.max_pan_y)
+    (px, py)
+}
+
+/// Maps a preview-local pointer position (view points) to output pixels.
+pub fn view_to_output(vm: ViewMetrics, vx: f64, vy: f64) -> (f64, f64) {
+    if vm.scale <= 0.0f64 {
+        return (0.0f64, 0.0f64)
+    }
+    (vm.crop_x.to_f64() + vx / vm.scale, vm.crop_y.to_f64() + vy / vm.scale)
+}
+
+// ---- Pure tests --------------------------------------------------------------------
+
+test "viewport fit and zoom geometry" {
+    let vm = compute_view(3420u32, 2214u32, 1.0f64, 0.0f64, 0.0f64)
+    assert (vm.fit - 590.0f64 / 2214.0f64).abs() < 0.000001f64
+    assert vm.crop_x == 0u32 && vm.crop_y == 0u32
+    assert vm.crop_w == 3420u32 && vm.crop_h == 2214u32
+    assert (vm.view_h - 590.0f64).abs() < 0.01f64
+    assert (vm.view_w - 3420.0f64 * vm.fit).abs() < 0.01f64
+    assert vm.max_pan_x == 0.0f64 && vm.max_pan_y == 0.0f64
+
+    // Zoom 2x: displayed 1823.9x1180.9, clipped to the 1300x590 viewport.
+    let z2 = compute_view(3420u32, 2214u32, 2.0f64, 0.0f64, 0.0f64)
+    assert z2.scale > 0.5f64 && z2.scale < 0.55f64
+    assert z2.crop_x == 0u32 && z2.crop_y == 0u32
+    assert z2.crop_w == 2439u32 && z2.crop_h == 1107u32
+    assert z2.max_pan_x > 500.0f64 && z2.max_pan_y > 580.0f64
+    assert (z2.view_w - 1300.0f64).abs() < 2.0f64
+    assert (z2.view_h - 590.0f64).abs() < 2.0f64
+
+    // Pan is clamped to the maximum and changes the crop origin.
+    let far = compute_view(3420u32, 2214u32, 2.0f64, 99999.0f64, 99999.0f64)
+    assert far.pan_x == far.max_pan_x && far.pan_y == far.max_pan_y
+    assert far.crop_x > 0u32 && far.crop_y > 0u32
+    assert far.crop_x + far.crop_w <= 3420u32 && far.crop_y + far.crop_h <= 2214u32
+}
+
+test "viewport 100 percent, small images and zoom clamp" {
+    let fit = fit_scale(3420u32, 2214u32)
+    let hundred = compute_view(3420u32, 2214u32, 1.0f64 / fit, 0.0f64, 0.0f64)
+    assert (hundred.scale - 1.0f64).abs() < 0.000001f64
+    assert (hundred.max_pan_x - 2120.0f64).abs() < 0.01f64
+    assert (hundred.max_pan_y - 1624.0f64).abs() < 0.01f64
+    let (cx, cy) = pan_for_center(3420u32, 2214u32, 1.0f64 / fit, 1710.0f64, 1107.0f64)
+    assert (cx - 1060.0f64).abs() < 0.01f64 && (cy - 812.0f64).abs() < 0.01f64
+    let centered = compute_view(3420u32, 2214u32, 1.0f64 / fit, cx, cy)
+    assert centered.crop_w == 1300u32 && centered.crop_h == 590u32
+    assert centered.crop_x == 1060u32 && centered.crop_y == 812u32
+
+    // Small image: fit is capped at 4x; panning has no effect.
+    let tiny = compute_view(20u32, 20u32, 1.0f64, 50.0f64, 50.0f64)
+    assert tiny.fit == 4.0f64
+    assert tiny.crop_w == 20u32 && tiny.crop_h == 20u32
+    assert tiny.pan_x == 0.0f64 && tiny.max_pan_x == 0.0f64
+    assert tiny.view_w == 80.0f64
+
+    // 500x100 image: width-limited fit.
+    let wide = compute_view(500u32, 100u32, 1.0f64, 0.0f64, 0.0f64)
+    assert (wide.fit - 2.6f64).abs() < 0.000001f64
+    assert wide.view_w == 1300.0f64 && wide.crop_w == 500u32
+
+    // Zoom clamp.
+    assert clamp_zoom(0.01f64) == VIEW_MIN_ZOOM
+    assert clamp_zoom(100.0f64) == VIEW_MAX_ZOOM
+    let low = compute_view(3420u32, 2214u32, 0.1f64, 0.0f64, 0.0f64)
+    assert low.pan_x == 0.0f64 && low.crop_w == 3420u32
+    assert low.view_w < 500.0f64
+}
+
+test "viewport pointer mapping and center pan" {
+    let fit = fit_scale(3420u32, 2214u32)
+    let vm = compute_view(3420u32, 2214u32, 2.0f64, 0.0f64, 0.0f64)
+    // Preview-local (0,0) is the crop's top-left output pixel.
+    assert view_to_output(vm, 0.0f64, 0.0f64) == (0.0f64, 0.0f64)
+    // Center of the visible crop maps to the crop center in output pixels.
+    let (ox, oy) = view_to_output(vm, vm.view_w / 2.0f64, vm.view_h / 2.0f64)
+    assert (ox - (vm.crop_x.to_f64() + vm.crop_w.to_f64() / 2.0f64)).abs() < 0.01f64
+    assert (oy - (vm.crop_y.to_f64() + vm.crop_h.to_f64() / 2.0f64)).abs() < 0.01f64
+    let panned = compute_view(3420u32, 2214u32, 2.0f64, 300.0f64, 200.0f64)
+    let (px, py) = view_to_output(panned, 0.0f64, 0.0f64)
+    assert (px - panned.crop_x.to_f64()).abs() < 0.000001f64
+    assert (py - panned.crop_y.to_f64()).abs() < 0.000001f64
+    let (qx, qy) = view_to_output(panned, 100.0f64, 50.0f64)
+    assert (qx - (panned.crop_x.to_f64() + 100.0f64 / panned.scale)).abs() < 0.000001f64
+    assert (qy - (panned.crop_y.to_f64() + 50.0f64 / panned.scale)).abs() < 0.000001f64
+
+    // Centering a point: zoom 2x keeps the requested output point at viewport center.
+    let (cx, cy) = pan_for_center(3420u32, 2214u32, 2.0f64, 1710.0f64, 1107.0f64)
+    let centered = compute_view(3420u32, 2214u32, 2.0f64, cx, cy)
+    let (mx, my) = view_to_output(centered, centered.view_w / 2.0f64, centered.view_h / 2.0f64)
+    assert (mx - 1710.0f64).abs() < 1.0f64 && (my - 1107.0f64).abs() < 1.0f64
+    let _ = fit
+}

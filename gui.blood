@@ -54,6 +54,10 @@ pub enum GuiMsg {
     RadiusDown
     RadiusUp
     ShadowToggle
+    ZoomIn
+    ZoomOut
+    ZoomFit
+    Zoom100
     Pointer { phase: u8, x: f32, y: f32, shift: bool }
     TextInput { text: str }
     KeyInput { key: ui.KeyIn, shift: bool, opt: bool, ctrl: bool }
@@ -599,10 +603,10 @@ fn copy_text(text: str) -> bool needs { sanguine.SanguineOs } {
 // ---- Pointer / text / key editing --------------------------------------------------
 
 fn to_output(s: GuiState, x: f32, y: f32) -> (f64, f64) {
-    if s.view_w <= 0.0f32 || s.view_h <= 0.0f32 {
+    if s.preview_scale <= 0.0f64 {
         return (0.0f64, 0.0f64)
     }
-    (x.to_f64() * s.out_w.to_f64() / s.view_w.to_f64(), y.to_f64() * s.out_h.to_f64() / s.view_h.to_f64())
+    (s.preview_x0.to_f64() + x.to_f64() / s.preview_scale, s.preview_y0.to_f64() + y.to_f64() / s.preview_scale)
 }
 
 fn to_base(s: GuiState, ox: f64, oy: f64) -> (f64, f64) {
@@ -646,7 +650,7 @@ fn default_op_for(s: GuiState, tool: Tool, x: f64, y: f64) -> sanguine.AnnOp {
         .Ruler => sanguine.AnnOp { kind: .Ruler, x, y, w: 0.0, h: 0.0, color: ann.ruler_color.clone(), width: ann.width, font_size: ann.font_size.to_f64(), opacity: ann.opacity },
         .Magnifier => sanguine.AnnOp { kind: .Magnifier, x, y, w: 0.0, h: 0.0, color, width: 3.0, opacity: ann.opacity, src_x: x, src_y: y, zoom: 2.0 },
         .Overlay => sanguine.AnnOp { kind: .Overlay, x, y, w: 0.0, h: 0.0, src: "".clone(), opacity: ann.opacity },
-        .Select | .Picker | .Crop => sanguine.AnnOp { kind: .Rect, x, y },
+        .Select | .Pan | .Picker | .Crop => sanguine.AnnOp { kind: .Rect, x, y },
     }
 }
 
@@ -725,6 +729,14 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         return
     }
     if phase == 3u8 {
+        if s.drag_kind == 5u8 {
+            s.pan_x = s.drag_pan_x
+            s.pan_y = s.drag_pan_y
+            s.drag_kind = 0u8
+            s.status = "Pan cancelled."
+            refresh(mut s)
+            return
+        }
         if s.drag_kind == 1u8 {
             s.ops.pop() catch { _ => return }
             s.undo_stack.pop() catch { _ => return }
@@ -744,6 +756,17 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         // down
         if s.editing_text {
             s.editing_text = false
+        }
+        if s.tool is .Pan {
+            s.selected = -1i64
+            s.editing_text = false
+            s.drag_kind = 5u8
+            s.drag_start_x = x.to_f64()
+            s.drag_start_y = y.to_f64()
+            s.drag_pan_x = s.pan_x
+            s.drag_pan_y = s.pan_y
+            s.status = "Pan: drag to move the zoomed view."
+            return
         }
         // Resize handle of the selected annotation (bottom-right).
         if s.selected >= 0i64 {
@@ -842,6 +865,15 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
     }
     if phase == 1u8 {
         // move
+        if s.drag_kind == 5u8 {
+            let dx = x.to_f64() - s.drag_start_x
+            let dy = y.to_f64() - s.drag_start_y
+            s.pan_x = s.drag_pan_x - dx
+            s.pan_y = s.drag_pan_y - dy
+            refresh(mut s)
+            s.status = "Pan."
+            return
+        }
         if s.drag_kind == 1u8 {
             let idx = s.drag_index
             if idx >= s.ops.len() { return }
@@ -902,6 +934,11 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
     }
     if phase == 2u8 {
         // up
+        if s.drag_kind == 5u8 {
+            s.drag_kind = 0u8
+            s.status = "Panned."
+            return
+        }
         if s.drag_kind == 1u8 {
             let idx = s.drag_index
             if idx < s.ops.len() {
@@ -948,6 +985,60 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             return
         }
     }
+}
+
+fn log_zoom(s: GuiState) needs { std.sys.Stdio } {
+    if s.has_base {
+        std.sys.Stdio.eprintln("sanguine[gui]: zoom ok=1 zoom=${(s.zoom * 100.0f64).round().to_u64()} view=${s.view_w.to_u64()}x${s.view_h.to_u64()} crop=${s.preview_x0},${s.preview_y0} scale=${s.preview_scale}")
+    }
+}
+
+fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base {
+        return
+    }
+    let old = sanguine.compute_view(s.out_w, s.out_h, s.zoom, s.pan_x, s.pan_y)
+    if old.scale <= 0.0f64 {
+        return
+    }
+    let cx = old.crop_x.to_f64() + old.view_w / (2.0f64 * old.scale)
+    let cy = old.crop_y.to_f64() + old.view_h / (2.0f64 * old.scale)
+    let z = sanguine.clamp_zoom(new_zoom)
+    if reset_pan {
+        s.zoom = z
+        s.pan_x = 0.0f64
+        s.pan_y = 0.0f64
+    } else {
+        s.zoom = z
+        let (px, py) = sanguine.pan_for_center(s.out_w, s.out_h, z, cx, cy)
+        s.pan_x = px
+        s.pan_y = py
+    }
+    refresh(mut s)
+    s.status = "Zoom: ${(s.zoom * 100.0f64).round().to_u64()}% of fit. Fit = whole image; 100% = 1:1; use the Pan tool to move a zoomed view."
+}
+
+fn zoom_in(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    zoom_to(mut s, s.zoom * 1.25f64, false)
+}
+
+fn zoom_out(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    zoom_to(mut s, s.zoom / 1.25f64, false)
+}
+
+fn zoom_fit(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    zoom_to(mut s, 1.0f64, true)
+}
+
+fn zoom_100(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base {
+        return
+    }
+    let f = sanguine.fit_scale(s.out_w, s.out_h)
+    if f <= 0.0f64 {
+        return
+    }
+    zoom_to(mut s, 1.0f64 / f, false)
 }
 
 fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
@@ -1329,6 +1420,22 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .RadiusDown => backdrop_radius(mut s, false),
         .RadiusUp => backdrop_radius(mut s, true),
         .ShadowToggle => backdrop_shadow(mut s),
+        .ZoomIn => {
+            zoom_in(mut s)
+            log_zoom(s)
+        },
+        .ZoomOut => {
+            zoom_out(mut s)
+            log_zoom(s)
+        },
+        .ZoomFit => {
+            zoom_fit(mut s)
+            log_zoom(s)
+        },
+        .Zoom100 => {
+            zoom_100(mut s)
+            log_zoom(s)
+        },
         .Pointer { phase, x, y, shift } => pointer_event(mut s, phase, x, y, shift),
         .TextInput { text } => {
             if s.editing_text {
@@ -1343,6 +1450,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
 fn tool_hint(t: Tool) -> str {
     match t {
         .Select => "Click an annotation to select; drag to move; drag its corner handle to resize; arrows nudge 1px (Shift 10px)."
+        .Pan => "Drag to pan a zoomed view. Use Z-/Fit/100%/Z+ buttons (or Cmd+-/0/1) to change zoom."
         .Rect | .Ellipse | .Line | .Arrow | .Highlight | .Freehand | .Spotlight | .Blur | .Pixelate | .Ruler | .Magnifier | .Overlay => "Drag on the image to draw. Click the tool then drag."
         .Text => "Click on the image and type (Enter newline, Esc finish)."
         .Picker => "Click inside the image to pick a colour (copied to clipboard)."
@@ -1360,6 +1468,10 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods { cmd: true, shift: true }, .Redo)
     v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true }, .Open)
     v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods { cmd: true }, .Capture)
+    v.key(ui.KeyIn.Char { ch: '=' }, ui.Mods { cmd: true }, .ZoomIn)
+    v.key(ui.KeyIn.Char { ch: '-' }, ui.Mods { cmd: true }, .ZoomOut)
+    v.key(ui.KeyIn.Char { ch: '0' }, ui.Mods { cmd: true }, .ZoomFit)
+    v.key(ui.KeyIn.Char { ch: '1' }, ui.Mods { cmd: true }, .Zoom100)
     v.key(ui.KeyIn.Hotkey { id: 1u32 }, ui.Mods {}, .Capture)
     v.key(ui.KeyIn.Hotkey { id: 2u32 }, ui.Mods {}, .Area)
     v.key(ui.KeyIn.Hotkey { id: 3u32 }, ui.Mods {}, .Window)
@@ -1392,6 +1504,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let active = v.style(ui.Style { bg: .Some(ui.Color.srgb(37u8, 99u8, 235u8, 1.0)), color: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)) })
     v.row("tools", ui.Box { gap: 4.0, align: .Center }) { mut v =>
         tool_btn(mut v, "t_select", "Sel", .Select, active, s.tool is .Select)
+        tool_btn(mut v, "t_pan", "Pan", .Pan, active, s.tool is .Pan)
         tool_btn(mut v, "t_rect", "Rect", .Rect, active, s.tool is .Rect)
         tool_btn(mut v, "t_ellipse", "Oval", .Ellipse, active, s.tool is .Ellipse)
         tool_btn(mut v, "t_line", "Line", .Line, active, s.tool is .Line)
@@ -1430,6 +1543,10 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         v.button("next", "Next", .NextCapture)
         v.button("ocr", "OCR", .Ocr)
         v.button("settings", "Settings", .ToggleSettings)
+        v.button("zout", "Z-", .ZoomOut)
+        v.button("zfit", "Fit", .ZoomFit)
+        v.button("z100", "100%", .Zoom100)
+        v.button("zin", "Z+", .ZoomIn)
     }
     v.row("props", ui.Box { gap: 4.0, align: .Center }) { mut v =>
         v.button("color", "Color", .ColorCycle)
