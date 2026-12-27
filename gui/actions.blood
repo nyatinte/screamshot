@@ -310,6 +310,10 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .HideToLauncher => hide_to_launcher(mut s),
         .RestoreRecent { index } => restore_recent(mut s, index),
         .RestoreRecentLatest { offset } => restore_recent_latest(mut s, offset),
+        .OptimizeToggle => toggle_optimize(mut s),
+        .OptimizeSelect { preset } => optimize_select(mut s, preset),
+        .OptimizeSave => optimize_save(mut s),
+        .OptimizeClose => { s.opt_bar = false },
     }
 }
 

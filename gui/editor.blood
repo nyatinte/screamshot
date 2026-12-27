@@ -52,6 +52,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             if has_base {
                 pill_btn(mut v, "cutout_pill", "背景を透明化", true, .RemoveBackground)
                 pill_btn(mut v, "sticker_pill", "ステッカー", s.sticker_active, .StickerApply)
+                pill_btn(mut v, "optimize_pill", "最適化", s.opt_bar, .OptimizeToggle)
             }
             v.on_input(|move ev| -> ui.Reply<GuiMsg> {
                 match move ev.kind {
@@ -74,6 +75,10 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
 
     if s.has_base && s.sticker_bar {
         sticker_bar(s, mut v)
+    }
+
+    if s.has_base && s.opt_bar {
+        optimize_bar(s, mut v)
     }
 
     if s.has_base {

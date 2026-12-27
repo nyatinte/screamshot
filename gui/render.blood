@@ -21,6 +21,7 @@ fn render_with_sticker(s: GuiState) -> Option<(image.Image, u32)> needs { sangui
 
 fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     let old = s.preview_id
+    s.opt_measured = false
     sync_menu_state(s)
     if !s.has_base {
         if !old.is_none() {

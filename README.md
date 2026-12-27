@@ -69,6 +69,8 @@
 
 ![ステッカー + Backdrop（切り抜きに背景・影）](docs/ui/sticker-backdrop.jpg)
 
+![画像最適化バー（6プリセット・推定サイズ）](docs/ui/optimize.jpg)
+
 ※ 画面は日本語 UI。CLI は英語のまま。
 
 - **ツールの分割:** ツールは `tools/` に 1 ツール 1 ファイルで定義し、`tools/spec.blood` のレジストリ（`all_tools` / `tool_spec` / ショートカット / 既定注釈 / 色スロット）を介して
@@ -125,6 +127,11 @@
   - **Undo / Redo 対応:** ステッカーの ON/OFF・色・幅・影は `⌘Z` / `⌘⇧Z` 対象（透明化も含め、操作順に Undo できる）。Undo は画像・注釈・ステッカーの変更をまとめて扱う。
 - **カラーピッカー（ネイティブ NSColorPanel）:** スタイルバー / ステッカーバーの **`カラー…`** を押すと macOS 標準のカラーパネルを開き、任意の色を選択できる。
   スタイルバーでは選択中の注釈（未選択なら現在ツールの既定色）、ステッカーバーでは枠色へ即時反映（Undo 可）。既存の 9 色スウォッチ + HEX 入力と併用できる。
+- **画像最適化（書き出しプリセット）:** 2 行目の **`最適化`** を押すと最適化バーを表示。用途別の 6 プリセットで、推定サイズと出力寸法を確認しながら保存できる。
+  - `原寸PNG`（可逆・原寸）/ `高画質`（JPEG 90・原寸）/ `Web/SNS`（JPEG 80・長辺 1600px）/ `軽量`（JPEG 70・長辺 1280px）/ `最小`（JPEG 60・長辺 1000px）/ `透過WebP`（WebP 可逆・長辺 1600px・アルファ保持）。
+  - 透過画像では既定で `透過WebP` を選択。JPEG 系を選ぶと `透過なし` を表示（アルファは失われる）。
+  - `保存` は設定の保存先フォルダへ `テンプレート名-<slug>.<ext>`（例: `sanguine-20261227-211211-web.jpg`）で保存し、ステータスにパス・寸法・実サイズを表示。
+  - 最適化バーでプリセットを切り替えると再計測（`optimize measure ...`）、保存時に現在の画像から再エンコード（`optimize ok=1 ...`）。`save.retina_1x` は適用しない。
 - **保存形式（拡張子）切替:** 2 行目の `形式: PNG` ピルをクリックで PNG → JPEG → WebP を循環し、`⌘S` の既定保存先の拡張子と
   `⌘⇧S` の既定ファイル名に反映（`.png` / `.jpg` / `.webp`）。設定の `save.format` も同じ値（「適用して保存」で永続化）。
 - **キャプチャ後の Crop ワークフロー:** スクリーンショットを撮るとエディタが **Crop ツール既定**で開く。ドラッグで切り抜き領域を選び
@@ -295,9 +302,10 @@ sanguine/
 │   ├── render.blood           # refresh / render_full
 │   ├── io.blood               # 保存/コピー/Pin/OCR/背景透明化
 │   ├── sticker.blood          # ステッカーバー・色/幅/影/枠外しの操作
+│   ├── optimize.blood         # 画像最適化プリセット（エンコード・保存・バー）
 │   ├── history.blood          # Undo/Redo/履歴/キャンバス変換
 │   ├── launcher.blood         # ランチャー（最近の撮影 + ショートカット）・起動スプラッシュ
-│   └── *_tests.blood          # actions / input / prefs のテスト
+│   └── *_tests.blood          # actions / input / prefs / optimize のテスト
 ├── raster/                    # 単一ラスタライザ（namespace sanguine）
 │   ├── core.blood             # 合成・背景・キャンバス変換・選択枠・render_doc
 │   ├── draw_shapes.blood      # 図形・テキスト・フリーハンド・定規
@@ -341,7 +349,7 @@ sanguine/
 │   ├── features.md            # 機能インベントリ（Shottr 比較・実装状況）
 │   ├── mutation-testing.md    # ミューテーションテスト
 │   ├── measurements/2026-12-27-spot.md
-│   └── ui/                    # launcher / editor / settings / settings-details / tooltip / cutout / sticker / sticker-color / sticker-backdrop / color-panel
+│   └── ui/                    # launcher / editor / settings / settings-details / tooltip / cutout / sticker / sticker-color / sticker-backdrop / optimize / color-panel
 ├── .agents/skills/            # pstack スキル
 └── AGENTS.md
 ```

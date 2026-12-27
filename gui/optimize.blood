@@ -1,0 +1,250 @@
+namespace sanguine.gui
+
+fn optimize_preset_count() -> u64 {
+    6u64
+}
+
+
+fn optimize_preset_label(idx: u8) -> str {
+    match idx {
+        0u8 => "原寸PNG",
+        1u8 => "高画質",
+        2u8 => "Web/SNS",
+        3u8 => "軽量",
+        4u8 => "最小",
+        5u8 => "透過WebP",
+        _ => "?",
+    }
+}
+
+
+fn optimize_preset_slug(idx: u8) -> str {
+    match idx {
+        0u8 => "lossless",
+        1u8 => "high",
+        2u8 => "web",
+        3u8 => "light",
+        4u8 => "small",
+        5u8 => "alpha",
+        _ => "opt",
+    }
+}
+
+
+fn optimize_preset_format(idx: u8) -> sanguine.OutputFormat {
+    match idx {
+        0u8 => .Png,
+        5u8 => .Webp,
+        _ => .Jpeg,
+    }
+}
+
+
+fn optimize_preset_quality(idx: u8) -> u32 {
+    match idx {
+        1u8 => 90u32,
+        2u8 => 80u32,
+        3u8 => 70u32,
+        4u8 => 60u32,
+        _ => 90u32,
+    }
+}
+
+
+fn optimize_preset_max_edge(idx: u8) -> u32 {
+    match idx {
+        0u8 => 0u32,
+        1u8 => 0u32,
+        2u8 => 1600u32,
+        3u8 => 1280u32,
+        4u8 => 1000u32,
+        5u8 => 1600u32,
+        _ => 1600u32,
+    }
+}
+
+
+fn optimize_format_label(idx: u8) -> str {
+    match optimize_preset_format(idx) {
+        .Png => "PNG",
+        .Jpeg => "JPEG",
+        .Webp => "WebP",
+    }
+}
+
+
+fn optimize_target_size(w: u32, h: u32, max_edge: u32) -> (u32, u32) {
+    if max_edge == 0u32 || w == 0u32 || h == 0u32 {
+        return (w, h)
+    }
+    let longest = if w >= h { w } else { h }
+    if longest <= max_edge {
+        return (w, h)
+    }
+    let scale = max_edge.to_f64() / longest.to_f64()
+    let nw = (w.to_f64() * scale).round().max(1.0).to_u32()
+    let nh = (h.to_f64() * scale).round().max(1.0).to_u32()
+    (nw, nh)
+}
+
+
+fn optimize_size_text(bytes: u64) -> str {
+    if bytes >= 1048576u64 {
+        let whole = bytes / 1048576u64
+        let frac = (bytes % 1048576u64) * 10u64 / 1048576u64
+        "${whole}.${frac} MB"
+    } else {
+        let kb = (bytes + 1023u64) / 1024u64
+        "${kb} KB"
+    }
+}
+
+
+fn optimize_encode(s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bool)> needs { sanguine.SanguineOs } {
+    let full = match render_full(s) {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    let max_edge = optimize_preset_max_edge(preset)
+    let (tw, th) = optimize_target_size(full.w, full.h, max_edge)
+    let img = if tw != full.w || th != full.h {
+        image.resize(full, tw, th) catch {
+            image.Error.Malformed => return .None,
+            image.Error.Unsupported => return .None,
+            image.Error.PixelLimit { .. } => return .None,
+        }
+    } else {
+        full
+    }
+    let fmt = optimize_preset_format(preset)
+    let alpha_lost = fmt is .Jpeg && sanguine.has_transparency(img)
+    let encoded = match sanguine.encode_image(img, fmt, optimize_preset_quality(preset)) {
+        .Ok(b) => b,
+        .Err(_) => return .None,
+    }
+    .Some((encoded, tw, th, alpha_lost))
+}
+
+
+fn optimize_measure(mut s: GuiState, preset: u8) needs { sanguine.SanguineOs, std.sys.Stdio } {
+    s.opt_preset = preset
+    match optimize_encode(s, preset) {
+        .Some(v) => {
+            s.opt_measured = true
+            s.opt_size = v.0.len()
+            s.opt_w = v.1
+            s.opt_h = v.2
+            s.opt_alpha_lost = v.3
+            std.sys.Stdio.eprintln("sanguine[gui]: optimize measure preset=${optimize_preset_slug(preset)} format=${sanguine.cli.format_name(optimize_preset_format(preset))} width=${v.1} height=${v.2} bytes=${v.0.len()} alpha_lost=${if v.3 { "1" } else { "0" }}")
+        },
+        .None => {
+            s.opt_measured = false
+            s.opt_size = 0u64
+            s.opt_w = 0u32
+            s.opt_h = 0u32
+            s.opt_alpha_lost = false
+            s.status = "最適化の計算に失敗しました。"
+        },
+    }
+}
+
+
+fn toggle_optimize(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio } {
+    if s.opt_bar {
+        s.opt_bar = false
+        return
+    }
+    if !s.has_base {
+        s.status = "最適化する画像がありません。"
+        return
+    }
+    let transparent = s.sticker_active || sanguine.has_transparency(s.base)
+    let preset = if transparent { 5u8 } else { 2u8 }
+    s.opt_bar = true
+    optimize_measure(mut s, preset)
+    s.status = "最適化のプリセットを選んで保存してください。"
+    std.sys.Stdio.eprintln("sanguine[gui]: optimize open=1 preset=${optimize_preset_slug(preset)}")
+}
+
+
+fn optimize_select(mut s: GuiState, preset: u8) needs { sanguine.SanguineOs, std.sys.Stdio } {
+    if !s.opt_bar || !s.has_base {
+        return
+    }
+    optimize_measure(mut s, preset)
+    if s.opt_measured {
+        s.status = "最適化: ${optimize_preset_label(preset)}（${optimize_format_label(preset)} ${s.opt_w}×${s.opt_h}・約 ${optimize_size_text(s.opt_size)}${if s.opt_alpha_lost { "・透過なし" } else { "" }}）"
+    }
+}
+
+
+fn optimize_save(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
+    if !s.has_base {
+        s.status = "最適化する画像がありません。"
+        return
+    }
+    let preset = s.opt_preset
+    let (bytes, w, h, alpha_lost) = match optimize_encode(s, preset) {
+        .Some(v) => v,
+        .None => {
+            s.status = "最適化に失敗しました。"
+            std.sys.Stdio.eprintln("sanguine[gui]: optimize ok=0 reason=encode")
+            return
+        },
+    }
+    let fmt = optimize_preset_format(preset)
+    let dir = abs_path(s.cfg.save.dir)
+    let (date, time, unix_ms) = timestamp_parts()
+    let base = sanguine.settings.render_template(s.cfg.save.template, date, time, unix_ms)
+    let name0 = if base.len() == 0u64 { "sanguine-${unix_ms}".clone() } else { base }
+    let name = "${name0}-${optimize_preset_slug(preset)}"
+    let path = std.path.join(dir, "${name}.${ext_for_format(fmt)}")
+    if !ensure_parent_dir(path) {
+        s.status = "最適化して保存できませんでした: ${path} の保存先フォルダを作成できません。"
+        std.sys.Stdio.eprintln("sanguine[gui]: optimize ok=0 reason=parent")
+        return
+    }
+    let byte_count = bytes.len()
+    std.sys.Fs.write(path, bytes) catch { std.sys.IoError => {
+        s.status = "最適化して保存できませんでした: ${path} に書き込めません。"
+        std.sys.Stdio.eprintln("sanguine[gui]: optimize ok=0 reason=write")
+        return
+    } }
+    s.opt_bar = true
+    s.opt_preset = preset
+    s.opt_measured = true
+    s.opt_size = byte_count
+    s.opt_w = w
+    s.opt_h = h
+    s.opt_alpha_lost = alpha_lost
+    s.status = "最適化して保存: ${path}（${optimize_format_label(preset)} ${w}×${h}・約 ${optimize_size_text(byte_count)}${if alpha_lost { "・透過なし" } else { "" }}）"
+    std.sys.Stdio.eprintln("sanguine[gui]: optimize ok=1 preset=${optimize_preset_slug(preset)} format=${sanguine.cli.format_name(fmt)} width=${w} height=${h} bytes=${byte_count} path=${path}")
+}
+
+
+fn optimize_bar(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let th = dark_palette()
+    let bar_st = v.style(ui.Style { bg: .Some(th.surface), radius: 10.0, border_w: 1.0, border: .Some(th.border), pad: ui.Insets.xy(8.0, 3.0) })
+    let label_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.dim) })
+    let val_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(th.muted) })
+    v.row("optbar", ui.Box { w: .Fill, gap: 6.0, align: .Center, h: .Fixed { pt: 32.0 }, style: bar_st }) { mut v =>
+        v.system_symbol("opt_icon", "sparkles", 14.0, 12.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
+        v.text("opt_label", "最適化", label_st)
+        let idx = 0u64
+        while idx < optimize_preset_count() {
+            let pi = idx.to_u8()
+            pill_btn(mut v, "opt_p_${idx}", optimize_preset_label(pi), s.opt_preset == pi, .OptimizeSelect { preset: pi })
+            idx += 1u64
+        }
+        vsep(mut v, "opt_sep", th.border)
+        let info = if s.opt_measured {
+            "${optimize_format_label(s.opt_preset)} ${s.opt_w}×${s.opt_h} · 約 ${optimize_size_text(s.opt_size)}${if s.opt_alpha_lost { " · 透過なし" } else { "" }}"
+        } else {
+            "推定 —"
+        }
+        v.text("opt_info", info, val_st)
+        v.spacer("opt_gap", .Fill, .Fill)
+        ui.kit.button(mut v, "opt_save", "保存", ui.kit.ButtonStyle { kind: .Primary, size: .Sm, radius: 7.0 }, .Dark, .OptimizeSave)
+        pill_btn(mut v, "opt_close", "閉じる", false, .OptimizeClose)
+    }
+}

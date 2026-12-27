@@ -1,0 +1,22 @@
+namespace sanguine.gui
+
+test "image optimization target size keeps aspect within max edge" {
+    assert optimize_target_size(900u32, 600u32, 1600u32) == (900u32, 600u32)
+    assert optimize_target_size(3420u32, 2214u32, 1600u32) == (1600u32, 1036u32)
+    assert optimize_target_size(1000u32, 3000u32, 1600u32) == (533u32, 1600u32)
+    assert optimize_target_size(3420u32, 2214u32, 0u32) == (3420u32, 2214u32)
+}
+
+test "image optimization presets cover formats qualities and edge caps" {
+    assert optimize_preset_count() == 6u64
+    assert optimize_preset_format(0u8) is .Png
+    assert optimize_preset_format(2u8) is .Jpeg
+    assert optimize_preset_format(5u8) is .Webp
+    assert optimize_preset_quality(1u8) == 90u32
+    assert optimize_preset_quality(2u8) == 80u32
+    assert optimize_preset_quality(4u8) == 60u32
+    assert optimize_preset_max_edge(0u8) == 0u32
+    assert optimize_preset_max_edge(2u8) == 1600u32
+    assert optimize_preset_max_edge(4u8) == 1000u32
+    assert optimize_preset_max_edge(5u8) == 1600u32
+}

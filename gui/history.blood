@@ -194,6 +194,8 @@ fn next_history(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
 
 
 fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    s.opt_bar = false
+    s.opt_measured = false
     s.selected = -1i64
     s.editing_text = false
     s.drag_kind = 0u8
