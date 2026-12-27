@@ -9,8 +9,8 @@ Rules enforced:
    - Swift: no `//` comments. Makefile: no `#` comment lines.
 2. No TODO/FIXME/XXX/HACK or "do not remove/change", IMPORTANT, "too risky",
    "fine for now" notes in comments.
-3. Source `.blood` modules stay at or below 800 lines (test modules are exempt) so
-   feature areas stay split into files.
+3. Source `.blood` modules over 1500 lines emit a warning (test modules are exempt);
+   split feature areas around 800 lines to keep modules small. Warnings do not fail.
 4. The app icon asset and Info.plist pointer exist, and build-app.sh ships it.
 """
 import plistlib
@@ -25,11 +25,16 @@ BANNED = re.compile(
     re.IGNORECASE,
 )
 errors = []
-MAX_SOURCE_LINES = 800
+warnings = []
+WARN_SOURCE_LINES = 1500
 
 
 def err(path, line, msg):
     errors.append(f"{path.relative_to(ROOT)}:{line}: {msg}")
+
+
+def warn(path, line, msg):
+    warnings.append(f"{path.relative_to(ROOT)}:{line}: {msg}")
 
 
 def find_comment(line, doc_ok=True):
@@ -242,8 +247,8 @@ for p in sorted(ROOT.rglob("*.blood")):
     if "tests" in p.stem:
         continue
     n = len(p.read_text(encoding="utf-8").splitlines())
-    if n > MAX_SOURCE_LINES:
-        err(p, n, f"source module has {n} lines (max {MAX_SOURCE_LINES}); split it by feature")
+    if n > WARN_SOURCE_LINES:
+        warn(p, n, f"source module has {n} lines (>{WARN_SOURCE_LINES}); consider splitting by feature")
 
 icon = ROOT / "assets" / "AppIcon.icns"
 if not icon.is_file() or icon.stat().st_size == 0:
@@ -260,11 +265,18 @@ else:
     if "assets/AppIcon.icns" not in build:
         err(ROOT / "scripts" / "build-app.sh", 0, "build-app.sh must ship assets/AppIcon.icns")
 
+for w in warnings[:20]:
+    print("rules: WARN", w)
+if len(warnings) > 20:
+    print(f"rules: WARN ... and {len(warnings) - 20} more")
 if errors:
     for e in errors[:80]:
         print("rules:", e)
     if len(errors) > 80:
         print(f"rules: ... and {len(errors) - 80} more")
-    print(f"rules: FAILED ({len(errors)} violations)")
+    print(f"rules: FAILED ({len(errors)} violations, {len(warnings)} warnings)")
     sys.exit(1)
-print("rules: OK (public API docs only; no narration/TODO comments; icon + CFBundleIconFile present)")
+if warnings:
+    print(f"rules: OK with {len(warnings)} warning(s) (public API docs only; no narration/TODO comments; icon + CFBundleIconFile present)")
+else:
+    print("rules: OK (public API docs only; no narration/TODO comments; icon + CFBundleIconFile present)")

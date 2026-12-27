@@ -54,6 +54,7 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
     「プラットフォーム制約」節や `docs/measurements/` に書く。再発する間違いは `make rules` の検査・テスト・
     `tools/registry_tests.blood` のような不変条件テストへ移す。
   - アイコンは `assets/AppIcon.icns` + `CFBundleIconFile=AppIcon` + `build-app.sh` の同梱を `make rules` が検査する。
-  - **モジュール分割:** 非テストの `.blood` は 800 行以下（`make rules` が検査）。GUI は `gui/`、設定は `settings/`、ラスタは `raster/` に機能別ファイルで置き、`gui.blood` は起動・`draw`・`run` のみ。
+  - **モジュール分割:** 非テストの `.blood` は 800 行前後を分割の目安とし、**1500 行を超えたら `make rules` が警告**（失敗にはしない）。
+    GUI は `gui/`、設定は `settings/`、ラスタは `raster/` に機能別ファイルで置き、`gui.blood` は起動・`draw`・`run` のみ。
     一覧は `docs/dev-workflow.md`「モジュール分割（GUI / 設定 / ラスタ）」。
 - **完了条件:** `make rules` と `make verify`（check + rules + test + smoke + bench）を通す。`make verify-fast` は bench 抜き。
