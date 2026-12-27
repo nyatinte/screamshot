@@ -74,10 +74,9 @@ if [ "$RETINA_1X" = "1" ]; then SAVE_W=$((EXPECT_W / 2)); SAVE_H=$((EXPECT_H / 2
 "$BIN" > "$LOG" 2>&1 &
 PID=$!
 wait_for 'window_open' 10 "$LOG" || fail "GUI window did not open"
+wait_for 'resident hidden=1' 5 "$LOG" || fail "GUI did not start in resident mode"
 sleep 0.6
-"$PROBE" activate "$PID" >/dev/null 2>&1 || true
-sleep 0.2
-"$PROBE" keyto "$PID" r cmd
+"$PROBE" hotkey 3 cmd+shift+opt
 if ! wait_for 'capture_fullscreen ok=1' 25 "$LOG"; then
   if grep -q 'capture_fullscreen ok=0' "$LOG" 2>/dev/null; then fail "GUI fullscreen capture failed (capture_fullscreen ok=0)"; fi
   fail "GUI fullscreen capture did not finish within 25s"

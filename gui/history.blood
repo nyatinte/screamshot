@@ -8,29 +8,105 @@ fn sync_menu_state(s: GuiState) needs { sanguine.SanguineOs } {
 }
 
 
-fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    let prev = s.undo_stack.pop() catch { _ => return }
-    if false { s.status = "元に戻す操作はありません。" }
-    s.redo_stack.push(s.ops.clone())
-    s.ops = move prev
-    s.selected = -1i64
-    s.editing_text = false
-    s.drag_kind = 0u8
-    refresh(mut s)
-    s.status = "元に戻しました。"
+fn sticker_undo_entry(s: GuiState) -> UndoEntry {
+    UndoEntry.Sticker { active: s.sticker_active, color: s.sticker_color.clone(), width: s.sticker_width, shadow: s.sticker_shadow }
 }
 
 
-fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    let next = s.redo_stack.pop() catch { _ => return }
-    if false { s.status = "やり直す操作はありません。" }
-    s.undo_stack.push(s.ops.clone())
-    s.ops = move next
+fn image_undo_entry(s: GuiState) -> UndoEntry {
+    UndoEntry.Image { w: s.base.w, h: s.base.h, pixels: s.base.pixels.clone(), ops: s.ops.clone(), backdrop: s.backdrop.clone(), bar: s.sticker_bar }
+}
+
+
+fn record_sticker_undo(mut s: GuiState) {
+    push_undo_entry(mut s, sticker_undo_entry(s))
+}
+
+
+fn apply_undo_image(mut s: GuiState, w: u32, h: u32, move pixels: Vec<u8>, move ops: Vec<sanguine.AnnOp>, move backdrop: sanguine.Backdrop, bar: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    s.base = image.Image { w, h, pixels }
+    s.ops = ops
+    s.backdrop = backdrop
+    s.sticker_bar = bar
+    s.has_base = true
     s.selected = -1i64
     s.editing_text = false
     s.drag_kind = 0u8
+    s.crop_pending = false
+    s.zoom = 1.0f64
+    s.pan_x = 0.0f64
+    s.pan_y = 0.0f64
     refresh(mut s)
-    s.status = "やり直しました。"
+}
+
+
+fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    let prev = s.undo_stack.pop() catch { _ => return }
+    match prev {
+        .Ops { ops } => {
+            s.redo_stack.push(UndoEntry.Ops { ops: s.ops.clone() })
+            s.ops = ops
+            s.selected = -1i64
+            s.editing_text = false
+            s.drag_kind = 0u8
+            refresh(mut s)
+            s.status = "元に戻しました。"
+            std.sys.Stdio.eprintln("sanguine[gui]: undo ok=1 kind=ops")
+        },
+        .Sticker { active, color, width, shadow } => {
+            s.redo_stack.push(sticker_undo_entry(s))
+            s.sticker_active = active
+            s.sticker_color = color
+            s.sticker_hex_draft = s.sticker_color.clone()
+            s.sticker_width = width
+            s.sticker_shadow = shadow
+            s.sticker_bar = true
+            refresh(mut s)
+            s.status = "ステッカーを元に戻しました。"
+            std.sys.Stdio.eprintln("sanguine[gui]: undo ok=1 kind=sticker")
+        },
+        .Image { w, h, pixels, ops, backdrop, bar } => {
+            s.redo_stack.push(image_undo_entry(s))
+            apply_undo_image(mut s, w, h, pixels, ops, backdrop, bar)
+            s.status = "画像の変更を元に戻しました。"
+            std.sys.Stdio.eprintln("sanguine[gui]: undo ok=1 kind=image")
+        },
+    }
+}
+
+
+fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    let next = s.redo_stack.pop() catch { _ => return }
+    match next {
+        .Ops { ops } => {
+            push_undo_capped(mut s, UndoEntry.Ops { ops: s.ops.clone() })
+            s.ops = ops
+            s.selected = -1i64
+            s.editing_text = false
+            s.drag_kind = 0u8
+            refresh(mut s)
+            s.status = "やり直しました。"
+            std.sys.Stdio.eprintln("sanguine[gui]: redo ok=1 kind=ops")
+        },
+        .Sticker { active, color, width, shadow } => {
+            push_undo_capped(mut s, sticker_undo_entry(s))
+            s.sticker_active = active
+            s.sticker_color = color
+            s.sticker_hex_draft = s.sticker_color.clone()
+            s.sticker_width = width
+            s.sticker_shadow = shadow
+            s.sticker_bar = true
+            refresh(mut s)
+            s.status = "ステッカーをやり直しました。"
+            std.sys.Stdio.eprintln("sanguine[gui]: redo ok=1 kind=sticker")
+        },
+        .Image { w, h, pixels, ops, backdrop, bar } => {
+            push_undo_capped(mut s, image_undo_entry(s))
+            apply_undo_image(mut s, w, h, pixels, ops, backdrop, bar)
+            s.status = "画像の変更をやり直しました。"
+            std.sys.Stdio.eprintln("sanguine[gui]: redo ok=1 kind=image")
+        },
+    }
 }
 
 

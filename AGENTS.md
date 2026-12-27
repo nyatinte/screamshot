@@ -30,10 +30,12 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
   画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
 - 性能系は `blood bench -k annotate --samples 5` / `blood bench -k scroll --samples 5`、計測保存は `./bench/run.sh <name>`。
 - コミット前は **`scripts/verify.sh`**（check + rules + test + smoke + 全 bench、~7–13 秒）。
+- Undo/Redo は `gui/core.blood` の `UndoEntry`（Ops / Sticker / Image）を `gui/history.blood` で処理する。透明化の Image スナップショットは最大 8 件、全体は 64 件。ステッカーは `gui/sticker.blood` の各操作で `record_sticker_undo` を呼ぶ。
 - テストの実効性は **`scripts/mutation.sh`**（mizchi/mutator + `scripts/mutator_blood.py`、既定 core/viewport + core/scroll、~4–5 分・Missed が残ると exit 2）で確認する。
   結果・等価ミュータントの分類・限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。`scripts/verify.sh` には含めない。
 - 通常の GUI イテレーションは `blood build --release -o /tmp/sanguine-bin` + `scripts/ui-smoke.sh`。**アプリバンドルは必要なときだけ:**
   `scripts/build-app.sh`（または `scripts/install-app.sh`）は Info.plist / アイコン / URL / バンドル版 TCC を確認するときだけ（`.app` キャプチャは Screen Recording 許可が必要）。
+- **常駐起動:** GUI は起動時にウィンドウを表示しない（`resident hidden=1` ログ）。Dock クリック / `open -a` / `sanguine://show` でヒント窓を表示、グローバルホットキー `⌘⇧⌥3`〜`⌘⇧⌥6` で撮影すると結果が表示される。`ui-smoke` は起動後にグローバルホットキー `⌘⇧⌥3` を送って起こす。ウィンドウショートカット（`⌘O` / `⌘⇧L` / `⌘R` 等）はウィンドウ表示中のみ。
 - `.blood/` のインクリメンタルキャッシュは消さない。`blood build --release` は warm 0.5–1.0 秒。
   `--dev` は release より速くならず、`--engine vm` も速くない。実画面スクリーンショットは読まず、
   `sanguine[gui]: capture_fullscreen ok=1 ... / save ok=1 ... / copy ok=1 ...` のログと一時ファイルで確認する

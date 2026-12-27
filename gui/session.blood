@@ -80,6 +80,7 @@ fn ensure_worker(mut s: GuiState) -> bool needs { sanguine.SanguineOs } {
         },
         .None => {
             s.status = "撮影の準備に失敗しました: キャプチャ用ワーカーを準備できません（/tmp に書き込めるか確認してください）。"
+            set_main_visible(true)
             false
         },
     }

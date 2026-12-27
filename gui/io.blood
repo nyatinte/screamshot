@@ -264,6 +264,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
             return false
         },
     }
+    let undo_entry = image_undo_entry(s)
     let cx = cut.x
     let cy = cut.y
     let img = cut.image
@@ -277,9 +278,10 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     s.backdrop.enabled = false
     s.sticker_bar = true
     after_canvas_change(mut s)
+    push_undo_entry(mut s, undo_entry)
     push_history(mut s, "背景を透明化")
     s.tool = .Select
     s.status = "背景を透明化しました（${s.base.w}x${s.base.h} px、被写体を切り出し）。PNG / WebP で保存すると透過が保たれます。"
-    std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy}")
+    std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy} undo=1")
     true
 }

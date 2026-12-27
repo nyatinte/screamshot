@@ -23,6 +23,8 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         .Ok(r) => r,
         .Err(e) => {
             s.status = "URL エラー: ${sanguine.url.UrlError.describe(e)}"
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
             std.sys.Stdio.eprintln("sanguine[gui]: url ok=0 reason=parse")
             return
         },

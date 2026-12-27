@@ -10,6 +10,12 @@ pub struct HistEntry {
 }
 
 
+pub enum UndoEntry {
+    Ops { ops: Vec<sanguine.AnnOp> }
+    Sticker { active: bool, color: str, width: u32, shadow: bool }
+    Image { w: u32, h: u32, pixels: Vec<u8>, ops: Vec<sanguine.AnnOp>, backdrop: sanguine.Backdrop, bar: bool }
+}
+
 pub struct GuiState {
     pub host: u64 = 0u64
     pub worker: str = ""
@@ -42,8 +48,8 @@ pub struct GuiState {
     pub crop_y: f64 = 0.0f64
     pub crop_w: f64 = 0.0f64
     pub crop_h: f64 = 0.0f64
-    pub undo_stack: Vec<Vec<sanguine.AnnOp>> = []
-    pub redo_stack: Vec<Vec<sanguine.AnnOp>> = []
+    pub undo_stack: Vec<UndoEntry> = []
+    pub redo_stack: Vec<UndoEntry> = []
     pub drag_kind: u8 = 0u8
     pub drag_index: u64 = 0u64
     pub drag_start_x: f64 = 0.0
@@ -201,10 +207,40 @@ fn selected_index(s: GuiState) -> Option<u64> {
 }
 
 
-fn begin_undo(mut s: GuiState) {
-    s.undo_stack.push(s.ops.clone())
+fn trim_image_undos(mut s: GuiState) {
+    let count = 0u64
+    let i = 0u64
+    while i < s.undo_stack.len() {
+        if s.undo_stack[i] is .Image {
+            count += 1u64
+        }
+        i += 1u64
+    }
+    if count > 8u64 {
+        let j = 0u64
+        while j < s.undo_stack.len() {
+            if s.undo_stack[j] is .Image {
+                s.undo_stack.remove(j) catch { _ => return }
+                return
+            }
+            j += 1u64
+        }
+    }
+}
+
+fn push_undo_capped(mut s: GuiState, move entry: UndoEntry) {
+    s.undo_stack.push(entry)
     if s.undo_stack.len() > 64u64 {
         s.undo_stack = s.undo_stack.slice(1u64, s.undo_stack.len())
     }
+    trim_image_undos(mut s)
+}
+
+fn push_undo_entry(mut s: GuiState, move entry: UndoEntry) {
+    push_undo_capped(mut s, move entry)
     s.redo_stack.clear()
+}
+
+fn begin_undo(mut s: GuiState) {
+    push_undo_entry(mut s, UndoEntry.Ops { ops: s.ops.clone() })
 }

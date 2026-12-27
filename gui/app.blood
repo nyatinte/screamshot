@@ -68,7 +68,9 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     sanguine.SanguineOs.set_ui_host(host)
     let _ = sanguine.SanguineOs.install_app()
     let _ = register_hotkeys(state)
+    set_main_visible(false)
     std.sys.Stdio.eprintln("sanguine[gui]: window_open host=${host}")
+    std.sys.Stdio.eprintln("sanguine[gui]: resident hidden=1")
     handle_msg(mut state, .Url)
     ui.Window.run_with(mut sh, mut scene, mut state, 16u64, |s, mut v| {
         if s.host == 0u64 {

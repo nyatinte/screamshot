@@ -231,10 +231,12 @@ static void sg_add_capture_actions(NSMenu *menu) {
 @interface SgAppDelegate : NSObject <NSApplicationDelegate>
 @property (nonatomic, strong) id inner;
 - (NSMenu *)applicationDockMenu:(NSApplication *)sender;
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag;
 @end
 @implementation SgAppDelegate
 - (BOOL)respondsToSelector:(SEL)sel {
     if (sel == @selector(applicationDockMenu:)) return YES;
+    if (sel == @selector(applicationShouldHandleReopen:hasVisibleWindows:)) return YES;
     return [super respondsToSelector:sel] || [self.inner respondsToSelector:sel];
 }
 - (id)forwardingTargetForSelector:(SEL)sel {
@@ -244,6 +246,12 @@ static void sg_add_capture_actions(NSMenu *menu) {
 - (NSMenu *)applicationDockMenu:(NSApplication *)sender {
     (void)sender;
     return g_dock_menu;
+}
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
+    (void)sender;
+    (void)flag;
+    sg_set_main_visible(1);
+    return YES;
 }
 @end
 
