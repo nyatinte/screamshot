@@ -27,21 +27,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_TARGETS = [
-    "viewport.blood",
-    "scroll.blood",
-    "annotations.blood",
-    "url.blood",
+    "core/viewport.blood",
+    "core/scroll.blood",
+    "annotate/annotations.blood",
+    "url/url.blood",
 ]
 
 TESTS = {
-    "viewport.blood": ["viewport.blood"],
-    "scroll.blood": ["scroll.blood"],
-    "annotations.blood": ["annotations.blood"],
-    "url.blood": ["url.blood"],
-    "settings.blood": ["settings.blood"],
-    "cli.blood": ["cli.blood"],
-    "ocr.blood": ["ocr.blood"],
-    "annotate_cmd.blood": ["annotate_cmd.blood"],
+    "core/viewport.blood": ["core/viewport.blood"],
+    "core/scroll.blood": ["core/scroll.blood"],
+    "annotate/annotations.blood": ["annotate/annotations.blood"],
+    "url/url.blood": ["url/url.blood"],
+    "settings/core.blood": ["settings/core.blood"],
+    "cli/cli.blood": ["cli/cli.blood"],
+    "vision/ocr.blood": ["vision/ocr.blood"],
+    "cli/annotate_cmd.blood": ["cli/annotate_cmd.blood"],
 }
 
 OPERATORS = [

@@ -130,7 +130,7 @@ make build                       # /tmp/sanguine-bin（warm ~0.5–1 秒）
 ./sanguine-bin config set save.format jpeg
 ./sanguine-bin                    # GUI を起動（または blood run）
 
-# GUI の自動スモーク（キャプチャ→保存→コピー→ズーム→OCR→Pin。TCC/Accessibility 必要、~7–10 秒）
+# GUI の自動スモーク（キャプチャ→保存→コピー→ズーム→15 ツール→設定画面撮影→OCR→Pin。TCC/Accessibility 必要、~12–15 秒）
 make ui-smoke
 
 # アプリバンドル（アイコン + URL スキーム付き）
@@ -210,7 +210,7 @@ GUI の Preferences（Settings ボタン / メニューバー / `sanguine://sett
   実測 **hotkey→capture ログ 0.21–0.37 秒（中央値 0.26 秒）** に短縮（M1 は 56.8 ms）。詳細は
   [`docs/measurements/2026-12-27-spot.md`](docs/measurements/2026-12-27-spot.md)（最適化後のスポット計測）。
 - **ミューテーションテスト:** [mizchi/mutator](https://github.com/mizchi/mutator) の外部ランナーとして Blood 用アダプタ
-  [`scripts/mutator_blood.py`](scripts/mutator_blood.py) を実装。`make mutation` で `viewport.blood` / `scroll.blood` を対象に実行できる。
+  [`scripts/mutator_blood.py`](scripts/mutator_blood.py) を実装。`make mutation` で `core/viewport.blood` / `core/scroll.blood` を対象に実行できる。
   2026-12-27 の結果は **72 候補 / 41 kill / 31 等価（非等価の生存 0）**。追加テスト 8 本で 19 個を新たに kill した。
   詳細と限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。
 - **Shottr との比較:** 直接の head-to-head は未計測。2026-12-27 のスポット計測では、
@@ -224,64 +224,76 @@ GUI の Preferences（Settings ボタン / メニューバー / `sanguine://sett
 
 ```
 sanguine/
-├── package.blood / package.lock
-├── main.blood                 # capture / annotate / ocr / config / hidden worker / GUI
-├── cli.blood                  # capture 引数・ヘルプ・JSON・終了コード
-├── annotate_cmd.blood         # annotate CLI + parser tests
-├── ocr_cmd.blood              # OCR CLI
-├── config_cmd.blood           # config CLI
-├── annotations.blood          # AnnOp / Doc / Backdrop / CanvasSpec / ops JSON
-├── raster.blood               # 単一ラスタライザ、canvas 変換、選択枠
-├── core.blood                 # キャプチャ、エンコード、クリップボード、最終範囲
-├── worker.blood               # GUI キャプチャワーカー（__capture-worker）
-├── gui.blood                  # GUI エントリ（起動・draw・run）
-├── gui/                       # GUI 機能モジュール（namespace sanguine.gui）
+├── package.blood / package.lock / main.blood   # エントリ（CLI / worker / GUI）
+├── cli/                       # CLI コマンド（namespace sanguine.cli）
+│   ├── cli.blood              # capture 引数・ヘルプ・JSON・終了コード・共有出力
+│   ├── annotate_cmd.blood     # annotate CLI + parser tests
+│   ├── ocr_cmd.blood          # OCR CLI
+│   └── config_cmd.blood       # config CLI
+├── core/                      # 実行基盤・キャプチャ・スクロール（namespace sanguine）
+│   ├── core.blood             # FFI 境界、ScreenCaptureKit、エンコード、クリップボード、最終範囲
+│   ├── worker.blood           # GUI キャプチャワーカー（__capture-worker）
+│   ├── scroll.blood           # スクロール合成（重なり探索・結合・テスト）
+│   └── viewport.blood         # プレビューの fit/zoom/pan/crop 数学
+├── annotate/                  # 注釈モデル（namespace sanguine）
+│   ├── annotations.blood      # AnnOp / Doc / Backdrop / CanvasSpec / ops JSON
+│   └── ann_tests.blood        # 注釈・ラスタライズのテスト
+├── vision/                    # Vision 連携（namespace sanguine）
+│   ├── ocr.blood              # OCR / QR 後処理
+│   └── cutout.blood           # 前景マスクによる背景透明化
+├── url/url.blood              # sanguine:// URL パーサ（namespace sanguine.url）
+├── gui/                       # GUI（namespace sanguine.gui）
+│   ├── app.blood              # 起動・draw・run
+│   ├── core.blood             # GuiState / HistEntry / 色プリセット / 共通 helper
 │   ├── messages.blood         # GuiMsg
-│   ├── session.blood          # ワーカー・ホットキー登録・セッション・load_new_document
+│   ├── session.blood          # ワーカー・ホットキー登録・load_new_document
 │   ├── capture.blood          # フルスクリーン/範囲/ウィンドウ/スクロール/開く/クリップボード
 │   ├── url.blood              # URL ディスパッチ
-│   ├── pointer.blood          # キャンバスのポインタ・選択・テキスト入力・ズーム
-│   ├── input.blood            # ショートカット・ツール選択・色/背景の操作
-│   ├── prefs.blood            # 設定フィールド・循環・適用・設定画面 body
-│   ├── actions.blood          # action_help / handle_msg / 保存形式 helpers
-│   ├── widgets.blood          # ボタン・色スウォッチ・ラベル等の UI 部品
+│   ├── pointer.blood          # ポインタ・選択・テキスト入力・ズーム
+│   ├── input.blood            # キー・ショートカット・色/背景・ツール選択
+│   ├── prefs.blood            # 設定フィールド・循環・適用・設定画面
+│   ├── actions.blood          # action_help / handle_msg / 保存形式
+│   ├── widgets.blood          # ボタン・色スウォッチ・ラベル
 │   ├── theme.blood            # セマンティック Palette（UI 色はここだけ）
 │   ├── tooltip.blood          # ホバーツールチップ
 │   ├── editor.blood           # エディタ本体
-│   ├── render.blood           # refresh / render_full（gui_core 由来）
-│   ├── io.blood               # 保存/コピー/Pin/OCR/背景透明化（gui_core 由来）
-│   └── history.blood          # Undo/Redo/履歴/キャンバス変換（gui_core 由来）
-├── gui_core.blood             # GuiState / HistEntry / 色プリセット / 共通 helper
-├── raster.blood               # 単一ラスタライザのコア（合成・背景・キャンバス変換・選択枠）
-├── raster/draw_shapes.blood   # 図形・テキスト・フリーハンド・定規の描画
-├── raster/draw_effects.blood  # ハイライト/スポットライト/ぼかし/モザイク/ルーペ/オーバーレイ
-├── settings.blood             # Config スキーマ・ホットキー・テンプレート・パス
-├── settings/values.blood      # キー値の get/set・検証
-├── settings/io.blood          # TOML parse/render・load/save
-├── settings/tests.blood       # 設定テスト
-├── .agents/skills/            # pstack スキル（no-comments / correct / tdd / how / why / principle-*）
-├── scripts/check_rules.py     # コメント規約・アイコン/plist ルール（make rules）
-├── scripts/make-icon.sh/.swift# アイコン生成（make icon）
+│   ├── checker.blood          # 透過プレビューの市松模様
+│   ├── render.blood           # refresh / render_full
+│   ├── io.blood               # 保存/コピー/Pin/OCR/背景透明化
+│   ├── history.blood          # Undo/Redo/履歴/キャンバス変換
+│   └── *_tests.blood          # actions / input / prefs のテスト
+├── raster/                    # 単一ラスタライザ（namespace sanguine）
+│   ├── core.blood             # 合成・背景・キャンバス変換・選択枠・render_doc
+│   ├── draw_shapes.blood      # 図形・テキスト・フリーハンド・定規
+│   └── draw_effects.blood     # ハイライト/スポットライト/ぼかし/モザイク/ルーペ/オーバーレイ
+├── settings/                  # 設定（namespace sanguine.settings）
+│   ├── core.blood             # Config スキーマ・ホットキー・テンプレート・パス
+│   ├── values.blood           # キー値の get/set・検証
+│   ├── io.blood               # TOML parse/render・load/save
+│   └── tests.blood            # 設定テスト
 ├── tools/                     # ツール定義（1 ツール 1 ファイル + レジストリ）
 │   ├── tool.blood             # Tool enum
-│   ├── spec.blood             # all_tools / ToolSpec / shortcut / default_op_for の集約
+│   ├── spec.blood             # all_tools / ToolSpec / shortcut / default_op_for
 │   ├── <name>.blood           # select, pan, rect, ellipse, line, arrow, text, highlight,
 │   │                          # freehand, spotlight, blur, pixelate, ruler, picker, crop
 │   ├── toolbar.blood          # 40pt のツール/アクションボタン描画
 │   └── registry_tests.blood   # ツール登録の不変条件テスト
-├── url.blood / scroll.blood / ocr.blood / annotations.blood / checker.blood
 ├── native/
 │   ├── sanguine_mac.m         # ScreenCaptureKit / クリップボード / ワーカー生成
 │   ├── sanguine_ui.m          # メニューバー / Carbon ホットキー / URL / Pin / パネル / オーバーレイ / スクロール
 │   ├── sanguine_text.m        # CoreText 1 行描画
-│   └── sanguine_vision.m      # Vision OCR/QR
-├── assets/                    # icon-1024.png / AppIcon.icns（Blood 血滴 + S、CFBundleIconFile=AppIcon で同梱）
+│   └── sanguine_vision.m      # Vision OCR/QR・前景マスク
+├── assets/                    # icon-1024.png / AppIcon.icns（Blood 血滴 + S）
 ├── packaging/Info.plist       # bundle id / URL scheme / icon / version
-├── scripts/build-app.sh       # dist/Sanguine.app を生成
-├── scripts/smoke.sh           # ヘッドレス CLI スモーク（TCC 不要）
-├── scripts/ui-smoke.sh        # GUI スモーク（キャプチャ→保存→コピー）
-├── scripts/ui_probe.swift     # ui-smoke 用 CGEvent/AX ドライバ
-├── Makefile                   # check/test/build/smoke/ui-smoke/bench/verify
+├── scripts/
+│   ├── build-app.sh           # dist/Sanguine.app を生成
+│   ├── check_rules.py         # コメント規約・色リント・行数警告・アイコン/plist ルール
+│   ├── make-icon.sh/.swift    # アイコン生成（make icon）
+│   ├── smoke.sh               # ヘッドレス CLI スモーク（TCC 不要）
+│   ├── ui-smoke.sh            # GUI スモーク（キャプチャ→保存→コピー→ツール→設定→OCR→Pin）
+│   ├── mutator_blood.py       # mizchi/mutator 用 Blood アダプタ
+│   └── ui_probe.swift         # ui-smoke 用 CGEvent/AX ドライバ
+├── Makefile                   # check/test/build/smoke/ui-smoke/bench/verify/mutation
 ├── bench/                     # image_bench, annotate_bench, scroll_bench, run.sh, results/
 ├── docs/
 │   ├── dev-workflow.md        # 開発ループ・ツール追加手順・プラットフォーム制約・ルール
@@ -289,9 +301,10 @@ sanguine/
 │   ├── config-and-url.md      # 設定 36 キー・URL・ホットキー
 │   ├── cli-and-agent.md       # CLI / エージェント契約
 │   ├── features.md            # 機能インベントリ（Shottr 比較・実装状況）
-│   ├── mutation-testing.md    # mizchi/mutator によるミューテーションテスト
+│   ├── mutation-testing.md    # ミューテーションテスト
 │   ├── measurements/2026-12-27-spot.md
 │   └── ui/                    # editor / empty / settings / tooltip / cutout のスクリーンショット
+├── .agents/skills/            # pstack スキル
 └── AGENTS.md
 ```
 

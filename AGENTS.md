@@ -26,11 +26,11 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
 - 編集中は **変更ファイルだけ** チェック: `make check F=<file>` または `blood check <file>`（70ms 前後）。
 - テストは全体が 2–3 秒（キャッシュ済み）。出力を絞るなら `make test-one K=<pattern>`、失敗再実行は `make test-failed`。
 - CLI/設定/注釈を触ったら **`make smoke`**（TCC 不要・~0.3–0.4 秒。annotate 10 ops + overlay + canvas + エラー経路 + config）。GUI のキャプチャ/保存/コピー/ズーム/OCR/Pin を触ったら
-  **`make ui-smoke`**（TCC + Accessibility、~7–10 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
+  **`make ui-smoke`**（TCC + Accessibility、~12–15 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証。全 15 ツール・設定画面からの撮影も含む。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
   画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
 - 性能系は `make bench-one K=annotate` / `K=scroll`、計測保存は `make bench-save NAME=<name>`。
 - コミット前は **`make verify`**（check + rules + test + smoke + 全 bench、~7–13 秒）。
-- テストの実効性は **`make mutation`**（mizchi/mutator + `scripts/mutator_blood.py`、既定 viewport/scroll、~3 分）で確認する。
+- テストの実効性は **`make mutation`**（mizchi/mutator + `scripts/mutator_blood.py`、既定 core/viewport + core/scroll、~4–5 分・Missed が残ると exit 2）で確認する。
   結果・等価ミュータントの分類・限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。`make verify` には含めない。
 - 通常の GUI イテレーションは `make build`（`/tmp/sanguine-bin`）+ `make ui-smoke`。**`make app` は
   Info.plist / アイコン / URL / バンドル版 TCC を確認するときだけ**（`.app` キャプチャは Screen Recording 許可が必要）。
@@ -59,6 +59,7 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
   - **無効状態:** 実行できないアクション（画像なしの Save/Copy/Pin/OCR/背景透明化、Undo/Redo 不可、未選択の Delete）は
     アイコンを減光し、クリックは `GuiMsg.Noop` にする（hex Shot Editor の enabled 相当）。
   - **モジュール分割:** 非テストの `.blood` は 800 行前後を分割の目安とし、**1500 行を超えたら `make rules` が警告**（失敗にはしない）。
-    GUI は `gui/`、設定は `settings/`、ラスタは `raster/` に機能別ファイルで置き、`gui.blood` は起動・`draw`・`run` のみ。
-    一覧は `docs/dev-workflow.md`「モジュール分割（GUI / 設定 / ラスタ）」。
+    ルート直下の `.blood` は `main.blood` と `package.blood` のみ。CLI は `cli/`、実行基盤・スクロールは `core/`、注釈モデルは `annotate/`、
+    Vision は `vision/`、URL は `url/`、GUI は `gui/`、設定は `settings/`、ラスタは `raster/`、ツールは `tools/` に機能別ファイルで置く。
+    `gui/app.blood` は起動・`draw`・`run` のみ。一覧は `docs/dev-workflow.md`「モジュール分割（cli / core / annotate / vision / url / gui / raster / settings）」。
 - **完了条件:** `make rules` と `make verify`（check + rules + test + smoke + bench）を通す。`make verify-fast` は bench 抜き。

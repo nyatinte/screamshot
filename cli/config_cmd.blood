@@ -62,7 +62,7 @@ fn env_opt(name: str) -> str needs { std.sys.Env } {
     }
 }
 
-/// Resolved config path (same precedence as settings.blood's file wrappers).
+/// Resolved config path (same precedence as settings/core.blood's file wrappers).
 pub fn current_config_path() -> str needs { std.sys.Env } {
     let env_override = env_opt("SANGUINE_CONFIG")
     let xdg = env_opt("XDG_CONFIG_HOME")

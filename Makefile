@@ -8,7 +8,7 @@ RETINA_1X ?= 0
 INSTALL_DIR ?= /Applications
 MUTATOR_DIR ?= .blood/mutator
 MUTATOR_EXEC ?= $(MUTATOR_DIR)/target/release/mutator-exec
-MUTATOR_TARGETS ?= viewport.blood,scroll.blood
+MUTATOR_TARGETS ?= core/viewport.blood,core/scroll.blood
 
 .PHONY: help check rules icon test test-one test-failed build app install smoke ui-smoke bench bench-one bench-save verify verify-fast doctor mutation-setup mutation mutation-list
 
@@ -21,7 +21,7 @@ help:
 	@echo "  make test-failed           blood test --failed (rerun last failures)"
 	@echo "  make build                 release binary -> $(BIN) (~1s warm)"
 	@echo "  make smoke                 fast headless CLI smoke (annotate/config/help; ~1–2s)"
-	@echo "  make ui-smoke              GUI capture+save+copy+zoom+OCR+pin smoke via logs (TCC+Accessibility; ~7–10s)"
+	@echo "  make ui-smoke              GUI capture+save+copy+clipboard+zoom+tools+settings-capture+OCR+pin smoke via logs (TCC+Accessibility; ~12–15s)"
 	@echo "  make ui-smoke RETINA_1X=1  same, expecting half-size saved PNG (save.retina_1x)"
 	@echo "  make icon                  regenerate assets/icon-1024.png + AppIcon.icns (Blood droplet + S)"
 	@echo "  make app                   rebuild dist/Sanguine.app (Info.plist + icon)"
@@ -31,7 +31,7 @@ help:
 	@echo "  make bench-save NAME=2026-12-27  full bench + save bench/results/<name>.json"
 	@echo "  make verify-fast           check + rules + test + smoke (no bench; pre-commit light)"
 	@echo "  make verify                verify-fast + full bench"
-	@echo "  make mutation              mutate viewport/scroll with mizchi/mutator (targets: MUTATOR_TARGETS=...; ~3 min)"
+	@echo "  make mutation              mutate core/viewport + core/scroll with mizchi/mutator (targets: MUTATOR_TARGETS=...; ~4–5 min)"
 	@echo "  make mutation-list         list Blood mutants without running them"
 	@echo "  make mutation-setup        clone/build mizchi/mutator mutator-exec into .blood/mutator (Rust)"
 	@echo "  make doctor                blood version, cache size, binary state"
