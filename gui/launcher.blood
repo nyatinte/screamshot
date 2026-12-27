@@ -93,7 +93,11 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let muted_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(th.muted) })
     let dim_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(th.dim) })
     v.col("launcher", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
-        v.system_symbol("launcher_icon", "camera.viewfinder", 34.0, 28.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
+        if !s.logo_image.is_none() {
+            v.image("launcher_icon", ui.Size { w: 76.0, h: 76.0 }, s.logo_image)
+        } else {
+            v.system_symbol("launcher_icon", "camera.viewfinder", 34.0, 28.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
+        }
         v.text("launcher_title", "Screamshot", title_st)
         v.text("recent_heading", "最近の撮影", section_st)
         let total = s.history.len()

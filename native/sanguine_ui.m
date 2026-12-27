@@ -1130,3 +1130,17 @@ int32_t sg_play_screenshot_sound(void) {
     [sound stop];
     return [sound play] ? 0 : -2;
 }
+
+int64_t sg_app_icon_png(uint8_t *out, size_t out_len) {
+    @autoreleasepool {
+        NSString *path = [[NSBundle mainBundle] pathForResource:@"icon-1024" ofType:@"png"];
+        if (path == nil) {
+            path = [[[NSFileManager defaultManager] currentDirectoryPath] stringByAppendingPathComponent:@"assets/icon-1024.png"];
+        }
+        NSData *data = [NSData dataWithContentsOfFile:path];
+        if (data == nil || data.length == 0u) return -1;
+        if (out == NULL || out_len < data.length) return (int64_t)data.length;
+        memcpy(out, data.bytes, data.length);
+        return (int64_t)data.length;
+    }
+}

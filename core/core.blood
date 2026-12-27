@@ -60,6 +60,7 @@ pub extern service SanguineOs {
     fn open_color_panel(hex: [u8]) -> i32 = "sg_color_panel_open"
     fn take_picked_color() -> u64 = "sg_take_picked_color"
     fn play_screenshot_sound() -> i32 = "sg_play_screenshot_sound"
+    fn app_icon_png(mut out: [u8]) -> i64 = "sg_app_icon_png"
     fn set_worker_keep_hidden(keep: i32) -> i32 = "sg_set_worker_keep_hidden"
     fn update_menu_state(has_image: i32, can_prev: i32, can_next: i32) -> i32 = "sg_update_menu_state"
     fn request_screen_recording() -> i32 = "sg_request_screen_recording"

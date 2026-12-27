@@ -22,6 +22,25 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
 }
 
 
+fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs } {
+    let buf = Vec.zeroed_u8(4u64 * 1024u64 * 1024u64)
+    let n = sanguine.SanguineOs.app_icon_png(mut buf)
+    if n <= 0i64 || n.to_u64() > buf.len() {
+        return false
+    }
+    let img = match sanguine.decode_image(buf.slice(0u64, n.to_u64())) {
+        .Ok(v) => v,
+        .Err(_) => return false,
+    }
+    let id = ui.Window.upload_image(mut sh, img.pixels, img.w.to_u64(), img.h.to_u64())
+    if id.is_none() {
+        return false
+    }
+    state.logo_image = id
+    true
+}
+
+
 fn env_str(name: str) -> str needs { std.sys.Env } {
     match std.sys.Env.var_non_empty(name) {
         .Some(v) => v,
@@ -71,7 +90,9 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     if logo_font_ok {
         state.logo_face = ui.FACE_USER
     }
+    let logo_ok = load_launcher_logo(mut sh, mut state)
     std.sys.Stdio.eprintln("screamshot[gui]: logo_font ok=${if logo_font_ok { "1" } else { "0" }} face=Chalkduster")
+    std.sys.Stdio.eprintln("screamshot[gui]: launcher_logo ok=${if logo_ok { "1" } else { "0" }}")
     sanguine.SanguineOs.set_ui_host(host)
     let _ = sanguine.SanguineOs.install_app()
     let _ = register_hotkeys(state)

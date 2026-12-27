@@ -11,6 +11,7 @@ if [ ! -s assets/AppIcon.icns ]; then
 fi
 cp packaging/Info.plist "$OUT/Contents/Info.plist"
 cp assets/AppIcon.icns "$OUT/Contents/Resources/AppIcon.icns"
+cp assets/icon-1024.png "$OUT/Contents/Resources/icon-1024.png"
 rm -rf "$OUT/Contents/Resources/ja.lproj" "$OUT/Contents/Resources/en.lproj"
 cp -R packaging/ja.lproj "$OUT/Contents/Resources/ja.lproj"
 cp -R packaging/en.lproj "$OUT/Contents/Resources/en.lproj"

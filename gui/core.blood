@@ -73,6 +73,7 @@ pub struct GuiState {
     pub sticker_shadow: bool = false
     pub color_pick_target: u8 = 0u8
     pub logo_face: u8 = 2u8
+    pub logo_image: ui.ImageId = ui.ImageId.none()
     pub opt_bar: bool = false
     pub opt_preset: u8 = 2u8
     pub opt_measured: bool = false
