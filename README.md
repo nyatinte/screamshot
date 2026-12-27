@@ -15,7 +15,7 @@
 - [x] **M1:** フルスクリーン取得 → GUI 表示 → PNG/JPEG/WebP 保存・コピー、CLI `capture`
 - [x] **M2:** 注釈モデル + 単一ラスタライザ（14 op + backdrop）、`annotate` CLI、GUI エディタ（15 ツール）
   （選択・移動・リサイズ、Undo/Redo、プロパティ、キャンバス回転/リサイズ/クロップ、Open/Save/Save As/Copy/Pin/OCR）
-- [x] **M3:** 設定ファイル（38 キー、flat TOML、`config` CLI、Preferences 4 タブ）、テンプレート保存、
+- [x] **M3:** 設定ファイル（39 キー、flat TOML、`config` CLI、Preferences 4 タブ）、テンプレート保存、
   Save As、Pin、メニューバー、URL スキーム、グローバルホットキー、アプリアイコン + `.app`
 - [x] **M4:** カーソルディスプレイ取得、範囲/ウィンドウ/スクロールキャプチャの実装、`--area` / `--delay` / `--repeat`、
  追加キャプチャ（Add Cap）、履歴（Prev/Next）、最終範囲の再取得。GUI + CLI の同一実行ファイル排他をワーカー分離で解消
@@ -34,7 +34,7 @@
 > - **ファイル / 出力:** Open（PNG/JPEG ほか対応形式）、Save / Save As、Copy、Pin（ドラッグ / リサイズ）、OCR/QR、形式切替、
 >   クリップボード読込（ボタン / `⌘⇧L` / ランチャーのショートカット / メニュー / URL / 設定画面から）、背景透明化（実写真・複数被写体・注釈付き・被写体なし）、ステッカー（ワンクリック透明化＋白枠、枠色/幅/影/HEX/枠外し、保存透過、設定記憶、JPEG→PNG 自動切替）、Undo/Redo（透明化・ステッカー・注釈・キャンバス変換、画像スナップショット）、
 >   透過プレビューの市松模様（Fit / 100% / 約400%・保存は透過のまま）。
-> - **設定 / 自動化:** Preferences 4 タブ、Apply & Save、Reload、設定 38 キー、URL 全ルート（`show` / `settings` / `load/clipboard` /
+> - **設定 / 自動化:** Preferences 4 タブ、Apply & Save、Reload、設定 39 キー、URL 全ルート（`show` / `settings` / `load/clipboard` /
 >   `grab/fullscreen` / `area` / `window` / `scrolling` / `delayed` / `repeat` / `append` / `ocr`）と `then=copy,save,edit,pin`、
 >   メニュー「撮影」・Dock メニュー・ステータスメニューの有効/無効検証、画面収録の権限確認メニュー。
 > - **自動検証:** `scripts/ui-smoke.sh` が全 15 ツールショートカット、クリップボード読込、設定画面からの撮影、ズーム、OCR、Pin をログ/PNG で検証。`blood lint` はプロジェクトの warning 0（advice は残る）。
@@ -131,6 +131,7 @@
   - 透過画像では既定で `透過WebP` を選択。JPEG 系を選ぶと `透過なし` を表示（アルファは失われる）。
   - `保存` は設定の保存先フォルダへ `テンプレート名-<slug>.<ext>`（例: `screamshot-20261227-211211-web.jpg`）で保存し、ステータスにパス・寸法・実サイズを表示。
   - 最適化バーでプリセットを切り替えると再計測（`optimize measure ...`）、保存時に現在の画像から再エンコード（`optimize ok=1 ...`）。`save.retina_1x` は適用しない。
+- **撮影音:** GUI の撮影成功時（フルスクリーン / 範囲 / ウィンドウ / 遅延 / 再撮影 / 追加撮影 / スクロール / URL の `grab/*`）に、短いシステム音 **Tink** を鳴らす（読み込み・開く・OCR などでは鳴らない。CLI `capture` も無音）。設定 **`general.screenshot_sound`**（既定 **true**、Preferences → 一般「サウンド」→「撮影時にスクリーンショット音を鳴らす」）で OFF にできる。ログは `screenshot sound ok=1 rc=0` / `sound skipped=1`。
 - **保存形式（拡張子）切替:** 2 行目の `形式: PNG` ピルをクリックで PNG → JPEG → WebP を循環し、`⌘S` の既定保存先の拡張子と
   `⌘⇧S` の既定ファイル名に反映（`.png` / `.jpg` / `.webp`）。設定の `save.format` も同じ値（「適用して保存」で永続化）。
 - **キャプチャ後の Crop ワークフロー:** スクリーンショットを撮るとエディタが **Crop ツール既定**で開く。ドラッグで切り抜き領域を選び
@@ -204,7 +205,7 @@ Screen Recording 権限（TCC）。CLI の Screen Recording は実行元（タ�
 ### 設定ファイル
 
 すべての設定は **`~/.config/screamshot/config.toml`**（`SCREAMSHOT_CONFIG` / `XDG_CONFIG_HOME` で上書き可）に集約。
-38 キー。CLI から読み書きできる:
+39 キー。CLI から読み書きできる:
 
 ```sh
 screamshot config path
@@ -234,7 +235,7 @@ GUI の Preferences（Settings ボタン / メニューバー / `screamshot://se
 - **自動化:** CLI（`--json`、安定した終了コード、stdout/stderr 分離）、`screamshot://` URL スキーム（`grab/*`, `ocr`, `show`,
   `settings`, `load/clipboard`, `then=copy,save,edit,pin`）、グローバルホットキー（Carbon、設定可能）、メニューバー
   （アプリメニュー「撮影」・Dock 右クリックメニュー・ステータスメニュー。画像なし等では項目が無効化される）。
-- **設定:** 38 キーの flat TOML、CLI `config`、Preferences、テンプレート `{date}` `{time}` `{unix_ms}`。
+- **設定:** 39 キーの flat TOML、CLI `config`、Preferences、テンプレート `{date}` `{time}` `{unix_ms}`。
 
 詳細: [`docs/features.md`](docs/features.md) / [`docs/annotations.md`](docs/annotations.md) /
 [`docs/config-and-url.md`](docs/config-and-url.md) / [`docs/cli-and-agent.md`](docs/cli-and-agent.md)。
@@ -343,7 +344,7 @@ sanguine/
 ├── docs/
 │   ├── dev-workflow.md        # 開発ループ・ツール追加手順・プラットフォーム制約・ルール
 │   ├── annotations.md         # 注釈 ops JSON スキーマ
-│   ├── config-and-url.md      # 設定 38 キー・URL・ホットキー
+│   ├── config-and-url.md      # 設定 39 キー・URL・ホットキー
 │   ├── cli-and-agent.md       # CLI / エージェント契約
 │   ├── features.md            # 機能インベントリ（Shottr 比較・実装状況）
 │   ├── mutation-testing.md    # ミューテーションテスト

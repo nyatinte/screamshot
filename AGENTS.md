@@ -44,10 +44,11 @@ Screamshot（スクリームショット）は Blood で書く macOS スクリ�
   （実画面はコミットしない）。手動の目視は hide ロジックやレイアウト変更時の最小限にする。
 - 画面スリープ中はキャプチャが `capture_failed`（NSError なし）になる。`caffeinate -u -t 1` で起こしてから検証する。
 - **切り抜きの穴補完:** `vision/cutout.blood` の `fill_enclosed_holes` が、背景から到達できない alpha < 128 の内部領域を補完する（既定 ON、`general.fill_cutout_holes`、Preferences → 詳細）。ネイティブ `sg_subject_cutout` は透明ピクセルの RGB を保持して返す（Blood 側で外側背景の RGB はゼロ化）。OFF のときは従来の切り抜き。`vision/cutout_tests.blood` の 2 テスト。
+- **撮影音:** `native/sanguine_ui.m` の `sg_play_screenshot_sound`（`NSSound` で Tink、フォールバック Glass）を `SanguineOs.play_screenshot_sound` 経由で呼ぶ。`gui/capture.blood` の `play_capture_sound` を各 GUI 撮影成功パス（fullscreen/selection/repeat/add/scroll）から呼び、`general.screenshot_sound`（既定 true、Preferences → 一般「サウンド」、39 キー目）で ON/OFF。ログは `sound ok=1 rc=0` / `sound skipped=1`。CLI `capture` は無音。Preferences の一般タブは gap 6 で 700×680 に収める。
 - **画像最適化:** `gui/optimize.blood` の 6 プリセット（原寸PNG / 高画質 / Web/SNS / 軽量 / 最小 / 透過WebP）。`render_full` → 長辺上限で `image.resize` → `sanguine.encode_image`。`opt_*` 状態は `refresh` で `opt_measured=false` にし、保存時に再エンコード。透過画像は既定で `透過WebP`、JPEG は `透過なし` 表示。保存先は `save.dir`/`save.template` に `-<slug>.<ext>`。`save.retina_1x` は適用しない。`gui/optimize_tests.blood` 2 テスト。
 - **カラーピッカー:** 注釈/ステッカーの `カラー…` はネイティブ `NSColorPanel`（`native/sanguine_ui.m` の `sg_color_panel_open` / `sg_take_picked_color`、action 220 → `.ColorPicked`）。`GuiState.color_pick_target`（0=注釈、1=ステッカー）で適用先を保持。`gui/input.blood` の `open_color_picker` / `apply_picked_color`。HEX は不透明 sRGB 6 桁。TCC 不要。
 - **TCC と再インストール:** `scripts/install-app.sh` は再ビルド + ad-hoc 再署名するため、許可済みでも TCC がリセットされる（2026-12-27 実測）。`.app` の再ビルドはまとめて行い、再インストール後はユーザーに再許可を依頼する。lint / テストだけの変更では再インストールしない。
-- **設定キー:** 38 キー（`general.show_splash` / `general.fill_cutout_holes` を追加）。キーを増やすときは `settings/core.blood`・`values.blood`・`io.blood`・`cli/config_cmd.blood`・`cli/cli.blood` のヘルプ・`scripts/smoke.sh` の件数・`settings/tests.blood`・Preferences・`docs/config-and-url.md` を同時に更新する。
+- **設定キー:** 39 キー（`general.show_splash` / `general.fill_cutout_holes` / `general.screenshot_sound` を追加）。キーを増やすときは `settings/core.blood`・`values.blood`・`io.blood`・`cli/config_cmd.blood`・`cli/cli.blood` のヘルプ・`scripts/smoke.sh` の件数・`settings/tests.blood`・Preferences・`docs/config-and-url.md` を同時に更新する。
 
 ## pstack / ルール（no-comments / correct）
 

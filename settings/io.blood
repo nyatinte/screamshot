@@ -212,6 +212,7 @@ pub fn render_config(cfg: Config) -> str {
     b.push_line("general.after_capture.copy = ${bool_text(cfg.general.after_capture_copy)}")
     b.push_line("general.after_capture.save = ${bool_text(cfg.general.after_capture_save)}")
     b.push_line("general.hide_preview = ${bool_text(cfg.general.hide_preview)}")
+    b.push_line("general.screenshot_sound = ${bool_text(cfg.general.screenshot_sound)}")
     b.push_line("general.show_splash = ${bool_text(cfg.general.show_splash)}")
     b.push_line("general.fill_cutout_holes = ${bool_text(cfg.general.fill_cutout_holes)}")
     b.push_line("general.delay_seconds = ${cfg.general.delay_seconds.to_u64()}")

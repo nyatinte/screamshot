@@ -179,6 +179,7 @@ fn key_kind(key: str) -> Option<ValueKind> {
     if key == "general.after_capture.copy" { return .Some(.Bool) }
     if key == "general.after_capture.save" { return .Some(.Bool) }
     if key == "general.hide_preview" { return .Some(.Bool) }
+    if key == "general.screenshot_sound" { return .Some(.Bool) }
     if key == "general.show_splash" { return .Some(.Bool) }
     if key == "general.fill_cutout_holes" { return .Some(.Bool) }
     if key == "general.ocr_strip_newlines" { return .Some(.Bool) }
@@ -203,6 +204,7 @@ pub fn get_value(cfg: Config, key: str) -> Option<str> {
     if key == "general.after_capture.copy" { return .Some(bool_text(cfg.general.after_capture_copy)) }
     if key == "general.after_capture.save" { return .Some(bool_text(cfg.general.after_capture_save)) }
     if key == "general.hide_preview" { return .Some(bool_text(cfg.general.hide_preview)) }
+    if key == "general.screenshot_sound" { return .Some(bool_text(cfg.general.screenshot_sound)) }
     if key == "general.show_splash" { return .Some(bool_text(cfg.general.show_splash)) }
     if key == "general.fill_cutout_holes" { return .Some(bool_text(cfg.general.fill_cutout_holes)) }
     if key == "general.delay_seconds" { return .Some(std.text.show(cfg.general.delay_seconds.to_u64())) }
@@ -370,6 +372,15 @@ fn Config.set_general(mut cfg: Config, key: str, value: str) -> Option<str> {
         match bool_in(value) {
             .Some(b) => {
                 cfg.general.hide_preview = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.screenshot_sound" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.screenshot_sound = b
                 return .None
             },
             .None => return .Some("must be true or false (got '${value}')"),

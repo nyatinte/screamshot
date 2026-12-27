@@ -1115,3 +1115,18 @@ uint64_t sg_take_picked_color(void) {
         return out;
     }
 }
+
+int32_t sg_play_screenshot_sound(void) {
+    static NSSound *sound = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        sound = [NSSound soundNamed:@"Tink"];
+        if (sound == nil) sound = [[NSSound alloc] initWithContentsOfFile:@"/System/Library/Sounds/Tink.aiff" byReference:YES];
+        if (sound == nil) sound = [NSSound soundNamed:@"Glass"];
+        if (sound == nil) sound = [[NSSound alloc] initWithContentsOfFile:@"/System/Library/Sounds/Glass.aiff" byReference:YES];
+        [sound setVolume:1.0f];
+    });
+    if (sound == nil) return -1;
+    [sound stop];
+    return [sound play] ? 0 : -2;
+}

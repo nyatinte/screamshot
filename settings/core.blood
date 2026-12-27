@@ -29,6 +29,8 @@ pub struct GeneralConfig {
     pub after_capture_save: bool = false
     /// Hide the post-capture preview thumbnail. Default false.
     pub hide_preview: bool = false
+    /// Play a screenshot shutter sound when a GUI capture succeeds. Default true.
+    pub screenshot_sound: bool = true
     /// Show the launcher (splash) window at launch instead of starting resident. Default false.
     pub show_splash: bool = false
     /// Fill transparent holes enclosed inside the detected subject after cutout. Default true.
