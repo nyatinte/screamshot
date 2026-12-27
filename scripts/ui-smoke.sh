@@ -96,6 +96,7 @@ wait_count 'launcher hide=1' $((HIDE_COUNT + 1)) 5 "$LOG" || fail "copy did not 
 
 CAP_REOPEN_COUNT=$(grep -c 'screamshot\[gui\]: capture_fullscreen ok=1' "$LOG" 2>/dev/null || true)
 CAP_REOPEN_COUNT=${CAP_REOPEN_COUNT:-0}
+sleep 0.5
 "$PROBE" hotkey 3 cmd+shift+opt
 wait_count 'screamshot\[gui\]: capture_fullscreen ok=1' $((CAP_REOPEN_COUNT + 1)) 25 "$LOG" || fail "capture after copy auto-close did not finish"
 sleep 0.8
@@ -176,6 +177,7 @@ wait_count 'launcher hide=1' $((HIDE_SAVE_COUNT + 1)) 5 "$LOG" || fail "save did
 
 CAP_AFTER_SAVE=$(grep -c 'screamshot\[gui\]: capture_fullscreen ok=1' "$LOG" 2>/dev/null || true)
 CAP_AFTER_SAVE=${CAP_AFTER_SAVE:-0}
+sleep 0.5
 "$PROBE" hotkey 3 cmd+shift+opt
 wait_count 'screamshot\[gui\]: capture_fullscreen ok=1' $((CAP_AFTER_SAVE + 1)) 25 "$LOG" || fail "capture after save auto-close did not finish"
 sleep 0.8

@@ -101,14 +101,14 @@ pub fn run_ocr(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env
     }
     let text = sanguine.normalize_text(result.text, strip)
     if opts.json {
-        let resp = OcrSuccess { ok: true, path: path.clone(), text: text.clone(), lines: result.lines, qr: result.qr, strip_newlines: strip }
+        let resp = OcrSuccess { ok: true, path: path.clone(), text: text.clone(), lines: result.lines.clone(), qr: result.qr.clone(), strip_newlines: strip }
         let encoded = std.json.encode(resp)
         write_out("${encoded}\n")
     } else {
         if text.len() > 0u64 {
             write_out("${text}\n")
         }
-        for payload in result.qr {
+        for payload in result.qr.clone() {
             write_out("QR: ${payload}\n")
         }
         if text.len() == 0u64 && result.qr.len() == 0u64 {
