@@ -51,7 +51,7 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
             s.drag_kind = 0u8
             refresh(mut s)
             s.status = "元に戻しました。"
-            std.sys.Stdio.eprintln("sanguine[gui]: undo ok=1 kind=ops")
+            std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=ops")
         },
         .Sticker { active, color, width, shadow } => {
             s.redo_stack.push(sticker_undo_entry(s))
@@ -63,13 +63,13 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
             s.sticker_bar = true
             refresh(mut s)
             s.status = "ステッカーを元に戻しました。"
-            std.sys.Stdio.eprintln("sanguine[gui]: undo ok=1 kind=sticker")
+            std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=sticker")
         },
         .Image { w, h, pixels, ops, backdrop, bar } => {
             s.redo_stack.push(image_undo_entry(s))
             apply_undo_image(mut s, w, h, pixels, ops, backdrop, bar)
             s.status = "画像の変更を元に戻しました。"
-            std.sys.Stdio.eprintln("sanguine[gui]: undo ok=1 kind=image")
+            std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=image")
         },
     }
 }
@@ -86,7 +86,7 @@ fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
             s.drag_kind = 0u8
             refresh(mut s)
             s.status = "やり直しました。"
-            std.sys.Stdio.eprintln("sanguine[gui]: redo ok=1 kind=ops")
+            std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=ops")
         },
         .Sticker { active, color, width, shadow } => {
             push_undo_capped(mut s, sticker_undo_entry(s))
@@ -98,13 +98,13 @@ fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
             s.sticker_bar = true
             refresh(mut s)
             s.status = "ステッカーをやり直しました。"
-            std.sys.Stdio.eprintln("sanguine[gui]: redo ok=1 kind=sticker")
+            std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=sticker")
         },
         .Image { w, h, pixels, ops, backdrop, bar } => {
             push_undo_capped(mut s, image_undo_entry(s))
             apply_undo_image(mut s, w, h, pixels, ops, backdrop, bar)
             s.status = "画像の変更をやり直しました。"
-            std.sys.Stdio.eprintln("sanguine[gui]: redo ok=1 kind=image")
+            std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=image")
         },
     }
 }

@@ -135,7 +135,7 @@ fn optimize_measure(mut s: GuiState, preset: u8) needs { sanguine.SanguineOs, st
             s.opt_w = v.1
             s.opt_h = v.2
             s.opt_alpha_lost = v.3
-            std.sys.Stdio.eprintln("sanguine[gui]: optimize measure preset=${optimize_preset_slug(preset)} format=${sanguine.cli.format_name(optimize_preset_format(preset))} width=${v.1} height=${v.2} bytes=${v.0.len()} alpha_lost=${if v.3 { "1" } else { "0" }}")
+            std.sys.Stdio.eprintln("screamshot[gui]: optimize measure preset=${optimize_preset_slug(preset)} format=${sanguine.cli.format_name(optimize_preset_format(preset))} width=${v.1} height=${v.2} bytes=${v.0.len()} alpha_lost=${if v.3 { "1" } else { "0" }}")
         },
         .None => {
             s.opt_measured = false
@@ -163,7 +163,7 @@ fn toggle_optimize(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio }
     s.opt_bar = true
     optimize_measure(mut s, preset)
     s.status = "最適化のプリセットを選んで保存してください。"
-    std.sys.Stdio.eprintln("sanguine[gui]: optimize open=1 preset=${optimize_preset_slug(preset)}")
+    std.sys.Stdio.eprintln("screamshot[gui]: optimize open=1 preset=${optimize_preset_slug(preset)}")
 }
 
 
@@ -188,7 +188,7 @@ fn optimize_save(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env
         .Some(v) => v,
         .None => {
             s.status = "最適化に失敗しました。"
-            std.sys.Stdio.eprintln("sanguine[gui]: optimize ok=0 reason=encode")
+            std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=0 reason=encode")
             return
         },
     }
@@ -196,18 +196,18 @@ fn optimize_save(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env
     let dir = abs_path(s.cfg.save.dir)
     let (date, time, unix_ms) = timestamp_parts()
     let base = sanguine.settings.render_template(s.cfg.save.template, date, time, unix_ms)
-    let name0 = if base.len() == 0u64 { "sanguine-${unix_ms}".clone() } else { base }
+    let name0 = if base.len() == 0u64 { "screamshot-${unix_ms}".clone() } else { base }
     let name = "${name0}-${optimize_preset_slug(preset)}"
     let path = std.path.join(dir, "${name}.${ext_for_format(fmt)}")
     if !ensure_parent_dir(path) {
         s.status = "最適化して保存できませんでした: ${path} の保存先フォルダを作成できません。"
-        std.sys.Stdio.eprintln("sanguine[gui]: optimize ok=0 reason=parent")
+        std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=0 reason=parent")
         return
     }
     let byte_count = bytes.len()
     std.sys.Fs.write(path, bytes) catch { std.sys.IoError => {
         s.status = "最適化して保存できませんでした: ${path} に書き込めません。"
-        std.sys.Stdio.eprintln("sanguine[gui]: optimize ok=0 reason=write")
+        std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=0 reason=write")
         return
     } }
     s.opt_bar = true
@@ -218,7 +218,7 @@ fn optimize_save(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env
     s.opt_h = h
     s.opt_alpha_lost = alpha_lost
     s.status = "最適化して保存: ${path}（${optimize_format_label(preset)} ${w}×${h}・約 ${optimize_size_text(byte_count)}${if alpha_lost { "・透過なし" } else { "" }}）"
-    std.sys.Stdio.eprintln("sanguine[gui]: optimize ok=1 preset=${optimize_preset_slug(preset)} format=${sanguine.cli.format_name(fmt)} width=${w} height=${h} bytes=${byte_count} path=${path}")
+    std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=1 preset=${optimize_preset_slug(preset)} format=${sanguine.cli.format_name(fmt)} width=${w} height=${h} bytes=${byte_count} path=${path}")
 }
 
 

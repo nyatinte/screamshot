@@ -3,16 +3,16 @@ namespace sanguine.settings
 /// Save destination, output format and file naming (`save.*` keys).
 @derive(Eq)
 pub struct SaveConfig {
-    /// Directory where captures are saved. Default `~/Pictures/Sanguine`.
+    /// Directory where captures are saved. Default `~/Pictures/Screamshot`.
     /// `~/` is expanded by `expand_home`; the raw value is kept in the config.
-    pub dir: str = "~/Pictures/Sanguine"
+    pub dir: str = "~/Pictures/Screamshot"
     /// `png`, `jpeg` or `webp` (stored lowercase). Default `png`.
     pub format: str = "png"
     /// JPEG quality, 1..=100 (ignored for png/webp). Default 90.
     pub jpeg_quality: u32 = 90u32
-    /// File name template without the extension. Default `sanguine-{date}-{time}`.
+    /// File name template without the extension. Default `screamshot-{date}-{time}`.
     /// Use `render_template` to expand `{date}`, `{time}` and `{unix_ms}`.
-    pub template: str = "sanguine-{date}-{time}"
+    pub template: str = "screamshot-{date}-{time}"
     /// Downscale Retina captures to 1x when saving. Default false.
     pub retina_1x: bool = false
 }
@@ -110,7 +110,7 @@ pub struct HotkeysConfig {
 }
 
 
-/// Complete Sanguine configuration. Groups match the flat TOML key prefixes:
+/// Complete Screamshot configuration. Groups match the flat TOML key prefixes:
 /// `save.*`, `general.*`, `scroll.*`, `annotation.*`, `hotkeys.*`.
 @derive(Eq)
 pub struct Config {
@@ -514,11 +514,11 @@ pub fn expand_home(path: str, home: str) -> str {
 
 
 /// Pure config-path resolution. Precedence:
-/// 1. `env_override` (the `SANGUINE_CONFIG` environment variable), when non-empty
+/// 1. `env_override` (the `SCREAMSHOT_CONFIG` environment variable), when non-empty
 ///    after trimming; returned as a file path (a leading `~/` is expanded with `home`);
 /// 2. `xdg_config_home` (the `XDG_CONFIG_HOME` environment variable), when non-empty
-///    after trimming, as `<xdg>/sanguine/config.toml`;
-/// 3. `home` as `<home>/.config/sanguine/config.toml`, or `.config/sanguine/config.toml`
+///    after trimming, as `<xdg>/screamshot/config.toml`;
+/// 3. `home` as `<home>/.config/screamshot/config.toml`, or `.config/screamshot/config.toml`
 ///    when `home` is empty.
 /// Trailing slashes on directory inputs are not doubled.
 pub fn config_path(env_override: str, xdg_config_home: str, home: str) -> str {
@@ -530,23 +530,23 @@ pub fn config_path(env_override: str, xdg_config_home: str, home: str) -> str {
     if xdg.len() > 0u64 {
         let base = expand_home(xdg, home)
         if base.ends_with("/") {
-            return "${base}sanguine/config.toml"
+            return "${base}screamshot/config.toml"
         }
-        return "${base}/sanguine/config.toml"
+        return "${base}/screamshot/config.toml"
     }
     let h = home.trim()
     if h.len() == 0u64 {
-        return ".config/sanguine/config.toml"
+        return ".config/screamshot/config.toml"
     }
     if h.ends_with("/") {
-        return "${h}.config/sanguine/config.toml"
+        return "${h}.config/screamshot/config.toml"
     }
-    "${h}/.config/sanguine/config.toml"
+    "${h}/.config/screamshot/config.toml"
 }
 
 
 fn config_path_from_env() -> str needs { std.sys.Env } {
-    let override = std.sys.Env.var_non_empty("SANGUINE_CONFIG") ?? ""
+    let override = std.sys.Env.var_non_empty("SCREAMSHOT_CONFIG") ?? ""
     let xdg = std.sys.Env.var_non_empty("XDG_CONFIG_HOME") ?? ""
     let home = std.sys.Env.var_non_empty("HOME") ?? ""
     config_path(override, xdg, home)

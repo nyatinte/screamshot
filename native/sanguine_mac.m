@@ -124,10 +124,10 @@ static double sg_display_scale(CGDirectDisplayID display_id) {
 
 static void sg_log_capture_error(const char *where, NSError *error) {
     if (error == nil) {
-        fprintf(stderr, "sanguine: %s failed without an NSError\n", where);
+        fprintf(stderr, "screamshot: %s failed without an NSError\n", where);
         return;
     }
-    fprintf(stderr, "sanguine: %s failed: %s (domain=%s code=%ld)\n", where,
+    fprintf(stderr, "screamshot: %s failed: %s (domain=%s code=%ld)\n", where,
             error.localizedDescription.UTF8String, error.domain.UTF8String, (long)error.code);
 }
 
@@ -147,11 +147,11 @@ static void sg_resolve_self_path(char *out, size_t out_size) {
 }
 
 static BOOL sg_should_use_filtered_capture(void) {
-    if (getenv("SANGUINE_USE_FILTERED_CAPTURE") != NULL) {
-        if (getenv("SANGUINE_GUI_PID") != NULL) return YES;
+    if (getenv("SCREAMSHOT_USE_FILTERED_CAPTURE") != NULL) {
+        if (getenv("SCREAMSHOT_GUI_PID") != NULL) return YES;
     }
     return NO;
-    if (getenv("SANGUINE_GUI_PID") != NULL) return YES;
+    if (getenv("SCREAMSHOT_GUI_PID") != NULL) return YES;
     char self_path[PATH_MAX];
     sg_resolve_self_path(self_path, sizeof(self_path));
     if (self_path[0] == '\0') return NO;
@@ -177,7 +177,7 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
     long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
     if (waited != 0 || share.content == nil) {
         if (out_error != NULL) {
-            *out_error = share.error != nil ? share.error : [NSError errorWithDomain:@"Sanguine" code:1001
+            *out_error = share.error != nil ? share.error : [NSError errorWithDomain:@"Screamshot" code:1001
                                                                            userInfo:@{NSLocalizedDescriptionKey: @"shareable content lookup failed"}];
         }
         return NULL;
@@ -202,7 +202,7 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
     if (display == nil) display = share.content.displays.firstObject;
     if (display == nil) {
         if (out_error != NULL) {
-            *out_error = [NSError errorWithDomain:@"Sanguine" code:1002
+            *out_error = [NSError errorWithDomain:@"Screamshot" code:1002
                                          userInfo:@{NSLocalizedDescriptionKey: @"no display to capture"}];
         }
         return NULL;
@@ -210,7 +210,7 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
     char self_path[PATH_MAX];
     sg_resolve_self_path(self_path, sizeof(self_path));
     int parent_pid = 0;
-    const char *env_pid = getenv("SANGUINE_GUI_PID");
+    const char *env_pid = getenv("SCREAMSHOT_GUI_PID");
     if (env_pid != NULL) parent_pid = atoi(env_pid);
     NSMutableArray<SCWindow *> *excludedWindows = [NSMutableArray array];
     for (SCWindow *win in share.content.windows) {
@@ -251,7 +251,7 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
     waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
     if (waited != 0 || box.image == NULL) {
         if (out_error != NULL) {
-            *out_error = box.error != nil ? box.error : [NSError errorWithDomain:@"Sanguine" code:1001
+            *out_error = box.error != nil ? box.error : [NSError errorWithDomain:@"Screamshot" code:1001
                                                                        userInfo:@{NSLocalizedDescriptionKey: @"filtered screen capture timed out"}];
         }
         return NULL;
@@ -273,7 +273,7 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
     if (cw < 1.0 || ch < 1.0) {
         CGImageRelease(full);
         if (out_error != NULL) {
-            *out_error = [NSError errorWithDomain:@"Sanguine" code:1002
+            *out_error = [NSError errorWithDomain:@"Screamshot" code:1002
                                          userInfo:@{NSLocalizedDescriptionKey: @"capture rect is outside the display"}];
         }
         return NULL;
@@ -305,7 +305,7 @@ static CGImageRef sg_acquire_rect(CGRect rect, NSError **out_error) {
                              }];
     } else {
         if (out_error != NULL) {
-            *out_error = [NSError errorWithDomain:@"Sanguine" code:1000
+            *out_error = [NSError errorWithDomain:@"Screamshot" code:1000
                                          userInfo:@{NSLocalizedDescriptionKey: @"fullscreen capture requires macOS 15.2 or newer"}];
         }
         return NULL;
@@ -313,7 +313,7 @@ static CGImageRef sg_acquire_rect(CGRect rect, NSError **out_error) {
     long waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
     if (waited != 0) {
         if (out_error != NULL) {
-            *out_error = [NSError errorWithDomain:@"Sanguine" code:1001
+            *out_error = [NSError errorWithDomain:@"Screamshot" code:1001
                                          userInfo:@{NSLocalizedDescriptionKey: @"screen capture timed out"}];
         }
         return NULL;
@@ -334,14 +334,14 @@ static CGImageRef sg_acquire_display_fallback(NSError **out_error) {
     long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
     if (waited != 0) {
         if (out_error != NULL) {
-            *out_error = [NSError errorWithDomain:@"Sanguine" code:1001
+            *out_error = [NSError errorWithDomain:@"Screamshot" code:1001
                                          userInfo:@{NSLocalizedDescriptionKey: @"shareable content lookup timed out"}];
         }
         return NULL;
     }
     if (share.content == nil) {
         if (out_error != NULL) {
-            *out_error = share.error != nil ? share.error : [NSError errorWithDomain:@"Sanguine" code:1002
+            *out_error = share.error != nil ? share.error : [NSError errorWithDomain:@"Screamshot" code:1002
                                                                            userInfo:@{NSLocalizedDescriptionKey: @"no shareable content"}];
         }
         return NULL;
@@ -359,7 +359,7 @@ static CGImageRef sg_acquire_display_fallback(NSError **out_error) {
     }
     if (display == nil) {
         if (out_error != NULL) {
-            *out_error = [NSError errorWithDomain:@"Sanguine" code:1002
+            *out_error = [NSError errorWithDomain:@"Screamshot" code:1002
                                          userInfo:@{NSLocalizedDescriptionKey: @"no display to capture"}];
         }
         return NULL;
@@ -388,7 +388,7 @@ static CGImageRef sg_acquire_display_fallback(NSError **out_error) {
     waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
     if (waited != 0) {
         if (out_error != NULL) {
-            *out_error = [NSError errorWithDomain:@"Sanguine" code:1001
+            *out_error = [NSError errorWithDomain:@"Screamshot" code:1001
                                          userInfo:@{NSLocalizedDescriptionKey: @"screen capture timed out"}];
         }
         return NULL;
@@ -496,14 +496,14 @@ int32_t sg_set_worker_keep_hidden(int32_t keep) {
 }
 
 /// Fullscreen capture entry point. When this process is a GUI capture worker
-/// (SANGUINE_GUI_PID set by sg_run_capture_worker), hide the parent GUI application at
+/// (SCREAMSHOT_GUI_PID set by sg_run_capture_worker), hide the parent GUI application at
 /// the window-server level for the duration of the capture and restore it afterwards.
 /// Hiding from the external worker process is reliable, unlike in-process window moves.
 int32_t sg_capture_fullscreen(uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
         int parent_pid = 0;
-        const char *env = getenv("SANGUINE_GUI_PID");
-        if (env != NULL && g_worker_keep_hidden == 0 && getenv("SANGUINE_HIDE_PARENT") != NULL) parent_pid = atoi(env);
+        const char *env = getenv("SCREAMSHOT_GUI_PID");
+        if (env != NULL && g_worker_keep_hidden == 0 && getenv("SCREAMSHOT_HIDE_PARENT") != NULL) parent_pid = atoi(env);
         NSRunningApplication *parentApp = nil;
         if (parent_pid > 0) {
             (void)[NSApplication sharedApplication];
@@ -587,7 +587,7 @@ int32_t sg_clipboard_set_png(const uint8_t *png, size_t png_len) {
         NSData *data = [NSData dataWithBytes:png length:png_len];
         BOOL ok = [pasteboard setData:data forType:NSPasteboardTypePNG];
         if (!ok) {
-            fprintf(stderr, "sanguine: NSPasteboard setData for public.png failed\n");
+            fprintf(stderr, "screamshot: NSPasteboard setData for public.png failed\n");
             return 1;
         }
         return 0;
@@ -610,7 +610,7 @@ static char *sg_copy_cstr(const uint8_t *p, size_t n) {
     return s;
 }
 
-/// Copies the running executable to a distinct path (/tmp/sanguine-capture-worker-<uid>)
+/// Copies the running executable to a distinct path (/tmp/screamshot-capture-worker-<uid>)
 /// and returns the path bytes (no NUL) into `out`. Two-pass: returns the required length
 /// when `out` is too small. Returns -1 on failure.
 int64_t sg_prepare_worker(uint8_t *out, size_t out_len) {
@@ -624,7 +624,7 @@ int64_t sg_prepare_worker(uint8_t *out, size_t out_len) {
             resolved[sizeof(resolved) - 1] = '\0';
         }
         char worker[PATH_MAX];
-        snprintf(worker, sizeof(worker), "/tmp/sanguine-capture-worker-%u", (unsigned)getuid());
+        snprintf(worker, sizeof(worker), "/tmp/screamshot-capture-worker-%u", (unsigned)getuid());
         size_t need = strlen(worker);
         if (strcmp(resolved, worker) == 0) {
             if (out == NULL || out_len < need) return (int64_t)need;
@@ -637,7 +637,7 @@ int64_t sg_prepare_worker(uint8_t *out, size_t out_len) {
         }
         NSError *error = nil;
         if (![fm copyItemAtPath:[NSString stringWithUTF8String:resolved] toPath:[NSString stringWithUTF8String:worker] error:&error]) {
-            fprintf(stderr, "sanguine: could not prepare capture worker: %s\n", error.localizedDescription.UTF8String);
+            fprintf(stderr, "screamshot: could not prepare capture worker: %s\n", error.localizedDescription.UTF8String);
             return -1;
         }
         if (chmod(worker, 0755) != 0) return -1;
@@ -670,13 +670,13 @@ int32_t sg_run_capture_worker(const uint8_t *worker, size_t worker_len,
         char *argv[] = { c_worker, "__capture-worker", c_mode, c_out, xs, ys, ws, hs, NULL };
         char parent_pid_buf[32];
         snprintf(parent_pid_buf, sizeof(parent_pid_buf), "%d", (int)getpid());
-        setenv("SANGUINE_GUI_PID", parent_pid_buf, 1);
+        setenv("SCREAMSHOT_GUI_PID", parent_pid_buf, 1);
         pid_t pid = 0;
         int rc = posix_spawn(&pid, c_worker, NULL, NULL, argv, environ);
-        unsetenv("SANGUINE_GUI_PID");
+        unsetenv("SCREAMSHOT_GUI_PID");
         free(c_worker); free(c_mode); free(c_out);
         if (rc != 0) {
-            fprintf(stderr, "sanguine: capture worker spawn failed: %s\n", strerror(rc));
+            fprintf(stderr, "screamshot: capture worker spawn failed: %s\n", strerror(rc));
             return -1;
         }
         int status = 0;

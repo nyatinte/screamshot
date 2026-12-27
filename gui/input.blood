@@ -164,7 +164,7 @@ fn open_color_picker(mut s: GuiState, target: u8) needs { sanguine.SanguineOs, s
     let rc = sanguine.SanguineOs.open_color_panel(bytes)
     s.color_pick_target = target
     s.status = if target == 1u8 { "カラーパネルで枠色を選択してください。" } else { "カラーパネルで色を選択してください。" }
-    std.sys.Stdio.eprintln("sanguine[gui]: color_panel open=1 target=${target} rc=${rc}")
+    std.sys.Stdio.eprintln("screamshot[gui]: color_panel open=1 target=${target} rc=${rc}")
 }
 
 
@@ -179,11 +179,11 @@ fn apply_picked_color(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineO
             return
         }
         set_sticker_color(mut s, hex)
-        std.sys.Stdio.eprintln("sanguine[gui]: color_panel pick ok=1 target=sticker color=${hex}")
+        std.sys.Stdio.eprintln("screamshot[gui]: color_panel pick ok=1 target=sticker color=${hex}")
         return
     }
     set_annotation_color(mut s, hex)
-    std.sys.Stdio.eprintln("sanguine[gui]: color_panel pick ok=1 target=annotation color=${hex}")
+    std.sys.Stdio.eprintln("screamshot[gui]: color_panel pick ok=1 target=annotation color=${hex}")
 }
 
 

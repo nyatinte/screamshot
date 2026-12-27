@@ -8,7 +8,7 @@ if [ -z "$INSTALL_DIR" ]; then
 fi
 scripts/build-app.sh
 mkdir -p "$INSTALL_DIR"
-rm -rf "$INSTALL_DIR/Sanguine.app"
-ditto dist/Sanguine.app "$INSTALL_DIR/Sanguine.app"
-echo "installed: $INSTALL_DIR/Sanguine.app"
-echo "First launch or after reinstall: grant Screen Recording in System Settings > Privacy & Security > Screen Recording, then restart Sanguine (ad-hoc signature changes on rebuild)."
+rm -rf "$INSTALL_DIR/Screamshot.app"
+ditto dist/Screamshot.app "$INSTALL_DIR/Screamshot.app"
+echo "installed: $INSTALL_DIR/Screamshot.app"
+echo "First launch or after reinstall: grant Screen Recording in System Settings > Privacy & Security > Screen Recording, then restart Screamshot (ad-hoc signature changes on rebuild)."

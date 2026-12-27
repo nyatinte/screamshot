@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-BIN=/tmp/sanguine-make-icon
-ICONSET=/tmp/SanguineAppIcon.iconset
+BIN=/tmp/screamshot-make-icon
+ICONSET=/tmp/ScreamshotAppIcon.iconset
 xcrun swiftc -O scripts/make-icon.swift -o "$BIN"
 "$BIN" assets/icon-1024.png
 rm -rf "$ICONSET"

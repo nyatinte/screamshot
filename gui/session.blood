@@ -40,15 +40,15 @@ fn reg_hotkey(slot: i32, text: str) -> bool needs { sanguine.SanguineOs, std.sys
         .Some(h) => {
             let rc = sanguine.SanguineOs.register_hotkey(slot, h.key_code, carbon_mods(h))
             if rc == 0i32 {
-                std.sys.Stdio.eprintln("sanguine[gui]: hotkey ok=1 slot=${slot} key=${text}")
+                std.sys.Stdio.eprintln("screamshot[gui]: hotkey ok=1 slot=${slot} key=${text}")
                 true
             } else {
-                std.sys.Stdio.eprintln("sanguine[gui]: hotkey ok=0 slot=${slot} key=${text} rc=${rc}")
+                std.sys.Stdio.eprintln("screamshot[gui]: hotkey ok=0 slot=${slot} key=${text} rc=${rc}")
                 false
             }
         },
         .None => {
-            std.sys.Stdio.eprintln("sanguine[gui]: hotkey ok=0 slot=${slot} key=${text} reason=parse")
+            std.sys.Stdio.eprintln("screamshot[gui]: hotkey ok=0 slot=${slot} key=${text} reason=parse")
             false
         },
     }
@@ -98,7 +98,7 @@ fn worker_shot(mut s: GuiState, mode: str, x: f64, y: f64, w: f64, h: f64) -> Re
 fn capture_failed_status(mut s: GuiState, err: sanguine.CaptureError, what: str) {
     match err {
         .PermissionDenied => {
-            s.status = "${what}の撮影に失敗しました: 画面収録の権限が必要です。「システム設定 → プライバシーとセキュリティ → 画面収録」で Sanguine（または起動元のターミナル）を許可してください。"
+            s.status = "${what}の撮影に失敗しました: 画面収録の権限が必要です。「システム設定 → プライバシーとセキュリティ → 画面収録」で スクリームショット（または起動元のターミナル）を許可してください。"
         },
         .Failed => {
             s.status = "${what}の撮影に失敗しました: 画面を取得できませんでした。ディスプレイを確認して再試行してください。"

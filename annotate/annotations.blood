@@ -1,6 +1,6 @@
 namespace sanguine
 
-/// Annotation tool kinds supported by the v1.0 editor and `sanguine annotate`.
+/// Annotation tool kinds supported by the v1.0 editor and `screamshot annotate`.
 @derive(Copy, Eq, Show)
 pub enum OpKind {
     Rect

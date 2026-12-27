@@ -2,10 +2,11 @@ This is a Blood package (`package.blood` + `.blood` files).
 Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.
 Run `blood check` and `blood test` after edits (both auto-sync disk).
 
-# Sanguine (project rules)
+# Screamshot (project rules)
 
-Blood で書く macOS スクリーンショット & アノテーションツール。`https://shottr.cc/` の体験を Blood で再実装し、
+Screamshot（スクリームショット）は Blood で書く macOS スクリーンショット & アノテーションツール。`https://shottr.cc/` の体験を Blood で再実装し、
 性能とカスタマイズ性で超えるのが目標。まず `README.md`、`docs/features.md`、`docs/measurements/` を読むこと。
+表示名は日本語「スクリームショット」/ 英語「Screamshot」、実行ファイル・CLI・バンドルは `screamshot` / `Screamshot.app`。内部の `namespace sanguine`・パッケージ名 `sanguine`・`sg_*`・`native/sanguine_*.m`・`/tmp/sanguine-bin` は旧名のまま残す。
 
 - **言語:** ドキュメントは日本語、コードの識別子・コミットメッセージは英語。
 - **計測ファースト:** 画像処理・注釈・合成の新規パイプライン段階には `bench_*` ベンチ（`blood bench` が拾う）を足す。
@@ -26,7 +27,7 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
 - 編集中は **変更ファイルだけ** チェック: `blood check <file>`（全体は `blood check`、70ms 前後）。
 - テストは全体が 2–3 秒（キャッシュ済み）。出力を絞るなら `blood test -k <pattern>`、失敗再実行は `blood test --failed`。
 - CLI/設定/注釈を触ったら **`blood build --release -o /tmp/sanguine-bin` の後に `scripts/smoke.sh`**（TCC 不要・~0.3–0.4 秒。annotate 10 ops + overlay + canvas + エラー経路 + config）。GUI のキャプチャ/保存/コピー/ズーム/OCR/Pin を触ったら
-  **同じ binary で `scripts/ui-smoke.sh`**（TCC + Accessibility、~12–15 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証。全 15 ツール・設定画面からの撮影も含む。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
+  **同じ binary で `scripts/ui-smoke.sh`**（TCC + Accessibility、~12–15 秒、隔離 HOME/SCREAMSHOT_CONFIG、ログ+ファイル検証。全 15 ツール・設定画面からの撮影も含む。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
   画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
 - 性能系は `blood bench -k annotate --samples 5` / `blood bench -k scroll --samples 5`、計測保存は `./bench/run.sh <name>`。
 - コミット前は **`scripts/verify.sh`**（check + lint + rules + test + smoke + 全 bench、~7–14 秒）。`blood lint` はプロジェクトの warning 0（advice 27 件と pkg/ui・image 側の advice は残る）。
@@ -36,10 +37,10 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
   結果・等価ミュータントの分類・限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。`scripts/verify.sh` には含めない。
 - 通常の GUI イテレーションは `blood build --release -o /tmp/sanguine-bin` + `scripts/ui-smoke.sh`。**アプリバンドルは必要なときだけ:**
   `scripts/build-app.sh`（または `scripts/install-app.sh`）は Info.plist / アイコン / URL / バンドル版 TCC を確認するときだけ（`.app` キャプチャは Screen Recording 許可が必要）。
-- **常駐起動 / ランチャー:** GUI は起動時にウィンドウを表示しない（`resident hidden=1`）。Dock クリック / `open -a` / `sanguine://show` は action 210（`.Reopen`）→ 720×560 のランチャー（最近の撮影 + ショートカット）を表示。赤ボタン / `⌘W` は `SgWindowDelegate` が横取りして action 211（`.HideToLauncher`）→ 履歴同期してランチャーへ隠す（終了は `⌘Q` / アプリメニュー）。起動時ランチャーは `general.show_splash`（既定 false）。ランチャーの最近の撮影は現在セッションの `s.history` 最新 5 件のみ（再起動をまたぐ永続化は未対応）。`ui-smoke` は起動後にグローバルホットキー `⌘⇧⌥3` を送って起こす。ランチャーでは `1`〜`5` キーで最近の撮影を復元（`RestoreRecentLatest`）。ウィンドウショートカット（`⌘O` / `⌘⇧L` / `⌘R` 等）はウィンドウ表示中のみ。
+- **常駐起動 / ランチャー:** GUI は起動時にウィンドウを表示しない（`resident hidden=1`）。Dock クリック / `open -a` / `screamshot://show` は action 210（`.Reopen`）→ 720×560 のランチャー（最近の撮影 + ショートカット）を表示。赤ボタン / `⌘W` は `SgWindowDelegate` が横取りして action 211（`.HideToLauncher`）→ 履歴同期してランチャーへ隠す（終了は `⌘Q` / アプリメニュー）。起動時ランチャーは `general.show_splash`（既定 false）。ランチャーの最近の撮影は現在セッションの `s.history` 最新 5 件のみ（再起動をまたぐ永続化は未対応）。`ui-smoke` は起動後にグローバルホットキー `⌘⇧⌥3` を送って起こす。ランチャーでは `1`〜`5` キーで最近の撮影を復元（`RestoreRecentLatest`）。ウィンドウショートカット（`⌘O` / `⌘⇧L` / `⌘R` 等）はウィンドウ表示中のみ。
 - `.blood/` のインクリメンタルキャッシュは消さない。`blood build --release` は warm 0.5–1.0 秒。
   `--dev` は release より速くならず、`--engine vm` も速くない。実画面スクリーンショットは読まず、
-  `sanguine[gui]: capture_fullscreen ok=1 ... / save ok=1 ... / copy ok=1 ...` のログと一時ファイルで確認する
+  `screamshot[gui]: capture_fullscreen ok=1 ... / save ok=1 ... / copy ok=1 ...` のログと一時ファイルで確認する
   （実画面はコミットしない）。手動の目視は hide ロジックやレイアウト変更時の最小限にする。
 - 画面スリープ中はキャプチャが `capture_failed`（NSError なし）になる。`caffeinate -u -t 1` で起こしてから検証する。
 - **切り抜きの穴補完:** `vision/cutout.blood` の `fill_enclosed_holes` が、背景から到達できない alpha < 128 の内部領域を補完する（既定 ON、`general.fill_cutout_holes`、Preferences → 詳細）。ネイティブ `sg_subject_cutout` は透明ピクセルの RGB を保持して返す（Blood 側で外側背景の RGB はゼロ化）。OFF のときは従来の切り抜き。`vision/cutout_tests.blood` の 2 テスト。

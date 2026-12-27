@@ -5,7 +5,7 @@ BIN=${1:-/tmp/sanguine-bin}
 [ -x "$BIN" ] || { echo "ui-smoke: binary not found: $BIN (run 'blood build --release -o /tmp/sanguine-bin')" >&2; exit 2; }
 BASE=${TMPDIR:-/tmp}
 BASE=${BASE%/}
-WORK=$(mktemp -d "$BASE/sanguine-ui-smoke.XXXXXX")
+WORK=$(mktemp -d "$BASE/screamshot-ui-smoke.XXXXXX")
 LOG="$WORK/gui.log"
 PID=""
 cleanup() {
@@ -61,12 +61,12 @@ fi
 
 export HOME="$WORK/home"
 mkdir -p "$HOME"
-export SANGUINE_CONFIG="$WORK/config.toml"
+export SCREAMSHOT_CONFIG="$WORK/config.toml"
 RETINA_1X=${UI_SMOKE_RETINA_1X:-0}
 {
   printf 'save.dir = "%s"\nsave.format = "png"\nsave.jpeg_quality = 90\n' "$WORK/out"
   if [ "$RETINA_1X" = "1" ]; then printf 'save.retina_1x = true\n'; fi
-} > "$SANGUINE_CONFIG"
+} > "$SCREAMSHOT_CONFIG"
 SAVE_W=$EXPECT_W
 SAVE_H=$EXPECT_H
 if [ "$RETINA_1X" = "1" ]; then SAVE_W=$((EXPECT_W / 2)); SAVE_H=$((EXPECT_H / 2)); fi
@@ -108,51 +108,51 @@ PY
 wait_for 'copy ok=1' 10 "$LOG" || fail "GUI copy did not complete within 10s"
 COPY_LINE=$(grep 'copy ok=1' "$LOG" | tail -1)
 
-CLIP_COUNT=$(grep -c 'sanguine\[gui\]: load_clipboard ok=1' "$LOG" 2>/dev/null || true)
+CLIP_COUNT=$(grep -c 'screamshot\[gui\]: load_clipboard ok=1' "$LOG" 2>/dev/null || true)
 CLIP_COUNT=${CLIP_COUNT:-0}
 "$PROBE" keyto "$PID" l cmd+shift
-wait_count 'sanguine\[gui\]: load_clipboard ok=1' $((CLIP_COUNT + 1)) 10 "$LOG" || fail "clipboard load shortcut produced no load_clipboard ok=1 log"
-CLIP_LINE=$(grep 'sanguine\[gui\]: load_clipboard ok=1' "$LOG" | tail -1)
+wait_count 'screamshot\[gui\]: load_clipboard ok=1' $((CLIP_COUNT + 1)) 10 "$LOG" || fail "clipboard load shortcut produced no load_clipboard ok=1 log"
+CLIP_LINE=$(grep 'screamshot\[gui\]: load_clipboard ok=1' "$LOG" | tail -1)
 echo "$CLIP_LINE" | grep -q "width=${EXPECT_W} height=${EXPECT_H}" || fail "expected full-resolution clipboard image ${EXPECT_W}x${EXPECT_H}, got: $CLIP_LINE"
 
-ZOOM_COUNT=$(grep -c 'sanguine\[gui\]: zoom ok=1' "$LOG" 2>/dev/null || true)
+ZOOM_COUNT=$(grep -c 'screamshot\[gui\]: zoom ok=1' "$LOG" 2>/dev/null || true)
 ZOOM_COUNT=${ZOOM_COUNT:-0}
 "$PROBE" keyto "$PID" = cmd
-wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 1)) 5 "$LOG" || fail "zoom-in shortcut produced no log"
-ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
+wait_count 'screamshot\[gui\]: zoom ok=1' $((ZOOM_COUNT + 1)) 5 "$LOG" || fail "zoom-in shortcut produced no log"
+ZOOM_LINE=$(grep 'screamshot\[gui\]: zoom ok=1' "$LOG" | tail -1)
 echo "$ZOOM_LINE" | grep -q 'zoom_rel=125 ' || fail "expected zoom_rel=125 after Cmd+=, got: $ZOOM_LINE"
 "$PROBE" keyto "$PID" 0 cmd
-wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 2)) 5 "$LOG" || fail "fit shortcut produced no log"
-ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
+wait_count 'screamshot\[gui\]: zoom ok=1' $((ZOOM_COUNT + 2)) 5 "$LOG" || fail "fit shortcut produced no log"
+ZOOM_LINE=$(grep 'screamshot\[gui\]: zoom ok=1' "$LOG" | tail -1)
 echo "$ZOOM_LINE" | grep -q 'zoom_rel=100 ' || fail "expected zoom_rel=100 after Cmd+0, got: $ZOOM_LINE"
 "$PROBE" keyto "$PID" 1 cmd
-wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 3)) 5 "$LOG" || fail "1:1 shortcut produced no log"
-ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
+wait_count 'screamshot\[gui\]: zoom ok=1' $((ZOOM_COUNT + 3)) 5 "$LOG" || fail "1:1 shortcut produced no log"
+ZOOM_LINE=$(grep 'screamshot\[gui\]: zoom ok=1' "$LOG" | tail -1)
 echo "$ZOOM_LINE" | grep -q 'zoom_pct=100 ' || fail "expected zoom_pct=100 after Cmd+1 (1:1), got: $ZOOM_LINE"
 "$PROBE" keyto "$PID" 0 cmd
-wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 4)) 5 "$LOG" || fail "fit shortcut after 1:1 produced no log"
-ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
+wait_count 'screamshot\[gui\]: zoom ok=1' $((ZOOM_COUNT + 4)) 5 "$LOG" || fail "fit shortcut after 1:1 produced no log"
+ZOOM_LINE=$(grep 'screamshot\[gui\]: zoom ok=1' "$LOG" | tail -1)
 echo "$ZOOM_LINE" | grep -q 'zoom_rel=100 ' || fail "expected zoom_rel=100 after second Cmd+0, got: $ZOOM_LINE"
 
-TOOL_LOG_COUNT=$(grep -c 'sanguine\[gui\]: tool ok=1' "$LOG" 2>/dev/null || true)
+TOOL_LOG_COUNT=$(grep -c 'screamshot\[gui\]: tool ok=1' "$LOG" 2>/dev/null || true)
 TOOL_LOG_COUNT=${TOOL_LOG_COUNT:-0}
 for key in v p r e l a t h f s b m u i c; do
   "$PROBE" keyto "$PID" "$key"
   sleep 0.12
 done
-wait_count 'sanguine\[gui\]: tool ok=1' $((TOOL_LOG_COUNT + 15)) 8 "$LOG" || fail "tool shortcuts did not all trigger"
-TOOL_SEQ=$(grep 'sanguine\[gui\]: tool ok=1' "$LOG" | tail -15 | sed -E 's/.* key=([^ ]+).*/\1/' | tr '\n' ' ')
+wait_count 'screamshot\[gui\]: tool ok=1' $((TOOL_LOG_COUNT + 15)) 8 "$LOG" || fail "tool shortcuts did not all trigger"
+TOOL_SEQ=$(grep 'screamshot\[gui\]: tool ok=1' "$LOG" | tail -15 | sed -E 's/.* key=([^ ]+).*/\1/' | tr '\n' ' ')
 [ "$TOOL_SEQ" = "V P R E L A T H F S B M U I C " ] || fail "unexpected tool shortcut sequence: $TOOL_SEQ"
 "$PROBE" keyto "$PID" v
 sleep 0.2
 
 "$PROBE" keyto "$PID" , cmd
-wait_for 'sanguine\[gui\]: settings open=1' 5 "$LOG" || fail "settings shortcut did not open Preferences"
+wait_for 'screamshot\[gui\]: settings open=1' 5 "$LOG" || fail "settings shortcut did not open Preferences"
 sleep 0.3
-CAP_SET_COUNT=$(grep -c 'sanguine\[gui\]: capture_fullscreen ok=1' "$LOG" 2>/dev/null || true)
+CAP_SET_COUNT=$(grep -c 'screamshot\[gui\]: capture_fullscreen ok=1' "$LOG" 2>/dev/null || true)
 CAP_SET_COUNT=${CAP_SET_COUNT:-0}
 "$PROBE" keyto "$PID" r cmd
-wait_count 'sanguine\[gui\]: capture_fullscreen ok=1' $((CAP_SET_COUNT + 1)) 25 "$LOG" || fail "capture from Preferences did not finish"
+wait_count 'screamshot\[gui\]: capture_fullscreen ok=1' $((CAP_SET_COUNT + 1)) 25 "$LOG" || fail "capture from Preferences did not finish"
 sleep 0.5
 "$PROBE" keyto "$PID" s cmd
 wait_for 'save ok=1' 10 "$LOG" || fail "save after capture from Preferences did not complete"
@@ -170,17 +170,17 @@ assert (w, h) == (ew, eh), (w, h, ew, eh, p)
 print(f"ui-smoke: capture from Preferences saved PNG {w}x{h}, {len(data)} bytes")
 PY
 
-OCR_COUNT=$(grep -c 'sanguine\[gui\]: ocr ok=1' "$LOG" 2>/dev/null || true)
+OCR_COUNT=$(grep -c 'screamshot\[gui\]: ocr ok=1' "$LOG" 2>/dev/null || true)
 OCR_COUNT=${OCR_COUNT:-0}
 "$PROBE" keyto "$PID" o cmd+shift
-wait_count 'sanguine\[gui\]: ocr ok=1' $((OCR_COUNT + 1)) 25 "$LOG" || fail "OCR shortcut produced no ocr ok=1 log"
-OCR_LINE=$(grep 'sanguine\[gui\]: ocr ok=1' "$LOG" | tail -1)
+wait_count 'screamshot\[gui\]: ocr ok=1' $((OCR_COUNT + 1)) 25 "$LOG" || fail "OCR shortcut produced no ocr ok=1 log"
+OCR_LINE=$(grep 'screamshot\[gui\]: ocr ok=1' "$LOG" | tail -1)
 
-PIN_COUNT=$(grep -c 'sanguine\[gui\]: pin ok=1' "$LOG" 2>/dev/null || true)
+PIN_COUNT=$(grep -c 'screamshot\[gui\]: pin ok=1' "$LOG" 2>/dev/null || true)
 PIN_COUNT=${PIN_COUNT:-0}
 "$PROBE" keyto "$PID" p cmd+shift
-wait_count 'sanguine\[gui\]: pin ok=1' $((PIN_COUNT + 1)) 8 "$LOG" || fail "pin shortcut produced no pin ok=1 log"
-PIN_LINE=$(grep 'sanguine\[gui\]: pin ok=1' "$LOG" | tail -1)
+wait_count 'screamshot\[gui\]: pin ok=1' $((PIN_COUNT + 1)) 8 "$LOG" || fail "pin shortcut produced no pin ok=1 log"
+PIN_LINE=$(grep 'screamshot\[gui\]: pin ok=1' "$LOG" | tail -1)
 
 kill "$PID" 2>/dev/null || true
 wait "$PID" 2>/dev/null || true

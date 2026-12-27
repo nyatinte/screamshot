@@ -17,35 +17,35 @@ pub enum ThenAction {
     Pin
 }
 
-/// The primary action of a `sanguine://` URL (before any `then=` actions).
+/// The primary action of a `screamshot://` URL (before any `then=` actions).
 @derive(Copy, Eq)
 pub enum UrlAction {
-    /// `sanguine://grab/fullscreen`: grab the full screen.
+    /// `screamshot://grab/fullscreen`: grab the full screen.
     GrabFullscreen
-    /// `sanguine://grab/area`: grab a user-selected area.
+    /// `screamshot://grab/area`: grab a user-selected area.
     GrabArea
-    /// `sanguine://grab/window`: grab a user-selected window.
+    /// `screamshot://grab/window`: grab a user-selected window.
     GrabWindow
-    /// `sanguine://grab/scrolling`: grab a scrolling capture.
+    /// `screamshot://grab/scrolling`: grab a scrolling capture.
     GrabScrolling
-    /// `sanguine://grab/delayed` (uses the `general.delay_seconds` default) or
-    /// `sanguine://grab/delayed=N` with N in 1..=60: grab the full screen after a delay.
+    /// `screamshot://grab/delayed` (uses the `general.delay_seconds` default) or
+    /// `screamshot://grab/delayed=N` with N in 1..=60: grab the full screen after a delay.
     GrabDelayed { seconds: Option<u32> }
-    /// `sanguine://grab/repeat`: repeat the previous area capture.
+    /// `screamshot://grab/repeat`: repeat the previous area capture.
     GrabRepeat
-    /// `sanguine://grab/append`: add another capture to the current canvas.
+    /// `screamshot://grab/append`: add another capture to the current canvas.
     GrabAppend
-    /// `sanguine://ocr`: run OCR on the clipboard image.
+    /// `screamshot://ocr`: run OCR on the clipboard image.
     Ocr
-    /// `sanguine://show`: show the most recent capture.
+    /// `screamshot://show`: show the most recent capture.
     Show
-    /// `sanguine://settings`: open the Preferences window.
+    /// `screamshot://settings`: open the Preferences window.
     Settings
-    /// `sanguine://load/clipboard`: load the clipboard image into the editor.
+    /// `screamshot://load/clipboard`: load the clipboard image into the editor.
     LoadClipboard
 }
 
-/// A parsed `sanguine://` request: the primary action plus the de-duplicated
+/// A parsed `screamshot://` request: the primary action plus the de-duplicated
 /// `then=` actions in the order they first appear (empty when no `then=` is given).
 @derive(Eq)
 pub struct UrlRequest {
@@ -55,12 +55,12 @@ pub struct UrlRequest {
     pub then: Vec<ThenAction>
 }
 
-/// Classification of a `sanguine://` URL parse failure. See `parse_url`.
+/// Classification of a `screamshot://` URL parse failure. See `parse_url`.
 @derive(Copy, Eq)
 pub enum UrlErrorKind {
-    /// The string does not start with `sanguine://` (scheme matching is case-insensitive).
-    NotSanguine
-    /// The URL has no route (`sanguine://`, `sanguine://?then=...`, `sanguine:///...`).
+    /// The string does not start with `screamshot://` (scheme matching is case-insensitive).
+    NotScreamshot
+    /// The URL has no route (`screamshot://`, `screamshot://?then=...`, `screamshot:///...`).
     EmptyRoute
     /// Unknown route, sub-route, or wrong number of path segments (e.g. `grab`, `grab/x`,
     /// `load/file`, `ocr/extra`).
@@ -76,7 +76,7 @@ pub enum UrlErrorKind {
     /// A `then` action name other than `copy`, `save`, `edit` or `pin`.
     UnknownThenAction
     /// Malformed URL: bad percent escape, a `#fragment`, or (through the wrapper)
-    /// non-sanguine text.
+    /// non-screamshot text.
     Malformed
 }
 
@@ -101,12 +101,12 @@ fn url_error(kind: UrlErrorKind, message: str) -> UrlError {
 }
 
 
-/// Parses a `sanguine://` URL into a `UrlRequest`. Pure: no I/O, no side effects.
+/// Parses a `screamshot://` URL into a `UrlRequest`. Pure: no I/O, no side effects.
 ///
 /// ## Accepted grammar
 ///
 /// ```text
-/// sanguine://<route>[/] [ ? then=<action>[,<action>...] ]
+/// screamshot://<route>[/] [ ? then=<action>[,<action>...] ]
 /// ```
 ///
 /// - **Case:** the whole URL is matched ASCII case-insensitively (scheme, route,
@@ -150,11 +150,11 @@ pub fn parse_url(url: str) -> Result<UrlRequest, UrlError> {
         .None => {}
     }
     let low = std.text.ascii_lower_str(raw)
-    if !low.starts_with("sanguine://") {
-        return .Err(url_error(.NotSanguine, "not a sanguine:// URL"))
+    if !low.starts_with("screamshot://") {
+        return .Err(url_error(.NotScreamshot, "not a screamshot:// URL"))
     }
-    let rest = std.text.strip_prefix(low, "sanguine://") catch {
-        _ => return .Err(url_error(.NotSanguine, "not a sanguine:// URL")),
+    let rest = std.text.strip_prefix(low, "screamshot://") catch {
+        _ => return .Err(url_error(.NotScreamshot, "not a screamshot:// URL")),
     }
     let hash_at = std.text.find(rest, "#") catch { NotFound => rest.len() }
     if hash_at < rest.len() {
@@ -168,12 +168,12 @@ pub fn parse_url(url: str) -> Result<UrlRequest, UrlError> {
         ""
     }
     if before.len() == 0u64 {
-        return .Err(url_error(.EmptyRoute, "missing route after 'sanguine://' (expected grab/..., ocr, show, settings or load/clipboard)"))
+        return .Err(url_error(.EmptyRoute, "missing route after 'screamshot://' (expected grab/..., ocr, show, settings or load/clipboard)"))
     }
     let slash = std.text.find(before, "/") catch { NotFound => before.len() }
     let host = before[0..slash].clone()
     if host.len() == 0u64 {
-        return .Err(url_error(.EmptyRoute, "missing route after 'sanguine://' (a path cannot be the first segment)"))
+        return .Err(url_error(.EmptyRoute, "missing route after 'screamshot://' (a path cannot be the first segment)"))
     }
     let path = if slash < before.len() {
         before[slash + 1u64..before.len()].clone()
@@ -410,35 +410,35 @@ priv fn err_contains(url: str, kind: UrlErrorKind, part: str) -> bool {
 
 
 test "grab routes: fullscreen, area, window, scrolling, repeat, append" {
-    assert action_is("sanguine://grab/fullscreen", .GrabFullscreen)
-    assert action_is("sanguine://grab/area", .GrabArea)
-    assert action_is("sanguine://grab/window", .GrabWindow)
-    assert action_is("sanguine://grab/scrolling", .GrabScrolling)
-    assert action_is("sanguine://grab/repeat", .GrabRepeat)
-    assert action_is("sanguine://grab/append", .GrabAppend)
-    let r = ok("sanguine://grab/area")
+    assert action_is("screamshot://grab/fullscreen", .GrabFullscreen)
+    assert action_is("screamshot://grab/area", .GrabArea)
+    assert action_is("screamshot://grab/window", .GrabWindow)
+    assert action_is("screamshot://grab/scrolling", .GrabScrolling)
+    assert action_is("screamshot://grab/repeat", .GrabRepeat)
+    assert action_is("screamshot://grab/append", .GrabAppend)
+    let r = ok("screamshot://grab/area")
     assert r.action == .GrabArea
     assert r.then.len() == 0u64
     assert r == UrlRequest { action: .GrabArea, then: Vec.new<ThenAction>() }
 }
 
 test "grab/delayed and grab/delayed=N (N = 1..=60)" {
-    assert action_is("sanguine://grab/delayed", .GrabDelayed { seconds: .None })
-    assert action_is("sanguine://grab/delayed=1", .GrabDelayed { seconds: .Some(1u32) })
-    assert action_is("sanguine://grab/delayed=3", .GrabDelayed { seconds: .Some(3u32) })
-    assert action_is("sanguine://grab/delayed=10", .GrabDelayed { seconds: .Some(10u32) })
-    assert action_is("sanguine://grab/delayed=60", .GrabDelayed { seconds: .Some(60u32) })
-    assert action_is("sanguine://grab/delayed=05", .GrabDelayed { seconds: .Some(5u32) })
-    assert action_is("sanguine://grab/delayed/", .GrabDelayed { seconds: .None })
-    assert action_is("sanguine://grab/delayed=7/", .GrabDelayed { seconds: .Some(7u32) })
-    let r = ok("sanguine://grab/delayed=12")
+    assert action_is("screamshot://grab/delayed", .GrabDelayed { seconds: .None })
+    assert action_is("screamshot://grab/delayed=1", .GrabDelayed { seconds: .Some(1u32) })
+    assert action_is("screamshot://grab/delayed=3", .GrabDelayed { seconds: .Some(3u32) })
+    assert action_is("screamshot://grab/delayed=10", .GrabDelayed { seconds: .Some(10u32) })
+    assert action_is("screamshot://grab/delayed=60", .GrabDelayed { seconds: .Some(60u32) })
+    assert action_is("screamshot://grab/delayed=05", .GrabDelayed { seconds: .Some(5u32) })
+    assert action_is("screamshot://grab/delayed/", .GrabDelayed { seconds: .None })
+    assert action_is("screamshot://grab/delayed=7/", .GrabDelayed { seconds: .Some(7u32) })
+    let r = ok("screamshot://grab/delayed=12")
     match r.action {
         .GrabDelayed { seconds } => {
             assert seconds is .Some(v) && v == 12u32
         },
         _ => assert false,
     }
-    let r2 = ok("sanguine://grab/delayed")
+    let r2 = ok("screamshot://grab/delayed")
     match r2.action {
         .GrabDelayed { seconds } => assert seconds is .None,
         _ => assert false,
@@ -446,66 +446,66 @@ test "grab/delayed and grab/delayed=N (N = 1..=60)" {
 }
 
 test "grab/delayed=N rejects bad, zero, out-of-range and overflowing N" {
-    assert err_kind_is("sanguine://grab/delayed=0", .InvalidDelayed)
-    assert err_kind_is("sanguine://grab/delayed=00", .InvalidDelayed)
-    assert err_kind_is("sanguine://grab/delayed=61", .InvalidDelayed)
-    assert err_kind_is("sanguine://grab/delayed=100", .InvalidDelayed)
-    assert err_kind_is("sanguine://grab/delayed=99999999999999999999999999", .InvalidDelayed)
-    assert err_kind_is("sanguine://grab/delayed=", .InvalidDelayed)
-    assert err_kind_is("sanguine://grab/delayed=abc", .InvalidDelayed)
-    assert err_kind_is("sanguine://grab/delayed=-1", .InvalidDelayed)
-    assert err_kind_is("sanguine://grab/delayed=+5", .InvalidDelayed)
-    assert err_kind_is("sanguine://grab/delayed=1.5", .InvalidDelayed)
-    assert err_kind_is("sanguine://grab/delayed=5s", .InvalidDelayed)
-    assert err_kind_is("sanguine://grab/delayed=5%20", .InvalidDelayed)
-    assert err_contains("sanguine://grab/delayed=61", .InvalidDelayed, "between 1 and 60")
-    assert err_contains("sanguine://grab/delayed=0", .InvalidDelayed, "between 1 and 60")
-    assert err_contains("sanguine://grab/delayed=abc", .InvalidDelayed, "digits only")
-    assert err_kind_is("sanguine://grab/delayed=1/2", .UnknownRoute)
-    assert err_kind_is("sanguine://grab/delayed=5/x", .UnknownRoute)
+    assert err_kind_is("screamshot://grab/delayed=0", .InvalidDelayed)
+    assert err_kind_is("screamshot://grab/delayed=00", .InvalidDelayed)
+    assert err_kind_is("screamshot://grab/delayed=61", .InvalidDelayed)
+    assert err_kind_is("screamshot://grab/delayed=100", .InvalidDelayed)
+    assert err_kind_is("screamshot://grab/delayed=99999999999999999999999999", .InvalidDelayed)
+    assert err_kind_is("screamshot://grab/delayed=", .InvalidDelayed)
+    assert err_kind_is("screamshot://grab/delayed=abc", .InvalidDelayed)
+    assert err_kind_is("screamshot://grab/delayed=-1", .InvalidDelayed)
+    assert err_kind_is("screamshot://grab/delayed=+5", .InvalidDelayed)
+    assert err_kind_is("screamshot://grab/delayed=1.5", .InvalidDelayed)
+    assert err_kind_is("screamshot://grab/delayed=5s", .InvalidDelayed)
+    assert err_kind_is("screamshot://grab/delayed=5%20", .InvalidDelayed)
+    assert err_contains("screamshot://grab/delayed=61", .InvalidDelayed, "between 1 and 60")
+    assert err_contains("screamshot://grab/delayed=0", .InvalidDelayed, "between 1 and 60")
+    assert err_contains("screamshot://grab/delayed=abc", .InvalidDelayed, "digits only")
+    assert err_kind_is("screamshot://grab/delayed=1/2", .UnknownRoute)
+    assert err_kind_is("screamshot://grab/delayed=5/x", .UnknownRoute)
 }
 
 test "non-grab routes: ocr, show, settings, load/clipboard" {
-    assert action_is("sanguine://ocr", .Ocr)
-    assert action_is("sanguine://show", .Show)
-    assert action_is("sanguine://settings", .Settings)
-    assert action_is("sanguine://load/clipboard", .LoadClipboard)
-    assert action_is("sanguine://ocr/", .Ocr)
-    assert action_is("sanguine://show/", .Show)
-    assert action_is("sanguine://settings/", .Settings)
-    assert action_is("sanguine://load/clipboard/", .LoadClipboard)
-    let r = ok("sanguine://load/clipboard")
+    assert action_is("screamshot://ocr", .Ocr)
+    assert action_is("screamshot://show", .Show)
+    assert action_is("screamshot://settings", .Settings)
+    assert action_is("screamshot://load/clipboard", .LoadClipboard)
+    assert action_is("screamshot://ocr/", .Ocr)
+    assert action_is("screamshot://show/", .Show)
+    assert action_is("screamshot://settings/", .Settings)
+    assert action_is("screamshot://load/clipboard/", .LoadClipboard)
+    let r = ok("screamshot://load/clipboard")
     assert r == UrlRequest { action: .LoadClipboard, then: Vec.new<ThenAction>() }
 }
 
 test "case-insensitive scheme, host, route, query key and actions; whitespace trimmed" {
-    assert action_is("SANGUINE://GRAB/FULLSCREEN", .GrabFullscreen)
-    assert action_is("Sanguine://Grab/Area", .GrabArea)
-    assert action_is("sanguine://GRAB/DELAYED=9", .GrabDelayed { seconds: .Some(9u32) })
-    assert action_is("sanguine://Show", .Show)
-    assert action_is("sanguine://OCR/", .Ocr)
-    assert action_is("sanguine://Load/Clipboard", .LoadClipboard)
-    assert then_is("sanguine://grab/area?then=COPY,Save", [.Copy, .Save])
-    assert then_is("sanguine://grab/area?THEN=pin", [.Pin])
-    assert then_is("sanguine://grab/area?Then=Edit", [.Edit])
-    assert action_is("  sanguine://show  ", .Show)
-    assert action_is("\tsanguine://grab/window\n", .GrabWindow)
-    assert then_is("  sanguine://grab/area?then=copy  ", [.Copy])
+    assert action_is("SCREAMSHOT://GRAB/FULLSCREEN", .GrabFullscreen)
+    assert action_is("Screamshot://Grab/Area", .GrabArea)
+    assert action_is("screamshot://GRAB/DELAYED=9", .GrabDelayed { seconds: .Some(9u32) })
+    assert action_is("screamshot://Show", .Show)
+    assert action_is("screamshot://OCR/", .Ocr)
+    assert action_is("screamshot://Load/Clipboard", .LoadClipboard)
+    assert then_is("screamshot://grab/area?then=COPY,Save", [.Copy, .Save])
+    assert then_is("screamshot://grab/area?THEN=pin", [.Pin])
+    assert then_is("screamshot://grab/area?Then=Edit", [.Edit])
+    assert action_is("  screamshot://show  ", .Show)
+    assert action_is("\tscreamshot://grab/window\n", .GrabWindow)
+    assert then_is("  screamshot://grab/area?then=copy  ", [.Copy])
 }
 
 test "then actions: all four, order preserved, duplicates removed" {
-    assert then_is("sanguine://grab/fullscreen?then=copy", [.Copy])
-    assert then_is("sanguine://grab/fullscreen?then=save", [.Save])
-    assert then_is("sanguine://grab/fullscreen?then=edit", [.Edit])
-    assert then_is("sanguine://grab/fullscreen?then=pin", [.Pin])
-    assert then_is("sanguine://grab/fullscreen?then=copy,save,edit,pin", [.Copy, .Save, .Edit, .Pin])
-    assert then_is("sanguine://grab/fullscreen?then=pin,edit,save,copy", [.Pin, .Edit, .Save, .Copy])
-    assert then_is("sanguine://grab/fullscreen?then=save,pin", [.Save, .Pin])
-    assert then_is("sanguine://grab/fullscreen?then=copy,copy,save,copy", [.Copy, .Save])
-    assert then_is("sanguine://grab/fullscreen?then=pin,pin,pin", [.Pin])
-    assert then_is("sanguine://grab/fullscreen?then=edit,edit,copy,edit", [.Edit, .Copy])
-    assert then_is("sanguine://grab/fullscreen?then= copy , save ,edit ", [.Copy, .Save, .Edit])
-    let r = ok("sanguine://grab/fullscreen?then=pin,copy,pin,save")
+    assert then_is("screamshot://grab/fullscreen?then=copy", [.Copy])
+    assert then_is("screamshot://grab/fullscreen?then=save", [.Save])
+    assert then_is("screamshot://grab/fullscreen?then=edit", [.Edit])
+    assert then_is("screamshot://grab/fullscreen?then=pin", [.Pin])
+    assert then_is("screamshot://grab/fullscreen?then=copy,save,edit,pin", [.Copy, .Save, .Edit, .Pin])
+    assert then_is("screamshot://grab/fullscreen?then=pin,edit,save,copy", [.Pin, .Edit, .Save, .Copy])
+    assert then_is("screamshot://grab/fullscreen?then=save,pin", [.Save, .Pin])
+    assert then_is("screamshot://grab/fullscreen?then=copy,copy,save,copy", [.Copy, .Save])
+    assert then_is("screamshot://grab/fullscreen?then=pin,pin,pin", [.Pin])
+    assert then_is("screamshot://grab/fullscreen?then=edit,edit,copy,edit", [.Edit, .Copy])
+    assert then_is("screamshot://grab/fullscreen?then= copy , save ,edit ", [.Copy, .Save, .Edit])
+    let r = ok("screamshot://grab/fullscreen?then=pin,copy,pin,save")
     assert r.then.len() == 3u64
     assert r.then[0u64] == .Pin
     assert r.then[1u64] == .Copy
@@ -514,147 +514,147 @@ test "then actions: all four, order preserved, duplicates removed" {
 }
 
 test "then works on every route, and an empty query means no then actions" {
-    assert then_is("sanguine://grab/area?then=copy,save", [.Copy, .Save])
-    assert then_is("sanguine://grab/window?then=edit", [.Edit])
-    assert then_is("sanguine://grab/scrolling?then=copy,pin", [.Copy, .Pin])
-    assert then_is("sanguine://grab/delayed=5?then=save", [.Save])
-    assert then_is("sanguine://grab/delayed?then=copy", [.Copy])
-    assert then_is("sanguine://grab/repeat?then=copy", [.Copy])
-    assert then_is("sanguine://grab/append?then=pin", [.Pin])
-    assert then_is("sanguine://ocr?then=copy", [.Copy])
-    assert then_is("sanguine://show?then=edit", [.Edit])
-    assert then_is("sanguine://settings?then=pin", [.Pin])
-    assert then_is("sanguine://load/clipboard?then=save", [.Save])
-    let r = ok("sanguine://show?")
+    assert then_is("screamshot://grab/area?then=copy,save", [.Copy, .Save])
+    assert then_is("screamshot://grab/window?then=edit", [.Edit])
+    assert then_is("screamshot://grab/scrolling?then=copy,pin", [.Copy, .Pin])
+    assert then_is("screamshot://grab/delayed=5?then=save", [.Save])
+    assert then_is("screamshot://grab/delayed?then=copy", [.Copy])
+    assert then_is("screamshot://grab/repeat?then=copy", [.Copy])
+    assert then_is("screamshot://grab/append?then=pin", [.Pin])
+    assert then_is("screamshot://ocr?then=copy", [.Copy])
+    assert then_is("screamshot://show?then=edit", [.Edit])
+    assert then_is("screamshot://settings?then=pin", [.Pin])
+    assert then_is("screamshot://load/clipboard?then=save", [.Save])
+    let r = ok("screamshot://show?")
     assert r.then.len() == 0u64
     assert r.action == .Show
 }
 
 test "unknown routes, bad paths and empty routes are rejected" {
-    assert err_kind_is("sanguine://", .EmptyRoute)
-    assert err_kind_is("sanguine://?then=copy", .EmptyRoute)
-    assert err_kind_is("sanguine:///", .EmptyRoute)
-    assert err_kind_is("sanguine:///ocr", .EmptyRoute)
-    assert err_contains("sanguine://", .EmptyRoute, "missing route")
-    assert err_kind_is("sanguine://unknown", .UnknownRoute)
-    assert err_kind_is("sanguine://grabx/area", .UnknownRoute)
-    assert err_kind_is("sanguine://grave/area", .UnknownRoute)
-    assert err_contains("sanguine://unknown", .UnknownRoute, "unknown route 'unknown'")
-    assert err_kind_is("sanguine://grab", .UnknownRoute)
-    assert err_kind_is("sanguine://grab/", .UnknownRoute)
-    assert err_kind_is("sanguine://grab/unknown", .UnknownRoute)
-    assert err_kind_is("sanguine://grab/area/extra", .UnknownRoute)
-    assert err_kind_is("sanguine://grab/scrolling/reverse", .UnknownRoute)
-    assert err_kind_is("sanguine://grab//area", .UnknownRoute)
-    assert err_kind_is("sanguine://grab/area%20", .UnknownRoute)
-    assert err_kind_is("sanguine://grab/%61rea", .UnknownRoute)
-    assert err_contains("sanguine://grab/unknown", .UnknownRoute, "unknown grab sub-route 'unknown'")
-    assert err_contains("sanguine://grab", .UnknownRoute, "grab requires one sub-route")
-    assert err_kind_is("sanguine://load", .UnknownRoute)
-    assert err_kind_is("sanguine://load/", .UnknownRoute)
-    assert err_kind_is("sanguine://load/file", .UnknownRoute)
-    assert err_kind_is("sanguine://load/clipboard/extra", .UnknownRoute)
-    assert err_contains("sanguine://load/file", .UnknownRoute, "load/clipboard")
-    assert err_kind_is("sanguine://ocr/x", .UnknownRoute)
-    assert err_kind_is("sanguine://show/x", .UnknownRoute)
-    assert err_kind_is("sanguine://settings/x", .UnknownRoute)
-    assert err_contains("sanguine://ocr/x", .UnknownRoute, "takes no sub-path")
-    assert err_kind_is("sanguine://bogus?foo=bar", .UnknownRoute)
-    assert err_kind_is("sanguine://grab?then=copy", .UnknownRoute)
+    assert err_kind_is("screamshot://", .EmptyRoute)
+    assert err_kind_is("screamshot://?then=copy", .EmptyRoute)
+    assert err_kind_is("screamshot:///", .EmptyRoute)
+    assert err_kind_is("screamshot:///ocr", .EmptyRoute)
+    assert err_contains("screamshot://", .EmptyRoute, "missing route")
+    assert err_kind_is("screamshot://unknown", .UnknownRoute)
+    assert err_kind_is("screamshot://grabx/area", .UnknownRoute)
+    assert err_kind_is("screamshot://grave/area", .UnknownRoute)
+    assert err_contains("screamshot://unknown", .UnknownRoute, "unknown route 'unknown'")
+    assert err_kind_is("screamshot://grab", .UnknownRoute)
+    assert err_kind_is("screamshot://grab/", .UnknownRoute)
+    assert err_kind_is("screamshot://grab/unknown", .UnknownRoute)
+    assert err_kind_is("screamshot://grab/area/extra", .UnknownRoute)
+    assert err_kind_is("screamshot://grab/scrolling/reverse", .UnknownRoute)
+    assert err_kind_is("screamshot://grab//area", .UnknownRoute)
+    assert err_kind_is("screamshot://grab/area%20", .UnknownRoute)
+    assert err_kind_is("screamshot://grab/%61rea", .UnknownRoute)
+    assert err_contains("screamshot://grab/unknown", .UnknownRoute, "unknown grab sub-route 'unknown'")
+    assert err_contains("screamshot://grab", .UnknownRoute, "grab requires one sub-route")
+    assert err_kind_is("screamshot://load", .UnknownRoute)
+    assert err_kind_is("screamshot://load/", .UnknownRoute)
+    assert err_kind_is("screamshot://load/file", .UnknownRoute)
+    assert err_kind_is("screamshot://load/clipboard/extra", .UnknownRoute)
+    assert err_contains("screamshot://load/file", .UnknownRoute, "load/clipboard")
+    assert err_kind_is("screamshot://ocr/x", .UnknownRoute)
+    assert err_kind_is("screamshot://show/x", .UnknownRoute)
+    assert err_kind_is("screamshot://settings/x", .UnknownRoute)
+    assert err_contains("screamshot://ocr/x", .UnknownRoute, "takes no sub-path")
+    assert err_kind_is("screamshot://bogus?foo=bar", .UnknownRoute)
+    assert err_kind_is("screamshot://grab?then=copy", .UnknownRoute)
 }
 
 test "query errors: unknown keys, duplicates, empty and malformed params" {
-    assert err_kind_is("sanguine://grab/area?foo=bar", .UnknownQuery)
-    assert err_kind_is("sanguine://grab/area?then=copy&foo=bar", .UnknownQuery)
-    assert err_kind_is("sanguine://grab/area?foo=bar&then=copy", .UnknownQuery)
-    assert err_kind_is("sanguine://grab/area?=copy", .UnknownQuery)
-    assert err_contains("sanguine://grab/area?foo=bar", .UnknownQuery, "unknown query key 'foo'")
-    assert err_contains("sanguine://grab/area?foo=bar", .UnknownQuery, "only 'then'")
-    assert err_kind_is("sanguine://grab/area?then=copy&then=save", .InvalidQuery)
-    assert err_contains("sanguine://grab/area?then=copy&then=save", .InvalidQuery, "duplicate 'then'")
-    assert err_kind_is("sanguine://grab/area?then=", .InvalidQuery)
-    assert err_contains("sanguine://grab/area?then=", .InvalidQuery, "at least one action")
-    assert err_kind_is("sanguine://grab/area?then", .InvalidQuery)
-    assert err_kind_is("sanguine://grab/area?then=copy&flag", .InvalidQuery)
-    assert err_contains("sanguine://grab/area?then", .InvalidQuery, "key=value")
-    assert err_kind_is("sanguine://grab/area?then=copy&", .InvalidQuery)
-    assert err_kind_is("sanguine://grab/area?&then=copy", .InvalidQuery)
-    assert err_kind_is("sanguine://grab/area?then=copy&&save", .InvalidQuery)
-    assert err_kind_is("sanguine://grab/area?then=copy,", .InvalidQuery)
-    assert err_kind_is("sanguine://grab/area?then=,copy", .InvalidQuery)
-    assert err_kind_is("sanguine://grab/area?then=copy,,save", .InvalidQuery)
-    assert err_contains("sanguine://grab/area?then=copy,", .InvalidQuery, "empty action")
-    assert err_contains("sanguine://grab/area?then=copy&", .InvalidQuery, "empty query parameter")
+    assert err_kind_is("screamshot://grab/area?foo=bar", .UnknownQuery)
+    assert err_kind_is("screamshot://grab/area?then=copy&foo=bar", .UnknownQuery)
+    assert err_kind_is("screamshot://grab/area?foo=bar&then=copy", .UnknownQuery)
+    assert err_kind_is("screamshot://grab/area?=copy", .UnknownQuery)
+    assert err_contains("screamshot://grab/area?foo=bar", .UnknownQuery, "unknown query key 'foo'")
+    assert err_contains("screamshot://grab/area?foo=bar", .UnknownQuery, "only 'then'")
+    assert err_kind_is("screamshot://grab/area?then=copy&then=save", .InvalidQuery)
+    assert err_contains("screamshot://grab/area?then=copy&then=save", .InvalidQuery, "duplicate 'then'")
+    assert err_kind_is("screamshot://grab/area?then=", .InvalidQuery)
+    assert err_contains("screamshot://grab/area?then=", .InvalidQuery, "at least one action")
+    assert err_kind_is("screamshot://grab/area?then", .InvalidQuery)
+    assert err_kind_is("screamshot://grab/area?then=copy&flag", .InvalidQuery)
+    assert err_contains("screamshot://grab/area?then", .InvalidQuery, "key=value")
+    assert err_kind_is("screamshot://grab/area?then=copy&", .InvalidQuery)
+    assert err_kind_is("screamshot://grab/area?&then=copy", .InvalidQuery)
+    assert err_kind_is("screamshot://grab/area?then=copy&&save", .InvalidQuery)
+    assert err_kind_is("screamshot://grab/area?then=copy,", .InvalidQuery)
+    assert err_kind_is("screamshot://grab/area?then=,copy", .InvalidQuery)
+    assert err_kind_is("screamshot://grab/area?then=copy,,save", .InvalidQuery)
+    assert err_contains("screamshot://grab/area?then=copy,", .InvalidQuery, "empty action")
+    assert err_contains("screamshot://grab/area?then=copy&", .InvalidQuery, "empty query parameter")
 }
 
 test "unknown then actions are rejected" {
-    assert err_kind_is("sanguine://grab/area?then=bogus", .UnknownThenAction)
-    assert err_kind_is("sanguine://grab/area?then=copy,bogus", .UnknownThenAction)
-    assert err_kind_is("sanguine://grab/area?then=thumbnail", .UnknownThenAction)
-    assert err_kind_is("sanguine://grab/area?then=copy,save,edit,pin,delete", .UnknownThenAction)
-    assert err_kind_is("sanguine://grab/area?then=copy+save", .UnknownThenAction)
-    assert err_kind_is("sanguine://grab/area?then=copy;save", .UnknownThenAction)
-    assert err_kind_is("sanguine://grab/area?then=copy%2Csave", .UnknownThenAction)
-    assert err_kind_is("sanguine://grab/area?then=%63opy", .UnknownThenAction)
-    assert err_contains("sanguine://grab/area?then=bogus", .UnknownThenAction, "unknown then action 'bogus'")
-    assert err_contains("sanguine://grab/area?then=bogus", .UnknownThenAction, "copy, save, edit or pin")
+    assert err_kind_is("screamshot://grab/area?then=bogus", .UnknownThenAction)
+    assert err_kind_is("screamshot://grab/area?then=copy,bogus", .UnknownThenAction)
+    assert err_kind_is("screamshot://grab/area?then=thumbnail", .UnknownThenAction)
+    assert err_kind_is("screamshot://grab/area?then=copy,save,edit,pin,delete", .UnknownThenAction)
+    assert err_kind_is("screamshot://grab/area?then=copy+save", .UnknownThenAction)
+    assert err_kind_is("screamshot://grab/area?then=copy;save", .UnknownThenAction)
+    assert err_kind_is("screamshot://grab/area?then=copy%2Csave", .UnknownThenAction)
+    assert err_kind_is("screamshot://grab/area?then=%63opy", .UnknownThenAction)
+    assert err_contains("screamshot://grab/area?then=bogus", .UnknownThenAction, "unknown then action 'bogus'")
+    assert err_contains("screamshot://grab/area?then=bogus", .UnknownThenAction, "copy, save, edit or pin")
 }
 
-test "not a sanguine URL, fragments and malformed percent escapes" {
-    assert err_kind_is("http://grab/area", .NotSanguine)
-    assert err_kind_is("https://sanguine.example/grab/area", .NotSanguine)
-    assert err_kind_is("sanguine:grab/area", .NotSanguine)
-    assert err_kind_is("sanguine:/grab/area", .NotSanguine)
-    assert err_kind_is("grab/area", .NotSanguine)
-    assert err_kind_is("", .NotSanguine)
-    assert err_kind_is("   ", .NotSanguine)
-    assert err_kind_is("xsanguine://show", .NotSanguine)
-    assert err_contains("http://grab/area", .NotSanguine, "not a sanguine:// URL")
-    assert err_kind_is("sanguine://show#frag", .Malformed)
-    assert err_kind_is("sanguine://grab/area?then=copy#frag", .Malformed)
-    assert err_kind_is("sanguine://grab/area#?then=copy", .Malformed)
-    assert err_contains("sanguine://show#frag", .Malformed, "fragments")
-    assert err_kind_is("sanguine://grab/area%", .Malformed)
-    assert err_kind_is("sanguine://grab/area%2", .Malformed)
-    assert err_kind_is("sanguine://grab/area%zz", .Malformed)
-    assert err_kind_is("sanguine://grab/area%2g", .Malformed)
-    assert err_kind_is("sanguine://grab/area?then=copy%", .Malformed)
-    assert err_kind_is("sanguine://grab/area?then=copy%2", .Malformed)
-    assert err_kind_is("sanguine://grab/area?then=copy%zz", .Malformed)
-    assert err_contains("sanguine://grab/area%zz", .Malformed, "malformed percent escape")
-    assert err_kind_is("sanguine://grab/area%20", .UnknownRoute)
-    assert err_kind_is("sanguine://grab/area?then=copy%2Csave", .UnknownThenAction)
+test "not a screamshot URL, fragments and malformed percent escapes" {
+    assert err_kind_is("http://grab/area", .NotScreamshot)
+    assert err_kind_is("https://screamshot.example/grab/area", .NotScreamshot)
+    assert err_kind_is("screamshot:grab/area", .NotScreamshot)
+    assert err_kind_is("screamshot:/grab/area", .NotScreamshot)
+    assert err_kind_is("grab/area", .NotScreamshot)
+    assert err_kind_is("", .NotScreamshot)
+    assert err_kind_is("   ", .NotScreamshot)
+    assert err_kind_is("xscreamshot://show", .NotScreamshot)
+    assert err_contains("http://grab/area", .NotScreamshot, "not a screamshot:// URL")
+    assert err_kind_is("screamshot://show#frag", .Malformed)
+    assert err_kind_is("screamshot://grab/area?then=copy#frag", .Malformed)
+    assert err_kind_is("screamshot://grab/area#?then=copy", .Malformed)
+    assert err_contains("screamshot://show#frag", .Malformed, "fragments")
+    assert err_kind_is("screamshot://grab/area%", .Malformed)
+    assert err_kind_is("screamshot://grab/area%2", .Malformed)
+    assert err_kind_is("screamshot://grab/area%zz", .Malformed)
+    assert err_kind_is("screamshot://grab/area%2g", .Malformed)
+    assert err_kind_is("screamshot://grab/area?then=copy%", .Malformed)
+    assert err_kind_is("screamshot://grab/area?then=copy%2", .Malformed)
+    assert err_kind_is("screamshot://grab/area?then=copy%zz", .Malformed)
+    assert err_contains("screamshot://grab/area%zz", .Malformed, "malformed percent escape")
+    assert err_kind_is("screamshot://grab/area%20", .UnknownRoute)
+    assert err_kind_is("screamshot://grab/area?then=copy%2Csave", .UnknownThenAction)
 }
 
 test "UrlError keeps kind and message; describe returns the message" {
-    let e = err_of("sanguine://grab/delayed=99")
+    let e = err_of("screamshot://grab/delayed=99")
     assert e.kind == .InvalidDelayed
     assert e.message.contains("between 1 and 60")
     assert e.message.contains("99")
     assert e.describe() == e.message
     assert e.describe().len() > 0u64
-    let e2 = err_of("sanguine://bogus")
+    let e2 = err_of("screamshot://bogus")
     assert e2.kind == .UnknownRoute
     assert e2.describe().contains("unknown route 'bogus'")
     let e3 = err_of("nope")
-    assert e3.kind == .NotSanguine
-    assert e3.describe().contains("sanguine://")
+    assert e3.kind == .NotScreamshot
+    assert e3.describe().contains("screamshot://")
 }
 
 test "full request examples: action plus then" {
-    let r1 = ok("sanguine://grab/area?then=copy,save,edit,pin")
+    let r1 = ok("screamshot://grab/area?then=copy,save,edit,pin")
     assert r1.action == .GrabArea
-    assert then_is("sanguine://grab/area?then=copy,save,edit,pin", [.Copy, .Save, .Edit, .Pin])
-    let r2 = ok("sanguine://grab/fullscreen?then=save")
+    assert then_is("screamshot://grab/area?then=copy,save,edit,pin", [.Copy, .Save, .Edit, .Pin])
+    let r2 = ok("screamshot://grab/fullscreen?then=save")
     assert r2.action == .GrabFullscreen
-    assert then_is("sanguine://grab/fullscreen?then=save", [.Save])
-    let r3 = ok("Sanguine://Grab/Delayed=10/?then=pin,edit")
+    assert then_is("screamshot://grab/fullscreen?then=save", [.Save])
+    let r3 = ok("Screamshot://Grab/Delayed=10/?then=pin,edit")
     assert r3.action == .GrabDelayed { seconds: .Some(10u32) }
-    assert then_is("Sanguine://Grab/Delayed=10/?then=pin,edit", [.Pin, .Edit])
-    let r4 = ok("sanguine://load/clipboard/")
+    assert then_is("Screamshot://Grab/Delayed=10/?then=pin,edit", [.Pin, .Edit])
+    let r4 = ok("screamshot://load/clipboard/")
     assert r4.action == .LoadClipboard
     assert r4.then.len() == 0u64
-    let r5 = ok("sanguine://settings?then=pin")
+    let r5 = ok("screamshot://settings?then=pin")
     assert r5.action == .Settings
     assert r5.then.len() == 1u64 && r5.then[0u64] == .Pin
 }

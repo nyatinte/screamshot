@@ -171,7 +171,7 @@ pub fn capture_area(x: f64, y: f64, w: f64, h: f64) -> Result<AreaCapture, Captu
 
 fn last_area_path() -> Option<str> needs { std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
-        .Some(home) => .Some(std.path.join(home, ".config/sanguine/last-area")),
+        .Some(home) => .Some(std.path.join(home, ".config/screamshot/last-area")),
         .None => .None,
     }
 }

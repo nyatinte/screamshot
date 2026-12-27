@@ -27,7 +27,7 @@ pub fn worker_executable() -> Option<str> needs { SanguineOs } {
 /// Captures via `<worker> __capture-worker <mode> <raw-path> <x> <y> <w> <h>`.
 pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs, std.sys.Fs } {
     let stamp = std.perf.now_ns()
-    let out_path = "/tmp/sanguine-capture-${stamp}.raw"
+    let out_path = "/tmp/screamshot-capture-${stamp}.raw"
     let worker_b = std.bytes.of_str(worker)
     let mode_b = std.bytes.of_str(mode)
     let out_b = std.bytes.of_str(out_path)
@@ -64,7 +64,7 @@ fn worker_arg_f(args: [str], i: u64) -> f64 {
 }
 
 fn worker_fail(code: u8, msg: str) -> u8 needs { std.sys.Stdio } {
-    std.sys.Stdio.eprintln("sanguine[worker]: ${msg}")
+    std.sys.Stdio.eprintln("screamshot[worker]: ${msg}")
     code
 }
 

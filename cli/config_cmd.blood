@@ -36,7 +36,7 @@ struct ConfigGetResult {
 }
 
 pub fn config_help() -> str {
-    "sanguine config - read and edit Sanguine's settings file\n\nUSAGE:\n    sanguine config path [--json]\n    sanguine config show [--json]\n    sanguine config list [--json]\n    sanguine config get <key> [--json]\n    sanguine config set <key> <value> [--json]\n\nCONFIG FILE:\n    $$SANGUINE_CONFIG (if set), else $$XDG_CONFIG_HOME/sanguine/config.toml,\n    else ~/.config/sanguine/config.toml\n\n    The file is flat TOML (key = value, # comments). 38 keys; run\n    'sanguine config list' or 'sanguine config show' to see defaults.\n    Edits are validated: invalid keys/values are rejected and nothing is written.\n\nEXAMPLES:\n    sanguine config path\n    sanguine config set save.format jpeg\n    sanguine config set save.jpeg_quality 85\n    sanguine config set scroll.max_height 30000\n    sanguine config set annotation.color '#0a84ff'\n    sanguine config list --json\n\nAll other settings can be edited directly in the config file; a running GUI\nreloads the file when Preferences is opened or when the Reload button is used.\n"
+    "screamshot config - read and edit Screamshot's settings file\n\nUSAGE:\n    screamshot config path [--json]\n    screamshot config show [--json]\n    screamshot config list [--json]\n    screamshot config get <key> [--json]\n    screamshot config set <key> <value> [--json]\n\nCONFIG FILE:\n    $$SCREAMSHOT_CONFIG (if set), else $$XDG_CONFIG_HOME/screamshot/config.toml,\n    else ~/.config/screamshot/config.toml\n\n    The file is flat TOML (key = value, # comments). 38 keys; run\n    'screamshot config list' or 'screamshot config show' to see defaults.\n    Edits are validated: invalid keys/values are rejected and nothing is written.\n\nEXAMPLES:\n    screamshot config path\n    screamshot config set save.format jpeg\n    screamshot config set save.jpeg_quality 85\n    screamshot config set scroll.max_height 30000\n    screamshot config set annotation.color '#0a84ff'\n    screamshot config list --json\n\nAll other settings can be edited directly in the config file; a running GUI\nreloads the file when Preferences is opened or when the Reload button is used.\n"
 }
 
 fn config_keys() -> [str; 38] {
@@ -64,7 +64,7 @@ fn env_opt(name: str) -> str needs { std.sys.Env } {
 
 /// Resolved config path (same precedence as settings/core.blood's file wrappers).
 pub fn current_config_path() -> str needs { std.sys.Env } {
-    let env_override = env_opt("SANGUINE_CONFIG")
+    let env_override = env_opt("SCREAMSHOT_CONFIG")
     let xdg = env_opt("XDG_CONFIG_HOME")
     let home = env_opt("HOME")
     sanguine.settings.config_path(env_override, xdg, home)
@@ -75,7 +75,7 @@ fn load_or_report(json: bool) -> Result<sanguine.settings.Config, u8> needs { st
         .Ok(cfg) => .Ok(cfg),
         .Err(e) => {
             let msg = sanguine.settings.ConfigError.describe(e)
-            .Err(emit_error("config_failed", "invalid config file: ${msg}", "Fix the config file or delete it to fall back to defaults. See 'sanguine config list'.", EXIT_FAILURE, json))
+            .Err(emit_error("config_failed", "invalid config file: ${msg}", "Fix the config file or delete it to fall back to defaults. See 'screamshot config list'.", EXIT_FAILURE, json))
         },
     }
 }
@@ -92,7 +92,7 @@ pub fn run_config(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
         if arg == "--help" || arg == "-h" { help = true }
         else if arg == "--json" { json = true }
         else if arg.starts_with("-") {
-            return emit_config_usage("unknown option '${arg}'", "Run 'sanguine config --help' for usage.", json)
+            return emit_config_usage("unknown option '${arg}'", "Run 'screamshot config --help' for usage.", json)
         } else { pos.push(arg.clone()) }
     }
     if help {
@@ -100,13 +100,13 @@ pub fn run_config(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
         return EXIT_OK
     }
     if pos.len() == 0u64 {
-        return emit_config_usage("missing config command", "Run 'sanguine config --help'. Commands: path, show, list, get, set.", json)
+        return emit_config_usage("missing config command", "Run 'screamshot config --help'. Commands: path, show, list, get, set.", json)
     }
     let cmd = pos[0u64].clone()
     let path = current_config_path()
     if cmd == "path" {
         if pos.len() != 1u64 {
-            return emit_config_usage("config path takes no extra arguments", "Run 'sanguine config path'.", json)
+            return emit_config_usage("config path takes no extra arguments", "Run 'screamshot config path'.", json)
         }
         if json {
             let text = std.json.encode(ConfigPathResult { ok: true, path: path.clone() })
@@ -118,7 +118,7 @@ pub fn run_config(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
     }
     if cmd == "show" || cmd == "list" {
         if pos.len() != 1u64 {
-            return emit_config_usage("config ${cmd} takes no extra arguments", "Run 'sanguine config ${cmd}'.", json)
+            return emit_config_usage("config ${cmd} takes no extra arguments", "Run 'screamshot config ${cmd}'.", json)
         }
         let cfg = match load_or_report(json) {
             .Ok(c) => c,
@@ -152,7 +152,7 @@ pub fn run_config(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
     }
     if cmd == "get" {
         if pos.len() != 2u64 {
-            return emit_config_usage("usage: sanguine config get <key>", "Run 'sanguine config list' to see keys.", json)
+            return emit_config_usage("usage: screamshot config get <key>", "Run 'screamshot config list' to see keys.", json)
         }
         let key = pos[1u64].clone()
         let cfg = match load_or_report(json) {
@@ -160,7 +160,7 @@ pub fn run_config(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
             .Err(code) => return code,
         }
         match sanguine.settings.get_value(cfg, key) {
-            .None => emit_config_usage("unknown config key '${key}'", "Run 'sanguine config list' to see keys.", json),
+            .None => emit_config_usage("unknown config key '${key}'", "Run 'screamshot config list' to see keys.", json),
             .Some(value) => {
                 if json {
                     let text = std.json.encode(ConfigGetResult { ok: true, key: key.clone(), value: value.clone() })
@@ -173,7 +173,7 @@ pub fn run_config(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
         }
     } else if cmd == "set" {
         if pos.len() != 3u64 {
-            return emit_config_usage("usage: sanguine config set <key> <value>", "Quote values containing spaces: sanguine config set save.dir '/tmp/shots'.", json)
+            return emit_config_usage("usage: screamshot config set <key> <value>", "Quote values containing spaces: screamshot config set save.dir '/tmp/shots'.", json)
         }
         let key = pos[1u64].clone()
         let value = pos[2u64].clone()
@@ -182,7 +182,7 @@ pub fn run_config(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
             .Err(code) => return code,
         }
         if !sanguine.settings.set_value(mut cfg, key.clone(), value.clone()) {
-            return emit_config_usage("invalid config key or value: ${key} = '${value}'", "Run 'sanguine config list' to see keys and current values.", json)
+            return emit_config_usage("invalid config key or value: ${key} = '${value}'", "Run 'screamshot config list' to see keys and current values.", json)
         }
         let normalized = sanguine.settings.get_value(cfg, key.clone()) ?? value.clone()
         if !sanguine.settings.save_config(cfg) {
@@ -196,6 +196,6 @@ pub fn run_config(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
         }
         EXIT_OK
     } else {
-        emit_config_usage("unknown config command '${cmd}'", "Run 'sanguine config --help'. Commands: path, show, list, get, set.", json)
+        emit_config_usage("unknown config command '${cmd}'", "Run 'screamshot config --help'. Commands: path, show, list, get, set.", json)
     }
 }

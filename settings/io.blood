@@ -61,7 +61,7 @@ fn parse_quoted(rhs: str) -> Result<QuotedScan, str> {
 }
 
 
-/// Parses configuration text in Sanguine's flat TOML subset and returns the complete
+/// Parses configuration text in Screamshot's flat TOML subset and returns the complete
 /// `Config`: keys that are absent keep their defaults. Format rules:
 ///
 /// - One `key = value` assignment per line. Blank lines and `#` comment lines are
@@ -197,7 +197,7 @@ fn quote_string(s: str) -> str {
 /// the format `save_config` writes.
 pub fn render_config(cfg: Config) -> str {
     let b = std.text.Builder.new()
-    b.push_line("# Sanguine configuration (flat TOML subset: `key = value`, # comments, no tables).")
+    b.push_line("# Screamshot configuration (flat TOML subset: `key = value`, # comments, no tables).")
     b.push_line("# Missing keys keep their defaults; unknown keys and invalid values are rejected.")
     b.push_line("")
     b.push_line("# ---- Save ----")
@@ -257,7 +257,7 @@ fn io_error(path: str, what: str) -> ConfigError {
 
 
 /// Loads the configuration file selected by `config_path` from the process environment
-/// (`SANGUINE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`). Needs `std.sys.Fs` and `std.sys.Env`.
+/// (`SCREAMSHOT_CONFIG`, `XDG_CONFIG_HOME`, `HOME`). Needs `std.sys.Fs` and `std.sys.Env`.
 ///
 /// A missing file returns `Config.default()`. Reading or parsing failures are returned
 /// as `ConfigError` (kind `Io` with line 0 for file errors; parse errors carry the

@@ -14,7 +14,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
             return cli.EXIT_OK
         }
         if cmd == "--version" {
-            cli.write_out("sanguine $VERSION\n")
+            cli.write_out("screamshot $VERSION\n")
             return cli.EXIT_OK
         }
         if cmd == "capture" {
@@ -46,7 +46,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
             }
             found
         }
-        cli.usage_error_exit("unknown command '${cmd}'", "Run 'sanguine --help' for usage.", json_requested)
+        cli.usage_error_exit("unknown command '${cmd}'", "Run 'screamshot --help' for usage.", json_requested)
     }
 }
 

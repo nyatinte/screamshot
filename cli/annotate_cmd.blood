@@ -37,7 +37,7 @@ pub enum AnnotateOutcome {
 }
 
 pub fn annotate_help() -> str {
-    "sanguine annotate - apply annotation ops JSON to an image headlessly\n\nUSAGE:\n    sanguine annotate --in <image> --ops <ops.json> --out <path> [--format png|jpeg|webp] [--quality 1-100] [--json]\n\nOPTIONS:\n    --in <image>            Input image (PNG, JPEG, WebP, GIF, BMP, QOI or PPM). Required\n    --ops <ops.json>        Annotation document (schema: docs/annotations.md). Required\n    --out <path>            Output file path. Required. Parent directory is not created\n    --format png|jpeg|webp  Output format. Default: inferred from --out, else png\n    --quality 1-100         JPEG quality (default 90; ignored for png/webp)\n    --json                  Print exactly one JSON object to stdout\n\n    --in=..., --ops=..., --out=..., --format=... and --quality=... are also accepted.\n    -h/--help prints this help and exits 0.\n\nSUCCESS JSON:\n    {\"ok\":true,\"path\":\"...\",\"format\":\"png\",\"width\":800,\"height\":600,\"bytes\":12345,\n     \"ops\":7,\"timings_ms\":{\"decode\":1.2,\"annotate\":3.4,\"encode\":5.6,\"total\":10.2}}\n\nERROR CODES:\n    usage (2), decode_failed (1), encode_failed (1), io_failed (1)\n\nEXAMPLES:\n    sanguine annotate --in shot.png --ops ops.json --out annotated.png --json\n    sanguine annotate --in shot.jpg --ops ops.json --out annotated.webp --format webp --json\n"
+    "screamshot annotate - apply annotation ops JSON to an image headlessly\n\nUSAGE:\n    screamshot annotate --in <image> --ops <ops.json> --out <path> [--format png|jpeg|webp] [--quality 1-100] [--json]\n\nOPTIONS:\n    --in <image>            Input image (PNG, JPEG, WebP, GIF, BMP, QOI or PPM). Required\n    --ops <ops.json>        Annotation document (schema: docs/annotations.md). Required\n    --out <path>            Output file path. Required. Parent directory is not created\n    --format png|jpeg|webp  Output format. Default: inferred from --out, else png\n    --quality 1-100         JPEG quality (default 90; ignored for png/webp)\n    --json                  Print exactly one JSON object to stdout\n\n    --in=..., --ops=..., --out=..., --format=... and --quality=... are also accepted.\n    -h/--help prints this help and exits 0.\n\nSUCCESS JSON:\n    {\"ok\":true,\"path\":\"...\",\"format\":\"png\",\"width\":800,\"height\":600,\"bytes\":12345,\n     \"ops\":7,\"timings_ms\":{\"decode\":1.2,\"annotate\":3.4,\"encode\":5.6,\"total\":10.2}}\n\nERROR CODES:\n    usage (2), decode_failed (1), encode_failed (1), io_failed (1)\n\nEXAMPLES:\n    screamshot annotate --in shot.png --ops ops.json --out annotated.png --json\n    screamshot annotate --in shot.jpg --ops ops.json --out annotated.webp --format webp --json\n"
 }
 
 pub fn parse_annotate_args(args: [str]) -> AnnotateOutcome {
@@ -46,7 +46,7 @@ pub fn parse_annotate_args(args: [str]) -> AnnotateOutcome {
     }
     let json_seen = has_arg(args, "--json")
     let opts = AnnotateOptions { json: json_seen }
-    let hint = "Run 'sanguine annotate --help' for usage."
+    let hint = "Run 'screamshot annotate --help' for usage."
     let i = 0u64
     while i < args.len() {
         let arg = args[i]
@@ -151,9 +151,9 @@ fn ann_elapsed_ms(start_ns: u64, end_ns: u64) -> f64 {
 fn execute_annotate(opts: AnnotateOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineOs } {
     let json = opts.json
     let quality = opts.quality
-    let in_path = match opts.input { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --in <image>", "See 'sanguine annotate --help'.", EXIT_USAGE, json) }
-    let ops_path = match opts.ops { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --ops <ops.json>", "See 'sanguine annotate --help'.", EXIT_USAGE, json) }
-    let out_path = match opts.out { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --out <path>", "See 'sanguine annotate --help'.", EXIT_USAGE, json) }
+    let in_path = match opts.input { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --in <image>", "See 'screamshot annotate --help'.", EXIT_USAGE, json) }
+    let ops_path = match opts.ops { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --ops <ops.json>", "See 'screamshot annotate --help'.", EXIT_USAGE, json) }
+    let out_path = match opts.out { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --out <path>", "See 'screamshot annotate --help'.", EXIT_USAGE, json) }
     let format = match opts.format { .Some(f) => f, .None => format_for_path(out_path) }
     let fmt_name = format_name(format)
 
@@ -211,8 +211,8 @@ fn execute_annotate(opts: AnnotateOptions) -> u8 needs { std.sys.Stdio, std.sys.
         let text = std.json.encode(resp)
         write_out("${text}\n")
     } else {
-        write_out("sanguine: annotated ${width}x${height} ${std.text.ascii_upper_str(fmt_name)} (${ops_count} ops) -> ${out_path}\n")
-        write_out("sanguine: decode ${decode_ms} ms, annotate ${annotate_ms} ms, encode ${encode_ms} ms, total ${total_ms} ms, ${byte_count} bytes\n")
+        write_out("screamshot: annotated ${width}x${height} ${std.text.ascii_upper_str(fmt_name)} (${ops_count} ops) -> ${out_path}\n")
+        write_out("screamshot: decode ${decode_ms} ms, annotate ${annotate_ms} ms, encode ${encode_ms} ms, total ${total_ms} ms, ${byte_count} bytes\n")
     }
     EXIT_OK
 }

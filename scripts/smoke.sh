@@ -8,15 +8,15 @@ if [ ! -x "$BIN" ]; then
 fi
 BASE=${TMPDIR:-/tmp}
 BASE=${BASE%/}
-WORK=$(mktemp -d "$BASE/sanguine-smoke.XXXXXX")
+WORK=$(mktemp -d "$BASE/screamshot-smoke.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 export HOME="$WORK/home"
 mkdir -p "$HOME"
 
 fail() { echo "smoke: FAIL: $*" >&2; exit 1; }
 
-"$BIN" --version | grep -qx 'sanguine 1\.0\.0' || fail "--version mismatch"
-"$BIN" --help | grep -q 'sanguine annotate' || fail "--help missing annotate"
+"$BIN" --version | grep -qx 'screamshot 1\.0\.0' || fail "--version mismatch"
+"$BIN" --help | grep -q 'screamshot annotate' || fail "--help missing annotate"
 "$BIN" annotate --help | grep -q -- '--ops' || fail "annotate --help missing --ops"
 "$BIN" capture --help | grep -q -- '--area' || fail "capture --help missing --area"
 "$BIN" ocr --help | grep -q -- '--strip-newlines' || fail "ocr --help missing --strip-newlines"
@@ -85,7 +85,7 @@ import json, sys
 from pathlib import Path
 work = Path(sys.argv[1])
 r = json.loads((work / "set.json").read_text())
-assert r == {"ok": True, "path": str(work / "home" / ".config" / "sanguine" / "config.toml"), "key": "save.format", "value": "jpeg"}, r
+assert r == {"ok": True, "path": str(work / "home" / ".config" / "screamshot" / "config.toml"), "key": "save.format", "value": "jpeg"}, r
 PY
 [ "$("$BIN" config get save.format)" = "jpeg" ] || fail "config get mismatch"
 "$BIN" config list --json > "$WORK/list.json" 2>"$WORK/list.err" || fail "config list failed"
@@ -102,7 +102,7 @@ PY
 set +e
 "$BIN" config set save.format gif --json > "$WORK/bad.json" 2>/dev/null
 rc_bad=$?
-printf 'save.format = "gif"\n' > "$HOME/.config/sanguine/config.toml"
+printf 'save.format = "gif"\n' > "$HOME/.config/screamshot/config.toml"
 "$BIN" config get save.format --json > "$WORK/corrupt.json" 2>/dev/null
 rc_corrupt=$?
 set -e

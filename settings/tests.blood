@@ -39,7 +39,7 @@ fn hotkey_rejected(text: str) -> bool {
 
 fn sample_toml() -> str {
     let b = std.text.Builder.new()
-    b.push_line("save.dir = \"/tmp/sanguine-shots\"")
+    b.push_line("save.dir = \"/tmp/screamshot-shots\"")
     b.push_line("save.format = \"jpeg\"")
     b.push_line("save.jpeg_quality = 80")
     b.push_line("save.template = \"shot-{date}_{time}_{unix_ms}\"")
@@ -84,10 +84,10 @@ fn sample_toml() -> str {
 test "defaults: every key has the documented default" {
     let cfg = Config.default()
     assert cfg == Config {}
-    assert cfg.save.dir == "~/Pictures/Sanguine"
+    assert cfg.save.dir == "~/Pictures/Screamshot"
     assert cfg.save.format == "png"
     assert cfg.save.jpeg_quality == 90u32
-    assert cfg.save.template == "sanguine-{date}-{time}"
+    assert cfg.save.template == "screamshot-{date}-{time}"
     assert !cfg.save.retina_1x
     assert cfg.general.after_capture_show
     assert !cfg.general.after_capture_copy
@@ -126,10 +126,10 @@ test "defaults: every key has the documented default" {
 
 test "get_value: logical form of every default key and unknown keys" {
     let cfg = Config.default()
-    assert key_eq(cfg, "save.dir", "~/Pictures/Sanguine")
+    assert key_eq(cfg, "save.dir", "~/Pictures/Screamshot")
     assert key_eq(cfg, "save.format", "png")
     assert key_eq(cfg, "save.jpeg_quality", "90")
-    assert key_eq(cfg, "save.template", "sanguine-{date}-{time}")
+    assert key_eq(cfg, "save.template", "screamshot-{date}-{time}")
     assert key_eq(cfg, "save.retina_1x", "false")
     assert key_eq(cfg, "general.after_capture.show", "true")
     assert key_eq(cfg, "general.after_capture.copy", "false")
@@ -176,7 +176,7 @@ test "parse_config: all keys from a full TOML document" {
             return
         },
     }
-    assert key_eq(cfg, "save.dir", "/tmp/sanguine-shots")
+    assert key_eq(cfg, "save.dir", "/tmp/screamshot-shots")
     assert key_eq(cfg, "save.format", "jpeg")
     assert key_eq(cfg, "save.jpeg_quality", "80")
     assert key_eq(cfg, "save.template", "shot-{date}_{time}_{unix_ms}")
@@ -247,7 +247,7 @@ test "parse_config: partial documents keep defaults; comments, blanks, CRLF, whi
     assert key_eq(cfg, "annotation.width", "2.0")
     assert key_eq(cfg, "annotation.opacity", "0.25")
     assert key_eq(cfg, "hotkeys.area", "shift+ctrl+a")
-    assert key_eq(cfg, "save.dir", "~/Pictures/Sanguine")
+    assert key_eq(cfg, "save.dir", "~/Pictures/Screamshot")
     assert key_eq(cfg, "scroll.max_height", "20000")
     assert key_eq(cfg, "annotation.color", "#ff3b30")
     let crlf = "save.format = \"jpeg\"\r\nsave.retina_1x = true\r\n"
@@ -531,7 +531,7 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
         },
     }
     let cfg = Config.default()
-    assert set_value(mut cfg, "save.dir", "/tmp/sanguine-shots")
+    assert set_value(mut cfg, "save.dir", "/tmp/screamshot-shots")
     assert set_value(mut cfg, "save.format", "jpeg")
     assert set_value(mut cfg, "save.jpeg_quality", "80")
     assert set_value(mut cfg, "save.template", "shot-{date}_{time}_{unix_ms}")
@@ -597,17 +597,17 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
 
 test "render_config: canonical TOML with section comments and all 38 keys" {
     let out = render_config(Config.default())
-    assert out.starts_with("# Sanguine configuration")
+    assert out.starts_with("# Screamshot configuration")
     assert out.ends_with("\n")
     assert out.contains("# ---- Save ----\n")
     assert out.contains("# ---- General ----\n")
     assert out.contains("# ---- Scroll capture ----\n")
     assert out.contains("# ---- Annotation defaults ----\n")
     assert out.contains("# ---- Hotkeys ----\n")
-    assert out.contains("save.dir = \"~/Pictures/Sanguine\"\n")
+    assert out.contains("save.dir = \"~/Pictures/Screamshot\"\n")
     assert out.contains("save.format = \"png\"\n")
     assert out.contains("save.jpeg_quality = 90\n")
-    assert out.contains("save.template = \"sanguine-{date}-{time}\"\n")
+    assert out.contains("save.template = \"screamshot-{date}-{time}\"\n")
     assert out.contains("save.retina_1x = false\n")
     assert out.contains("general.after_capture.show = true\n")
     assert out.contains("general.after_capture.copy = false\n")
@@ -736,7 +736,7 @@ test "ConfigError.describe formats line, key and message" {
 
 
 test "render_template: tokens, repeated tokens, unknown tokens, unicode, no rescan" {
-    assert render_template("sanguine-{date}-{time}", "2026-12-26", "19-11-54", 1790000000000u64) == "sanguine-2026-12-26-19-11-54"
+    assert render_template("screamshot-{date}-{time}", "2026-12-26", "19-11-54", 1790000000000u64) == "screamshot-2026-12-26-19-11-54"
     assert render_template("{date}_{date}_{time}_{unix_ms}_{unix_ms}", "D", "T", 42u64) == "D_D_T_42_42"
     assert render_template("plain", "D", "T", 1u64) == "plain"
     assert render_template("", "D", "T", 1u64) == ""
@@ -750,7 +750,7 @@ test "render_template: tokens, repeated tokens, unknown tokens, unicode, no resc
     assert render_template("写真-{date}-📸-{time}-{unix_ms}", "2026", "12", 7u64) == "写真-2026-📸-12-7"
     assert render_template("{date}|{time}|{unix_ms}", "x{time}y", "{date}", 9u64) == "x{time}y|{date}|9"
     assert render_template("days-{datey}-{timez}", "D", "T", 1u64) == "days-{datey}-{timez}"
-    assert render_template("sanguine-{date}-{time}", "20261226", "191154", 0u64) == "sanguine-20261226-191154"
+    assert render_template("screamshot-{date}-{time}", "20261226", "191154", 0u64) == "screamshot-20261226-191154"
 }
 
 
@@ -949,7 +949,7 @@ test "format_hotkey and normalize_hotkey produce canonical spellings" {
 
 
 test "expand_home: leading ~ and ~/ only" {
-    assert expand_home("~/Pictures/Sanguine", "/Users/me") == "/Users/me/Pictures/Sanguine"
+    assert expand_home("~/Pictures/Screamshot", "/Users/me") == "/Users/me/Pictures/Screamshot"
     assert expand_home("~", "/Users/me") == "/Users/me"
     assert expand_home("~/", "/Users/me") == "/Users/me/"
     assert expand_home("~/Pictures", "/Users/me/") == "/Users/me/Pictures"
@@ -964,22 +964,22 @@ test "expand_home: leading ~ and ~/ only" {
 }
 
 
-test "config_path: SANGUINE_CONFIG > XDG_CONFIG_HOME > HOME/.config" {
-    assert config_path("", "", "/Users/me") == "/Users/me/.config/sanguine/config.toml"
-    assert config_path("", "/xdg/cfg", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
-    assert config_path("/etc/sanguine.toml", "/xdg/cfg", "/Users/me") == "/etc/sanguine.toml"
-    assert config_path("/etc/sanguine.toml", "", "/Users/me") == "/etc/sanguine.toml"
+test "config_path: SCREAMSHOT_CONFIG > XDG_CONFIG_HOME > HOME/.config" {
+    assert config_path("", "", "/Users/me") == "/Users/me/.config/screamshot/config.toml"
+    assert config_path("", "/xdg/cfg", "/Users/me") == "/xdg/cfg/screamshot/config.toml"
+    assert config_path("/etc/screamshot.toml", "/xdg/cfg", "/Users/me") == "/etc/screamshot.toml"
+    assert config_path("/etc/screamshot.toml", "", "/Users/me") == "/etc/screamshot.toml"
     assert config_path("~/custom.toml", "/xdg/cfg", "/Users/me") == "/Users/me/custom.toml"
-    assert config_path("", "~/xdg", "/Users/me") == "/Users/me/xdg/sanguine/config.toml"
-    assert config_path("", "/xdg/cfg/", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
-    assert config_path("", "", "/Users/me/") == "/Users/me/.config/sanguine/config.toml"
-    assert config_path("", "", "/") == "/.config/sanguine/config.toml"
-    assert config_path("  ", "/xdg/cfg", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
-    assert config_path("   ", "  ", "/Users/me") == "/Users/me/.config/sanguine/config.toml"
-    assert config_path("  /etc/sanguine.toml  ", "/xdg", "/Users/me") == "/etc/sanguine.toml"
-    assert config_path("", "  /xdg/cfg  ", "/Users/me") == "/xdg/cfg/sanguine/config.toml"
-    assert config_path("", "", "") == ".config/sanguine/config.toml"
-    assert config_path("cfg/sanguine.toml", "/xdg", "/Users/me") == "cfg/sanguine.toml"
+    assert config_path("", "~/xdg", "/Users/me") == "/Users/me/xdg/screamshot/config.toml"
+    assert config_path("", "/xdg/cfg/", "/Users/me") == "/xdg/cfg/screamshot/config.toml"
+    assert config_path("", "", "/Users/me/") == "/Users/me/.config/screamshot/config.toml"
+    assert config_path("", "", "/") == "/.config/screamshot/config.toml"
+    assert config_path("  ", "/xdg/cfg", "/Users/me") == "/xdg/cfg/screamshot/config.toml"
+    assert config_path("   ", "  ", "/Users/me") == "/Users/me/.config/screamshot/config.toml"
+    assert config_path("  /etc/screamshot.toml  ", "/xdg", "/Users/me") == "/etc/screamshot.toml"
+    assert config_path("", "  /xdg/cfg  ", "/Users/me") == "/xdg/cfg/screamshot/config.toml"
+    assert config_path("", "", "") == ".config/screamshot/config.toml"
+    assert config_path("cfg/screamshot.toml", "/xdg", "/Users/me") == "cfg/screamshot.toml"
 }
 
 
@@ -997,9 +997,9 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
         assert set_value(mut cfg, "hotkeys.area", "ctrl+shift+a")
         assert set_value(mut cfg, "annotation.spotlight_opacity", "0.7")
         assert save_config(cfg)
-        assert std.sys.Fs.exists("/home/me/.config/sanguine/config.toml") ?? false
-        assert std.sys.Fs.exists("/home/me/.config/sanguine") ?? false
-        let text = std.sys.Fs.read_text("/home/me/.config/sanguine/config.toml") ?? ""
+        assert std.sys.Fs.exists("/home/me/.config/screamshot/config.toml") ?? false
+        assert std.sys.Fs.exists("/home/me/.config/screamshot") ?? false
+        let text = std.sys.Fs.read_text("/home/me/.config/screamshot/config.toml") ?? ""
         assert text == render_config(cfg)
         let loaded = load_config()
         assert loaded == cfg
@@ -1007,11 +1007,11 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
         assert key_eq(loaded, "save.dir", "/tmp/out")
         assert key_eq(loaded, "hotkeys.area", "shift+ctrl+a")
         assert key_eq(loaded, "annotation.spotlight_opacity", "0.7")
-        std.sys.Env.Test.set("SANGUINE_CONFIG", "/custom/sanguine.toml")
+        std.sys.Env.Test.set("SCREAMSHOT_CONFIG", "/custom/screamshot.toml")
         assert save_config(cfg)
-        assert std.sys.Fs.exists("/custom/sanguine.toml") catch { std.sys.IoError => false }
+        assert std.sys.Fs.exists("/custom/screamshot.toml") catch { std.sys.IoError => false }
         assert load_config() == cfg
-        std.sys.write_text("/custom/sanguine.toml", "save.format = \"png\"\nsave.format = \"gif\"\n") catch {
+        std.sys.write_text("/custom/screamshot.toml", "save.format = \"png\"\nsave.format = \"gif\"\n") catch {
             _ => {
                 assert false
                 return
@@ -1027,13 +1027,13 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
             },
             .Ok(_) => assert false,
         }
-        std.sys.Env.Test.unset("SANGUINE_CONFIG")
+        std.sys.Env.Test.unset("SCREAMSHOT_CONFIG")
         std.sys.Env.Test.set("XDG_CONFIG_HOME", "/xdg")
         assert load_config() == Config.default()
         assert save_config(cfg)
-        assert std.sys.Fs.exists("/xdg/sanguine/config.toml") catch { std.sys.IoError => false }
+        assert std.sys.Fs.exists("/xdg/screamshot/config.toml") catch { std.sys.IoError => false }
         assert load_config() == cfg
-        std.sys.Fs.write("/xdg/sanguine/config.toml", [0xffu8, 0xfeu8]) catch {
+        std.sys.Fs.write("/xdg/screamshot/config.toml", [0xffu8, 0xfeu8]) catch {
             _ => {
                 assert false
                 return
@@ -1049,7 +1049,7 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
             },
             .Ok(_) => assert false,
         }
-        std.sys.Env.Test.set("SANGUINE_CONFIG", "/blocked/dir/config.toml")
+        std.sys.Env.Test.set("SCREAMSHOT_CONFIG", "/blocked/dir/config.toml")
         std.sys.Fs.write("/blocked", [1u8]) catch {
             _ => {
                 assert false

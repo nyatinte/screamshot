@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BLOOD=${BLOOD:-blood}
-OUT=${1:-dist/Sanguine.app}
+OUT=${1:-dist/Screamshot.app}
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
-"$BLOOD" build --release -o "$OUT/Contents/MacOS/sanguine"
+"$BLOOD" build --release -o "$OUT/Contents/MacOS/screamshot"
 if [ ! -s assets/AppIcon.icns ]; then
   echo "build-app: missing assets/AppIcon.icns (the .app needs its icon)" >&2
   exit 1

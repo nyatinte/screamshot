@@ -1,14 +1,12 @@
-# Sanguine
+# Screamshot（スクリームショット）
 
 **Blood で書く、macOS スクリーンショット & アノテーションツール。**
 [Shottr](https://shottr.cc/) の体験をリスペクトしつつ、[Blood](https://github.com/anomalyco/blood) でフルスクラッチに再実装して、
 パフォーマンスとカスタマイズ性を突き詰めるためのプロジェクト。
 
-- **名前の由来:** **Sanguine（サンギン）** は「血の色の／血色のよい／楽観的な」という英語で、
-  赤チョーク（sanguine）で絵を描くこと・その画材も指す。Blood で書く赤入れ（アノテーション）ツールにふさわしい、
-  「血」と「描画」を重ねた名前。
-- **旧仮称:** Bloodshot（Blood + shot）。
-- **パッケージ名 / 実行ファイル:** `sanguine`
+- **名前の由来:** **Screamshot（スクリームショット）** は「スクリーム（悲鳴）+ スクリーンショット」。撮られた画面のほうが悲鳴を上げる、という意味を込めた名前。
+- **旧称:** Sanguine（サンギン）。
+- **実行ファイル / CLI:** `screamshot`（Blood パッケージ名・`namespace` は内部名 `sanguine` のまま）
 - **バージョン:** 1.0.0（v1.0 完成。検証状況と残る外部環境依存は下記参照）
 
 ## いまの状態
@@ -41,11 +39,11 @@
 >   メニュー「撮影」・Dock メニュー・ステータスメニューの有効/無効検証、画面収録の権限確認メニュー。
 > - **自動検証:** `scripts/ui-smoke.sh` が全 15 ツールショートカット、クリップボード読込、設定画面からの撮影、ズーム、OCR、Pin をログ/PNG で検証。`blood lint` はプロジェクトの warning 0（advice は残る）。
 > **`open` 起動の `.app` の Screen Recording 許可も検証済み（2026-12-27）:** この Mac でユーザーが許可→再起動後、常駐状態からの `⌘⇧⌥3` で
-> 3420×2214 のフルスクリーン撮影が成功し、`sanguine://grab/fullscreen?then=edit` も成功した。未許可時の失敗表示・権限メニューも確認済み。
+> 3420×2214 のフルスクリーン撮影が成功し、`screamshot://grab/fullscreen?then=edit` も成功した。未許可時の失敗表示・権限メニューも確認済み。
 > ad-hoc 署名のため **再ビルド / 再インストールのたびに TCC がリセットされ再許可が必要**（2026-12-27 実測）。ターミナルから直接起動した `.app` / CLI は起動元の TCC を継承して動作する。
 > 後から追加した改善: セマンティックテーマ `gui/theme.blood` と色リント、無効アクションの減光、全操作の構造化ログ、
 > GUI/設定/ラスタの機能別ファイル分割、`hex` (blood) の Shot Editor を参考にした UI 規約。
-> **M1 の既知制約は解消:** GUI のキャプチャは専用ワーカー実行（`/tmp/sanguine-capture-worker-<uid>`）に分離したため、
+> **M1 の既知制約は解消:** GUI のキャプチャは専用ワーカー実行（`/tmp/screamshot-capture-worker-<uid>`）に分離したため、
 > **GUI 起動中でも同じ実行パスの CLI がキャプチャできる**（実測確認済み）。並列 CLI 同士は依然として排他。
 > GUI キャプチャはワーカー分離方式のまま、hide の過剰な待ちを削って **~0.26 秒**（hotkey→capture ログ中央値）に短縮した（CLI は ~0.11–0.18 秒）。
 
@@ -84,12 +82,12 @@
 - **トップバー:** 角丸ドックに SF Symbols のツール 15 個（選択 / パン / 矩形 / 楕円 / 直線 / 矢印 / テキスト / ハイライト / フリーハンド / スポットライト / ぼかし / モザイク / 定規 / スポイト / 切り抜き）とファイル操作 12 個
   （Open / **クリップボードから読み込む** / Save / Save As / Copy / Pin / OCR / 背景を透明化 / Undo / Redo / Delete / Settings）を集約。右端に**色・画像サイズ・ズーム**のメタピル（例: `#ff3b30 · 3420 × 2214 · 27%`）。
 - **コンパクトなストリップ:** `STYLE` / `BACKDROP` と `CANVAS` / `TRANSFORM` / `ZOOM` / `LAYER` を小さなピルで整理。
-- **常駐起動:** 起動すると **ウィンドウを表示せず常駐**する（旧「準備完了」ページは廃止）。`⌘⇧⌥3`〜`⌘⇧⌥6` のグローバルホットキーで撮影すると結果が表示される。Dock アイコンをクリック（または `open -a /Applications/Sanguine.app`）すると **720×560 のランチャー**が開き、最近の撮影（現在のセッションの履歴、最新 5 件）とショートカット一覧を表示する。`⌘O` / `⌘⇧L` / `⌘R` などのウィンドウショートカットはこの表示中に使える。`sanguine://show` でも表示できる。Dock 右クリックメニュー・メニュー「撮影」は常駐中も利用可能。
-- **閉じる = ランチャーへ戻る:** 赤ボタン / `⌘W` でウィンドウを閉じると、**アプリは終了せず常駐に戻り、ランチャー表示へ切り替わる**（現在の編集内容は履歴へ同期され、ランチャーの「最近の撮影」の最新として残る）。終了は `⌘Q` またはメニュー「Sanguine を終了」。
+- **常駐起動:** 起動すると **ウィンドウを表示せず常駐**する（旧「準備完了」ページは廃止）。`⌘⇧⌥3`〜`⌘⇧⌥6` のグローバルホットキーで撮影すると結果が表示される。Dock アイコンをクリック（または `open -a /Applications/Screamshot.app`）すると **720×560 のランチャー**が開き、最近の撮影（現在のセッションの履歴、最新 5 件）とショートカット一覧を表示する。`⌘O` / `⌘⇧L` / `⌘R` などのウィンドウショートカットはこの表示中に使える。`screamshot://show` でも表示できる。Dock 右クリックメニュー・メニュー「撮影」は常駐中も利用可能。
+- **閉じる = ランチャーへ戻る:** 赤ボタン / `⌘W` でウィンドウを閉じると、**アプリは終了せず常駐に戻り、ランチャー表示へ切り替わる**（現在の編集内容は履歴へ同期され、ランチャーの「最近の撮影」の最新として残る）。終了は `⌘Q` またはメニュー「スクリームショットを終了」。
 - **起動時ランチャー（スプラッシュ）:** 設定 `general.show_splash`（既定 **false**、Preferences → 一般「起動時にランチャーを表示（スプラッシュ）」）を ON にすると、起動時に 720×560 のランチャーを表示する。既定は完全非表示の常駐。
 - **ランチャーの最近の撮影:** 履歴の最新 5 件を新しい順に表示。クリック、または **`1`〜`5` キー**（`1` = 最新）で 1400×900 のエディタに復元する（`RestoreRecent` / `RestoreRecentLatest`）。履歴は**現在のセッション内のみ**（再起動をまたぐ永続化は未対応）。
 - **ステージ:** プレビューを影付きの額縁カードに中央寄せ。画像がないときは **ツールバー類を出さず、ショートカットのヒントだけ**を中央に表示する。撮影または画像読み込みで通常のエディタに切り替わる。
-- **クリップボードから読み込む:** 2 行目のクリップボードアイコン、`⌘⇧L`（ウィンドウ表示中）、メニューバーの「クリップボードから読み込む」、Dock メニュー、URL `sanguine://load/clipboard` から、
+- **クリップボードから読み込む:** 2 行目のクリップボードアイコン、`⌘⇧L`（ウィンドウ表示中）、メニューバーの「クリップボードから読み込む」、Dock メニュー、URL `screamshot://load/clipboard` から、
   クリップボードの PNG/TIFF 画像を読み込んでエディタ（1400×900）を開く。読み込み時は注釈・背景を新規ドキュメントとしてリセットし、ツールは選択に戻る。
   画像がない／デコードできない場合はステータスに失敗を表示し、エディタを開いたままにする（設定画面から実行してもエディタに復帰）。
 - **色プリセット:** スタイルバーに 9 色のスウォッチ（赤 / オレンジ / 黄 / 緑 / 青 / 藍 / 紫 / 白 / 黒）を常時表示。
@@ -130,7 +128,7 @@
 - **画像最適化（書き出しプリセット）:** 2 行目の **`最適化`** を押すと最適化バーを表示。用途別の 6 プリセットで、推定サイズと出力寸法を確認しながら保存できる。
   - `原寸PNG`（可逆・原寸）/ `高画質`（JPEG 90・原寸）/ `Web/SNS`（JPEG 80・長辺 1600px）/ `軽量`（JPEG 70・長辺 1280px）/ `最小`（JPEG 60・長辺 1000px）/ `透過WebP`（WebP 可逆・長辺 1600px・アルファ保持）。
   - 透過画像では既定で `透過WebP` を選択。JPEG 系を選ぶと `透過なし` を表示（アルファは失われる）。
-  - `保存` は設定の保存先フォルダへ `テンプレート名-<slug>.<ext>`（例: `sanguine-20261227-211211-web.jpg`）で保存し、ステータスにパス・寸法・実サイズを表示。
+  - `保存` は設定の保存先フォルダへ `テンプレート名-<slug>.<ext>`（例: `screamshot-20261227-211211-web.jpg`）で保存し、ステータスにパス・寸法・実サイズを表示。
   - 最適化バーでプリセットを切り替えると再計測（`optimize measure ...`）、保存時に現在の画像から再エンコード（`optimize ok=1 ...`）。`save.retina_1x` は適用しない。
 - **保存形式（拡張子）切替:** 2 行目の `形式: PNG` ピルをクリックで PNG → JPEG → WebP を循環し、`⌘S` の既定保存先の拡張子と
   `⌘⇧S` の既定ファイル名に反映（`.png` / `.jpg` / `.webp`）。設定の `save.format` も同じ値（「適用して保存」で永続化）。
@@ -138,7 +136,7 @@
   （外側は暗く、水色の枠＋ハンドルで表示）、**Enter で即切り抜き**。Esc で予定領域をクリア／もう一度 Esc で Select に戻る。
   Open とクリップボード読み込みは Select で開く。
 - **設定:** 歯車を押すと **700×680 のコンパクトなパネル**（Shottr の Preferences 風）にリサイズして表示。セグメントタブ（一般 / ホットキー / 保存 / 詳細）、スイッチ、スタイル付き入力欄、`未保存の変更` バッジ、右下に `適用して保存`。閉じると 1400×900 のエディタに戻る。
-- **配色:** ニュートラルダーク + 赤アクセント（Sanguine の赤）。選択中のツールは赤で強調、非選択はゴースト表示。
+- **配色:** ニュートラルダーク + 赤アクセント（スクリームショットの赤）。選択中のツールは赤で強調、非選択はゴースト表示。
 - **UI 言語:** **日本語が第一言語**。エディタ・設定・ステータス・ツール名・オーバーレイのヒント・メニューバーの撮影メニューを日本語化。
   アプリバンドルではシステムメニュー（`編集` / `表示` / `ウインドウ`）と保存・開くパネルも日本語になる。
   CLI のサブコマンド出力・JSON・stderr ログはエージェント向け契約として英語のまま。
@@ -169,10 +167,10 @@ blood build --release -o /tmp/sanguine-bin   # warm ~0.5–1 秒
 scripts/ui-smoke.sh
 
 # アプリバンドル（アイコン + URL スキーム付き）
-scripts/build-app.sh             # -> dist/Sanguine.app
-scripts/install-app.sh           # -> /Applications/Sanguine.app（引数でインストール先を変更可）
-open /Applications/Sanguine.app
-open 'sanguine://settings'
+scripts/build-app.sh             # -> dist/Screamshot.app
+scripts/install-app.sh           # -> /Applications/Screamshot.app（引数でインストール先を変更可）
+open /Applications/Screamshot.app
+open 'screamshot://settings'
 
 ```
 
@@ -181,15 +179,15 @@ open 'sanguine://settings'
 `scripts/build-app.sh` / `scripts/install-app.sh` で通常の `.app` としてビルド・インストールでき、`open` で起動できる（起動・ウィンドウ表示・
 日本語システムメニュー・保存パネルまで確認済み）。**撮影だけは初回に画面収録の許可が必要**:
 
-1. `open /Applications/Sanguine.app` で起動する
-2. システム設定 → プライバシーとセキュリティ → **画面収録** で `Sanguine` を ON にする
-3. Sanguine を終了して開き直す（`⌘Q` → 再起動）
+1. `open /Applications/Screamshot.app` で起動する
+2. システム設定 → プライバシーとセキュリティ → **画面収録** で `スクリームショット` を ON にする
+3. スクリームショットを終了して開き直す（`⌘Q` → 再起動）
 
 未許可のまま `⌘⇧⌥3` などを押すと、撮影は行われずアプリ内に
 「フルスクリーンの撮影に失敗しました: 画面収録の権限が必要です。…」と表示される（アプリ自体は起動・編集できる）。
-開発中に `dist/Sanguine.app/Contents/MacOS/sanguine` をターミナルから直接起動する場合は、ターミナル側の画面収録権限で動作する。
+開発中に `dist/Screamshot.app/Contents/MacOS/screamshot` をターミナルから直接起動する場合は、ターミナル側の画面収録権限で動作する。
 ad-hoc 署名なので、**再ビルド / 再インストールのたびに画面収録の再許可が必要**になる（2026-12-27 実測: スムージング改修後の再インストールで TCC がリセットされ、再許可が必要になった）。
-現在の `/Applications/Sanguine.app` は 2026-12-27 の最終バッチ（Blood 0.0.23、ネイティブカラーパネル、Backdrop 修正、切り抜きの内部穴補完、キャンバス変換の Undo/Redo、ランチャー `1`〜`5` キー、画像最適化プリセット等）で再インストール済み。
+現在の `/Applications/Screamshot.app` は 2026-12-27 の最終バッチ（Blood 0.0.23、ネイティブカラーパネル、Backdrop 修正、切り抜きの内部穴補完、キャンバス変換の Undo/Redo、ランチャー `1`〜`5` キー、画像最適化プリセット等）で再インストール済み。
 **TCC は再インストールでリセットされているため、画面収録の再許可待ち**（再許可後に `⌘⇧⌥3` / `⌘⇧⌥4` を確認する）。
 
 開発ループの実測とコツは [`docs/dev-workflow.md`](docs/dev-workflow.md) を参照。編集時は `blood check <file>`、
@@ -204,19 +202,19 @@ Screen Recording 権限（TCC）。CLI の Screen Recording は実行元（タ�
 
 ### 設定ファイル
 
-すべての設定は **`~/.config/sanguine/config.toml`**（`SANGUINE_CONFIG` / `XDG_CONFIG_HOME` で上書き可）に集約。
+すべての設定は **`~/.config/screamshot/config.toml`**（`SCREAMSHOT_CONFIG` / `XDG_CONFIG_HOME` で上書き可）に集約。
 38 キー。CLI から読み書きできる:
 
 ```sh
-sanguine config path
-sanguine config list
-sanguine config set save.format jpeg
-sanguine config set save.template 'sanguine-{date}-{time}'
-sanguine config set annotation.color '#0a84ff'
-sanguine config set hotkeys.area 'cmd+shift+opt+4'
+screamshot config path
+screamshot config list
+screamshot config set save.format jpeg
+screamshot config set save.template 'screamshot-{date}-{time}'
+screamshot config set annotation.color '#0a84ff'
+screamshot config set hotkeys.area 'cmd+shift+opt+4'
 ```
 
-GUI の Preferences（Settings ボタン / メニューバー / `sanguine://settings`）も同じファイルを編集する。
+GUI の Preferences（Settings ボタン / メニューバー / `screamshot://settings`）も同じファイルを編集する。
 キー一覧・範囲・URL ルート・ホットキー形式は [`docs/config-and-url.md`](docs/config-and-url.md)。
 
 ## 主な機能
@@ -232,7 +230,7 @@ GUI の Preferences（Settings ボタン / メニューバー / `sanguine://sett
 - **出力:** Save（設定の保存先・テンプレート・形式・JPEG 品質・Retina 1x 保存）、Save As（PNG/JPEG/WebP）、Copy、
   Pin（常に手前・ドラッグ移動・スクロールでリサイズ）、OCR/QR（結果テキストをクリップボードへ）。
 - **OCR/QR:** Vision（ja-JP/en-US）+ `VNDetectBarcodesRequest`。改行除去オプション、二重スペース防止、QR payload を含む JSON。
-- **自動化:** CLI（`--json`、安定した終了コード、stdout/stderr 分離）、`sanguine://` URL スキーム（`grab/*`, `ocr`, `show`,
+- **自動化:** CLI（`--json`、安定した終了コード、stdout/stderr 分離）、`screamshot://` URL スキーム（`grab/*`, `ocr`, `show`,
   `settings`, `load/clipboard`, `then=copy,save,edit,pin`）、グローバルホットキー（Carbon、設定可能）、メニューバー
   （アプリメニュー「撮影」・Dock 右クリックメニュー・ステータスメニュー。画像なし等では項目が無効化される）。
 - **設定:** 38 キーの flat TOML、CLI `config`、Preferences、テンプレート `{date}` `{time}` `{unix_ms}`。
@@ -282,7 +280,7 @@ sanguine/
 ├── vision/                    # Vision 連携（namespace sanguine）
 │   ├── ocr.blood              # OCR / QR 後処理
 │   └── cutout.blood           # 前景マスクによる背景透明化
-├── url/url.blood              # sanguine:// URL パーサ（namespace sanguine.url）
+├── url/url.blood              # screamshot:// URL パーサ（namespace sanguine.url）
 ├── gui/                       # GUI（namespace sanguine.gui）
 │   ├── app.blood              # 起動・draw・run
 │   ├── core.blood             # GuiState / HistEntry / 色プリセット / 共通 helper
@@ -331,7 +329,7 @@ sanguine/
 ├── packaging/Info.plist       # bundle id / URL scheme / icon / version
 ├── scripts/
 │   ├── verify.sh              # check + lint + rules + test + smoke + bench（--fast で bench 省略）
-│   ├── build-app.sh           # dist/Sanguine.app を生成
+│   ├── build-app.sh           # dist/Screamshot.app を生成
 │   ├── install-app.sh         # .app をビルドして /Applications 等へインストール
 │   ├── check_rules.py         # コメント規約・色リント・行数警告・アイコン/plist ルール
 │   ├── make-icon.sh/.swift    # アイコン生成
@@ -367,9 +365,9 @@ sanguine/
 ## 既知の制約・未検証
 
 - **`open` 経由で起動した `.app` の Screen Recording 許可:** 2026-12-27 にユーザーが許可→再起動し、常駐状態からの `⌘⇧⌥3` 撮影（3420×2214）と
-  `sanguine://grab/fullscreen?then=edit` の成功を確認。未許可時の失敗メッセージ・権限メニュー（`permission open=1`）も確認済み。
+  `screamshot://grab/fullscreen?then=edit` の成功を確認。未許可時の失敗メッセージ・権限メニュー（`permission open=1`）も確認済み。
   **ad-hoc 署名なので、再ビルド / 再インストールのたびに TCC がリセットされ再許可が必要**（2026-12-27 実測）。ターミナルから直接起動した `.app` / CLI は起動元の TCC を継承して動作する。
-- **常駐起動 / ランチャー:** 起動時はウィンドウ非表示。Dock クリック / `open -a` / `sanguine://show` で 720×560 のランチャー（最近の撮影 + ショートカット）を表示する。赤ボタン / `⌘W` で閉じるとアプリは終了せず、ランチャーへ戻る。終了は `⌘Q` / メニュー。`⌘O` / `⌘⇧L` / `⌘R` 等のウィンドウショートカットは**ランチャーまたはエディタ表示中のみ**有効。最近の撮影は現在のセッションの履歴のみで、再起動をまたぐ永続化は未対応。起動時ランチャーは `general.show_splash`（既定 false）で有効化。
+- **常駐起動 / ランチャー:** 起動時はウィンドウ非表示。Dock クリック / `open -a` / `screamshot://show` で 720×560 のランチャー（最近の撮影 + ショートカット）を表示する。赤ボタン / `⌘W` で閉じるとアプリは終了せず、ランチャーへ戻る。終了は `⌘Q` / メニュー。`⌘O` / `⌘⇧L` / `⌘R` 等のウィンドウショートカットは**ランチャーまたはエディタ表示中のみ**有効。最近の撮影は現在のセッションの履歴のみで、再起動をまたぐ永続化は未対応。起動時ランチャーは `general.show_splash`（既定 false）で有効化。
 - **メニューバーのステータスアイコン:** この Mac ではメニューバーが満杯のため macOS のオーバーフローで隠れる。同じ操作はアプリメニュー「撮影」と
   Dock 右クリックメニューから実行でき、どちらも画像なし・履歴なし等で項目が無効化される（検証済み）。
 - **スクロール撮影:** 固定ヘッダ / 固定フッターや大きな空白領域では重なりを検出できず `NoOverlap` になり得る（上端・下端開始は検証済み）。

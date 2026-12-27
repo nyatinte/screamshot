@@ -25,7 +25,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
             s.status = "URL エラー: ${sanguine.url.UrlError.describe(e)}"
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
-            std.sys.Stdio.eprintln("sanguine[gui]: url ok=0 reason=parse")
+            std.sys.Stdio.eprintln("screamshot[gui]: url ok=0 reason=parse")
             return
         },
     }
@@ -51,7 +51,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
             s.screen = 0u8
             s.tool = .Select
             show_or_reopen(mut s)
-            s.status = "Sanguine の準備ができました。"
+            s.status = "スクリームショットの準備ができました。"
             true
         },
         .Settings => {
@@ -76,7 +76,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         },
     }
     if !performed {
-        std.sys.Stdio.eprintln("sanguine[gui]: url ok=0")
+        std.sys.Stdio.eprintln("screamshot[gui]: url ok=0")
         return
     }
     let edit_seen = false
@@ -92,7 +92,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         i += 1u64
     }
     if req.action is .Settings && n == 0u64 {
-        std.sys.Stdio.eprintln("sanguine[gui]: url ok=1 action=settings")
+        std.sys.Stdio.eprintln("screamshot[gui]: url ok=1 action=settings")
         return
     }
     if n == 0u64 || edit_seen {
@@ -107,7 +107,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
     } else {
         set_main_visible(false)
     }
-    std.sys.Stdio.eprintln("sanguine[gui]: url ok=1")
+    std.sys.Stdio.eprintln("screamshot[gui]: url ok=1")
 }
 
 

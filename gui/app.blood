@@ -31,7 +31,7 @@ fn env_str(name: str) -> str needs { std.sys.Env } {
 
 
 fn load_startup_config() -> (sanguine.settings.Config, str, str) needs { std.sys.Fs, std.sys.Env } {
-    let path = sanguine.settings.config_path(env_str("SANGUINE_CONFIG"), env_str("XDG_CONFIG_HOME"), env_str("HOME"))
+    let path = sanguine.settings.config_path(env_str("SCREAMSHOT_CONFIG"), env_str("XDG_CONFIG_HOME"), env_str("HOME"))
     match sanguine.settings.try_load_config() {
         .Ok(c) => (c, "", path),
         .Err(e) => (sanguine.settings.Config.default(), "設定の警告: ${sanguine.settings.ConfigError.describe(e)} — 既定値を使用します。", path),
@@ -55,9 +55,9 @@ fn prepare_startup_worker() -> (str, str) needs { sanguine.SanguineOs } {
 
 
 pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.SanguineVision } {
-    let sh = ui.Window.open(1400.0, 900.0, "Sanguine", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+    let sh = ui.Window.open(1400.0, 900.0, "スクリームショット", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
     if !sh.is_open() {
-        std.sys.Stdio.eprintln("sanguine[gui]: failed to open window")
+        std.sys.Stdio.eprintln("screamshot[gui]: failed to open window")
         return 2u8
     }
     let host = sh.host_handle()
@@ -71,22 +71,22 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     let _ = sanguine.SanguineOs.install_app()
     let _ = register_hotkeys(state)
     set_main_visible(false)
-    std.sys.Stdio.eprintln("sanguine[gui]: window_open host=${host}")
-    std.sys.Stdio.eprintln("sanguine[gui]: resident hidden=1")
+    std.sys.Stdio.eprintln("screamshot[gui]: window_open host=${host}")
+    std.sys.Stdio.eprintln("screamshot[gui]: resident hidden=1")
     if state.cfg.general.show_splash {
-        std.sys.Stdio.eprintln("sanguine[gui]: splash show=1")
+        std.sys.Stdio.eprintln("screamshot[gui]: splash show=1")
         show_launcher(mut state)
     }
     handle_msg(mut state, .Url)
     ui.Window.run_with(mut sh, mut scene, mut state, 16u64, |s, mut v| {
         if s.host == 0u64 {
-            std.sys.Stdio.eprintln("sanguine[gui]: host handle missing")
+            std.sys.Stdio.eprintln("screamshot[gui]: host handle missing")
         }
         draw(s, mut v)
     }, |mut s, move msg, move cmds| {
         handle_msg(mut s, move msg)
         move cmds
     })
-    std.sys.Stdio.eprintln("sanguine[gui]: window_closed")
+    std.sys.Stdio.eprintln("screamshot[gui]: window_closed")
     0u8
 }

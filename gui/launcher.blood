@@ -6,7 +6,7 @@ fn show_launcher(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio } {
     sanguine.SanguineOs.resize_window(720u32, 560u32)
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
-    std.sys.Stdio.eprintln("sanguine[gui]: launcher open=1 recent=${s.history.len()}")
+    std.sys.Stdio.eprintln("screamshot[gui]: launcher open=1 recent=${s.history.len()}")
 }
 
 
@@ -14,12 +14,12 @@ fn show_or_reopen(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio } 
     if s.screen == 1u8 {
         set_main_visible(true)
         let _ = sanguine.SanguineOs.activate_app()
-        std.sys.Stdio.eprintln("sanguine[gui]: reopen ok=1 kind=settings")
+        std.sys.Stdio.eprintln("screamshot[gui]: reopen ok=1 kind=settings")
         return
     }
     if s.screen == 2u8 {
         show_launcher(mut s)
-        std.sys.Stdio.eprintln("sanguine[gui]: reopen ok=1 kind=launcher")
+        std.sys.Stdio.eprintln("screamshot[gui]: reopen ok=1 kind=launcher")
         return
     }
     if s.has_base {
@@ -27,11 +27,11 @@ fn show_or_reopen(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio } 
         sanguine.SanguineOs.resize_window(1400u32, 900u32)
         set_main_visible(true)
         let _ = sanguine.SanguineOs.activate_app()
-        std.sys.Stdio.eprintln("sanguine[gui]: reopen ok=1 kind=editor")
+        std.sys.Stdio.eprintln("screamshot[gui]: reopen ok=1 kind=editor")
         return
     }
     show_launcher(mut s)
-    std.sys.Stdio.eprintln("sanguine[gui]: reopen ok=1 kind=launcher")
+    std.sys.Stdio.eprintln("screamshot[gui]: reopen ok=1 kind=launcher")
 }
 
 
@@ -46,7 +46,7 @@ fn hide_to_launcher(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs,
     s.crop_pending = false
     refresh(mut s)
     set_main_visible(false)
-    std.sys.Stdio.eprintln("sanguine[gui]: launcher hide=1 recent=${s.history.len()}")
+    std.sys.Stdio.eprintln("screamshot[gui]: launcher hide=1 recent=${s.history.len()}")
 }
 
 
@@ -60,7 +60,7 @@ fn restore_recent(mut s: GuiState, index: u64) needs { ui.WindowHost, sanguine.S
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
     restore_history(mut s, index)
-    std.sys.Stdio.eprintln("sanguine[gui]: launcher restore ok=1 index=${index}")
+    std.sys.Stdio.eprintln("screamshot[gui]: launcher restore ok=1 index=${index}")
 }
 
 
@@ -93,7 +93,7 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let dim_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(th.dim) })
     v.col("launcher", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
         v.system_symbol("launcher_icon", "camera.viewfinder", 34.0, 28.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
-        v.text("launcher_title", "Sanguine", title_st)
+        v.text("launcher_title", "スクリームショット", title_st)
         v.text("recent_heading", "最近の撮影", section_st)
         let total = s.history.len()
         if total == 0u64 {

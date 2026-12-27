@@ -37,7 +37,7 @@ fn default_save_path(s: GuiState) -> Option<(str, sanguine.OutputFormat)> needs 
     let dir = abs_path(s.cfg.save.dir)
     let (date, time, unix_ms) = timestamp_parts()
     let base = sanguine.settings.render_template(s.cfg.save.template, date, time, unix_ms)
-    let name = if base.len() == 0u64 { "sanguine-${unix_ms}".clone() } else { base }
+    let name = if base.len() == 0u64 { "screamshot-${unix_ms}".clone() } else { base }
     let path = std.path.join(dir, "${name}.${ext_for_format(fmt)}")
     .Some((path, fmt))
 }
@@ -90,7 +90,7 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         return false
     } }
     s.status = "${sanguine.cli.format_name(fmt)} を ${path} に保存しました"
-    std.sys.Stdio.eprintln("sanguine[gui]: save ok=1 path=${path} bytes=${byte_count} width=${saved_w} height=${saved_h}")
+    std.sys.Stdio.eprintln("screamshot[gui]: save ok=1 path=${path} bytes=${byte_count} width=${saved_w} height=${saved_h}")
     true
 }
 
@@ -158,11 +158,11 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguin
     let n = png.len()
     if sanguine.copy_png_to_clipboard(png) {
         s.status = "注釈付き PNG（${n} バイト）をクリップボードにコピーしました。"
-        std.sys.Stdio.eprintln("sanguine[gui]: copy ok=1 bytes=${n}")
+        std.sys.Stdio.eprintln("screamshot[gui]: copy ok=1 bytes=${n}")
         true
     } else {
         s.status = "コピーに失敗しました: クリップボードに PNG を書き込めませんでした。"
-        std.sys.Stdio.eprintln("sanguine[gui]: copy ok=0")
+        std.sys.Stdio.eprintln("screamshot[gui]: copy ok=0")
         false
     }
 }
@@ -186,11 +186,11 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
     let id = sanguine.SanguineOs.pin_png(png)
     if id > 0i64 {
         s.status = "画像をピン留めしました #${id}。ドラッグで移動、スクロールでサイズ変更。"
-        std.sys.Stdio.eprintln("sanguine[gui]: pin ok=1 id=${id}")
+        std.sys.Stdio.eprintln("screamshot[gui]: pin ok=1 id=${id}")
         true
     } else {
         s.status = "ピン留めに失敗しました: ピンウィンドウを作成できませんでした。"
-        std.sys.Stdio.eprintln("sanguine[gui]: pin ok=0")
+        std.sys.Stdio.eprintln("screamshot[gui]: pin ok=0")
         false
     }
 }
@@ -241,7 +241,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
     } else {
         s.status = "OCR: テキストも QR コードも見つかりませんでした。"
     }
-    std.sys.Stdio.eprintln("sanguine[gui]: ocr ok=1 text_len=${text.len()} qr=${result.qr.len()}")
+    std.sys.Stdio.eprintln("screamshot[gui]: ocr ok=1 text_len=${text.len()} qr=${result.qr.len()}")
     true
 }
 
@@ -268,7 +268,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
                 _ => "被写体の検出に失敗しました。"
             }
             s.status = "背景を透明化: ${msg}"
-            std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=0")
+            std.sys.Stdio.eprintln("screamshot[gui]: cutout ok=0")
             return false
         },
     }
@@ -292,6 +292,6 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     let fill_note = if cut.filled > 0u32 { "、内部の透過 ${cut.filled} px を補完" } else { "" }
     s.status = "背景を透明化しました（${s.base.w}x${s.base.h} px、被写体を切り出し${fill_note}）。PNG / WebP で保存すると透過が保たれます。"
     let fill_setting = if s.cfg.general.fill_cutout_holes { "1" } else { "0" }
-    std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy} undo=1 holes=${cut.filled} fill=${fill_setting}")
+    std.sys.Stdio.eprintln("screamshot[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy} undo=1 holes=${cut.filled} fill=${fill_setting}")
     true
 }
