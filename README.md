@@ -77,8 +77,9 @@
 - **[hex (blood branch)](https://github.com/anomalyco/hex/tree/blood) の Shot Editor を参考:** `theme.blood` に UI 色を Palette として集約し、`python3 scripts/check_rules.py` が
   `gui/theme.blood` 以外の `ui.Color.from_rgb` を拒否する（hex の `theme.blood` / `color-lint` 相当）。
   ツールバーの Undo/Redo・選択なしの Delete・画像なしの Save/Copy/Pin/OCR/背景透明化は hex と同じく**無効状態を減光**し、クリックしても何もしない。
-- **アイコン:** Blood 言語のブランド（`#dc1f3a` の血滴・`#0e0e0e` の黒）に Sanguine の白い `S` を重ねたアイコン。
-  `scripts/make-icon.sh` で 16–512@2x の 10 サイズ入り `AppIcon.icns` を再生成できる。
+- **アイコン:** 「叫ぶウインドウ」— 月明かりの下で叫ぶウインドウとキャプチャブラケットのイラスト。
+  正本は `assets/final.svg`（1024）と `assets/small.svg`（16/32px 用の簡略版）。`scripts/make-icon.sh` が SVG から
+  `assets/icon-1024.png` と 16–512@2x の 10 サイズ入り `assets/AppIcon.icns` を生成する（macOS 標準の余白 100/1024・スクワークル角丸、角の外側は透明。16/32px は `small.svg`、それ以外は `final.svg`）。
 - **トップバー:** 角丸ドックに SF Symbols のツール 15 個（選択 / パン / 矩形 / 楕円 / 直線 / 矢印 / テキスト / ハイライト / フリーハンド / スポットライト / ぼかし / モザイク / 定規 / スポイト / 切り抜き）とファイル操作 12 個
   （Open / **クリップボードから読み込む** / Save / Save As / Copy / Pin / OCR / 背景を透明化 / Undo / Redo / Delete / Settings）を集約。右端に**色・画像サイズ・ズーム**のメタピル（例: `#ff3b30 · 3420 × 2214 · 27%`）。
 - **コンパクトなストリップ:** `STYLE` / `BACKDROP` と `CANVAS` / `TRANSFORM` / `ZOOM` / `LAYER` を小さなピルで整理。
@@ -188,7 +189,7 @@ open 'screamshot://settings'
 開発中に `dist/Screamshot.app/Contents/MacOS/screamshot` をターミナルから直接起動する場合は、ターミナル側の画面収録権限で動作する。
 ad-hoc 署名なので、**再ビルド / 再インストールのたびに画面収録の再許可が必要**になる（2026-12-27 実測: スムージング改修後の再インストールで TCC がリセットされ、再許可が必要になった）。
 現在の `/Applications/Screamshot.app` は 2026-12-27 の最終バッチ（Blood 0.0.23、ネイティブカラーパネル、Backdrop 修正、切り抜きの内部穴補完、キャンバス変換の Undo/Redo、ランチャー `1`〜`5` キー、画像最適化プリセット等）で再インストール済み。
-**TCC は再インストールでリセットされているため、画面収録の再許可待ち**（再許可後に `⌘⇧⌥3` / `⌘⇧⌥4` を確認する）。
+新しい Bundle ID `dev.screamshot.app` で **画面収録を再許可済み**。`screamshot://grab/fullscreen?then=save` で全画面撮影（3420×2214・949,641 B、エディタ 1400×900）が成功することを確認した（確認用ファイルは削除済み）。再インストール時は ad-hoc 署名変更で TCC が再びリセットされる。
 
 開発ループの実測とコツは [`docs/dev-workflow.md`](docs/dev-workflow.md) を参照。編集時は `blood check <file>`、
 CLI は `blood build --release -o /tmp/sanguine-bin` の後に `scripts/smoke.sh`（~0.3 秒）、GUI は同じ binary で `scripts/ui-smoke.sh`、
@@ -197,8 +198,8 @@ CLI は `blood build --release -o /tmp/sanguine-bin` の後に `scripts/smoke.sh
 必要なもの: **macOS 15.2+ arm64**（検証は macOS 27.0.1 / Apple M5）、Xcode Command Line Tools、Blood 0.0.23（`package.blood` の `toolchain: "0.0.23"` で固定）、
 Screen Recording 権限（TCC）。CLI の Screen Recording は実行元（ターミナル等）に、`.app` はバンドルに許可が必要。
 `blood` が見つからない場合は `export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"`。
-`scripts/make-icon.sh`（`scripts/make-icon.swift` + `sips` + `iconutil`）で `assets/icon-1024.png` と `assets/AppIcon.icns` を再生成できる（生成物はコミット）。
-  アイコンは Blood のブランド（クリムゾン `#dc1f3a` の血滴 + 白い S、`#0e0e0e` の黒）に寄せている。
+`scripts/make-icon.sh`（`sips` + `scripts/make-icon.swift` + `iconutil`）で SVG 正本（`assets/final.svg` / `assets/small.svg`）から `assets/icon-1024.png` と `assets/AppIcon.icns` を再生成できる（生成物はコミット）。
+  アイコンは「叫ぶウインドウ」— 月明かりの下で叫ぶウインドウとキャプチャブラケットのイラスト。
 
 ### 設定ファイル
 
@@ -325,14 +326,14 @@ sanguine/
 │   ├── sanguine_ui.m          # メニューバー / Carbon ホットキー / URL / Pin / パネル / オーバーレイ / スクロール
 │   ├── sanguine_text.m        # CoreText 1 行描画
 │   └── sanguine_vision.m      # Vision OCR/QR・前景マスク
-├── assets/                    # icon-1024.png / AppIcon.icns（Blood 血滴 + S）
+├── assets/                    # final.svg / small.svg（正本）/ icon-1024.png / AppIcon.icns（叫ぶウインドウ）
 ├── packaging/Info.plist       # bundle id / URL scheme / icon / version
 ├── scripts/
 │   ├── verify.sh              # check + lint + rules + test + smoke + bench（--fast で bench 省略）
 │   ├── build-app.sh           # dist/Screamshot.app を生成
 │   ├── install-app.sh         # .app をビルドして /Applications 等へインストール
 │   ├── check_rules.py         # コメント規約・色リント・行数警告・アイコン/plist ルール
-│   ├── make-icon.sh/.swift    # アイコン生成
+│   ├── make-icon.sh/.swift    # SVG → icon-1024.png / AppIcon.icns（sips + マスク + iconutil）
 │   ├── smoke.sh               # ヘッドレス CLI スモーク（TCC 不要）
 │   ├── ui-smoke.sh            # GUI スモーク（キャプチャ→保存→コピー→ツール→設定→OCR→Pin）
 │   ├── mutation.sh            # ミューテーション実行 / 候補一覧 / セットアップ

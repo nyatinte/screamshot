@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key>
-    <string>ja</string>
+    <string>en</string>
     <key>CFBundleLocalizations</key>
     <array>
         <string>ja</string>
@@ -16,9 +16,9 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>スクリームショット</string>
+    <string>Screamshot</string>
     <key>CFBundleDisplayName</key>
-    <string>スクリームショット</string>
+    <string>Screamshot</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -49,6 +49,6 @@
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSHumanReadableCopyright</key>
-    <string>スクリームショット — macOS 向けスクリーンショット &amp; アノテーションツール</string>
+    <string>Screamshot — macOS screenshot &amp; annotation tool</string>
 </dict>
 </plist>
