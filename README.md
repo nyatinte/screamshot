@@ -82,6 +82,9 @@
 - **ツールの分割:** ツールは `tools/` に 1 ツール 1 ファイルで定義し、`tools/spec.blood` のレジストリ（`all_tools` / `tool_spec` / ショートカット / 既定注釈 / 色スロット）を介して
   ツールバー・ツールチップ・入力処理が参照する。ツールバーは `all_tools()` を回して生成するため、ボタン一覧の手編集は不要
   （追加手順は [`docs/dev-workflow.md`](docs/dev-workflow.md)）。
+- **[hex (blood branch)](https://github.com/anomalyco/hex/tree/blood) の Shot Editor を参考:** `theme.blood` に UI 色を Palette として集約し、`make rules` が
+  `gui/theme.blood` 以外の `ui.Color.from_rgb` を拒否する（hex の `theme.blood` / `color-lint` 相当）。
+  ツールバーの Undo/Redo・選択なしの Delete・画像なしの Save/Copy/Pin/OCR/背景透明化は hex と同じく**無効状態を減光**し、クリックしても何もしない。
 - **アイコン:** Blood 言語のブランド（`#dc1f3a` の血滴・`#0e0e0e` の黒）に Sanguine の白い `S` を重ねたアイコン。
   `make icon` で 16–512@2x の 10 サイズ入り `AppIcon.icns` を再生成できる。
 - **トップバー:** 角丸ドックに SF Symbols のツール 15 個（選択 / パン / 矩形 / 楕円 / 直線 / 矢印 / テキスト / ハイライト / フリーハンド / スポットライト / ぼかし / モザイク / 定規 / スポイト / 切り抜き）とファイル操作 12 個
@@ -259,6 +262,7 @@ sanguine/
 │   ├── prefs.blood            # 設定フィールド・循環・適用・設定画面 body
 │   ├── actions.blood          # action_help / handle_msg / 保存形式 helpers
 │   ├── widgets.blood          # ボタン・色スウォッチ・ラベル等の UI 部品
+│   ├── theme.blood            # セマンティック Palette（UI 色はここだけ）
 │   ├── tooltip.blood          # ホバーツールチップ
 │   ├── editor.blood           # エディタ本体
 │   ├── render.blood           # refresh / render_full（gui_core 由来）

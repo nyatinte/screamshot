@@ -64,6 +64,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .RemoveBackground => { let _ = cutout_current(mut s) },
         .CycleFormat => cycle_save_format(mut s),
         .LoadClipboard => open_editor_for_clipboard(mut s),
+        .Noop => (),
         .Open => do_open(mut s),
         .Undo => undo(mut s),
         .Redo => redo(mut s),

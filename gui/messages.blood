@@ -16,6 +16,7 @@ pub enum GuiMsg {
     RemoveBackground
     CycleFormat
     LoadClipboard
+    Noop
     Open
     Undo
     Redo

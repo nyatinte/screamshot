@@ -1,7 +1,8 @@
 namespace sanguine.gui
 
 fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
-    let bg = ui.Color.from_rgb(0x0d0d10u32, 1.0)
+    let th = dark_palette()
+    let bg = th.bg
     let root = v.style(ui.Style { bg: .Some(bg), pad: ui.Insets { left: 18.0, top: 44.0, right: 18.0, bottom: 12.0 } })
     v.stack("root_stack", ui.Box.fill()) { mut v =>
         v.col("root", ui.Box { h: .Fill, gap: 6.0, style: root }) { mut v =>

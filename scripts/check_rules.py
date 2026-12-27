@@ -11,7 +11,9 @@ Rules enforced:
    "fine for now" notes in comments.
 3. Source `.blood` modules over 1500 lines emit a warning (test modules are exempt);
    split feature areas around 800 lines to keep modules small. Warnings do not fail.
-4. The app icon asset and Info.plist pointer exist, and build-app.sh ships it.
+4. UI colors are semantic: `ui.Color.from_rgb` may appear only in `gui/theme.blood`.
+   Everything else (toolbar, editor, tooltip, settings, panes) reads Palette tokens.
+5. The app icon asset and Info.plist pointer exist, and build-app.sh ships it.
 """
 import plistlib
 import re
@@ -246,9 +248,14 @@ for p in sorted(ROOT.rglob("*.blood")):
         continue
     if "tests" in p.stem:
         continue
-    n = len(p.read_text(encoding="utf-8").splitlines())
+    text = p.read_text(encoding="utf-8")
+    n = len(text.splitlines())
     if n > WARN_SOURCE_LINES:
         warn(p, n, f"source module has {n} lines (>{WARN_SOURCE_LINES}); consider splitting by feature")
+    if p.relative_to(ROOT).as_posix() != "gui/theme.blood":
+        for line_no, line in enumerate(text.splitlines(), 1):
+            if "ui.Color.from_rgb" in line:
+                err(p, line_no, "hard-coded UI color; use a Palette token from gui/theme.blood")
 
 icon = ROOT / "assets" / "AppIcon.icns"
 if not icon.is_file() or icon.stat().st_size == 0:

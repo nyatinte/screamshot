@@ -54,6 +54,10 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
     「プラットフォーム制約」節や `docs/measurements/` に書く。再発する間違いは `make rules` の検査・テスト・
     `tools/registry_tests.blood` のような不変条件テストへ移す。
   - アイコンは `assets/AppIcon.icns` + `CFBundleIconFile=AppIcon` + `build-app.sh` の同梱を `make rules` が検査する。
+  - **UI カラー:** `ui.Color.from_rgb` は `gui/theme.blood` のみ。それ以外は `dark_palette()` の Palette トークンを使う（`make rules` が検査）。
+    hex (blood branch) の `theme.blood` / `color-lint` と同様に、色を UI 各所へ直書きしない。
+  - **無効状態:** 実行できないアクション（画像なしの Save/Copy/Pin/OCR/背景透明化、Undo/Redo 不可、未選択の Delete）は
+    アイコンを減光し、クリックは `GuiMsg.Noop` にする（hex Shot Editor の enabled 相当）。
   - **モジュール分割:** 非テストの `.blood` は 800 行前後を分割の目安とし、**1500 行を超えたら `make rules` が警告**（失敗にはしない）。
     GUI は `gui/`、設定は `settings/`、ラスタは `raster/` に機能別ファイルで置き、`gui.blood` は起動・`draw`・`run` のみ。
     一覧は `docs/dev-workflow.md`「モジュール分割（GUI / 設定 / ラスタ）」。

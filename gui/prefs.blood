@@ -130,13 +130,14 @@ fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, sanguine.Sangu
 
 
 fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
-    let surface = ui.Color.from_rgb(0x18181bu32, 1.0)
-    let field_bg = ui.Color.from_rgb(0x0e0e11u32, 1.0)
-    let border = ui.Color.from_rgb(0x2a2a30u32, 1.0)
-    let text = ui.Color.from_rgb(0xf4f4f5u32, 1.0)
-    let muted = ui.Color.from_rgb(0xa1a1aau32, 1.0)
-    let dim = ui.Color.from_rgb(0x73737du32, 1.0)
-    let accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
+    let th = dark_palette()
+    let surface = th.surface
+    let field_bg = th.field_bg
+    let border = th.border
+    let text = th.text
+    let muted = th.muted
+    let dim = th.dim
+    let accent = th.accent
 
     let title_st = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(text) })
     let sub_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_REGULAR), color: .Some(muted) })

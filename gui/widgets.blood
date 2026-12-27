@@ -43,11 +43,12 @@ fn color_preset_name(idx: u64) -> str {
 
 
 fn swatch_check_color(hex: str) -> ui.Color {
+    let th = dark_palette()
     let low = std.text.ascii_lower_str(hex)
     if low == "#ff9500" || low == "#ffd60a" || low == "#34c759" || low == "#ffffff" {
-        ui.Color.from_rgb(0x0d0d10u32, 1.0)
+        th.bg
     } else {
-        ui.Color.from_rgb(0xffffffu32, 1.0)
+        th.white
     }
 }
 
@@ -63,7 +64,7 @@ fn color_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool) {
             bg: .Some(ui_color_of(hex.clone()))
             radius: 10.0
             border_w: 1.0
-            border: .Some(ui.Color.from_rgb(0x4a4a54u32, 1.0))
+            border: .Some(dark_palette().border_strong)
             focus_for: action_id
         })
         v.button_box("action", name, .Fill, .Fill, st, GuiMsg.SetColor { color: hex.clone() })

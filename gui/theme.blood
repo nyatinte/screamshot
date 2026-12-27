@@ -1,0 +1,51 @@
+namespace sanguine.gui
+
+/// Semantic dark palette for every Sanguine GUI surface. UI colors come from here;
+/// `make rules` rejects `ui.Color.from_rgb` outside this file.
+pub struct Palette {
+    pub bg: ui.Color
+    pub surface: ui.Color
+    pub chip_bg: ui.Color
+    pub field_bg: ui.Color
+    pub preview_bg: ui.Color
+    pub border: ui.Color
+    pub border_strong: ui.Color
+    pub text: ui.Color
+    pub muted: ui.Color
+    pub dim: ui.Color
+    pub icon_fg: ui.Color
+    pub hover_bg: ui.Color
+    pub pressed_bg: ui.Color
+    pub accent: ui.Color
+    pub accent_hover: ui.Color
+    pub accent_pressed: ui.Color
+    pub tooltip_bg: ui.Color
+    pub tooltip_text: ui.Color
+    pub tooltip_muted: ui.Color
+    pub white: ui.Color
+}
+
+pub fn dark_palette() -> Palette {
+    Palette {
+        bg: ui.Color.from_rgb(0x0d0d10u32, 1.0),
+        surface: ui.Color.from_rgb(0x18181bu32, 1.0),
+        chip_bg: ui.Color.from_rgb(0x141417u32, 1.0),
+        field_bg: ui.Color.from_rgb(0x0e0e11u32, 1.0),
+        preview_bg: ui.Color.from_rgb(0x08080au32, 1.0),
+        border: ui.Color.from_rgb(0x2a2a30u32, 1.0),
+        border_strong: ui.Color.from_rgb(0x4a4a54u32, 1.0),
+        text: ui.Color.from_rgb(0xf4f4f5u32, 1.0),
+        muted: ui.Color.from_rgb(0xa1a1aau32, 1.0),
+        dim: ui.Color.from_rgb(0x73737du32, 1.0),
+        icon_fg: ui.Color.from_rgb(0xe7e7ecu32, 1.0),
+        hover_bg: ui.Color.from_rgb(0x24242au32, 1.0),
+        pressed_bg: ui.Color.from_rgb(0x303038u32, 1.0),
+        accent: ui.Color.from_rgb(0xdc2626u32, 1.0),
+        accent_hover: ui.Color.from_rgb(0xe5484du32, 1.0),
+        accent_pressed: ui.Color.from_rgb(0xb91c1cu32, 1.0),
+        tooltip_bg: ui.Color.from_rgb(0x1c1c21u32, 1.0),
+        tooltip_text: ui.Color.from_rgb(0xe9e9efu32, 1.0),
+        tooltip_muted: ui.Color.from_rgb(0xa6a6b0u32, 1.0),
+        white: ui.Color.from_rgb(0xffffffu32, 1.0),
+    }
+}
