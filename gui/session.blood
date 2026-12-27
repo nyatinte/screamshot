@@ -98,7 +98,7 @@ fn worker_shot(mut s: GuiState, mode: str, x: f64, y: f64, w: f64, h: f64) -> Re
 fn capture_failed_status(mut s: GuiState, err: sanguine.CaptureError, what: str) {
     match err {
         .PermissionDenied => {
-            s.status = "${what}の撮影に失敗しました: 画面収録の権限が必要です。「システム設定 → プライバシーとセキュリティ → 画面収録」で スクリームショット（または起動元のターミナル）を許可してください。"
+            s.status = "${what}の撮影に失敗しました: 画面収録の権限が必要です。「システム設定 → プライバシーとセキュリティ → 画面収録」で Screamshot（または起動元のターミナル）を許可してください。"
         },
         .Failed => {
             s.status = "${what}の撮影に失敗しました: 画面を取得できませんでした。ディスプレイを確認して再試行してください。"

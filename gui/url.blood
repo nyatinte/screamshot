@@ -51,7 +51,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
             s.screen = 0u8
             s.tool = .Select
             show_or_reopen(mut s)
-            s.status = "スクリームショットの準備ができました。"
+            s.status = "Screamshot の準備ができました。"
             true
         },
         .Settings => {

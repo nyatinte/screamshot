@@ -1,4 +1,4 @@
 /* Screamshot: Japanese localization marker so system menus and panels use Japanese. */
 CFBundleDisplayName = "スクリームショット";
 CFBundleName = "スクリームショット";
-NSHumanReadableCopyright = "スクリームショット — macOS 向けスクリーンショット & アノテーションツール";
+NSHumanReadableCopyright = "Screamshot — macOS 向けスクリーンショット & アノテーションツール";

@@ -105,7 +105,7 @@ int32_t sg_set_main_visible(int32_t visible) {
                     if (![t hasPrefix:@"Item-"]) [w orderFront:nil];
                 }
                 for (NSWindow *w in [NSApp windows]) {
-                    if (w.title != nil && [w.title isEqualToString:@"スクリームショット"]) [w makeKeyAndOrderFront:nil];
+                    if (w.title != nil && [w.title isEqualToString:@"Screamshot"]) [w makeKeyAndOrderFront:nil];
                 }
             });
         }
@@ -203,10 +203,10 @@ static void sg_localize_system_menus(void) {
             sg_rename_menu_item(sub, @"Close", @"閉じる");
             sg_rename_menu_item(sub, @"Close Window", @"ウインドウを閉じる");
         } else {
-            sg_rename_menu_item(sub, @"Hide スクリームショット", @"スクリームショットを隠す");
+            sg_rename_menu_item(sub, @"Hide Screamshot", @"Screamshot を隠す");
             sg_rename_menu_item(sub, @"Hide Others", @"ほかを隠す");
             sg_rename_menu_item(sub, @"Show All", @"すべてを表示");
-            sg_rename_menu_item(sub, @"Quit スクリームショット", @"スクリームショットを終了");
+            sg_rename_menu_item(sub, @"Quit Screamshot", @"Screamshot を終了");
         }
     }
 }
@@ -345,15 +345,15 @@ int32_t sg_install_app(void) {
             g_menu_target = [[SgMenuTarget alloc] init];
             g_status_item = [[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength];
             NSStatusBarButton *button = g_status_item.button;
-            button.toolTip = @"スクリームショット — スクリーンショットと注釈";
-            NSImage *symbol = [NSImage imageWithSystemSymbolName:@"camera.viewfinder" accessibilityDescription:@"スクリームショット"];
+            button.toolTip = @"Screamshot — スクリーンショットと注釈";
+            NSImage *symbol = [NSImage imageWithSystemSymbolName:@"camera.viewfinder" accessibilityDescription:@"Screamshot"];
             if (symbol != nil) {
                 [symbol setTemplate:YES];
                 button.image = symbol;
             } else {
                 button.title = @"S";
             }
-            g_status_menu = [[NSMenu alloc] initWithTitle:@"スクリームショット"];
+            g_status_menu = [[NSMenu alloc] initWithTitle:@"Screamshot"];
             sg_menu_item(g_status_menu, @"フルスクリーン撮影", 1, nil, 0);
             sg_menu_item(g_status_menu, @"範囲を撮影…", 2, nil, 0);
             sg_menu_item(g_status_menu, @"ウインドウを撮影…", 3, nil, 0);
@@ -376,10 +376,10 @@ int32_t sg_install_app(void) {
             [g_status_menu addItem:[NSMenuItem separatorItem]];
             sg_menu_item(g_status_menu, @"設定…", 9, @",", NSEventModifierFlagCommand);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            sg_menu_item(g_status_menu, @"スクリームショットを終了", 10, @"q", NSEventModifierFlagCommand);
+            sg_menu_item(g_status_menu, @"Screamshot を終了", 10, @"q", NSEventModifierFlagCommand);
             g_status_item.menu = g_status_menu;
             sg_install_capture_menu();
-            g_dock_menu = [[NSMenu alloc] initWithTitle:@"スクリームショット"];
+            g_dock_menu = [[NSMenu alloc] initWithTitle:@"Screamshot"];
             sg_add_capture_actions(g_dock_menu);
             id currentDelegate = NSApp.delegate;
             if (![currentDelegate isKindOfClass:[SgAppDelegate class]]) {

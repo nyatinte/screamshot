@@ -363,7 +363,7 @@ fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs
     if opts.repeat {
         shot = sanguine.capture_last_area() catch {
             sanguine.CaptureError.PermissionDenied => {
-                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で スクリームショット（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
+                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で Screamshot（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
             },
             sanguine.CaptureError.NoLastArea => {
                 return emit_error(CODE_USAGE, "no last area to repeat", "Capture an area first with --area x,y,w,h.", EXIT_USAGE, json)
@@ -376,7 +376,7 @@ fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs
         let area: (f64, f64, f64, f64) = match opts.area { .Some(a) => a, .None => (0.0, 0.0, 1.0, 1.0) }
         let ca = sanguine.capture_area(area.0, area.1, area.2, area.3) catch {
             sanguine.CaptureError.PermissionDenied => {
-                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で スクリームショット（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
+                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で Screamshot（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
             },
             sanguine.CaptureError.NoLastArea => {
                 return emit_error(CODE_CAPTURE, "area capture failed", "Retry the area capture.", EXIT_FAILURE, json)
@@ -390,7 +390,7 @@ fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs
     } else {
         shot = sanguine.capture_fullscreen() catch {
             sanguine.CaptureError.PermissionDenied => {
-                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で スクリームショット（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
+                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で Screamshot（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
             },
             sanguine.CaptureError.NoLastArea => {
                 return emit_error(CODE_CAPTURE, "fullscreen capture failed", "Retry the capture.", EXIT_FAILURE, json)

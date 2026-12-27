@@ -93,7 +93,7 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let dim_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(th.dim) })
     v.col("launcher", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
         v.system_symbol("launcher_icon", "camera.viewfinder", 34.0, 28.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
-        v.text("launcher_title", "スクリームショット", title_st)
+        v.text("launcher_title", "Screamshot", title_st)
         v.text("recent_heading", "最近の撮影", section_st)
         let total = s.history.len()
         if total == 0u64 {

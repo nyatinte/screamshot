@@ -6,7 +6,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk).
 
 Screamshot（スクリームショット）は Blood で書く macOS スクリーンショット & アノテーションツール。`https://shottr.cc/` の体験を Blood で再実装し、
 性能とカスタマイズ性で超えるのが目標。まず `README.md`、`docs/features.md`、`docs/measurements/` を読むこと。
-表示名は日本語「スクリームショット」/ 英語「Screamshot」、実行ファイル・CLI・バンドルは `screamshot` / `Screamshot.app`。内部の `namespace sanguine`・パッケージ名 `sanguine`・`sg_*`・`native/sanguine_*.m`・`/tmp/sanguine-bin` は旧名のまま残す。
+OS バンドルのローカライズ表示名は日本語「スクリームショット」/ 英語「Screamshot」。**アプリ内（ウインドウ・ランチャー・メニュー項目・権限/状態案内・ツールチップ）は英語 `Screamshot` を主に使う**。実行ファイル・CLI・バンドルは `screamshot` / `Screamshot.app`。内部の `namespace sanguine`・パッケージ名 `sanguine`・`sg_*`・`native/sanguine_*.m`・`/tmp/sanguine-bin` は旧名のまま残す。
 
 - **言語:** ドキュメントは日本語、コードの識別子・コミットメッセージは英語。
 - **計測ファースト:** 画像処理・注釈・合成の新規パイプライン段階には `bench_*` ベンチ（`blood bench` が拾う）を足す。

@@ -116,7 +116,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         },
         .RequestPermission => {
             let _ = sanguine.SanguineOs.request_screen_recording()
-            s.status = "システム設定の「画面収録」を開きました。スクリームショットを許可してから再起動してください。"
+            s.status = "システム設定の「画面収録」を開きました。Screamshot を許可してから再起動してください。"
             std.sys.Stdio.eprintln("screamshot[gui]: permission open=1")
         },
         .Undo => undo(mut s),
