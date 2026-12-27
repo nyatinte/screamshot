@@ -88,10 +88,54 @@ fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, sang
 }
 
 
+fn op_accepts_color(kind: sanguine.OpKind) -> bool {
+    match kind {
+        .Blur | .Pixelate => false,
+        _ => true,
+    }
+}
+
+
+fn op_accepts_width(kind: sanguine.OpKind) -> bool {
+    match kind {
+        .Rect | .Ellipse | .Line | .Arrow | .Freehand | .Ruler => true,
+        _ => false,
+    }
+}
+
+
+fn op_accepts_opacity(kind: sanguine.OpKind) -> bool {
+    match kind {
+        .Blur | .Pixelate => false,
+        _ => true,
+    }
+}
+
+
+fn op_accepts_font(kind: sanguine.OpKind) -> bool {
+    match kind {
+        .Text | .Ruler => true,
+        _ => false,
+    }
+}
+
+
+fn op_accepts_fill(kind: sanguine.OpKind) -> bool {
+    match kind {
+        .Rect | .Ellipse => true,
+        _ => false,
+    }
+}
+
+
 fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sanguine.SanguineOs } {
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
+            if !op_accepts_color(s.ops[idx].kind) {
+                s.status = "選択中の注釈は色変更に対応していません。"
+                return
+            }
             begin_undo(mut s)
             s.ops[idx].color = hex.clone()
             if s.ops[idx].fill.len() > 0u64 {
@@ -118,6 +162,18 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
+            let kind = s.ops[idx].kind
+            let ok = match which {
+                0u8 => op_accepts_color(kind),
+                1u8 => op_accepts_width(kind),
+                2u8 => op_accepts_opacity(kind),
+                3u8 => op_accepts_font(kind),
+                _ => false,
+            }
+            if !ok {
+                s.status = "選択中の注釈はこの項目の変更に対応していません。"
+                return
+            }
             begin_undo(mut s)
             match which {
                 0u8 => {
@@ -170,6 +226,10 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
+            if !op_accepts_fill(s.ops[idx].kind) {
+                s.status = "塗りは矩形と楕円のみ対応しています。"
+                return
+            }
             begin_undo(mut s)
             if s.ops[idx].fill.len() > 0u64 {
                 s.ops[idx].fill = ""
@@ -271,6 +331,7 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods { cmd: true, shift: true }, .Pin)
     v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true, shift: true }, .Ocr)
     v.key(ui.KeyIn.Char { ch: 'b' }, ui.Mods { cmd: true, shift: true }, .RemoveBackground)
+    v.key(ui.KeyIn.Char { ch: ',' }, ui.Mods { cmd: true }, .ToggleSettings)
     v.key(ui.KeyIn.Char { ch: '=' }, ui.Mods { cmd: true }, .ZoomIn)
     v.key(ui.KeyIn.Char { ch: '-' }, ui.Mods { cmd: true }, .ZoomOut)
     v.key(ui.KeyIn.Char { ch: '0' }, ui.Mods { cmd: true }, .ZoomFit)
@@ -306,5 +367,8 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Hotkey { id: 14u32 }, ui.Mods {}, .Copy)
     v.key(ui.KeyIn.Hotkey { id: 15u32 }, ui.Mods {}, .Pin)
     v.key(ui.KeyIn.Hotkey { id: 16u32 }, ui.Mods {}, .Ocr)
+    v.key(ui.KeyIn.Hotkey { id: 18u32 }, ui.Mods {}, .AddCapture)
+    v.key(ui.KeyIn.Hotkey { id: 19u32 }, ui.Mods {}, .RemoveBackground)
+    v.key(ui.KeyIn.Hotkey { id: 20u32 }, ui.Mods {}, .RequestPermission)
     v.key(ui.KeyIn.Hotkey { id: 200u32 }, ui.Mods {}, .Url)
 }

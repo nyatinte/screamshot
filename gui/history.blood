@@ -1,5 +1,13 @@
 namespace sanguine.gui
 
+fn sync_menu_state(s: GuiState) needs { sanguine.SanguineOs } {
+    let has_image = if s.has_base { 1i32 } else { 0i32 }
+    let can_prev = if s.hist_index > 0u64 { 1i32 } else { 0i32 }
+    let can_next = if s.hist_index + 1u64 < s.history.len() { 1i32 } else { 0i32 }
+    let _ = sanguine.SanguineOs.update_menu_state(has_image, can_prev, can_next)
+}
+
+
 fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     let prev = s.undo_stack.pop() catch { _ => return }
     if false { s.status = "元に戻す操作はありません。" }
@@ -38,7 +46,7 @@ fn sync_history_current(mut s: GuiState) {
 }
 
 
-fn push_history(mut s: GuiState, move name: str) {
+fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs } {
     if s.history.len() > 0u64 && s.hist_index + 1u64 < s.history.len() {
         s.history = s.history.slice(0u64, s.hist_index + 1u64)
     }
@@ -54,6 +62,7 @@ fn push_history(mut s: GuiState, move name: str) {
         s.history.remove(0u64) catch { _ => return }
     }
     s.hist_index = s.history.len() - 1u64
+    sync_menu_state(s)
 }
 
 

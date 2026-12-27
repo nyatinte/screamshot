@@ -1,7 +1,15 @@
 namespace sanguine.gui
 
-fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
-    if !ensure_worker(mut s) { return }
+fn switch_to_editor_after_load(mut s: GuiState) needs { sanguine.SanguineOs } {
+    if s.screen == 1u8 {
+        sanguine.SanguineOs.resize_window(1400u32, 900u32)
+    }
+    s.screen = 0u8
+}
+
+
+fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     if delay_s > 0u32 {
         sleep_ms(delay_s.to_u64() * 1000u64)
@@ -14,12 +22,13 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) needs { ui.WindowHost
             let _ = sanguine.SanguineOs.activate_app()
             capture_failed_status(mut s, e, "フルスクリーン")
             std.sys.Stdio.eprintln("sanguine[gui]: capture_fullscreen ok=0")
-            return
+            return false
         },
     }
     let cap_ms = (std.perf.now_ns() - t0).to_f64() / 1_000_000.0
     let w = shot.width
     let h = shot.height
+    switch_to_editor_after_load(mut s)
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
     let img = sanguine.shot_to_image(move shot)
@@ -27,11 +36,12 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) needs { ui.WindowHost
     s.tool = .Crop
     s.status = "${s.base.w}x${s.base.h} px を撮影しました。切り抜き: 範囲をドラッグして Enter で適用（Esc で選択ツール）。"
     std.sys.Stdio.eprintln("sanguine[gui]: capture_fullscreen ok=1 width=${w} height=${h} ms=${cap_ms}")
+    true
 }
 
 
-fn do_repeat(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
-    if !ensure_worker(mut s) { return }
+fn do_repeat(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     sleep_ms(80u64)
     let shot = match sanguine.worker_capture(s.worker, "repeat", 0.0, 0.0, 0.0, 0.0) {
@@ -40,15 +50,19 @@ fn do_repeat(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sy
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             capture_failed_status(mut s, e, "再撮影")
-            return
+            std.sys.Stdio.eprintln("sanguine[gui]: capture_repeat ok=0")
+            return false
         },
     }
+    switch_to_editor_after_load(mut s)
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
     let img = sanguine.shot_to_image(move shot)
     load_new_document(mut s, img, "再撮影", false)
     s.tool = .Crop
     s.status = "前回の範囲を再撮影しました（${s.base.w}x${s.base.h} px）。切り抜き: 範囲をドラッグして Enter。"
+    std.sys.Stdio.eprintln("sanguine[gui]: capture_repeat ok=1 width=${s.base.w} height=${s.base.h}")
+    true
 }
 
 
@@ -69,8 +83,8 @@ fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32)> n
 }
 
 
-fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Stdio } {
-    if !ensure_worker(mut s) { return }
+fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Stdio } {
+    if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     sleep_ms(90u64)
     let frozen = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
@@ -79,7 +93,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.Window
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             capture_failed_status(mut s, e, "選択範囲")
-            return
+            return false
         },
     }
     set_main_visible(true)
@@ -87,21 +101,26 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.Window
     match picked {
         .None => {
             set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
             s.status = if mode == 1i32 { "ウィンドウ撮影をキャンセルしました。" } else { "範囲撮影をキャンセルしました。" }
             std.sys.Stdio.eprintln("sanguine[gui]: capture_selection ok=0 mode=${mode}")
+            false
         },
         .Some(r) => {
             let fw = frozen.width
             let fh = frozen.height
             if r.0 + r.2 > fw || r.1 + r.3 > fh || r.2 == 0u32 || r.3 == 0u32 {
                 set_main_visible(true)
+                let _ = sanguine.SanguineOs.activate_app()
                 s.status = "撮影に失敗しました: 選択範囲が不正です。"
-                return
-            }
+                std.sys.Stdio.eprintln("sanguine[gui]: capture_selection ok=0 mode=${mode} reason=invalid_rect")
+                false
+            } else {
             if mode == 0i32 {
                 let _ = sanguine.save_last_area(r.0, r.1, r.2, r.3)
             }
             let shot = crop_shot(frozen, r.0, r.1, r.2, r.3)
+            switch_to_editor_after_load(mut s)
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             let img = sanguine.shot_to_image(move shot)
@@ -109,45 +128,61 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) needs { ui.Window
             s.tool = .Crop
             s.status = "画面から ${s.base.w}x${s.base.h} px を撮影しました。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
             std.sys.Stdio.eprintln("sanguine[gui]: capture_selection ok=1 mode=${mode} width=${s.base.w} height=${s.base.h} px=${r.0},${r.1}")
+            true
+            }
         },
     }
 }
 
 
-fn do_open(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let buf = Vec.zeroed_u8(4096u64)
     let n = sanguine.SanguineOs.open_panel(mut buf)
     if n <= 0i64 {
         if n == 0i64 { s.status = "開くのをキャンセルしました。" } else { s.status = "開くのに失敗しました: パネルエラー。" }
-        return
+        std.sys.Stdio.eprintln("sanguine[gui]: open ok=0")
+        return false
+    }
+    if n.to_u64() > buf.len() {
+        s.status = "開くのに失敗しました: パスが長すぎます。"
+        std.sys.Stdio.eprintln("sanguine[gui]: open ok=0 reason=path_too_long")
+        return false
     }
     let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch {
         _ => {
             s.status = "開くのに失敗しました: パスが不正です。"
-            return
+            std.sys.Stdio.eprintln("sanguine[gui]: open ok=0")
+            return false
         },
     }
     let bytes = std.sys.Fs.read(path) catch {
         _ => {
             s.status = "開くのに失敗しました: ${path} を読み込めません。"
-            return
+            std.sys.Stdio.eprintln("sanguine[gui]: open ok=0")
+            return false
         },
     }
     let img = sanguine.decode_image(bytes) catch {
         _ => {
             s.status = "開くのに失敗しました: ${path} は未対応の画像です。"
-            return
+            std.sys.Stdio.eprintln("sanguine[gui]: open ok=0")
+            return false
         },
     }
     let name = std.path.file_name_in(std.path.PathFlavor.Posix, path) ?? path.clone()
     load_new_document(mut s, img, name, false)
+    switch_to_editor_after_load(mut s)
     s.tool = .Select
     s.status = "${path} を開きました（${s.base.w}x${s.base.h} px）。"
+    set_main_visible(true)
+    let _ = sanguine.SanguineOs.activate_app()
+    std.sys.Stdio.eprintln("sanguine[gui]: open ok=1 width=${s.base.w} height=${s.base.h}")
+    true
 }
 
 
-fn do_add_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
-    if !ensure_worker(mut s) { return }
+fn do_add_capture(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     sleep_ms(80u64)
     let shot = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
@@ -156,9 +191,11 @@ fn do_add_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, s
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             capture_failed_status(mut s, e, "追加撮影")
-            return
+            std.sys.Stdio.eprintln("sanguine[gui]: add_capture ok=0")
+            return false
         },
     }
+    switch_to_editor_after_load(mut s)
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
     let img = sanguine.shot_to_image(move shot)
@@ -171,39 +208,42 @@ fn do_add_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, s
     }
     s.tool = .Crop
     s.status = "現在のキャンバスの下に撮影を追加しました（${s.base.w}x${s.base.h} px）。切り抜き: 範囲をドラッグして Enter。"
+    std.sys.Stdio.eprintln("sanguine[gui]: add_capture ok=1 width=${s.base.w} height=${s.base.h}")
+    true
 }
 
 
-fn load_clipboard_image(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
+fn load_clipboard_image(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
     let buf = Vec.zeroed_u8(64u64 * 1024u64 * 1024u64)
     let n = sanguine.SanguineOs.clipboard_read_png(mut buf)
     if n <= 0i64 {
         s.status = "クリップボードからの読み込みに失敗しました: PNG/TIFF 画像がありません。"
         std.sys.Stdio.eprintln("sanguine[gui]: load_clipboard ok=0")
-        return
+        return false
     }
     if n.to_u64() > buf.len() {
         s.status = "クリップボードからの読み込みに失敗しました: 画像が大きすぎます。"
         std.sys.Stdio.eprintln("sanguine[gui]: load_clipboard ok=0")
-        return
+        return false
     }
     let bytes = buf.slice(0u64, n.to_u64())
     let img = sanguine.decode_image(bytes) catch {
         _ => {
             s.status = "クリップボードからの読み込みに失敗しました: 画像をデコードできません。"
             std.sys.Stdio.eprintln("sanguine[gui]: load_clipboard ok=0")
-            return
+            return false
         },
     }
     load_new_document(mut s, img, "クリップボード画像", false)
     s.tool = .Select
     s.status = "クリップボードの画像を読み込みました（${s.base.w}x${s.base.h} px）。"
     std.sys.Stdio.eprintln("sanguine[gui]: load_clipboard ok=1 width=${s.base.w} height=${s.base.h}")
+    true
 }
 
 
 fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
-    load_clipboard_image(mut s)
+    let _ = load_clipboard_image(mut s)
     s.screen = 0u8
     s.tool = .Select
     sanguine.SanguineOs.resize_window(1400u32, 900u32)
@@ -218,8 +258,8 @@ fn drop_last_frame(mut frames: Vec<sanguine.ScrollFrame>) -> bool {
 }
 
 
-fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
-    if !ensure_worker(mut s) { return }
+fn do_scroll_capture(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     sleep_ms(90u64)
     let frozen = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
@@ -228,7 +268,8 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             capture_failed_status(mut s, e, "スクロール")
-            return
+            std.sys.Stdio.eprintln("sanguine[gui]: scroll ok=0 reason=capture")
+            return false
         },
     }
     let picked = pick_rect(frozen, 0i32)
@@ -238,14 +279,16 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             s.status = "スクロール撮影をキャンセルしました。"
-            return
+            std.sys.Stdio.eprintln("sanguine[gui]: scroll ok=0 reason=cancel")
+            return false
         },
     }
     if rect.2 < 16u32 || rect.3 < 32u32 {
         set_main_visible(true)
         let _ = sanguine.SanguineOs.activate_app()
         s.status = "スクロール撮影: 選択範囲が小さすぎます。"
-        return
+        std.sys.Stdio.eprintln("sanguine[gui]: scroll ok=0 reason=small_rect")
+        return false
     }
     let fw = frozen.width
     let fh = frozen.height
@@ -253,12 +296,20 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
         set_main_visible(true)
         let _ = sanguine.SanguineOs.activate_app()
         s.status = "スクロール撮影: 選択範囲が不正です。"
-        return
+        std.sys.Stdio.eprintln("sanguine[gui]: scroll ok=0 reason=invalid_rect")
+        return false
     }
     let center_x = rect.0.to_f64() + rect.2.to_f64() * 0.5f64
     let center_y = rect.1.to_f64() + rect.3.to_f64() * 0.5f64
     let prep = sanguine.SanguineOs.scroll_prepare_px(center_x, center_y, fw.to_f64(), fh.to_f64())
     std.sys.Stdio.eprintln("sanguine[gui]: scroll rect=${rect.0},${rect.1},${rect.2},${rect.3} prep=${prep}")
+    if prep != 0i32 {
+        set_main_visible(true)
+        let _ = sanguine.SanguineOs.activate_app()
+        s.status = "スクロール撮影: スクロール対象のウィンドウを特定できませんでした（カーソルを対象ウィンドウ上に置いてください）。"
+        std.sys.Stdio.eprintln("sanguine[gui]: scroll ok=0 reason=prepare")
+        return false
+    }
     sleep_ms(120u64)
     let first_full = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
@@ -266,7 +317,8 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             capture_failed_status(mut s, e, "スクロール")
-            return
+            std.sys.Stdio.eprintln("sanguine[gui]: scroll ok=0 reason=capture")
+            return false
         },
     }
     let first = crop_shot(first_full, rect.0, rect.1, rect.2, rect.3)
@@ -282,7 +334,10 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
     let prev_h = first.height
     let last_pixels = first_pixels.clone()
     while step_i < 32u32 {
-        let _ = sanguine.SanguineOs.scroll_by_pixels(step_px.to_i32())
+        if sanguine.SanguineOs.scroll_by_pixels(step_px.to_i32()) != 0i32 {
+            stop_reason = "scroll"
+            break
+        }
         sleep_ms((settle + 80u32).to_u64())
         let full = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
             .Ok(sh) => sh,
@@ -337,7 +392,10 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
         let step_limit = if down_moved == 0u32 { 32u32 } else { down_moved + 40u32 }
         let up_i = 0u32
         while up_i < step_limit {
-            let _ = sanguine.SanguineOs.scroll_by_pixels(-(step_px.to_i32()))
+            if sanguine.SanguineOs.scroll_by_pixels(-(step_px.to_i32())) != 0i32 {
+                up_stop = "scroll"
+                break
+            }
             sleep_ms((settle + 80u32).to_u64())
             let full = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
                 .Ok(sh) => sh,
@@ -399,6 +457,7 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
     let n_up = up_frames.len()
     let n_total = n_down + n_up
     let result = sanguine.stitch_bidirectional(mut up_frames, mut down_frames, opt)
+    switch_to_editor_after_load(mut s)
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
     match result {
@@ -419,10 +478,12 @@ fn do_scroll_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs
             } else {
                 s.status = "スクロール撮影（上下）: ${n_total} フレーム（下 ${n_down} / 上 ${n_up}）を結合 → ${s.base.w}x${s.base.h} px。切り抜き: 範囲をドラッグして Enter。"
             }
+            true
         },
         .Err(e) => {
             s.status = "スクロール撮影に失敗しました: フレームを結合できません（${scroll_error_text(e)}）。"
             std.sys.Stdio.eprintln("sanguine[gui]: scroll ok=0 error=${scroll_error_text(e)}")
+            false
         },
     }
 }

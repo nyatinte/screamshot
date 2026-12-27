@@ -4,6 +4,7 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <Carbon/Carbon.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <ApplicationServices/ApplicationServices.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -11,6 +12,8 @@
 #include <unistd.h>
 #include <errno.h>
 #include <math.h>
+
+@class SgAppDelegate;
 
 extern uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods, int64_t a, int64_t b);
 extern uint64_t blood_ui_set_visible(uint64_t host, uint64_t visible);
@@ -27,6 +30,12 @@ static EventHandlerRef g_hotkey_handler = NULL;
 static EventHotKeyRef g_hotkey_refs[5] = { NULL, NULL, NULL, NULL, NULL };
 static NSMutableArray *g_pins = nil;
 static int g_picker_active = 0;
+static int32_t g_menu_has_image = 0;
+static int32_t g_menu_can_prev = 0;
+static int32_t g_menu_can_next = 0;
+static int g_capture_menu_installed = 0;
+static NSMenu *g_dock_menu = nil;
+static id g_app_delegate = nil;
 
 static void sg_force_activate(void) {
     NSRunningApplication *selfApp = [NSRunningApplication currentApplication];
@@ -39,6 +48,24 @@ static void sg_force_activate(void) {
 static void sg_post_action(int32_t action) {
     if (g_ui_host != 0u) {
         (void)blood_ui_post_event(g_ui_host, 11u, 0u, (int64_t)action, 0);
+    }
+}
+
+int32_t sg_update_menu_state(int32_t has_image, int32_t can_prev, int32_t can_next) {
+    g_menu_has_image = has_image;
+    g_menu_can_prev = can_prev;
+    g_menu_can_next = can_next;
+    return 0;
+}
+
+int32_t sg_request_screen_recording(void) {
+    @autoreleasepool {
+        (void)CGRequestScreenCaptureAccess();
+        NSURL *url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"];
+        if (url != nil) {
+            [[NSWorkspace sharedWorkspace] openURL:url];
+        }
+        return 0;
     }
 }
 
@@ -89,6 +116,15 @@ void sg_activate_app(void) {
 - (void)menuAction:(id)sender;
 @end
 @implementation SgMenuTarget
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+    NSInteger tag = item.tag;
+    if (tag == 7) return g_menu_can_prev != 0;
+    if (tag == 8) return g_menu_can_next != 0;
+    if (tag == 12 || tag == 13 || tag == 14 || tag == 15 || tag == 16 || tag == 19) {
+        return g_menu_has_image != 0;
+    }
+    return YES;
+}
 - (void)menuAction:(id)sender {
     NSInteger tag = [(NSMenuItem *)sender tag];
     if (tag == 10) {
@@ -167,6 +203,71 @@ static void sg_localize_system_menus(void) {
     }
 }
 
+static void sg_add_capture_actions(NSMenu *menu) {
+    sg_menu_item(menu, @"フルスクリーン撮影", 1, nil, 0);
+    sg_menu_item(menu, @"範囲を撮影…", 2, nil, 0);
+    sg_menu_item(menu, @"ウインドウを撮影…", 3, nil, 0);
+    sg_menu_item(menu, @"スクロール撮影…", 4, nil, 0);
+    sg_menu_item(menu, @"遅延撮影", 5, nil, 0);
+    sg_menu_item(menu, @"前回の範囲を再撮影", 6, nil, 0);
+    sg_menu_item(menu, @"追加撮影", 18, nil, 0);
+    [menu addItem:[NSMenuItem separatorItem]];
+    sg_menu_item(menu, @"前の撮影", 7, nil, 0);
+    sg_menu_item(menu, @"次の撮影", 8, nil, 0);
+    [menu addItem:[NSMenuItem separatorItem]];
+    sg_menu_item(menu, @"画像を開く…", 11, nil, 0);
+    sg_menu_item(menu, @"クリップボードから読み込む", 17, nil, 0);
+    sg_menu_item(menu, @"保存", 12, nil, 0);
+    sg_menu_item(menu, @"名前を付けて保存…", 13, nil, 0);
+    sg_menu_item(menu, @"画像をコピー", 14, nil, 0);
+    sg_menu_item(menu, @"画像をピン留め", 15, nil, 0);
+    sg_menu_item(menu, @"OCR / QR 読み取り", 16, nil, 0);
+    sg_menu_item(menu, @"背景を透明化", 19, nil, 0);
+    [menu addItem:[NSMenuItem separatorItem]];
+    sg_menu_item(menu, @"設定…", 9, nil, 0);
+    sg_menu_item(menu, @"画面収録の権限を確認…", 20, nil, 0);
+}
+
+@interface SgAppDelegate : NSObject <NSApplicationDelegate>
+@property (nonatomic, strong) id inner;
+- (NSMenu *)applicationDockMenu:(NSApplication *)sender;
+@end
+@implementation SgAppDelegate
+- (BOOL)respondsToSelector:(SEL)sel {
+    if (sel == @selector(applicationDockMenu:)) return YES;
+    return [super respondsToSelector:sel] || [self.inner respondsToSelector:sel];
+}
+- (id)forwardingTargetForSelector:(SEL)sel {
+    if ([self.inner respondsToSelector:sel]) return self.inner;
+    return [super forwardingTargetForSelector:sel];
+}
+- (NSMenu *)applicationDockMenu:(NSApplication *)sender {
+    (void)sender;
+    return g_dock_menu;
+}
+@end
+
+static void sg_install_capture_menu(void) {
+    if (g_capture_menu_installed) return;
+    NSMenu *bar = [NSApp mainMenu];
+    if (bar == nil) return;
+    NSMenu *cap = [[NSMenu alloc] initWithTitle:@"撮影"];
+    sg_add_capture_actions(cap);
+    NSMenuItem *top = [[NSMenuItem alloc] initWithTitle:@"撮影" action:nil keyEquivalent:@""];
+    top.submenu = cap;
+    NSInteger insert_at = bar.numberOfItems;
+    for (NSInteger i = 0; i < bar.numberOfItems; i++) {
+        NSMenuItem *it = [bar itemAtIndex:i];
+        NSString *t = it.submenu.title != nil ? it.submenu.title : it.title;
+        if (t != nil && ([t isEqualToString:@"表示"] || [t isEqualToString:@"View"])) {
+            insert_at = i;
+            break;
+        }
+    }
+    [bar insertItem:top atIndex:insert_at];
+    g_capture_menu_installed = 1;
+}
+
 int32_t sg_install_app(void) {
     @autoreleasepool {
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
@@ -190,6 +291,7 @@ int32_t sg_install_app(void) {
             sg_menu_item(g_status_menu, @"スクロール撮影…", 4, nil, 0);
             sg_menu_item(g_status_menu, @"遅延撮影", 5, nil, 0);
             sg_menu_item(g_status_menu, @"前回の範囲を再撮影", 6, nil, 0);
+            sg_menu_item(g_status_menu, @"追加撮影", 18, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
             sg_menu_item(g_status_menu, @"前の撮影", 7, nil, 0);
             sg_menu_item(g_status_menu, @"次の撮影", 8, nil, 0);
@@ -201,11 +303,21 @@ int32_t sg_install_app(void) {
             sg_menu_item(g_status_menu, @"画像をコピー", 14, @"c", NSEventModifierFlagCommand);
             sg_menu_item(g_status_menu, @"画像をピン留め", 15, nil, 0);
             sg_menu_item(g_status_menu, @"OCR / QR 読み取り", 16, nil, 0);
+            sg_menu_item(g_status_menu, @"背景を透明化", 19, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
             sg_menu_item(g_status_menu, @"設定…", 9, @",", NSEventModifierFlagCommand);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
             sg_menu_item(g_status_menu, @"Sanguine を終了", 10, @"q", NSEventModifierFlagCommand);
             g_status_item.menu = g_status_menu;
+            sg_install_capture_menu();
+            g_dock_menu = [[NSMenu alloc] initWithTitle:@"Sanguine"];
+            sg_add_capture_actions(g_dock_menu);
+            id currentDelegate = NSApp.delegate;
+            if (![currentDelegate isKindOfClass:[SgAppDelegate class]]) {
+                g_app_delegate = [[SgAppDelegate alloc] init];
+                ((SgAppDelegate *)g_app_delegate).inner = currentDelegate;
+                [NSApp setDelegate:g_app_delegate];
+            }
         }
         if (g_url_handler == nil) {
             g_url_handler = [[SgUrlHandler alloc] init];
@@ -382,7 +494,12 @@ int64_t sg_open_panel(uint8_t *out, size_t out_len) {
         panel.canChooseFiles = YES;
         panel.canChooseDirectories = NO;
         panel.allowsMultipleSelection = NO;
-        panel.allowedContentTypes = @[UTTypeImage];
+        NSMutableArray<UTType *> *types = [NSMutableArray array];
+        for (NSString *ext in @[@"png", @"jpg", @"jpeg", @"webp", @"gif", @"bmp", @"qoi", @"ppm"]) {
+            UTType *t = [UTType typeWithFilenameExtension:ext];
+            if (t != nil && ![types containsObject:t]) [types addObject:t];
+        }
+        panel.allowedContentTypes = types;
         NSModalResponse r = [panel runModal];
         if (r != NSModalResponseOK || panel.URL == nil) return 0;
         return sg_copy_text_out(panel.URL.path, out, out_len);
@@ -463,8 +580,19 @@ int32_t sg_scroll_prepare_px(double px, double py, double img_w, double img_h) {
             if (app != nil) {
                 [app activateWithOptions:NSApplicationActivateAllWindows | NSApplicationActivateIgnoringOtherApps];
             }
+            AXUIElementRef ax = AXUIElementCreateApplication(pid);
+            if (ax != NULL) {
+                AXUIElementSetAttributeValue(ax, kAXFrontmostAttribute, kCFBooleanTrue);
+                CFRelease(ax);
+            }
         }
         [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.22]];
+        CGEventRef mv = CGEventCreateMouseEvent(NULL, kCGEventMouseMoved, p, kCGMouseButtonLeft);
+        if (mv != NULL) {
+            CGEventPost(kCGHIDEventTap, mv);
+            CFRelease(mv);
+        }
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.06]];
         fprintf(stderr, "sanguine[gui]: scroll_prepare target_pid=%d cursor=%.0f,%.0f\n", (int)pid, p.x, p.y);
         return pid > 0 ? 0 : 1;
     }
@@ -472,8 +600,15 @@ int32_t sg_scroll_prepare_px(double px, double py, double img_w, double img_h) {
 
 int32_t sg_scroll_by_pixels(int32_t pixels) {
     if (pixels == 0) return 1;
-    CGEventRef ev = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 1, -(int32_t)pixels);
+    CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+    CGEventRef ev = CGEventCreateScrollWheelEvent(src, kCGScrollEventUnitPixel, 1, -(int32_t)pixels);
+    if (src != NULL) CFRelease(src);
     if (ev == NULL) return 1;
+    CGEventRef here = CGEventCreate(NULL);
+    if (here != NULL) {
+        CGEventSetLocation(ev, CGEventGetLocation(here));
+        CFRelease(here);
+    }
     CGEventPost(kCGHIDEventTap, ev);
     CFRelease(ev);
     return 0;

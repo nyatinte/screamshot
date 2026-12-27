@@ -1,0 +1,25 @@
+namespace sanguine.gui
+
+test "property applicability rejects no-op kinds" {
+    assert op_accepts_color(.Rect)
+    assert op_accepts_color(.Spotlight)
+    assert !op_accepts_color(.Blur)
+    assert !op_accepts_color(.Pixelate)
+    assert op_accepts_width(.Rect)
+    assert op_accepts_width(.Ruler)
+    assert !op_accepts_width(.Text)
+    assert !op_accepts_width(.Highlight)
+    assert !op_accepts_width(.Spotlight)
+    assert !op_accepts_width(.Blur)
+    assert op_accepts_opacity(.Highlight)
+    assert op_accepts_opacity(.Spotlight)
+    assert !op_accepts_opacity(.Blur)
+    assert !op_accepts_opacity(.Pixelate)
+    assert op_accepts_font(.Text)
+    assert op_accepts_font(.Ruler)
+    assert !op_accepts_font(.Rect)
+    assert op_accepts_fill(.Rect)
+    assert op_accepts_fill(.Ellipse)
+    assert !op_accepts_fill(.Line)
+    assert !op_accepts_fill(.Highlight)
+}

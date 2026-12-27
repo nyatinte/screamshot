@@ -58,6 +58,8 @@ pub extern service SanguineOs {
     fn scroll_by_pixels(pixels: i32) -> i32 = "sg_scroll_by_pixels"
     fn clipboard_set_text(text: [u8]) -> i32 = "sg_clipboard_set_text"
     fn set_worker_keep_hidden(keep: i32) -> i32 = "sg_set_worker_keep_hidden"
+    fn update_menu_state(has_image: i32, can_prev: i32, can_next: i32) -> i32 = "sg_update_menu_state"
+    fn request_screen_recording() -> i32 = "sg_request_screen_recording"
 }
 
 /// Captures the main display via ScreenCaptureKit. The helper returns a copy-sized

@@ -18,7 +18,7 @@ let keyCodes: [String: CGKeyCode] = [
     "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, "return": 36,
     "space": 49, "escape": 53, "tab": 48, "delete": 51, "left": 123, "right": 124,
     "down": 125, "up": 126, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22,
-    "=": 24, "-": 27, "0": 29,
+    "=": 24, "-": 27, "0": 29, ",": 43, ".": 47, "/": 44,
 ]
 
 func flags(_ mods: String?) -> CGEventFlags {

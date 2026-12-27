@@ -177,13 +177,37 @@ def test_fixture_lines(text: str) -> set[int]:
             skip.add(idx)
     return skip
 
+def test_helper_lines(text: str, masked: str) -> set[int]:
+    """Top-level `priv fn test_*` / `priv fn expect_*` fixture helpers. They only feed
+    tests, so mutating them measures test-fixture changes, not product behaviour."""
+    skip: set[int] = set()
+    in_helper = False
+    depth = 0
+    for idx, (orig, mask) in enumerate(zip(text.splitlines(), masked.splitlines()), 1):
+        if not in_helper:
+            if re.match(r'^priv\s+fn\s+(?:test_|expect_)', orig):
+                in_helper = True
+                depth = 0
+                skip.add(idx)
+                depth += mask.count("{") - mask.count("}")
+                if depth <= 0 and "{" in mask:
+                    in_helper = False
+                continue
+        if in_helper:
+            skip.add(idx)
+            depth += mask.count("{") - mask.count("}")
+            if depth <= 0:
+                in_helper = False
+    return skip
+
+
 def discover_sites() -> list[dict]:
     records: list[dict] = []
     for name in targets():
         path = ROOT / name
         text = path.read_text(encoding="utf-8")
         masked = mask_non_code(text)
-        skip_lines = test_block_lines(text, masked) | test_fixture_lines(text)
+        skip_lines = test_block_lines(text, masked) | test_fixture_lines(text) | test_helper_lines(text, masked)
         line_no = 1
         line_start = 0
         for idx, ch in enumerate(text):

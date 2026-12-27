@@ -49,25 +49,51 @@ fn cycle_u32(v: u32, vals: [u32; 6], n: u64, up: bool) -> u32 {
     let i: u64 = 0u64
     while i < n {
         if vals[i] == v {
-            if up { return vals[min_u64(i + 1u64, n - 1u64)] }
-            return vals[if i == 0u64 { 0u64 } else { i - 1u64 }]
+            if up { return vals[(i + 1u64) % n] }
+            return vals[if i == 0u64 { n - 1u64 } else { i - 1u64 }]
         }
         i += 1u64
     }
-    vals[0u64]
+    if up {
+        let j: u64 = 0u64
+        while j < n {
+            if vals[j] > v { return vals[j] }
+            j += 1u64
+        }
+        return vals[0u64]
+    }
+    let j: u64 = n
+    while j > 0u64 {
+        j -= 1u64
+        if vals[j] < v { return vals[j] }
+    }
+    vals[n - 1u64]
 }
 
 
 fn cycle_f64s(v: f64, vals: [f64; 6], n: u64, up: bool) -> f64 {
     let i: u64 = 0u64
     while i < n {
-        if (vals[i] - v).abs() < 0.02f64 {
-            if up { return vals[min_u64(i + 1u64, n - 1u64)] }
-            return vals[if i == 0u64 { 0u64 } else { i - 1u64 }]
+        if (vals[i] - v).abs() < 0.005f64 {
+            if up { return vals[(i + 1u64) % n] }
+            return vals[if i == 0u64 { n - 1u64 } else { i - 1u64 }]
         }
         i += 1u64
     }
-    vals[0u64]
+    if up {
+        let j: u64 = 0u64
+        while j < n {
+            if vals[j] > v + 0.005f64 { return vals[j] }
+            j += 1u64
+        }
+        return vals[0u64]
+    }
+    let j: u64 = n
+    while j > 0u64 {
+        j -= 1u64
+        if vals[j] < v - 0.005f64 { return vals[j] }
+    }
+    vals[n - 1u64]
 }
 
 
@@ -103,24 +129,24 @@ fn cycle_pref(mut s: GuiState, field: u8) {
 }
 
 
-fn apply_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, sanguine.SanguineOs } {
+fn apply_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, sanguine.SanguineOs } {
     if sanguine.settings.save_config(s.cfg) {
         s.cfg_dirty = false
-        register_hotkeys(s)
-        s.status = "設定を ${s.cfg_path} に保存しました（ホットキーを再登録済み）。"
+        let hotkeys_ok = register_hotkeys(s)
+        s.status = if hotkeys_ok { "設定を ${s.cfg_path} に保存しました（ホットキーを再登録済み）。" } else { "設定を ${s.cfg_path} に保存しましたが、一部のグローバルホットキーを登録できませんでした（他アプリと競合している可能性があります）。" }
     } else {
         s.status = "設定ファイル ${s.cfg_path} に書き込めませんでした。"
     }
 }
 
 
-fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, sanguine.SanguineOs } {
+fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, sanguine.SanguineOs } {
     match sanguine.settings.try_load_config() {
         .Ok(c) => {
             s.cfg = c
             s.cfg_dirty = false
-            register_hotkeys(s)
-            s.status = "${s.cfg_path} から設定を再読み込みしました。"
+            let hotkeys_ok = register_hotkeys(s)
+            s.status = if hotkeys_ok { "${s.cfg_path} から設定を再読み込みしました。" } else { "${s.cfg_path} から設定を再読み込みしましたが、一部のグローバルホットキーを登録できませんでした。" }
         },
         .Err(e) => {
             s.status = "再読み込みに失敗しました: ${sanguine.settings.ConfigError.describe(e)}"

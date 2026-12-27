@@ -121,6 +121,10 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
         }
         return false
     }
+    if n.to_u64() > buf.len() {
+        s.status = "名前を付けて保存に失敗しました: パスが長すぎます。"
+        return false
+    }
     let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch {
         _ => {
             s.status = "名前を付けて保存に失敗しました: パスが不正です。"

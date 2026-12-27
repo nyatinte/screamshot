@@ -29,32 +29,68 @@ fn action_help(action: i64) -> (str, str, str, str) {
 }
 
 
+fn log_tool(s: GuiState) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("sanguine[gui]: tool ok=1 name=${tool_name(s.tool)} key=${tool_shortcut(s.tool)} index=${tool_index(s.tool)}")
+}
+
+
+fn log_transform(s: GuiState, op: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("sanguine[gui]: transform ok=1 op=${op} width=${s.base.w} height=${s.base.h}")
+}
+
+
+fn log_style(s: GuiState) needs { std.sys.Stdio } {
+    match selected_index(s) {
+        .Some(idx) => {
+            if idx < s.ops.len() {
+                std.sys.Stdio.eprintln("sanguine[gui]: style ok=1 selected=${idx} color=${s.ops[idx].color} width=${s.ops[idx].width} opacity=${s.ops[idx].opacity} font=${s.ops[idx].font_size} fill_len=${s.ops[idx].fill.len()}")
+            }
+        },
+        .None => {
+            std.sys.Stdio.eprintln("sanguine[gui]: style ok=1 selected=-1 color=${s.cfg.annotation.color} width=${s.cfg.annotation.width} opacity=${s.cfg.annotation.opacity} font=${s.cfg.annotation.font_size} fill=${s.cfg.annotation.fill}")
+        },
+    }
+}
+
+
+fn log_backdrop(s: GuiState) needs { std.sys.Stdio } {
+    let mode = if s.backdrop.mode is .Gradient { "gradient" } else { "solid" }
+    std.sys.Stdio.eprintln("sanguine[gui]: backdrop ok=1 enabled=${s.backdrop.enabled} mode=${mode} margin=${s.backdrop.margin} radius=${s.backdrop.radius} shadow=${s.backdrop.shadow}")
+}
+
+
 fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     match move msg {
         .Capture => {
-            do_fullscreen(mut s, 0u32, "フルスクリーン撮影")
-            apply_after_capture(mut s)
+            if do_fullscreen(mut s, 0u32, "フルスクリーン撮影") {
+                apply_after_capture(mut s)
+            }
         },
         .Area => {
-            do_selection_capture(mut s, 0i32, "範囲撮影")
-            apply_after_capture(mut s)
+            if do_selection_capture(mut s, 0i32, "範囲撮影") {
+                apply_after_capture(mut s)
+            }
         },
         .Window => {
-            do_selection_capture(mut s, 1i32, "ウィンドウ撮影")
-            apply_after_capture(mut s)
+            if do_selection_capture(mut s, 1i32, "ウィンドウ撮影") {
+                apply_after_capture(mut s)
+            }
         },
         .Scroll => {
-            do_scroll_capture(mut s)
-            apply_after_capture(mut s)
+            if do_scroll_capture(mut s) {
+                apply_after_capture(mut s)
+            }
         },
         .Delayed => {
             let d = s.cfg.general.delay_seconds
-            do_fullscreen(mut s, d, "遅延撮影")
-            apply_after_capture(mut s)
+            if do_fullscreen(mut s, d, "遅延撮影") {
+                apply_after_capture(mut s)
+            }
         },
         .Repeat => {
-            do_repeat(mut s)
-            apply_after_capture(mut s)
+            if do_repeat(mut s) {
+                apply_after_capture(mut s)
+            }
         },
         .Save => { let _ = save_default(mut s) },
         .SaveAs => { let _ = save_as(mut s) },
@@ -65,19 +101,48 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .CycleFormat => cycle_save_format(mut s),
         .LoadClipboard => open_editor_for_clipboard(mut s),
         .Noop => (),
-        .Open => do_open(mut s),
+        .Open => {
+            let _ = do_open(mut s)
+        },
+        .RequestPermission => {
+            let _ = sanguine.SanguineOs.request_screen_recording()
+            s.status = "システム設定の「画面収録」を開きました。Sanguine を許可してから再起動してください。"
+            std.sys.Stdio.eprintln("sanguine[gui]: permission open=1")
+        },
         .Undo => undo(mut s),
         .Redo => redo(mut s),
         .Delete => delete_selected(mut s),
         .Front => bring_front(mut s),
         .Duplicate => duplicate_selected(mut s),
-        .RotateCw => rotate_canvas(mut s, true),
-        .RotateCcw => rotate_canvas(mut s, false),
-        .ResizeHalf => resize_canvas(mut s, 0.5f64),
-        .ResizeDouble => resize_canvas(mut s, 2.0f64),
-        .AddCapture => do_add_capture(mut s),
-        .PrevCapture => prev_history(mut s),
-        .NextCapture => next_history(mut s),
+        .RotateCw => {
+            rotate_canvas(mut s, true)
+            log_transform(s, "rotate_cw")
+        },
+        .RotateCcw => {
+            rotate_canvas(mut s, false)
+            log_transform(s, "rotate_ccw")
+        },
+        .ResizeHalf => {
+            resize_canvas(mut s, 0.5f64)
+            log_transform(s, "resize_half")
+        },
+        .ResizeDouble => {
+            resize_canvas(mut s, 2.0f64)
+            log_transform(s, "resize_double")
+        },
+        .AddCapture => {
+            if do_add_capture(mut s) {
+                apply_after_capture(mut s)
+            }
+        },
+        .PrevCapture => {
+            prev_history(mut s)
+            std.sys.Stdio.eprintln("sanguine[gui]: history prev ok=1 index=${s.hist_index} count=${s.history.len()} width=${s.base.w} height=${s.base.h}")
+        },
+        .NextCapture => {
+            next_history(mut s)
+            std.sys.Stdio.eprintln("sanguine[gui]: history next ok=1 index=${s.hist_index} count=${s.history.len()} width=${s.base.w} height=${s.base.h}")
+        },
         .ToggleSettings => {
             s.screen = 1u8
             s.prefs_tab = 0u8
@@ -85,11 +150,13 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             sanguine.SanguineOs.resize_window(700u32, 680u32)
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
+            std.sys.Stdio.eprintln("sanguine[gui]: settings open=1")
         },
         .CloseSettings => {
             s.screen = 0u8
             sanguine.SanguineOs.resize_window(1400u32, 900u32)
             s.status = "エディタに戻りました。"
+            std.sys.Stdio.eprintln("sanguine[gui]: settings open=0")
         },
         .SetPrefsTab { tab } => {
             if tab <= 3u8 {
@@ -101,7 +168,10 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .PrefCycle { field } => cycle_pref(mut s, field),
         .ApplyPrefs => apply_prefs(mut s),
         .ReloadPrefs => reload_prefs(mut s),
-        .Tool { tool } => select_tool(mut s, tool),
+        .Tool { tool } => {
+            select_tool(mut s, tool)
+            log_tool(s)
+        },
         .HoverTool { tool } => {
             s.hover_action = -1i64
             s.hover_tool = tool_index(tool)
@@ -123,24 +193,73 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .ShortcutTool { tool } => {
             if s.screen == 0u8 {
                 select_tool(mut s, tool)
+                log_tool(s)
             }
         },
-        .ColorCycle => mutate_selected_or_default(mut s, 0u8, true, 0.0f64),
-        .SetColor { color } => set_annotation_color(mut s, color),
-        .WidthDown => mutate_selected_or_default(mut s, 1u8, false, 0.0f64),
-        .WidthUp => mutate_selected_or_default(mut s, 1u8, true, 0.0f64),
-        .FillToggle => toggle_fill(mut s),
-        .OpacityDown => mutate_selected_or_default(mut s, 2u8, false, 0.0f64),
-        .OpacityUp => mutate_selected_or_default(mut s, 2u8, true, 0.0f64),
-        .SizeDown => mutate_selected_or_default(mut s, 3u8, false, 0.0f64),
-        .SizeUp => mutate_selected_or_default(mut s, 3u8, true, 0.0f64),
-        .BgToggle => backdrop_toggle(mut s),
-        .BgMode => backdrop_mode(mut s),
-        .MarginDown => backdrop_margin(mut s, false),
-        .MarginUp => backdrop_margin(mut s, true),
-        .RadiusDown => backdrop_radius(mut s, false),
-        .RadiusUp => backdrop_radius(mut s, true),
-        .ShadowToggle => backdrop_shadow(mut s),
+        .ColorCycle => {
+            mutate_selected_or_default(mut s, 0u8, true, 0.0f64)
+            log_style(s)
+        },
+        .SetColor { color } => {
+            set_annotation_color(mut s, color)
+            log_style(s)
+        },
+        .WidthDown => {
+            mutate_selected_or_default(mut s, 1u8, false, 0.0f64)
+            log_style(s)
+        },
+        .WidthUp => {
+            mutate_selected_or_default(mut s, 1u8, true, 0.0f64)
+            log_style(s)
+        },
+        .FillToggle => {
+            toggle_fill(mut s)
+            log_style(s)
+        },
+        .OpacityDown => {
+            mutate_selected_or_default(mut s, 2u8, false, 0.0f64)
+            log_style(s)
+        },
+        .OpacityUp => {
+            mutate_selected_or_default(mut s, 2u8, true, 0.0f64)
+            log_style(s)
+        },
+        .SizeDown => {
+            mutate_selected_or_default(mut s, 3u8, false, 0.0f64)
+            log_style(s)
+        },
+        .SizeUp => {
+            mutate_selected_or_default(mut s, 3u8, true, 0.0f64)
+            log_style(s)
+        },
+        .BgToggle => {
+            backdrop_toggle(mut s)
+            log_backdrop(s)
+        },
+        .BgMode => {
+            backdrop_mode(mut s)
+            log_backdrop(s)
+        },
+        .MarginDown => {
+            backdrop_margin(mut s, false)
+            log_backdrop(s)
+        },
+        .MarginUp => {
+            backdrop_margin(mut s, true)
+            log_backdrop(s)
+        },
+        .RadiusDown => {
+            backdrop_radius(mut s, false)
+            log_backdrop(s)
+        },
+        .RadiusUp => {
+            backdrop_radius(mut s, true)
+            log_backdrop(s)
+        },
+        .ShadowToggle => {
+            backdrop_shadow(mut s)
+            log_backdrop(s)
+        },
         .ZoomIn => {
             zoom_in(mut s)
             log_zoom(s)
@@ -162,10 +281,15 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             if s.editing_text {
                 append_char(mut s, text)
             } else if text.len() == 1u64 {
-                let _ = tool_shortcut_from_char(mut s, text.byte(0u64).to_u32())
+                let changed = tool_shortcut_from_char(mut s, text.byte(0u64).to_u32())
+                if changed { log_tool(s) }
             }
         },
-        .KeyInput { key, shift, opt, ctrl } => key_event(mut s, key, shift),
+        .KeyInput { key, shift, opt, ctrl } => {
+            let before = tool_index(s.tool)
+            key_event(mut s, key, shift)
+            if tool_index(s.tool) != before { log_tool(s) }
+        },
         .Url => handle_url(mut s),
     }
 }

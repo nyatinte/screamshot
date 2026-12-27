@@ -2,6 +2,7 @@ namespace sanguine.gui
 
 fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     let old = s.preview_id
+    sync_menu_state(s)
     if !s.has_base {
         if !old.is_none() {
             let _ = ui.WindowHost.release_image(s.host, old.raw.to_u64())

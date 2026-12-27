@@ -35,21 +35,32 @@ fn carbon_mods(h: sanguine.settings.Hotkey) -> u32 {
 }
 
 
-fn reg_hotkey(slot: i32, text: str) needs { sanguine.SanguineOs } {
+fn reg_hotkey(slot: i32, text: str) -> bool needs { sanguine.SanguineOs, std.sys.Stdio } {
     match sanguine.settings.parse_hotkey(text) {
         .Some(h) => {
-            let _ = sanguine.SanguineOs.register_hotkey(slot, h.key_code, carbon_mods(h))
+            let rc = sanguine.SanguineOs.register_hotkey(slot, h.key_code, carbon_mods(h))
+            if rc == 0i32 {
+                std.sys.Stdio.eprintln("sanguine[gui]: hotkey ok=1 slot=${slot} key=${text}")
+                true
+            } else {
+                std.sys.Stdio.eprintln("sanguine[gui]: hotkey ok=0 slot=${slot} key=${text} rc=${rc}")
+                false
+            }
         },
-        .None => (),
+        .None => {
+            std.sys.Stdio.eprintln("sanguine[gui]: hotkey ok=0 slot=${slot} key=${text} reason=parse")
+            false
+        },
     }
 }
 
 
-fn register_hotkeys(s: GuiState) needs { sanguine.SanguineOs } {
-    reg_hotkey(1i32, s.cfg.hotkeys.fullscreen)
-    reg_hotkey(2i32, s.cfg.hotkeys.area)
-    reg_hotkey(3i32, s.cfg.hotkeys.window)
-    reg_hotkey(4i32, s.cfg.hotkeys.scroll)
+fn register_hotkeys(s: GuiState) -> bool needs { sanguine.SanguineOs, std.sys.Stdio } {
+    let a = reg_hotkey(1i32, s.cfg.hotkeys.fullscreen)
+    let b = reg_hotkey(2i32, s.cfg.hotkeys.area)
+    let c = reg_hotkey(3i32, s.cfg.hotkeys.window)
+    let d = reg_hotkey(4i32, s.cfg.hotkeys.scroll)
+    a && b && c && d
 }
 
 

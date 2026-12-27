@@ -85,8 +85,9 @@ fn delete_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
 
 
 fn bring_front(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    let idx = match selected_index(s) { .Some(i) => i, .None => { s.status = "選択されていません。"; return } }
     if idx + 1u64 >= s.ops.len() {
+        s.status = "この注釈はすでに最前面です。"
         return
     }
     begin_undo(mut s)
@@ -100,7 +101,7 @@ fn bring_front(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
 
 
 fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    let idx = match selected_index(s) { .Some(i) => i, .None => { s.status = "選択されていません。"; return } }
     begin_undo(mut s)
     let op = sanguine.translate(s.ops[idx].clone(), 16.0f64, 16.0f64)
     s.ops.push(op)
@@ -110,7 +111,7 @@ fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineO
 }
 
 
-fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
     if !s.has_base {
         return
     }
@@ -131,12 +132,18 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.undo_stack.pop() catch { _ => return }
             s.selected = -1i64
         } else if s.drag_kind == 2u8 || s.drag_kind == 3u8 {
-            s.ops = s.drag_undo_ops.clone()
-            s.undo_stack.pop() catch { _ => return }
+            if s.drag_undo_started {
+                s.ops = s.drag_undo_ops.clone()
+                if s.undo_stack.len() > 0u64 {
+                    s.undo_stack = s.undo_stack.slice(0u64, s.undo_stack.len() - 1u64)
+                }
+            }
+            s.drag_undo_started = false
         }
         s.drag_kind = 0u8
         s.status = "ドラッグをキャンセルしました。"
         refresh(mut s)
+        std.sys.Stdio.eprintln("sanguine[gui]: pointer ok=1 action=cancel")
         return
     }
     let (ox, oy) = to_output(s, x, y)
@@ -163,10 +170,11 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 let hx = s.margin.to_f64() + b.0 + b.2
                 let hy = s.margin.to_f64() + b.1 + b.3
                 if (ox - hx).abs() <= 22.0f64 && (oy - hy).abs() <= 22.0f64 {
-                    begin_undo(mut s)
                     s.drag_kind = 3u8
                     s.drag_index = idx
                     s.drag_start_op = s.ops[idx].clone()
+                    s.drag_undo_ops = s.ops.clone()
+                    s.drag_undo_started = false
                     s.drag_start_x = bx
                     s.drag_start_y = by
                     s.editing_text = false
@@ -178,22 +186,25 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             let hit = hit_test(s, bx, by)
             if hit >= 0i64 {
                 let idx = hit.to_u64()
-                begin_undo(mut s)
                 s.selected = hit
                 s.drag_kind = 2u8
                 s.drag_index = idx
                 s.drag_start_op = s.ops[idx].clone()
+                s.drag_undo_ops = s.ops.clone()
+                s.drag_undo_started = false
                 s.drag_start_x = bx
                 s.drag_start_y = by
                 s.editing_text = false
                 refresh(mut s)
                 s.status = "${tool_name(s.tool)}注釈を選択しました（ドラッグで移動、右下ハンドルでリサイズ）。"
+                std.sys.Stdio.eprintln("sanguine[gui]: select ok=1 index=${hit}")
             } else {
                 s.selected = -1i64
                 s.editing_text = false
                 s.drag_kind = 0u8
                 refresh(mut s)
                 s.status = "ツール: 選択。"
+                std.sys.Stdio.eprintln("sanguine[gui]: select ok=1 index=-1")
             }
             return
         }
@@ -315,6 +326,11 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             if idx >= s.ops.len() { return }
             let dx = bx - s.drag_start_x
             let dy = by - s.drag_start_y
+            if !s.drag_undo_started {
+                if dx.abs() + dy.abs() < 0.5f64 { return }
+                begin_undo(mut s)
+                s.drag_undo_started = true
+            }
             s.ops[idx] = sanguine.translate(s.drag_start_op.clone(), dx, dy)
             refresh(mut s)
             s.status = "注釈を ${dx.round().to_i64()}, ${dy.round().to_i64()} px 移動しました。"
@@ -326,6 +342,11 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             let b = sanguine.bounds(s.drag_start_op.clone())
             let nw = (bx - b.0).max(4.0f64)
             let nh = (by - b.1).max(4.0f64)
+            if !s.drag_undo_started {
+                if (nw - b.2).abs() + (nh - b.3).abs() < 0.5f64 { return }
+                begin_undo(mut s)
+                s.drag_undo_started = true
+            }
             s.ops[idx] = sanguine.resize_op(s.drag_start_op.clone(), b.0, b.1, b.2, b.3, b.0, b.1, nw, nh)
             refresh(mut s)
             s.status = "注釈を ${nw.round().to_u64()} × ${nh.round().to_u64()} px にリサイズしました。"
@@ -337,6 +358,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         if s.drag_kind == 5u8 {
             s.drag_kind = 0u8
             s.status = "パンしました。"
+            std.sys.Stdio.eprintln("sanguine[gui]: pointer ok=1 action=pan x=${s.pan_x.round().to_i64()} y=${s.pan_y.round().to_i64()}")
             return
         }
         if s.drag_kind == 1u8 {
@@ -354,6 +376,9 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                     s.ops.remove(idx) catch { _ => return }
                     s.undo_stack.pop() catch { _ => return }
                     s.selected = -1i64
+                    std.sys.Stdio.eprintln("sanguine[gui]: draw ok=0 reason=too_small")
+                } else {
+                    std.sys.Stdio.eprintln("sanguine[gui]: draw ok=1 kind=${tool_name(s.tool)} index=${idx}")
                 }
                 refresh(mut s)
             }
@@ -377,21 +402,39 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 s.crop_pending = true
                 refresh(mut s)
                 s.status = "切り抜き: ${w.round().to_u64()} × ${h.round().to_u64()} px — Enter で適用、Esc でキャンセル。"
+                std.sys.Stdio.eprintln("sanguine[gui]: crop_select ok=1 x=${x0.round().to_i64()} y=${y0.round().to_i64()} w=${w.round().to_u64()} h=${h.round().to_u64()}")
             } else {
                 s.crop_pending = false
                 refresh(mut s)
                 s.status = "切り抜きをキャンセルしました: もっと大きな範囲をドラッグしてください。"
+                std.sys.Stdio.eprintln("sanguine[gui]: crop_select ok=0 reason=too_small")
             }
             return
         }
         if s.drag_kind == 2u8 {
+            let moved = s.drag_undo_started
+            let idx = s.drag_index
             s.drag_kind = 0u8
-            s.status = "注釈を移動しました。"
+            s.drag_undo_started = false
+            s.status = if moved { "注釈を移動しました。" } else { "注釈を選択しました（ドラッグで移動、右下ハンドルでリサイズ）。" }
+            if moved && idx < s.ops.len() {
+                std.sys.Stdio.eprintln("sanguine[gui]: pointer ok=1 action=move index=${idx} x=${s.ops[idx].x.round().to_i64()} y=${s.ops[idx].y.round().to_i64()}")
+            } else {
+                std.sys.Stdio.eprintln("sanguine[gui]: pointer ok=1 action=select index=${idx}")
+            }
             return
         }
         if s.drag_kind == 3u8 {
+            let resized = s.drag_undo_started
+            let idx = s.drag_index
             s.drag_kind = 0u8
-            s.status = "注釈をリサイズしました。"
+            s.drag_undo_started = false
+            s.status = if resized { "注釈をリサイズしました。" } else { "注釈を選択しました（ドラッグで移動、右下ハンドルでリサイズ）。" }
+            if resized && idx < s.ops.len() {
+                std.sys.Stdio.eprintln("sanguine[gui]: pointer ok=1 action=resize index=${idx} w=${s.ops[idx].w.round().to_u64()} h=${s.ops[idx].h.round().to_u64()}")
+            } else {
+                std.sys.Stdio.eprintln("sanguine[gui]: pointer ok=1 action=select index=${idx}")
+            }
             return
         }
     }
@@ -400,7 +443,10 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
 
 fn log_zoom(s: GuiState) needs { std.sys.Stdio } {
     if s.has_base {
-        std.sys.Stdio.eprintln("sanguine[gui]: zoom ok=1 zoom=${(s.zoom * 100.0f64).round().to_u64()} view=${s.view_w.to_u64()}x${s.view_h.to_u64()} crop=${s.preview_x0},${s.preview_y0} scale=${s.preview_scale}")
+        let fit = sanguine.fit_scale(s.out_w, s.out_h)
+        let pct = (s.zoom * fit * 100.0f64).round().to_u64()
+        let rel = (s.zoom * 100.0f64).round().to_u64()
+        std.sys.Stdio.eprintln("sanguine[gui]: zoom ok=1 zoom_pct=${pct} zoom_rel=${rel} view=${s.view_w.to_u64()}x${s.view_h.to_u64()} crop=${s.preview_x0},${s.preview_y0} scale=${s.preview_scale}")
     }
 }
 
@@ -427,7 +473,10 @@ fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHos
         s.pan_y = py
     }
     refresh(mut s)
-    s.status = "ズーム: 全体表示の ${(s.zoom * 100.0f64).round().to_u64()}%。全体 = 画像全体、100% = 1:1。拡大時はパンツールで移動できます。"
+    let fit = sanguine.fit_scale(s.out_w, s.out_h)
+    let pct = (s.zoom * fit * 100.0f64).round().to_u64()
+    let fit_pct = (fit * 100.0f64).round().to_u64()
+    s.status = "ズーム: ${pct}%（全体表示 = ${fit_pct}%、100% = 1:1）。拡大時はパンツールで移動できます。"
 }
 
 

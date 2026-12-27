@@ -50,6 +50,7 @@ pub struct GuiState {
     pub drag_start_y: f64 = 0.0
     pub drag_start_op: sanguine.AnnOp = sanguine.AnnOp {}
     pub drag_undo_ops: Vec<sanguine.AnnOp> = []
+    pub drag_undo_started: bool = false
     pub drag_pan_x: f64 = 0.0f64
     pub drag_pan_y: f64 = 0.0f64
     pub history: Vec<HistEntry> = []

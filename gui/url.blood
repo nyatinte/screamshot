@@ -23,11 +23,12 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         .Ok(r) => r,
         .Err(e) => {
             s.status = "URL エラー: ${sanguine.url.UrlError.describe(e)}"
+            std.sys.Stdio.eprintln("sanguine[gui]: url ok=0 reason=parse")
             return
         },
     }
     let then = req.then.clone()
-    match req.action {
+    let performed = match req.action {
         .GrabFullscreen => do_fullscreen(mut s, 0u32, "URL フルスクリーン"),
         .GrabArea => do_selection_capture(mut s, 0i32, "URL 範囲"),
         .GrabWindow => do_selection_capture(mut s, 1i32, "URL ウィンドウ"),
@@ -39,7 +40,10 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         .GrabRepeat => do_repeat(mut s),
         .GrabAppend => do_add_capture(mut s),
         .Ocr => {
-            let _ = ocr_current(mut s)
+            let ok = ocr_current(mut s)
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            ok
         },
         .Show => {
             s.screen = 0u8
@@ -48,6 +52,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             s.status = "Sanguine の準備ができました。"
+            true
         },
         .Settings => {
             s.screen = 1u8
@@ -55,33 +60,23 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
             s.status = "URL から設定を開きました。"
+            true
         },
         .LoadClipboard => {
-            load_clipboard_image(mut s)
-            s.screen = 0u8
+            let loaded = load_clipboard_image(mut s)
+            if loaded {
+                s.tool = .Select
+            } else {
+                s.screen = 0u8
+                sanguine.SanguineOs.resize_window(1400u32, 900u32)
+                set_main_visible(true)
+                let _ = sanguine.SanguineOs.activate_app()
+            }
+            loaded
         },
     }
-    if req.action is .Ocr {
-        let _ = then
-        set_main_visible(true)
-        let _ = sanguine.SanguineOs.activate_app()
-        return
-    }
-    if req.action is .Settings {
-        let _ = then
-        s.screen = 1u8
-        s.prefs_tab = 0u8
-        sanguine.SanguineOs.resize_window(700u32, 680u32)
-        set_main_visible(true)
-        let _ = sanguine.SanguineOs.activate_app()
-        return
-    }
-    if req.action is .Show {
-        let _ = then
-        s.screen = 0u8
-        sanguine.SanguineOs.resize_window(1400u32, 900u32)
-        set_main_visible(true)
-        let _ = sanguine.SanguineOs.activate_app()
+    if !performed {
+        std.sys.Stdio.eprintln("sanguine[gui]: url ok=0")
         return
     }
     let edit_seen = false
@@ -96,6 +91,10 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         }
         i += 1u64
     }
+    if req.action is .Settings && n == 0u64 {
+        std.sys.Stdio.eprintln("sanguine[gui]: url ok=1 action=settings")
+        return
+    }
     if n == 0u64 || edit_seen {
         s.screen = 0u8
         sanguine.SanguineOs.resize_window(1400u32, 900u32)
@@ -104,6 +103,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
     } else {
         set_main_visible(false)
     }
+    std.sys.Stdio.eprintln("sanguine[gui]: url ok=1")
 }
 
 

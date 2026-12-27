@@ -114,26 +114,62 @@ CLIP_COUNT=${CLIP_COUNT:-0}
 "$PROBE" keyto "$PID" l cmd+shift
 wait_count 'sanguine\[gui\]: load_clipboard ok=1' $((CLIP_COUNT + 1)) 10 "$LOG" || fail "clipboard load shortcut produced no load_clipboard ok=1 log"
 CLIP_LINE=$(grep 'sanguine\[gui\]: load_clipboard ok=1' "$LOG" | tail -1)
-echo "$CLIP_LINE" | grep -q 'width=3420 height=2214' || fail "expected full-resolution clipboard image, got: $CLIP_LINE"
+echo "$CLIP_LINE" | grep -q "width=${EXPECT_W} height=${EXPECT_H}" || fail "expected full-resolution clipboard image ${EXPECT_W}x${EXPECT_H}, got: $CLIP_LINE"
 
 ZOOM_COUNT=$(grep -c 'sanguine\[gui\]: zoom ok=1' "$LOG" 2>/dev/null || true)
 ZOOM_COUNT=${ZOOM_COUNT:-0}
 "$PROBE" keyto "$PID" = cmd
 wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 1)) 5 "$LOG" || fail "zoom-in shortcut produced no log"
 ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
-echo "$ZOOM_LINE" | grep -q 'zoom=125 ' || fail "expected zoom=125 after Cmd+=, got: $ZOOM_LINE"
+echo "$ZOOM_LINE" | grep -q 'zoom_rel=125 ' || fail "expected zoom_rel=125 after Cmd+=, got: $ZOOM_LINE"
 "$PROBE" keyto "$PID" 0 cmd
 wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 2)) 5 "$LOG" || fail "fit shortcut produced no log"
 ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
-echo "$ZOOM_LINE" | grep -q 'zoom=100 ' || fail "expected zoom=100 after Cmd+0, got: $ZOOM_LINE"
+echo "$ZOOM_LINE" | grep -q 'zoom_rel=100 ' || fail "expected zoom_rel=100 after Cmd+0, got: $ZOOM_LINE"
 "$PROBE" keyto "$PID" 1 cmd
 wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 3)) 5 "$LOG" || fail "1:1 shortcut produced no log"
 ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
-echo "$ZOOM_LINE" | awk '{ for (i=1;i<=NF;i++) if ($i ~ /^zoom=/) { split($i,a,"="); exit !(a[2] >= 300) } }' || fail "expected zoom >= 300% after Cmd+1 (1:1), got: $ZOOM_LINE"
+echo "$ZOOM_LINE" | grep -q 'zoom_pct=100 ' || fail "expected zoom_pct=100 after Cmd+1 (1:1), got: $ZOOM_LINE"
 "$PROBE" keyto "$PID" 0 cmd
 wait_count 'sanguine\[gui\]: zoom ok=1' $((ZOOM_COUNT + 4)) 5 "$LOG" || fail "fit shortcut after 1:1 produced no log"
 ZOOM_LINE=$(grep 'sanguine\[gui\]: zoom ok=1' "$LOG" | tail -1)
-echo "$ZOOM_LINE" | grep -q 'zoom=100 ' || fail "expected zoom=100 after second Cmd+0, got: $ZOOM_LINE"
+echo "$ZOOM_LINE" | grep -q 'zoom_rel=100 ' || fail "expected zoom_rel=100 after second Cmd+0, got: $ZOOM_LINE"
+
+TOOL_LOG_COUNT=$(grep -c 'sanguine\[gui\]: tool ok=1' "$LOG" 2>/dev/null || true)
+TOOL_LOG_COUNT=${TOOL_LOG_COUNT:-0}
+for key in v p r e l a t h f s b m u i c; do
+  "$PROBE" keyto "$PID" "$key"
+  sleep 0.12
+done
+wait_count 'sanguine\[gui\]: tool ok=1' $((TOOL_LOG_COUNT + 15)) 8 "$LOG" || fail "tool shortcuts did not all trigger"
+TOOL_SEQ=$(grep 'sanguine\[gui\]: tool ok=1' "$LOG" | tail -15 | sed -E 's/.* key=([^ ]+).*/\1/' | tr '\n' ' ')
+[ "$TOOL_SEQ" = "V P R E L A T H F S B M U I C " ] || fail "unexpected tool shortcut sequence: $TOOL_SEQ"
+"$PROBE" keyto "$PID" v
+sleep 0.2
+
+"$PROBE" keyto "$PID" , cmd
+wait_for 'sanguine\[gui\]: settings open=1' 5 "$LOG" || fail "settings shortcut did not open Preferences"
+sleep 0.3
+CAP_SET_COUNT=$(grep -c 'sanguine\[gui\]: capture_fullscreen ok=1' "$LOG" 2>/dev/null || true)
+CAP_SET_COUNT=${CAP_SET_COUNT:-0}
+"$PROBE" keyto "$PID" r cmd
+wait_count 'sanguine\[gui\]: capture_fullscreen ok=1' $((CAP_SET_COUNT + 1)) 25 "$LOG" || fail "capture from Preferences did not finish"
+sleep 0.5
+"$PROBE" keyto "$PID" s cmd
+wait_for 'save ok=1' 10 "$LOG" || fail "save after capture from Preferences did not complete"
+SAVE_SET_LINE=$(grep 'save ok=1' "$LOG" | tail -1)
+SAVE_SET_PATH=$(echo "$SAVE_SET_LINE" | sed -E 's/.* path=([^ ]+) bytes=.*/\1/')
+[ -f "$SAVE_SET_PATH" ] || fail "save after capture from Preferences reported missing file: $SAVE_SET_PATH"
+python3 - "$SAVE_SET_PATH" "$SAVE_W" "$SAVE_H" <<'PY'
+import struct, sys
+p = sys.argv[1]
+ew, eh = int(sys.argv[2]), int(sys.argv[3])
+data = open(p, "rb").read()
+assert data[:8] == b"\x89PNG\r\n\x1a\n", "saved file is not PNG"
+w, h = struct.unpack(">II", data[16:24])
+assert (w, h) == (ew, eh), (w, h, ew, eh, p)
+print(f"ui-smoke: capture from Preferences saved PNG {w}x{h}, {len(data)} bytes")
+PY
 
 OCR_COUNT=$(grep -c 'sanguine\[gui\]: ocr ok=1' "$LOG" 2>/dev/null || true)
 OCR_COUNT=${OCR_COUNT:-0}

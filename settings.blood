@@ -41,9 +41,9 @@ pub struct GeneralConfig {
 pub struct ScrollConfig {
     /// Maximum stitched height in pixels, 100..=100000. Default 20000.
     pub max_height: u32 = 20000u32
-    /// Scroll step in pixels per step, 1..=10000. Default 600.
+    /// Scroll step in pixels per step, 1..=10000. Default 200.
     pub step_px: u32 = 200u32
-    /// Wait after each scroll step in milliseconds, 0..=10000. Default 150.
+    /// Wait after each scroll step in milliseconds, 0..=10000. Default 500.
     pub settle_ms: u32 = 500u32
     /// Minimum vertical overlap in pixels used to stitch frames, 0..=10000. Default 24.
     pub overlap_min: u32 = 24u32

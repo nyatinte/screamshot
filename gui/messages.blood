@@ -18,6 +18,7 @@ pub enum GuiMsg {
     LoadClipboard
     Noop
     Open
+    RequestPermission
     Undo
     Redo
     Delete
