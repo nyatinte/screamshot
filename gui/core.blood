@@ -59,6 +59,12 @@ pub struct GuiState {
     pub prefs_tab: u8 = 0u8
     pub status: str = ""
     pub ocr_text: str = ""
+    pub sticker_bar: bool = false
+    pub sticker_active: bool = false
+    pub sticker_color: str = "#ffffff"
+    pub sticker_hex_draft: str = "#ffffff"
+    pub sticker_width: u32 = 12u32
+    pub sticker_shadow: bool = false
 }
 
 

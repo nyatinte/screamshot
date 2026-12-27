@@ -1,0 +1,288 @@
+namespace sanguine
+
+/// Options for turning a transparent cutout into a sticker with an outline.
+pub struct StickerOptions {
+    pub color: str = "#ffffff"
+    pub width: u32 = 12u32
+    pub shadow: bool = false
+}
+
+const STICKER_SHADOW_EXTRA: u32 = 8u32
+const STICKER_SHADOW_DY: u32 = 4u32
+const STICKER_SHADOW_BLUR: u32 = 3u32
+const STICKER_SHADOW_OPACITY: u32 = 72u32
+const STICKER_MAX_WIDTH: u32 = 64u32
+const STICKER_DIST_INF: u32 = 1_000_000u32
+const STICKER_DIST_STEP: u32 = 16u32
+const STICKER_DIST_DIAG: u32 = 23u32
+
+/// Extra padding added on every side by the sticker outline (and optional shadow).
+pub fn sticker_padding(opts: StickerOptions) -> u32 {
+    let w = if opts.width > STICKER_MAX_WIDTH { STICKER_MAX_WIDTH } else { opts.width }
+    w + if opts.shadow { STICKER_SHADOW_EXTRA } else { 0u32 }
+}
+
+/// Next/previous outline width preset (4, 8, 12, 16, 24, 32). Wraps at the ends and
+/// preserves non-preset values by moving to the adjacent preset.
+pub fn cycle_sticker_width(current: u32, up: bool) -> u32 {
+    let vals: [u32; 6] = [4u32, 8u32, 12u32, 16u32, 24u32, 32u32]
+    let i = 0u64
+    while i < 6u64 {
+        if vals[i] == current {
+            if up { return vals[(i + 1u64) % 6u64] }
+            return vals[if i == 0u64 { 5u64 } else { i - 1u64 }]
+        }
+        i += 1u64
+    }
+    if up {
+        let j = 0u64
+        while j < 6u64 {
+            if vals[j] > current { return vals[j] }
+            j += 1u64
+        }
+        return vals[0u64]
+    }
+    let j = 6u64
+    while j > 0u64 {
+        j -= 1u64
+        if vals[j] < current { return vals[j] }
+    }
+    vals[5u64]
+}
+
+fn sticker_over(dr: u8, dg: u8, db: u8, da: u8, sr: u8, sg: u8, sb: u8, sa: u8) -> (u8, u8, u8, u8) {
+    if sa == 0u8 {
+        return (dr, dg, db, da)
+    }
+    if da == 0u8 || sa == 255u8 {
+        return (sr, sg, sb, sa)
+    }
+    let s = sa.to_u64()
+    let d = da.to_u64()
+    let inv = 255u64 - s
+    let oa = s + (d * inv + 127u64) / 255u64
+    if oa == 0u64 {
+        return (0u8, 0u8, 0u8, 0u8)
+    }
+    let drw = (dr.to_u64() * d * inv + 127u64) / 255u64
+    let dgw = (dg.to_u64() * d * inv + 127u64) / 255u64
+    let dbw = (db.to_u64() * d * inv + 127u64) / 255u64
+    let or = (sr.to_u64() * s + drw + oa / 2u64) / oa
+    let og = (sg.to_u64() * s + dgw + oa / 2u64) / oa
+    let ob = (sb.to_u64() * s + dbw + oa / 2u64) / oa
+    (or.to_u8(), og.to_u8(), ob.to_u8(), oa.to_u8())
+}
+
+fn sticker_border_cov(dist: u32, limit: u32) -> u8 {
+    if limit == 0u32 {
+        return 0u8
+    }
+    if dist <= limit {
+        return 255u8
+    }
+    if dist < limit + STICKER_DIST_STEP {
+        let t = limit + STICKER_DIST_STEP - dist
+        return (t * 255u32 / STICKER_DIST_STEP).to_u8()
+    }
+    0u8
+}
+
+fn sticker_blur_alpha(src: [u8], w: u32, h: u32, radius: u32) -> Vec<u8> {
+    let wu = w.to_u64()
+    let hu = h.to_u64()
+    let tmp = Vec.zeroed_u8(wu * hu)
+    let win = (radius.to_i64() * 2i64 + 1i64)
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let sum = 0i64
+            let dx = -(radius.to_i64())
+            while dx <= radius.to_i64() {
+                let xx = x.to_i64() + dx
+                if xx >= 0i64 && xx < w.to_i64() {
+                    sum += src[(y.to_u64() * wu + xx.to_u64())].to_i64()
+                }
+                dx += 1i64
+            }
+            tmp[y.to_u64() * wu + x.to_u64()] = (sum / win).to_u8()
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let out = Vec.zeroed_u8(wu * hu)
+    let y2 = 0u32
+    while y2 < h {
+        let x2 = 0u32
+        while x2 < w {
+            let sum = 0i64
+            let dy = -(radius.to_i64())
+            while dy <= radius.to_i64() {
+                let yy = y2.to_i64() + dy
+                if yy >= 0i64 && yy < h.to_i64() {
+                    sum += tmp[yy.to_u64() * wu + x2.to_u64()].to_i64()
+                }
+                dy += 1i64
+            }
+            out[y2.to_u64() * wu + x2.to_u64()] = (sum / win).to_u8()
+            x2 += 1u32
+        }
+        y2 += 1u32
+    }
+    out
+}
+
+/// Expands a cutout image with a sticker outline of `opts.color`/`opts.width`, plus an
+/// optional soft drop shadow. Transparent areas stay transparent; the source is composited
+/// over the outline. The image is padded on every side by `sticker_padding(opts)`.
+pub fn apply_sticker(base: view image.Image, opts: StickerOptions) -> image.Image {
+    let pad = sticker_padding(opts)
+    let out_w = base.w + pad * 2u32
+    let out_h = base.h + pad * 2u32
+    let ow = out_w.to_u64()
+    let oh = out_h.to_u64()
+    let bw = base.w.to_u64()
+    let bh = base.h.to_u64()
+    let count = ow * oh
+    let width = if opts.width > STICKER_MAX_WIDTH { STICKER_MAX_WIDTH } else { opts.width }
+    let limit = width * STICKER_DIST_STEP
+    let rgba = parse_color(opts.color) ?? 0xffffffffu32
+    let cr = ((rgba >> 24u32) & 0xffu32).to_u8()
+    let cg = ((rgba >> 16u32) & 0xffu32).to_u8()
+    let cb = ((rgba >> 8u32) & 0xffu32).to_u8()
+    let ca = (rgba & 0xffu32).to_u8()
+    let pad_u = pad.to_u64()
+
+    let dist = Vec.with_capacity<u32>(count)
+    let i = 0u64
+    while i < count {
+        dist.push(STICKER_DIST_INF)
+        i += 1u64
+    }
+    let sy = 0u64
+    while sy < bh {
+        let sx = 0u64
+        while sx < bw {
+            if base.pixels[(sy * bw + sx) * 4u64 + 3u64] > 0u8 {
+                dist[((sy + pad_u) * ow + (sx + pad_u))] = 0u32
+            }
+            sx += 1u64
+        }
+        sy += 1u64
+    }
+    let y = 0u32
+    while y < out_h {
+        let x = 0u32
+        while x < out_w {
+            let idx = y.to_u64() * ow + x.to_u64()
+            if dist[idx] != 0u32 {
+                let d = dist[idx]
+                let d = if x > 0u32 { let c = dist[idx - 1u64] + STICKER_DIST_STEP; if c < d { c } else { d } } else { d }
+                let d = if y > 0u32 { let c = dist[idx - ow] + STICKER_DIST_STEP; if c < d { c } else { d } } else { d }
+                let d = if x > 0u32 && y > 0u32 { let c = dist[idx - ow - 1u64] + STICKER_DIST_DIAG; if c < d { c } else { d } } else { d }
+                let d = if x + 1u32 < out_w && y > 0u32 { let c = dist[idx - ow + 1u64] + STICKER_DIST_DIAG; if c < d { c } else { d } } else { d }
+                dist[idx] = d
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let yb = out_h
+    while yb > 0u32 {
+        yb -= 1u32
+        let xb = out_w
+        while xb > 0u32 {
+            xb -= 1u32
+            let idx = yb.to_u64() * ow + xb.to_u64()
+            if dist[idx] != 0u32 {
+                let d = dist[idx]
+                let d = if xb + 1u32 < out_w { let c = dist[idx + 1u64] + STICKER_DIST_STEP; if c < d { c } else { d } } else { d }
+                let d = if yb + 1u32 < out_h { let c = dist[idx + ow] + STICKER_DIST_STEP; if c < d { c } else { d } } else { d }
+                let d = if xb > 0u32 && yb + 1u32 < out_h { let c = dist[idx + ow - 1u64] + STICKER_DIST_DIAG; if c < d { c } else { d } } else { d }
+                let d = if xb + 1u32 < out_w && yb + 1u32 < out_h { let c = dist[idx + ow + 1u64] + STICKER_DIST_DIAG; if c < d { c } else { d } } else { d }
+                dist[idx] = d
+            }
+        }
+    }
+
+    let shadow_blur = Vec.zeroed_u8(count)
+    if opts.shadow {
+        let sil = Vec.zeroed_u8(count)
+        let ys = 0u32
+        while ys < out_h {
+            let xs = 0u32
+            while xs < out_w {
+                let idx = ys.to_u64() * ow + xs.to_u64()
+                let src_a = if xs >= pad && ys >= pad && xs < pad + base.w && ys < pad + base.h {
+                    base.pixels[((ys - pad).to_u64() * bw + (xs - pad).to_u64()) * 4u64 + 3u64]
+                } else {
+                    0u8
+                }
+                let bc = sticker_border_cov(dist[idx], limit)
+                sil[idx] = if src_a > bc { src_a } else { bc }
+                xs += 1u32
+            }
+            ys += 1u32
+        }
+        let blurred = sticker_blur_alpha(sil, out_w, out_h, STICKER_SHADOW_BLUR)
+        let k = 0u64
+        while k < count {
+            shadow_blur[k] = blurred[k]
+            k += 1u64
+        }
+    }
+
+    let out = Vec.zeroed_u8(count * 4u64)
+    let yo = 0u32
+    while yo < out_h {
+        let xo = 0u32
+        while xo < out_w {
+            let idx = yo.to_u64() * ow + xo.to_u64()
+            let mut_r = 0u8
+            let mut_g = 0u8
+            let mut_b = 0u8
+            let mut_a = 0u8
+            if opts.shadow && yo >= STICKER_SHADOW_DY {
+                let sh_idx = (yo - STICKER_SHADOW_DY).to_u64() * ow + xo.to_u64()
+                let sh = (shadow_blur[sh_idx].to_u64() * STICKER_SHADOW_OPACITY.to_u64() / 255u64).to_u8()
+                if sh > 0u8 {
+                    let ov = sticker_over(mut_r, mut_g, mut_b, mut_a, 0u8, 0u8, 0u8, sh)
+                    mut_r = ov.0
+                    mut_g = ov.1
+                    mut_b = ov.2
+                    mut_a = ov.3
+                }
+            }
+            let bc = sticker_border_cov(dist[idx], limit)
+            if bc > 0u8 {
+                let ba = (bc.to_u64() * ca.to_u64() / 255u64).to_u8()
+                if ba > 0u8 {
+                    let ov = sticker_over(mut_r, mut_g, mut_b, mut_a, cr, cg, cb, ba)
+                    mut_r = ov.0
+                    mut_g = ov.1
+                    mut_b = ov.2
+                    mut_a = ov.3
+                }
+            }
+            if xo >= pad && yo >= pad && xo < pad + base.w && yo < pad + base.h {
+                let so = ((yo - pad).to_u64() * bw + (xo - pad).to_u64()) * 4u64
+                let sa = base.pixels[so + 3u64]
+                if sa > 0u8 {
+                    let ov = sticker_over(mut_r, mut_g, mut_b, mut_a, base.pixels[so], base.pixels[so + 1u64], base.pixels[so + 2u64], sa)
+                    mut_r = ov.0
+                    mut_g = ov.1
+                    mut_b = ov.2
+                    mut_a = ov.3
+                }
+            }
+            let o = idx * 4u64
+            out[o] = mut_r
+            out[o + 1u64] = mut_g
+            out[o + 2u64] = mut_b
+            out[o + 3u64] = mut_a
+            xo += 1u32
+        }
+        yo += 1u32
+    }
+    image.Image { w: out_w, h: out_h, pixels: out }
+}

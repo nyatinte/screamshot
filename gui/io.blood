@@ -275,6 +275,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     s.base = img
     s.ops = ops2
     s.backdrop.enabled = false
+    s.sticker_bar = true
     after_canvas_change(mut s)
     push_history(mut s, "背景を透明化")
     s.tool = .Select

@@ -85,6 +85,7 @@ fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.Sa
     s.zoom = 1.0f64
     s.pan_x = 0.0f64
     s.pan_y = 0.0f64
+    reset_sticker(mut s)
     refresh(mut s)
     s.status = "${e.name} を復元しました（${idx + 1u64}/${s.history.len()}）。"
 }
@@ -185,6 +186,7 @@ fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.S
 
 
 fn append_capture(mut s: GuiState, move extra: image.Image) needs { ui.WindowHost, sanguine.SanguineOs } {
+    reset_sticker(mut s)
     if !s.has_base {
         s.base = extra
         s.has_base = true

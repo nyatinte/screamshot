@@ -34,7 +34,7 @@
 >   キャンバス変換（左回転 / 右回転 / 半分 / 2倍）、履歴 Prev/Next、Crop、ズーム（Fit / 100% / ± / Pan、表示率とログの整合）、
 >   ホバーツールチップ（アンカー修正・1055 幅・フェード途中フレーム）。
 > - **ファイル / 出力:** Open（PNG/JPEG ほか対応形式）、Save / Save As、Copy、Pin（ドラッグ / リサイズ）、OCR/QR、形式切替、
->   クリップボード読込（ボタン / `⌘⇧L` / 空状態のショートカット / メニュー / URL / 設定画面から）、背景透明化（実写真・複数被写体・注釈付き・被写体なし）、
+>   クリップボード読込（ボタン / `⌘⇧L` / 空状態のショートカット / メニュー / URL / 設定画面から）、背景透明化（実写真・複数被写体・注釈付き・被写体なし）、ステッカー（ワンクリック透明化＋白枠、枠色/幅/影/HEX/枠外し、保存透過）、
 >   透過プレビューの市松模様（Fit / 100% / 約400%・保存は透過のまま）。
 > - **設定 / 自動化:** Preferences 4 タブ、Apply & Save、Reload、設定 36 キー、URL 全ルート（`show` / `settings` / `load/clipboard` /
 >   `grab/fullscreen` / `area` / `window` / `scrolling` / `delayed` / `repeat` / `append` / `ocr`）と `then=copy,save,edit,pin`、
@@ -59,6 +59,10 @@
 ![ホバーツールチップ（「クリップボードから読み込む」にホバー）](docs/ui/tooltip.jpg)
 
 ![背景を透明化（被写体を検出して切り抜き）](docs/ui/cutout.jpg)
+
+![ステッカー（白枠 12px）](docs/ui/sticker.jpg)
+
+![ステッカー（カスタム枠色 #bf5af2）](docs/ui/sticker-color.jpg)
 
 ※ 画面は日本語 UI。CLI は英語のまま。
 
@@ -97,6 +101,14 @@
   メインの被写体を検出し、背景を透明化して被写体の範囲へ自動切り抜き。ベース画像に適用し、注釈は切り抜き分だけ平行移動。
   背景（Backdrop）はオフになる。**プレビューでは透過部分をグレー／白の市松模様（チェッカー柄）で表示**し、透過していることが分かるように。
   保存・コピー・Pin・OCR はチェッカーを焼き込まず、実際の透過のまま扱う。**PNG / WebP は透過を保持**、JPEG は透過を保存できない（形式ピルで切替可）。
+- **ステッカー（切り抜き後の枠）:** 切り抜き後のインラインバー、または 2 行目の **「ステッカー」** ボタンから作成。
+  - 透明化していない画像で「ステッカー」を押すと、**背景を透明化 → 白枠追加を 1 クリック**で実行（すでに透過済みの画像では枠だけ追加）。
+  - デフォルトは **白 `#ffffff`・枠幅 12px・影 OFF**。被写体のシルエット（アルファ）の外側に枠を膨張させ、キャンバスは枠の分だけ広がる。
+  - インラインバーで **枠色**（9 色スウォッチ + `#rrggbb` の HEX 入力で任意色）、**枠幅**（4 / 8 / 12 / 16 / 24 / 32px を −/+ で循環）、
+    **影**（ON/OFF）、**枠を外す**、**閉じる** を操作。変更はプレビュー・保存・コピー・Pin・OCR に即反映される。
+  - 枠は描画時に合成する非破壊処理。何度でも色・幅・影を変更でき、「枠を外す」で元の透過切り抜きに戻る。透過は PNG / WebP で保持。
+  - 注釈は枠の上に描画され、枠は切り抜きベースのシルエットだけを対象にする。複数の独立した被写体にはそれぞれ枠が付く。
+  - 画像の読み込み・追加撮影・履歴の Prev/Next ではステッカー状態をリセットする。
 - **保存形式（拡張子）切替:** 2 行目の `形式: PNG` ピルをクリックで PNG → JPEG → WebP を循環し、`⌘S` の既定保存先の拡張子と
   `⌘⇧S` の既定ファイル名に反映（`.png` / `.jpg` / `.webp`）。設定の `save.format` も同じ値（「適用して保存」で永続化）。
 - **キャプチャ後の Crop ワークフロー:** スクリーンショットを撮るとエディタが **Crop ツール既定**で開く。ドラッグで切り抜き領域を選び
@@ -237,9 +249,11 @@ sanguine/
 │   ├── worker.blood           # GUI キャプチャワーカー（__capture-worker）
 │   ├── scroll.blood           # スクロール合成（重なり探索・結合・テスト）
 │   └── viewport.blood         # プレビューの fit/zoom/pan/crop 数学
-├── annotate/                  # 注釈モデル（namespace sanguine）
+├── annotate/                  # 注釈モデル・ステッカー（namespace sanguine）
 │   ├── annotations.blood      # AnnOp / Doc / Backdrop / CanvasSpec / ops JSON
-│   └── ann_tests.blood        # 注釈・ラスタライズのテスト
+│   ├── sticker.blood          # ステッカー枠生成（アルファ膨張・任意色・影）
+│   ├── ann_tests.blood        # 注釈・ラスタライズのテスト
+│   └── sticker_tests.blood    # ステッカー枠・幅循環のテスト
 ├── vision/                    # Vision 連携（namespace sanguine）
 │   ├── ocr.blood              # OCR / QR 後処理
 │   └── cutout.blood           # 前景マスクによる背景透明化
@@ -262,6 +276,7 @@ sanguine/
 │   ├── checker.blood          # 透過プレビューの市松模様
 │   ├── render.blood           # refresh / render_full
 │   ├── io.blood               # 保存/コピー/Pin/OCR/背景透明化
+│   ├── sticker.blood          # ステッカーバー・色/幅/影/枠外しの操作
 │   ├── history.blood          # Undo/Redo/履歴/キャンバス変換
 │   └── *_tests.blood          # actions / input / prefs のテスト
 ├── raster/                    # 単一ラスタライザ（namespace sanguine）
@@ -307,7 +322,7 @@ sanguine/
 │   ├── features.md            # 機能インベントリ（Shottr 比較・実装状況）
 │   ├── mutation-testing.md    # ミューテーションテスト
 │   ├── measurements/2026-12-27-spot.md
-│   └── ui/                    # editor / empty / settings / tooltip / cutout のスクリーンショット
+│   └── ui/                    # empty / editor / settings / tooltip / cutout / sticker / sticker-color
 ├── .agents/skills/            # pstack スキル
 └── AGENTS.md
 ```
@@ -332,6 +347,9 @@ sanguine/
 - **背景透明化:** 実写真（犬 / 人物+犬 / 人物+花）で確認。被写体に重なる草など背景の一部が残る場合がある（Vision の前景マスクの性質）。被写体なし画像では
   失敗メッセージを出し、画像・履歴を変更しないことを確認。複数被写体は 1 つの前景として結合される。
 - **`annotate` CLI:** `magnifier` / `overlay` は GUI から削除済みだが互換のため維持。
+- **ステッカー:** 枠は切り抜きベースのアルファ（被写体シルエット）にのみ付く。注釈がシルエット外へはみ出しても注釈は枠に包まれない。
+  `annotate` CLI / URL / 設定ファイルには未対応（GUI のみ、設定キーは増やしていない）。枠色は 9 色 + `#rrggbb` の HEX 入力、
+  枠幅は 4–32px のプリセット、影は固定オフセット・ぼかしの簡易ドロップシャドウ。近接して重なる被写体は 1 つの枠に統合される。
 - **未対応 / 対象外:** `open` 起動の `.app` へ Screen Recording を許可した環境でのみ成功経路が残る。それ以外の v1.0 must-have は検証済み。
 
 ## 今後の候補（v1.1 以降）

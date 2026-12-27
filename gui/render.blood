@@ -1,5 +1,24 @@
 namespace sanguine.gui
 
+fn render_with_sticker(s: GuiState) -> Option<(image.Image, u32)> needs { sanguine.SanguineOs } {
+    if !s.has_base {
+        return .None
+    }
+    let backdrop = s.backdrop.clone()
+    if s.sticker_active {
+        let opts = sanguine.StickerOptions { color: s.sticker_color.clone(), width: s.sticker_width, shadow: s.sticker_shadow }
+        let pad = sanguine.sticker_padding(opts)
+        let base = sanguine.apply_sticker(s.base, opts)
+        let ops = sanguine.translate_ops(s.ops, pad.to_f64(), pad.to_f64())
+        let doc = sanguine.Doc { ops, backdrop }
+        .Some((sanguine.render_doc(doc, base, sanguine.Assets {}), pad))
+    } else {
+        let doc = sanguine.Doc { ops: s.ops.clone(), backdrop }
+        .Some((sanguine.render_doc(doc, s.base, sanguine.Assets {}), 0u32))
+    }
+}
+
+
 fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     let old = s.preview_id
     sync_menu_state(s)
@@ -17,9 +36,13 @@ fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
         s.preview_scale = 1.0f64
         return
     }
-    let doc = sanguine.Doc { ops: s.ops.clone(), backdrop: s.backdrop.clone() }
-    let rendered = sanguine.render_doc(doc, s.base, sanguine.Assets {})
-    let margin = if s.backdrop.enabled { s.backdrop.margin } else { 0u32 }
+    let rendered_pair = match render_with_sticker(s) {
+        .Some(v) => v,
+        .None => return,
+    }
+    let rendered = rendered_pair.0
+    let sticker_pad = rendered_pair.1
+    let margin = (if s.backdrop.enabled { s.backdrop.margin } else { 0u32 }) + sticker_pad
     let vm = sanguine.compute_view(rendered.w, rendered.h, s.zoom, s.pan_x, s.pan_y)
     if sanguine.has_transparency(rendered) {
         let tile = sanguine.checker_tile_for_scale(vm.scale)
@@ -61,9 +84,8 @@ fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
 
 
 fn render_full(s: GuiState) -> Option<image.Image> needs { sanguine.SanguineOs } {
-    if !s.has_base {
-        return .None
+    match render_with_sticker(s) {
+        .Some(v) => .Some(v.0),
+        .None => .None,
     }
-    let doc = sanguine.Doc { ops: s.ops.clone(), backdrop: s.backdrop.clone() }
-    .Some(sanguine.render_doc(doc, s.base, sanguine.Assets {}))
 }

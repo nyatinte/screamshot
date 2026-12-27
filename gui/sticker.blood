@@ -1,0 +1,163 @@
+namespace sanguine.gui
+
+fn reset_sticker(mut s: GuiState) {
+    s.sticker_bar = false
+    s.sticker_active = false
+    s.sticker_color = "#ffffff"
+    s.sticker_hex_draft = "#ffffff"
+    s.sticker_width = 12u32
+    s.sticker_shadow = false
+}
+
+fn sticker_log_state(s: GuiState) needs { std.sys.Stdio } {
+    let active = if s.sticker_active { "1" } else { "0" }
+    let shadow = if s.sticker_shadow { "1" } else { "0" }
+    std.sys.Stdio.eprintln("sanguine[gui]: sticker active=${active} color=${s.sticker_color} width=${s.sticker_width} shadow=${shadow} out=${s.out_w}x${s.out_h}")
+}
+
+fn sticker_apply(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, std.sys.Stdio } {
+    if !s.has_base {
+        s.status = "ステッカー: エディタに画像がありません。"
+        return
+    }
+    if s.sticker_active {
+        s.sticker_bar = true
+        s.sticker_hex_draft = s.sticker_color.clone()
+        refresh(mut s)
+        s.status = "ステッカーを編集中です。色・幅・影を変更できます。"
+        sticker_log_state(s)
+        return
+    }
+    if !sanguine.has_transparency(s.base) {
+        if !cutout_current(mut s) {
+            return
+        }
+    }
+    s.sticker_bar = true
+    s.sticker_active = true
+    s.sticker_hex_draft = s.sticker_color.clone()
+    refresh(mut s)
+    let shadow_text = if s.sticker_shadow { "ON" } else { "OFF" }
+    s.status = "ステッカーにしました（枠 ${s.sticker_color} / ${s.sticker_width}px / 影 ${shadow_text}）。PNG / WebP で保存すると透過が保たれます。"
+    std.sys.Stdio.eprintln("sanguine[gui]: sticker ok=1")
+    sticker_log_state(s)
+}
+
+fn sticker_remove(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    if !s.sticker_active {
+        return
+    }
+    s.sticker_active = false
+    s.sticker_bar = true
+    refresh(mut s)
+    s.status = "枠を外しました（背景の透過はそのまま）。"
+    std.sys.Stdio.eprintln("sanguine[gui]: sticker ok=1 removed=1")
+    sticker_log_state(s)
+}
+
+fn sticker_dismiss(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    s.sticker_bar = false
+    refresh(mut s)
+    s.status = "ステッカーバーを閉じました。2行目の「ステッカー」から再表示できます。"
+    std.sys.Stdio.eprintln("sanguine[gui]: sticker bar=0")
+}
+
+fn set_sticker_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    s.sticker_hex_draft = hex.clone()
+    let rgba = match sanguine.parse_color(hex) {
+        .Some(c) => c,
+        .None => {
+            s.status = "枠色は #rrggbb 形式で入力してください。"
+            return
+        },
+    }
+    let rgb = (rgba & 0xffffff00u32) | 0xffu32
+    s.sticker_color = sanguine.format_color(rgb, false)
+    s.sticker_active = true
+    s.sticker_bar = true
+    refresh(mut s)
+    s.status = "枠色を ${s.sticker_color} にしました。"
+    std.sys.Stdio.eprintln("sanguine[gui]: sticker ok=1 color=${s.sticker_color}")
+}
+
+fn sticker_cycle_width(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    s.sticker_width = sanguine.cycle_sticker_width(s.sticker_width, up)
+    s.sticker_active = true
+    s.sticker_bar = true
+    refresh(mut s)
+    s.status = "枠幅を ${s.sticker_width}px にしました。"
+    std.sys.Stdio.eprintln("sanguine[gui]: sticker ok=1 width=${s.sticker_width}")
+}
+
+fn sticker_toggle_shadow(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    s.sticker_shadow = !s.sticker_shadow
+    s.sticker_active = true
+    s.sticker_bar = true
+    refresh(mut s)
+    s.status = if s.sticker_shadow { "ステッカーの影を ON にしました。" } else { "ステッカーの影を OFF にしました。" }
+    std.sys.Stdio.eprintln("sanguine[gui]: sticker ok=1 shadow=${if s.sticker_shadow { "1" } else { "0" }}")
+}
+
+fn sticker_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool) {
+    let hex = color_preset(idx)
+    let name = "枠色 ${color_preset_name(idx)}"
+    let key = "sticker_color_${idx}"
+    let th = dark_palette()
+    v.stack(key, ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 } }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let st = v.style(ui.Style { font: ui.Font.sized(0.0, 0u8), bg: .Some(ui_color_of(hex.clone())), radius: 10.0, border_w: 1.0, border: .Some(th.border_strong), focus_for: action_id })
+        v.button_box("action", name, .Fill, .Fill, st, GuiMsg.SetStickerColor { color: hex.clone() })
+        if selected {
+            v.col("check", ui.Box { style: v.style(ui.Style { pad: ui.Insets.all(1.0) }), w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                v.decorative()
+                v.system_symbol("icon", "checkmark", 16.0, 10.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: swatch_check_color(hex.clone()) })
+            }
+        }
+    }
+}
+
+fn sticker_bar(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let th = dark_palette()
+    let bar_st = v.style(ui.Style { bg: .Some(th.surface), radius: 10.0, border_w: 1.0, border: .Some(th.border), pad: ui.Insets.xy(8.0, 3.0) })
+    let label_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.dim) })
+    let val_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(th.muted) })
+    let field_st = v.style(ui.Style {
+        bg: .Some(th.field_bg)
+        radius: 6.0
+        border_w: 1.0
+        border: .Some(th.border)
+        pad: ui.Insets.xy(6.0, 3.0)
+        color: .Some(th.text)
+        font: ui.Font.sized(11.0, ui.FACE_MEDIUM)
+    })
+    v.row("stickerbar", ui.Box { w: .Fill, gap: 6.0, align: .Center, h: .Fixed { pt: 32.0 }, style: bar_st }) { mut v =>
+        v.system_symbol("sticker_icon", "scissors", 14.0, 12.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
+        if !s.sticker_active {
+            v.text("sticker_msg", "背景を透明化しました", val_st)
+            ui.kit.button(mut v, "sticker_cta", "ステッカーにする", ui.kit.ButtonStyle { kind: .Primary, size: .Sm, radius: 7.0 }, .Dark, .StickerApply)
+            v.text("sticker_hint", "白枠 12px・あとで色と幅を変更できます", label_st)
+            v.spacer("sticker_gap0", .Fill, .Fill)
+            pill_btn(mut v, "sticker_dismiss_cta", "閉じる", false, .StickerDismiss)
+        } else {
+            v.text("sticker_label", "ステッカー", label_st)
+            v.text("sticker_color_label", "枠色", label_st)
+            v.row("sticker_colors", ui.Box { gap: 4.0, align: .Center, w: .Hug, h: .Hug }) { mut v =>
+                let idx = 0u64
+                while idx < color_preset_count() {
+                    sticker_swatch_btn(mut v, idx, same_hex(color_preset(idx), s.sticker_color.clone()))
+                    idx += 1u64
+                }
+            }
+            v.field("sticker_hex", "", s.sticker_hex_draft.clone(), ui.FieldSpec { w: .Fixed { pt: 84.0 }, h: .Fixed { pt: 24.0 }, style: field_st }, |move value| GuiMsg.SetStickerHex { value: move value })
+            vsep(mut v, "sticker_sep1", th.border)
+            v.text("sticker_width_label", "枠幅", label_st)
+            pill_btn(mut v, "sticker_wminus", "−", false, .StickerWidthDown)
+            v.text("sticker_width_val", "${s.sticker_width}px", val_st)
+            pill_btn(mut v, "sticker_wplus", "+", false, .StickerWidthUp)
+            vsep(mut v, "sticker_sep2", th.border)
+            pill_btn(mut v, "sticker_shadow", if s.sticker_shadow { "影: ON" } else { "影: OFF" }, s.sticker_shadow, .StickerShadowToggle)
+            pill_btn(mut v, "sticker_off", "枠を外す", false, .StickerRemove)
+            pill_btn(mut v, "sticker_dismiss", "閉じる", false, .StickerDismiss)
+        }
+    }
+}

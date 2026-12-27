@@ -1,0 +1,91 @@
+namespace sanguine
+
+fn sticker_test_image(w: u32, h: u32) -> image.Image {
+    image.Image { w, h, pixels: Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64) }
+}
+
+fn sticker_set_px(mut img: image.Image, x: u32, y: u32, r: u8, g: u8, b: u8, a: u8) {
+    let o = (y.to_u64() * img.w.to_u64() + x.to_u64()) * 4u64
+    img.pixels[o] = r
+    img.pixels[o + 1u64] = g
+    img.pixels[o + 2u64] = b
+    img.pixels[o + 3u64] = a
+}
+
+fn sticker_px(img: view image.Image, x: u32, y: u32) -> (u8, u8, u8, u8) {
+    let o = (y.to_u64() * img.w.to_u64() + x.to_u64()) * 4u64
+    (img.pixels[o], img.pixels[o + 1u64], img.pixels[o + 2u64], img.pixels[o + 3u64])
+}
+
+test "sticker: default white outline wraps the opaque pixel and stays transparent at corners" {
+    let base = sticker_test_image(3u32, 3u32)
+    sticker_set_px(mut base, 1u32, 1u32, 10u8, 20u8, 30u8, 255u8)
+    let out = apply_sticker(base, StickerOptions { color: "#ffffff", width: 1u32, shadow: false })
+    assert out.w == 5u32
+    assert out.h == 5u32
+    assert sticker_px(out, 2u32, 2u32) == (10u8, 20u8, 30u8, 255u8)
+    assert sticker_px(out, 1u32, 2u32) == (255u8, 255u8, 255u8, 255u8)
+    assert sticker_px(out, 3u32, 2u32) == (255u8, 255u8, 255u8, 255u8)
+    assert sticker_px(out, 2u32, 1u32) == (255u8, 255u8, 255u8, 255u8)
+    assert sticker_px(out, 0u32, 0u32).3 == 0u8
+    let diag = sticker_px(out, 1u32, 1u32)
+    assert diag.3 > 0u8
+    assert diag.3 < 255u8
+}
+
+test "sticker: custom color draws a wide opaque outline and keeps source colors" {
+    let base = sticker_test_image(1u32, 1u32)
+    sticker_set_px(mut base, 0u32, 0u32, 1u8, 2u8, 3u8, 255u8)
+    let out = apply_sticker(base, StickerOptions { color: "#ff0000", width: 2u32, shadow: false })
+    assert out.w == 5u32
+    assert out.h == 5u32
+    assert sticker_px(out, 2u32, 2u32) == (1u8, 2u8, 3u8, 255u8)
+    assert sticker_px(out, 0u32, 2u32) == (255u8, 0u8, 0u8, 255u8)
+    assert sticker_px(out, 4u32, 2u32) == (255u8, 0u8, 0u8, 255u8)
+    assert sticker_px(out, 2u32, 0u32) == (255u8, 0u8, 0u8, 255u8)
+    assert sticker_px(out, 2u32, 4u32) == (255u8, 0u8, 0u8, 255u8)
+}
+
+test "sticker: shadow adds padding and a soft alpha below the border" {
+    let base = sticker_test_image(5u32, 5u32)
+    sticker_set_px(mut base, 2u32, 2u32, 200u8, 100u8, 50u8, 255u8)
+    let plain = apply_sticker(base, StickerOptions { color: "#ffffff", width: 1u32, shadow: false })
+    assert plain.w == 7u32
+    assert sticker_px(plain, 3u32, 5u32).3 == 0u8
+    let shadowed = apply_sticker(base, StickerOptions { color: "#ffffff", width: 1u32, shadow: true })
+    assert shadowed.w == 23u32
+    assert shadowed.h == 23u32
+    assert sticker_px(shadowed, 11u32, 11u32) == (200u8, 100u8, 50u8, 255u8)
+    assert sticker_px(shadowed, 10u32, 11u32) == (255u8, 255u8, 255u8, 255u8)
+    let below = sticker_px(shadowed, 11u32, 15u32)
+    assert below.3 > 0u8
+    assert below.0 == 0u8
+    assert below.1 == 0u8
+    assert below.2 == 0u8
+}
+
+test "sticker: separate opaque components each get their own outline" {
+    let base = sticker_test_image(7u32, 1u32)
+    sticker_set_px(mut base, 0u32, 0u32, 255u8, 0u8, 0u8, 255u8)
+    sticker_set_px(mut base, 6u32, 0u32, 0u8, 0u8, 255u8, 255u8)
+    let out = apply_sticker(base, StickerOptions { color: "#ffffff", width: 1u32, shadow: false })
+    assert out.w == 9u32
+    assert out.h == 3u32
+    assert sticker_px(out, 0u32, 1u32) == (255u8, 255u8, 255u8, 255u8)
+    assert sticker_px(out, 1u32, 1u32) == (255u8, 0u8, 0u8, 255u8)
+    assert sticker_px(out, 7u32, 1u32) == (0u8, 0u8, 255u8, 255u8)
+    assert sticker_px(out, 8u32, 1u32) == (255u8, 255u8, 255u8, 255u8)
+    assert sticker_px(out, 4u32, 1u32).3 == 0u8
+}
+
+test "sticker width cycles through presets and handles non-presets" {
+    assert cycle_sticker_width(12u32, true) == 16u32
+    assert cycle_sticker_width(32u32, true) == 4u32
+    assert cycle_sticker_width(4u32, false) == 32u32
+    assert cycle_sticker_width(10u32, true) == 12u32
+    assert cycle_sticker_width(10u32, false) == 8u32
+    assert cycle_sticker_width(40u32, true) == 4u32
+    assert cycle_sticker_width(1u32, false) == 32u32
+    assert sticker_padding(StickerOptions { color: "#ffffff", width: 100u32, shadow: false }) == 64u32
+    assert sticker_padding(StickerOptions { color: "#ffffff", width: 100u32, shadow: true }) == 72u32
+}

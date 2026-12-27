@@ -19,6 +19,14 @@ pub enum GuiMsg {
     Noop
     Open
     RequestPermission
+    StickerApply
+    StickerRemove
+    StickerDismiss
+    StickerWidthDown
+    StickerWidthUp
+    StickerShadowToggle
+    SetStickerColor { color: str }
+    SetStickerHex { value: str }
     Undo
     Redo
     Delete
