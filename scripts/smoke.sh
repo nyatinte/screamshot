@@ -94,7 +94,7 @@ import json, sys
 from pathlib import Path
 work = Path(sys.argv[1])
 r = json.loads((work / "list.json").read_text())
-assert r["ok"] is True and len(r["entries"]) == 36, r
+assert r["ok"] is True and len(r["entries"]) == 37, r
 keys = {e["key"] for e in r["entries"]}
 assert "scroll.max_height" in keys and "hotkeys.area" in keys
 PY
@@ -183,4 +183,4 @@ run_err 1 io_failed "$WORK/e-missing.json" annotate --in "$WORK/nope.ppm" --ops 
 run_err 1 decode_failed "$WORK/e-decode.json" annotate --in "$WORK/not-an-image.txt" --ops "$WORK/ops.json" --out "$WORK/e.png" --json
 run_err 1 io_failed "$WORK/e-overlay.json" annotate --in "$WORK/in.ppm" --ops "$WORK/ops-bad-overlay.json" --out "$WORK/e.png" --json
 
-echo "smoke: OK (help/version, annotate 10 ops + overlay + canvas + 4 error paths, config 36 keys + errors)"
+echo "smoke: OK (help/version, annotate 10 ops + overlay + canvas + 4 error paths, config 37 keys + errors)"

@@ -162,6 +162,12 @@ fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.Sa
     s.pan_x = 0.0f64
     s.pan_y = 0.0f64
     reset_sticker(mut s)
+    if s.screen != 0u8 {
+        s.screen = 0u8
+        sanguine.SanguineOs.resize_window(1400u32, 900u32)
+        set_main_visible(true)
+        let _ = sanguine.SanguineOs.activate_app()
+    }
     refresh(mut s)
     s.status = "${e.name} を復元しました（${idx + 1u64}/${s.history.len()}）。"
 }

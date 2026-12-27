@@ -371,4 +371,6 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Hotkey { id: 19u32 }, ui.Mods {}, .RemoveBackground)
     v.key(ui.KeyIn.Hotkey { id: 20u32 }, ui.Mods {}, .RequestPermission)
     v.key(ui.KeyIn.Hotkey { id: 200u32 }, ui.Mods {}, .Url)
+    v.key(ui.KeyIn.Hotkey { id: 210u32 }, ui.Mods {}, .Reopen)
+    v.key(ui.KeyIn.Hotkey { id: 211u32 }, ui.Mods {}, .HideToLauncher)
 }

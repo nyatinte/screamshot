@@ -1,7 +1,7 @@
 namespace sanguine.gui
 
 fn switch_to_editor_after_load(mut s: GuiState) needs { sanguine.SanguineOs } {
-    if s.screen == 1u8 {
+    if s.screen != 0u8 {
         sanguine.SanguineOs.resize_window(1400u32, 900u32)
     }
     s.screen = 0u8

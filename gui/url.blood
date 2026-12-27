@@ -50,9 +50,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         .Show => {
             s.screen = 0u8
             s.tool = .Select
-            sanguine.SanguineOs.resize_window(1400u32, 900u32)
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            show_or_reopen(mut s)
             s.status = "Sanguine の準備ができました。"
             true
         },
@@ -98,10 +96,14 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         return
     }
     if n == 0u64 || edit_seen {
-        s.screen = 0u8
-        sanguine.SanguineOs.resize_window(1400u32, 900u32)
-        set_main_visible(true)
-        let _ = sanguine.SanguineOs.activate_app()
+        if s.has_base || s.screen == 1u8 {
+            s.screen = 0u8
+            sanguine.SanguineOs.resize_window(1400u32, 900u32)
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+        } else {
+            show_or_reopen(mut s)
+        }
     } else {
         set_main_visible(false)
     }

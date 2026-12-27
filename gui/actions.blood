@@ -161,9 +161,14 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             std.sys.Stdio.eprintln("sanguine[gui]: settings open=1")
         },
         .CloseSettings => {
-            s.screen = 0u8
-            sanguine.SanguineOs.resize_window(1400u32, 900u32)
-            s.status = "エディタに戻りました。"
+            if s.has_base {
+                s.screen = 0u8
+                sanguine.SanguineOs.resize_window(1400u32, 900u32)
+                s.status = "エディタに戻りました。"
+            } else {
+                show_launcher(mut s)
+                s.status = "ランチャーに戻りました。"
+            }
             std.sys.Stdio.eprintln("sanguine[gui]: settings open=0")
         },
         .SetPrefsTab { tab } => {
@@ -299,6 +304,9 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             if tool_index(s.tool) != before { log_tool(s) }
         },
         .Url => handle_url(mut s),
+        .Reopen => show_or_reopen(mut s),
+        .HideToLauncher => hide_to_launcher(mut s),
+        .RestoreRecent { index } => restore_recent(mut s, index),
     }
 }
 

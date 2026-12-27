@@ -48,6 +48,7 @@ fn sample_toml() -> str {
     b.push_line("general.after_capture.copy = true")
     b.push_line("general.after_capture.save = true")
     b.push_line("general.hide_preview = true")
+    b.push_line("general.show_splash = true")
     b.push_line("general.delay_seconds = 5")
     b.push_line("general.ocr_strip_newlines = true")
     b.push_line("scroll.max_height = 8000")
@@ -182,6 +183,7 @@ test "parse_config: all keys from a full TOML document" {
     assert key_eq(cfg, "general.after_capture.copy", "true")
     assert key_eq(cfg, "general.after_capture.save", "true")
     assert key_eq(cfg, "general.hide_preview", "true")
+    assert key_eq(cfg, "general.show_splash", "true")
     assert key_eq(cfg, "general.delay_seconds", "5")
     assert key_eq(cfg, "general.ocr_strip_newlines", "true")
     assert key_eq(cfg, "scroll.max_height", "8000")
@@ -535,6 +537,7 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
     assert set_value(mut cfg, "general.after_capture.copy", "true")
     assert set_value(mut cfg, "general.after_capture.save", "true")
     assert set_value(mut cfg, "general.hide_preview", "true")
+    assert set_value(mut cfg, "general.show_splash", "true")
     assert set_value(mut cfg, "general.delay_seconds", "5")
     assert set_value(mut cfg, "general.ocr_strip_newlines", "true")
     assert set_value(mut cfg, "scroll.max_height", "8000")
@@ -565,7 +568,7 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
     assert cfg == want
     let keys = ["save.dir", "save.format", "save.jpeg_quality", "save.template", "save.retina_1x",
         "general.after_capture.show", "general.after_capture.copy", "general.after_capture.save",
-        "general.hide_preview", "general.delay_seconds", "general.ocr_strip_newlines",
+        "general.hide_preview", "general.show_splash", "general.delay_seconds", "general.ocr_strip_newlines",
         "scroll.max_height", "scroll.step_px", "scroll.settle_ms", "scroll.overlap_min",
         "annotation.color", "annotation.fill", "annotation.width", "annotation.opacity",
         "annotation.font_size", "annotation.highlighter_color", "annotation.highlighter_opacity",
@@ -584,11 +587,11 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
         i += 1u64
     }
     assert copy == want
-    assert keys.len() == 36u64
+    assert keys.len() == 37u64
 }
 
 
-test "render_config: canonical TOML with section comments and all 36 keys" {
+test "render_config: canonical TOML with section comments and all 37 keys" {
     let out = render_config(Config.default())
     assert out.starts_with("# Sanguine configuration")
     assert out.ends_with("\n")
@@ -606,6 +609,7 @@ test "render_config: canonical TOML with section comments and all 36 keys" {
     assert out.contains("general.after_capture.copy = false\n")
     assert out.contains("general.after_capture.save = false\n")
     assert out.contains("general.hide_preview = false\n")
+    assert out.contains("general.show_splash = false\n")
     assert out.contains("general.delay_seconds = 3\n")
     assert out.contains("general.ocr_strip_newlines = false\n")
     assert out.contains("scroll.max_height = 20000\n")
@@ -645,7 +649,7 @@ test "render_config: canonical TOML with section comments and all 36 keys" {
         prev = l.clone()
         count += 1u64
     }
-    assert count == 36u64
+    assert count == 37u64
 }
 
 

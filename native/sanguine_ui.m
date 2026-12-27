@@ -36,6 +36,10 @@ static int32_t g_menu_can_next = 0;
 static int g_capture_menu_installed = 0;
 static NSMenu *g_dock_menu = nil;
 static id g_app_delegate = nil;
+static id g_window_delegate = nil;
+static BOOL g_quitting = NO;
+
+static void sg_install_window_delegate(void);
 
 static void sg_force_activate(void) {
     NSRunningApplication *selfApp = [NSRunningApplication currentApplication];
@@ -88,6 +92,7 @@ int32_t sg_set_main_visible(int32_t visible) {
             [NSApp hide:nil];
             [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];
         } else {
+            sg_install_window_delegate();
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
                 [NSApp unhide:nil];
                 if (g_picker_active) return;
@@ -237,6 +242,7 @@ static void sg_add_capture_actions(NSMenu *menu) {
 - (BOOL)respondsToSelector:(SEL)sel {
     if (sel == @selector(applicationDockMenu:)) return YES;
     if (sel == @selector(applicationShouldHandleReopen:hasVisibleWindows:)) return YES;
+    if (sel == @selector(applicationShouldTerminate:)) return YES;
     return [super respondsToSelector:sel] || [self.inner respondsToSelector:sel];
 }
 - (id)forwardingTargetForSelector:(SEL)sel {
@@ -247,13 +253,65 @@ static void sg_add_capture_actions(NSMenu *menu) {
     (void)sender;
     return g_dock_menu;
 }
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
+    g_quitting = YES;
+    if ([self.inner respondsToSelector:@selector(applicationShouldTerminate:)]) {
+        return [self.inner applicationShouldTerminate:sender];
+    }
+    return NSTerminateNow;
+}
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
     (void)sender;
     (void)flag;
-    sg_set_main_visible(1);
+    sg_post_action(210);
     return YES;
 }
 @end
+
+@interface SgCloseDelegate : NSObject
+@property (nonatomic, strong) id inner;
+- (BOOL)windowShouldClose:(NSWindow *)sender;
+@end
+@implementation SgCloseDelegate
+- (BOOL)respondsToSelector:(SEL)sel {
+    if (sel == @selector(windowShouldClose:)) return YES;
+    return [super respondsToSelector:sel] || [self.inner respondsToSelector:sel];
+}
+- (id)forwardingTargetForSelector:(SEL)sel {
+    if ([self.inner respondsToSelector:sel]) return self.inner;
+    return [super forwardingTargetForSelector:sel];
+}
+- (BOOL)windowShouldClose:(NSWindow *)sender {
+    (void)sender;
+    if (g_quitting) return YES;
+    sg_set_main_visible(0);
+    sg_post_action(211);
+    return NO;
+}
+@end
+
+@interface SgWindowDelegate : SgCloseDelegate
+@end
+@implementation SgWindowDelegate
+@end
+
+static void sg_install_window_delegate(void) {
+    if (g_window_delegate != nil) return;
+    for (NSWindow *w in [NSApp windows]) {
+        if ([w isKindOfClass:[NSPanel class]]) continue;
+        id inner = w.delegate;
+        if (inner == nil) continue;
+        if ([inner isKindOfClass:[SgWindowDelegate class]]) {
+            g_window_delegate = inner;
+            return;
+        }
+        SgWindowDelegate *d = [[SgWindowDelegate alloc] init];
+        d.inner = inner;
+        g_window_delegate = d;
+        w.delegate = d;
+        return;
+    }
+}
 
 static void sg_install_capture_menu(void) {
     if (g_capture_menu_installed) return;
@@ -327,6 +385,7 @@ int32_t sg_install_app(void) {
                 [NSApp setDelegate:g_app_delegate];
             }
         }
+        sg_install_window_delegate();
         if (g_url_handler == nil) {
             g_url_handler = [[SgUrlHandler alloc] init];
             [[NSAppleEventManager sharedAppleEventManager] setEventHandler:g_url_handler

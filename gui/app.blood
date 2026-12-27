@@ -9,6 +9,8 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
             add_shortcuts(mut v)
             if s.screen == 1u8 {
                 prefs_body(s, mut v)
+            } else if s.screen == 2u8 {
+                launcher_body(s, mut v)
             } else {
                 editor_body(s, mut v)
             }
@@ -71,6 +73,10 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     set_main_visible(false)
     std.sys.Stdio.eprintln("sanguine[gui]: window_open host=${host}")
     std.sys.Stdio.eprintln("sanguine[gui]: resident hidden=1")
+    if state.cfg.general.show_splash {
+        std.sys.Stdio.eprintln("sanguine[gui]: splash show=1")
+        show_launcher(mut state)
+    }
     handle_msg(mut state, .Url)
     ui.Window.run_with(mut sh, mut scene, mut state, 16u64, |s, mut v| {
         if s.host == 0u64 {

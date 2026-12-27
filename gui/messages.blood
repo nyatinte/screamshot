@@ -77,4 +77,7 @@ pub enum GuiMsg {
     TextInput { text: str }
     KeyInput { key: ui.KeyIn, shift: bool, opt: bool, ctrl: bool }
     Url
+    Reopen
+    HideToLauncher
+    RestoreRecent { index: u64 }
 }

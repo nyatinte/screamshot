@@ -36,14 +36,14 @@ struct ConfigGetResult {
 }
 
 pub fn config_help() -> str {
-    "sanguine config - read and edit Sanguine's settings file\n\nUSAGE:\n    sanguine config path [--json]\n    sanguine config show [--json]\n    sanguine config list [--json]\n    sanguine config get <key> [--json]\n    sanguine config set <key> <value> [--json]\n\nCONFIG FILE:\n    $$SANGUINE_CONFIG (if set), else $$XDG_CONFIG_HOME/sanguine/config.toml,\n    else ~/.config/sanguine/config.toml\n\n    The file is flat TOML (key = value, # comments). 36 keys; run\n    'sanguine config list' or 'sanguine config show' to see defaults.\n    Edits are validated: invalid keys/values are rejected and nothing is written.\n\nEXAMPLES:\n    sanguine config path\n    sanguine config set save.format jpeg\n    sanguine config set save.jpeg_quality 85\n    sanguine config set scroll.max_height 30000\n    sanguine config set annotation.color '#0a84ff'\n    sanguine config list --json\n\nAll other settings can be edited directly in the config file; a running GUI\nreloads the file when Preferences is opened or when the Reload button is used.\n"
+    "sanguine config - read and edit Sanguine's settings file\n\nUSAGE:\n    sanguine config path [--json]\n    sanguine config show [--json]\n    sanguine config list [--json]\n    sanguine config get <key> [--json]\n    sanguine config set <key> <value> [--json]\n\nCONFIG FILE:\n    $$SANGUINE_CONFIG (if set), else $$XDG_CONFIG_HOME/sanguine/config.toml,\n    else ~/.config/sanguine/config.toml\n\n    The file is flat TOML (key = value, # comments). 37 keys; run\n    'sanguine config list' or 'sanguine config show' to see defaults.\n    Edits are validated: invalid keys/values are rejected and nothing is written.\n\nEXAMPLES:\n    sanguine config path\n    sanguine config set save.format jpeg\n    sanguine config set save.jpeg_quality 85\n    sanguine config set scroll.max_height 30000\n    sanguine config set annotation.color '#0a84ff'\n    sanguine config list --json\n\nAll other settings can be edited directly in the config file; a running GUI\nreloads the file when Preferences is opened or when the Reload button is used.\n"
 }
 
-fn config_keys() -> [str; 36] {
+fn config_keys() -> [str; 37] {
     [
         "save.dir", "save.format", "save.jpeg_quality", "save.template", "save.retina_1x",
         "general.after_capture.show", "general.after_capture.copy", "general.after_capture.save",
-        "general.hide_preview", "general.delay_seconds", "general.ocr_strip_newlines",
+        "general.hide_preview", "general.show_splash", "general.delay_seconds", "general.ocr_strip_newlines",
         "scroll.max_height", "scroll.step_px", "scroll.settle_ms", "scroll.overlap_min",
         "annotation.color", "annotation.fill", "annotation.width", "annotation.opacity",
         "annotation.font_size", "annotation.highlighter_color", "annotation.highlighter_opacity",

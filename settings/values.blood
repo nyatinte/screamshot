@@ -179,6 +179,7 @@ fn key_kind(key: str) -> Option<ValueKind> {
     if key == "general.after_capture.copy" { return .Some(.Bool) }
     if key == "general.after_capture.save" { return .Some(.Bool) }
     if key == "general.hide_preview" { return .Some(.Bool) }
+    if key == "general.show_splash" { return .Some(.Bool) }
     if key == "general.ocr_strip_newlines" { return .Some(.Bool) }
     if key == "annotation.fill" { return .Some(.Bool) }
     if key == "annotation.backdrop_enabled" { return .Some(.Bool) }
@@ -201,6 +202,7 @@ pub fn get_value(cfg: Config, key: str) -> Option<str> {
     if key == "general.after_capture.copy" { return .Some(bool_text(cfg.general.after_capture_copy)) }
     if key == "general.after_capture.save" { return .Some(bool_text(cfg.general.after_capture_save)) }
     if key == "general.hide_preview" { return .Some(bool_text(cfg.general.hide_preview)) }
+    if key == "general.show_splash" { return .Some(bool_text(cfg.general.show_splash)) }
     if key == "general.delay_seconds" { return .Some(std.text.show(cfg.general.delay_seconds.to_u64())) }
     if key == "general.ocr_strip_newlines" { return .Some(bool_text(cfg.general.ocr_strip_newlines)) }
     if key == "scroll.max_height" { return .Some(std.text.show(cfg.scroll.max_height.to_u64())) }
@@ -378,6 +380,15 @@ fn Config.set_general(mut cfg: Config, key: str, value: str) -> Option<str> {
                 return .None
             },
             .None => return .Some(int_error(0u32, 60u32, value)),
+        }
+    }
+    if key == "general.show_splash" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.show_splash = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
         }
     }
     if key == "general.ocr_strip_newlines" {

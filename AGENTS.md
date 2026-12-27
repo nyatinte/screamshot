@@ -35,13 +35,14 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
   結果・等価ミュータントの分類・限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。`scripts/verify.sh` には含めない。
 - 通常の GUI イテレーションは `blood build --release -o /tmp/sanguine-bin` + `scripts/ui-smoke.sh`。**アプリバンドルは必要なときだけ:**
   `scripts/build-app.sh`（または `scripts/install-app.sh`）は Info.plist / アイコン / URL / バンドル版 TCC を確認するときだけ（`.app` キャプチャは Screen Recording 許可が必要）。
-- **常駐起動:** GUI は起動時にウィンドウを表示しない（`resident hidden=1` ログ）。Dock クリック / `open -a` / `sanguine://show` でヒント窓を表示、グローバルホットキー `⌘⇧⌥3`〜`⌘⇧⌥6` で撮影すると結果が表示される。`ui-smoke` は起動後にグローバルホットキー `⌘⇧⌥3` を送って起こす。ウィンドウショートカット（`⌘O` / `⌘⇧L` / `⌘R` 等）はウィンドウ表示中のみ。
+- **常駐起動 / ランチャー:** GUI は起動時にウィンドウを表示しない（`resident hidden=1`）。Dock クリック / `open -a` / `sanguine://show` は action 210（`.Reopen`）→ 720×560 のランチャー（最近の撮影 + ショートカット）を表示。赤ボタン / `⌘W` は `SgWindowDelegate` が横取りして action 211（`.HideToLauncher`）→ 履歴同期してランチャーへ隠す（終了は `⌘Q` / アプリメニュー）。起動時ランチャーは `general.show_splash`（既定 false）。ランチャーの最近の撮影は現在セッションの `s.history` 最新 5 件のみ（再起動をまたぐ永続化は未対応）。`ui-smoke` は起動後にグローバルホットキー `⌘⇧⌥3` を送って起こす。ウィンドウショートカット（`⌘O` / `⌘⇧L` / `⌘R` 等）はウィンドウ表示中のみ。
 - `.blood/` のインクリメンタルキャッシュは消さない。`blood build --release` は warm 0.5–1.0 秒。
   `--dev` は release より速くならず、`--engine vm` も速くない。実画面スクリーンショットは読まず、
   `sanguine[gui]: capture_fullscreen ok=1 ... / save ok=1 ... / copy ok=1 ...` のログと一時ファイルで確認する
   （実画面はコミットしない）。手動の目視は hide ロジックやレイアウト変更時の最小限にする。
 - 画面スリープ中はキャプチャが `capture_failed`（NSError なし）になる。`caffeinate -u -t 1` で起こしてから検証する。
 - **TCC と再インストール:** `scripts/install-app.sh` は再ビルド + ad-hoc 再署名するため、許可済みでも TCC がリセットされる（2026-12-27 実測）。`.app` の再ビルドはまとめて行い、再インストール後はユーザーに再許可を依頼する。lint / テストだけの変更では再インストールしない。
+- **設定キー:** 37 キー（`general.show_splash` を追加）。キーを増やすときは `settings/core.blood`・`values.blood`・`io.blood`・`cli/config_cmd.blood`・`cli/cli.blood` のヘルプ・`scripts/smoke.sh` の件数・`settings/tests.blood`・Preferences・`docs/config-and-url.md` を同時に更新する。
 
 ## pstack / ルール（no-comments / correct）
 

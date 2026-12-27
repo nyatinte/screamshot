@@ -29,6 +29,8 @@ pub struct GeneralConfig {
     pub after_capture_save: bool = false
     /// Hide the post-capture preview thumbnail. Default false.
     pub hide_preview: bool = false
+    /// Show the launcher (splash) window at launch instead of starting resident. Default false.
+    pub show_splash: bool = false
     /// Default delay in seconds for `grab/delayed` (0 = no delay). Default 3.
     pub delay_seconds: u32 = 3u32
     /// Strip line breaks from OCR text. Default false.
