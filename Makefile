@@ -10,7 +10,7 @@ MUTATOR_DIR ?= .blood/mutator
 MUTATOR_EXEC ?= $(MUTATOR_DIR)/target/release/mutator-exec
 MUTATOR_TARGETS ?= viewport.blood,scroll.blood
 
-.PHONY: help check rules test test-one test-failed build app install smoke ui-smoke bench bench-one bench-save verify verify-fast doctor mutation-setup mutation mutation-list
+.PHONY: help check rules icon test test-one test-failed build app install smoke ui-smoke bench bench-one bench-save verify verify-fast doctor mutation-setup mutation mutation-list
 
 help:
 	@echo "Sanguine dev targets (fast loop first):"
@@ -23,6 +23,7 @@ help:
 	@echo "  make smoke                 fast headless CLI smoke (annotate/config/help; ~1–2s)"
 	@echo "  make ui-smoke              GUI capture+save+copy+zoom+OCR+pin smoke via logs (TCC+Accessibility; ~7–10s)"
 	@echo "  make ui-smoke RETINA_1X=1  same, expecting half-size saved PNG (save.retina_1x)"
+	@echo "  make icon                  regenerate assets/icon-1024.png + AppIcon.icns (Blood droplet + S)"
 	@echo "  make app                   rebuild dist/Sanguine.app (Info.plist + icon)"
 	@echo "  make install               build + copy Sanguine.app to INSTALL_DIR (default /Applications)"
 	@echo "  make bench                 full blood bench --samples 5"
@@ -56,6 +57,9 @@ test-failed:
 
 build:
 	$(BLOOD) build --release -o "$(BIN)"
+
+icon:
+	scripts/make-icon.sh
 
 app:
 	scripts/build-app.sh

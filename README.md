@@ -77,6 +77,8 @@
 - **ツールの分割:** ツールは `tools/` に 1 ツール 1 ファイルで定義し、`tools/spec.blood` のレジストリ（`all_tools` / `tool_spec` / ショートカット / 既定注釈 / 色スロット）を介して
   ツールバー・ツールチップ・入力処理が参照する。ツールバーは `all_tools()` を回して生成するため、ボタン一覧の手編集は不要
   （追加手順は [`docs/dev-workflow.md`](docs/dev-workflow.md)）。
+- **アイコン:** Blood 言語のブランド（`#dc1f3a` の血滴・`#0e0e0e` の黒）に Sanguine の白い `S` を重ねたアイコン。
+  `make icon` で 16–512@2x の 10 サイズ入り `AppIcon.icns` を再生成できる。
 - **トップバー:** 角丸ドックに SF Symbols のツール 15 個（選択 / パン / 矩形 / 楕円 / 直線 / 矢印 / テキスト / ハイライト / フリーハンド / スポットライト / ぼかし / モザイク / 定規 / スポイト / 切り抜き）とファイル操作
   （Open / Save / Save As / Copy / Pin / OCR / Undo / Redo / Delete / Settings）を集約。右端に**色・画像サイズ・ズーム**のメタピル（例: `#ff3b30 · 3420 × 2214 · 27%`）。
 - **コンパクトなストリップ:** `STYLE` / `BACKDROP` と `CANVAS` / `TRANSFORM` / `ZOOM` / `LAYER` を小さなピルで整理。
@@ -165,7 +167,8 @@ CLI は `make smoke`（~0.3 秒）、GUI は `make ui-smoke`、コミット前�
 必要なもの: **macOS 15.2+ arm64**（検証は macOS 27.0.1 / Apple M5）、Xcode Command Line Tools、Blood 0.0.22、
 Screen Recording 権限（TCC）。CLI の Screen Recording は実行元（ターミナル等）に、`.app` はバンドルに許可が必要。
 `blood` が見つからない場合は `export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"`。
-`magick` / `iconutil` は検証・アイコン生成用（`AppIcon.icns` は生成済みをコミットしている）。
+`make icon`（`scripts/make-icon.swift` + `sips` + `iconutil`）で `assets/icon-1024.png` と `assets/AppIcon.icns` を再生成できる（生成物はコミット）。
+  アイコンは Blood のブランド（クリムゾン `#dc1f3a` の血滴 + 白い S、`#0e0e0e` の黒）に寄せている。
 
 ### 設定ファイル
 
@@ -254,7 +257,7 @@ sanguine/
 │   ├── sanguine_ui.m          # メニューバー / Carbon ホットキー / URL / Pin / パネル / オーバーレイ / スクロール
 │   ├── sanguine_text.m        # CoreText 1 行描画
 │   └── sanguine_vision.m      # Vision OCR/QR
-├── assets/                    # icon-1024.png / AppIcon.icns（CFBundleIconFile=AppIcon で同梱）
+├── assets/                    # icon-1024.png / AppIcon.icns（Blood 血滴 + S、CFBundleIconFile=AppIcon で同梱）
 ├── packaging/Info.plist       # bundle id / URL scheme / icon / version
 ├── scripts/build-app.sh       # dist/Sanguine.app を生成
 ├── scripts/smoke.sh           # ヘッドレス CLI スモーク（TCC 不要）
