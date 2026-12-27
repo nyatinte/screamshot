@@ -712,11 +712,11 @@ test "render_config escapes strings so # = quotes and UTF-8 survive the roundtri
 
 
 test "ConfigError.describe formats line, key and message" {
-    let e = ConfigError { kind: .BadValue, line: 3u32, key: "save.format".clone(), message: "must be png, jpeg or webp (got 'gif')".clone() }
+    let e = ConfigError { kind: .BadValue, line: 3u32, key: "save.format", message: "must be png, jpeg or webp (got 'gif')" }
     assert e.describe() == "line 3: save.format: must be png, jpeg or webp (got 'gif')"
-    let e2 = ConfigError { kind: .Syntax, line: 2u32, key: "".clone(), message: "expected 'key = value'".clone() }
+    let e2 = ConfigError { kind: .Syntax, line: 2u32, key: "", message: "expected 'key = value'" }
     assert e2.describe() == "line 2: expected 'key = value'"
-    let e3 = ConfigError { kind: .Io, line: 0u32, key: "".clone(), message: "cannot read config file '/x'".clone() }
+    let e3 = ConfigError { kind: .Io, line: 0u32, key: "", message: "cannot read config file '/x'" }
     assert e3.describe() == "cannot read config file '/x'"
     match parse_config("save.format = \"gif\"\n") {
         .Err(err) => {
@@ -992,9 +992,9 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
         assert set_value(mut cfg, "hotkeys.area", "ctrl+shift+a")
         assert set_value(mut cfg, "annotation.spotlight_opacity", "0.7")
         assert save_config(cfg)
-        assert std.sys.Fs.exists("/home/me/.config/sanguine/config.toml") catch { _ => false }
-        assert std.sys.Fs.exists("/home/me/.config/sanguine") catch { _ => false }
-        let text = std.sys.Fs.read_text("/home/me/.config/sanguine/config.toml") catch { _ => "" }
+        assert std.sys.Fs.exists("/home/me/.config/sanguine/config.toml") ?? false
+        assert std.sys.Fs.exists("/home/me/.config/sanguine") ?? false
+        let text = std.sys.Fs.read_text("/home/me/.config/sanguine/config.toml") ?? ""
         assert text == render_config(cfg)
         let loaded = load_config()
         assert loaded == cfg
@@ -1004,7 +1004,7 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
         assert key_eq(loaded, "annotation.spotlight_opacity", "0.7")
         std.sys.Env.Test.set("SANGUINE_CONFIG", "/custom/sanguine.toml")
         assert save_config(cfg)
-        assert std.sys.Fs.exists("/custom/sanguine.toml") catch { _ => false }
+        assert std.sys.Fs.exists("/custom/sanguine.toml") catch { std.sys.IoError => false }
         assert load_config() == cfg
         std.sys.write_text("/custom/sanguine.toml", "save.format = \"png\"\nsave.format = \"gif\"\n") catch {
             _ => {
@@ -1026,7 +1026,7 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
         std.sys.Env.Test.set("XDG_CONFIG_HOME", "/xdg")
         assert load_config() == Config.default()
         assert save_config(cfg)
-        assert std.sys.Fs.exists("/xdg/sanguine/config.toml") catch { _ => false }
+        assert std.sys.Fs.exists("/xdg/sanguine/config.toml") catch { std.sys.IoError => false }
         assert load_config() == cfg
         std.sys.Fs.write("/xdg/sanguine/config.toml", [0xffu8, 0xfeu8]) catch {
             _ => {

@@ -71,7 +71,7 @@ pub fn parse_format_value(raw: str) -> Option<sanguine.OutputFormat> {
 /// Infers the output format from the path's extension. Unknown or missing extensions
 /// default to PNG, matching docs/cli-and-agent.md.
 pub fn format_for_path(path: str) -> sanguine.OutputFormat {
-    let ext = std.path.extension_in(std.path.PathFlavor.Posix, path) catch { _ => return .Png }
+    let ext = std.path.extension_in(std.path.PathFlavor.Posix, path) catch { std.NotFound => return .Png }
     let low = std.text.ascii_lower_str(ext)
     if low == "jpg" || low == "jpeg" {
         return .Jpeg
@@ -128,7 +128,7 @@ pub fn parse_capture_args(args: [str]) -> ParseOutcome {
             continue
         }
         if arg.starts_with("--area=") {
-            let raw = std.text.strip_prefix(arg, "--area=") catch { _ => "" }
+            let raw = arg[7u64..]
             match parse_area(raw) {
                 .Some(a) => opts.area = .Some(a),
                 .None => return usage_error("--area must be x,y,w,h in main-display points (non-negative x/y, positive w/h)", hint, json_seen),
@@ -149,7 +149,7 @@ pub fn parse_capture_args(args: [str]) -> ParseOutcome {
             continue
         }
         if arg.starts_with("--delay=") {
-            let raw = std.text.strip_prefix(arg, "--delay=") catch { _ => "" }
+            let raw = arg[8u64..]
             match parse_delay(raw) {
                 .Some(d) => opts.delay = d,
                 .None => return usage_error("--delay must be an integer between 0 and 60 seconds", hint, json_seen),
@@ -175,7 +175,7 @@ pub fn parse_capture_args(args: [str]) -> ParseOutcome {
             continue
         }
         if arg.starts_with("--out=") {
-            let value = std.text.strip_prefix(arg, "--out=") catch { _ => "" }
+            let value = arg[6u64..].clone()
             if value.len() == 0u64 {
                 return usage_error("--out requires a non-empty path", hint, json_seen)
             }
@@ -197,7 +197,7 @@ pub fn parse_capture_args(args: [str]) -> ParseOutcome {
             continue
         }
         if arg.starts_with("--format=") {
-            let raw = std.text.strip_prefix(arg, "--format=") catch { _ => "" }
+            let raw = arg[9u64..]
             let parsed = parse_format_value(raw)
             if parsed is .None {
                 return usage_error("unsupported --format '${raw}' (expected png, jpeg or webp)", hint, json_seen)
@@ -219,7 +219,7 @@ pub fn parse_capture_args(args: [str]) -> ParseOutcome {
             continue
         }
         if arg.starts_with("--quality=") {
-            let raw = std.text.strip_prefix(arg, "--quality=") catch { _ => "" }
+            let raw = arg[10u64..]
             match parse_quality(raw) {
                 .Some(q) => opts.quality = q,
                 .None => return usage_error("--quality must be an integer between 1 and 100", hint, json_seen),
@@ -251,10 +251,10 @@ pub fn parse_area(raw: str) -> Option<(f64, f64, f64, f64)> {
     if parts.len() != 4u64 {
         return .None
     }
-    let x = std.num.parse_f64(parts[0u64].trim()) catch { _ => return .None }
-    let y = std.num.parse_f64(parts[1u64].trim()) catch { _ => return .None }
-    let w = std.num.parse_f64(parts[2u64].trim()) catch { _ => return .None }
-    let h = std.num.parse_f64(parts[3u64].trim()) catch { _ => return .None }
+    let x = std.num.parse_f64(parts[0u64].trim()) catch { std.Malformed => return .None }
+    let y = std.num.parse_f64(parts[1u64].trim()) catch { std.Malformed => return .None }
+    let w = std.num.parse_f64(parts[2u64].trim()) catch { std.Malformed => return .None }
+    let h = std.num.parse_f64(parts[3u64].trim()) catch { std.Malformed => return .None }
     if !(x >= 0.0f64) || !(y >= 0.0f64) || !(w > 0.0f64) || !(h > 0.0f64) || !(w <= 32768.0f64) || !(h <= 32768.0f64) {
         return .None
     }
@@ -262,7 +262,7 @@ pub fn parse_area(raw: str) -> Option<(f64, f64, f64, f64)> {
 }
 
 pub fn parse_delay(raw: str) -> Option<u32> {
-    let v = std.num.parse_u64(raw) catch { _ => return .None }
+    let v = std.num.parse_u64(raw) catch { std.Malformed => return .None, std.Overflow => return .None }
     if v > 60u64 {
         return .None
     }
@@ -270,7 +270,7 @@ pub fn parse_delay(raw: str) -> Option<u32> {
 }
 
 pub fn parse_quality(raw: str) -> Option<u32> {
-    let q = std.num.parse_u64(raw) catch { _ => return .None }
+    let q = std.num.parse_u64(raw) catch { std.Malformed => return .None, std.Overflow => return .None }
     if q < 1u64 || q > 100u64 {
         return .None
     }
@@ -278,7 +278,7 @@ pub fn parse_quality(raw: str) -> Option<u32> {
 }
 
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 struct TimingsMs {
     capture: f64
     encode: f64
@@ -311,7 +311,9 @@ struct ErrorResponse {
 
 
 pub fn write_out(s: str) needs { std.sys.Stdio } {
-    std.sys.Stdio.write_out(s) catch { _ => () }
+    std.sys.Stdio.write_out(s) catch {
+        _ => std.sys.Stdio.eprintln("sanguine: failed to write to stdout"),
+    }
 }
 
 fn elapsed_ms(start_ns: u64, end_ns: u64) -> f64 {
@@ -407,7 +409,7 @@ fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs
         .Err(_) => return emit_error(CODE_ENCODE, "failed to encode ${fmt_name} output", "Retry with --format png; if the problem persists, report the captured resolution.", EXIT_FAILURE, json),
     }
     let byte_count = encoded.len()
-    std.sys.Fs.write(path, encoded) catch { _ =>
+    std.sys.Fs.write(path, encoded) catch { std.sys.IoError =>
         return emit_error(CODE_IO, "failed to write output file: ${path}", "Check that the parent directory exists and is writable.", EXIT_FAILURE, json)
     }
     let enc_end = std.perf.now_ns()
@@ -450,7 +452,7 @@ pub fn usage_error_exit(message: str, hint: str, json: bool) -> u8 needs { std.s
 }
 
 
-fn expect_run(args: [str]) -> CaptureOptions {
+priv fn expect_run(args: [str]) -> CaptureOptions {
     match parse_capture_args(args) {
         .Run(opts) => opts,
         .Help => {
@@ -464,7 +466,7 @@ fn expect_run(args: [str]) -> CaptureOptions {
     }
 }
 
-fn expect_error(args: [str]) -> UsageError {
+priv fn expect_error(args: [str]) -> UsageError {
     match parse_capture_args(args) {
         .Error(err) => err,
         _ => {
@@ -474,21 +476,6 @@ fn expect_error(args: [str]) -> UsageError {
     }
 }
 
-fn tiny_rgba(w: u32, h: u32) -> Vec<u8> {
-    let ww = w.to_u64()
-    let hh = h.to_u64()
-    let px = Vec.zeroed_u8(ww * hh * 4u64)
-    for y in 0..hh {
-        for x in 0..ww {
-            let i = (y * ww + x) * 4u64
-            px[i] = (x * 255u64 / ww).to_u8()
-            px[i + 1u64] = (y * 255u64 / hh).to_u8()
-            px[i + 2u64] = ((x ^ y) * 37u64).to_u8()
-            px[i + 3u64] = 255u8
-        }
-    }
-    px
-}
 
 test "capture args: minimal run and defaults" {
     let opts = expect_run(["--fullscreen", "--out", "/tmp/shot.png"])
@@ -570,8 +557,8 @@ test "usage errors: missing required options and unsupported values" {
 test "JSON contract: success and failure shapes" {
     let ok = SuccessResponse {
         ok: true,
-        path: "/tmp/shot.png".clone(),
-        format: "png".clone(),
+        path: "/tmp/shot.png",
+        format: "png",
         width: 3420u32,
         height: 2214u32,
         bytes: 1234u64,
@@ -587,90 +574,11 @@ test "JSON contract: success and failure shapes" {
     assert text.contains("\"timings_ms\":{\"capture\":1.5,\"encode\":2.25,\"total\":3.75}")
     let err = ErrorResponse {
         ok: false,
-        error: ErrorBody { code: "usage".clone(), message: "bad option".clone(), hint: "run help".clone() },
+        error: ErrorBody { code: "usage", message: "bad option", hint: "run help" },
     }
     let etext = std.json.encode(err)
     assert etext.contains("\"ok\":false")
     assert etext.contains("\"code\":\"usage\"")
     assert etext.contains("\"message\":\"bad option\"")
     assert etext.contains("\"hint\":\"run help\"")
-}
-
-test "shared encode core: RGBA -> PNG/JPEG/WebP" {
-    let w = 16u32
-    let h = 12u32
-    let rgba = tiny_rgba(w, h)
-    let png = match sanguine.encode_rgba(rgba, w, h, .Png, 90u32) {
-        .Ok(bytes) => bytes,
-        .Err(_) => {
-            assert false
-            Vec.new<u8>()
-        },
-    }
-    let jpg = match sanguine.encode_rgba(rgba, w, h, .Jpeg, 90u32) {
-        .Ok(bytes) => bytes,
-        .Err(_) => {
-            assert false
-            Vec.new<u8>()
-        },
-    }
-    let webp = match sanguine.encode_rgba(rgba, w, h, .Webp, 90u32) {
-        .Ok(bytes) => bytes,
-        .Err(_) => {
-            assert false
-            Vec.new<u8>()
-        },
-    }
-    assert png.len() > 8u64 && png[0] == 0x89u8 && png[1] == 'P'
-    assert jpg.len() > 2u64 && jpg[0] == 0xffu8 && jpg[1] == 0xd8u8
-    assert webp.len() > 12u64 && webp[0] == 'R' && webp[1] == 'I' && webp[8] == 'W'
-    let caps = image.Caps.default()
-    let p_hdr = match image.probe(png, caps) {
-        .Some(header) => header,
-        .None => {
-            assert false
-            return
-        },
-    }
-    assert p_hdr.w == w && p_hdr.h == h && p_hdr.format == image.Format.Png
-    let j_hdr = match image.probe(jpg, caps) {
-        .Some(header) => header,
-        .None => {
-            assert false
-            return
-        },
-    }
-    assert j_hdr.w == w && j_hdr.h == h && j_hdr.format == image.Format.Jpeg
-    let w_hdr = match image.probe(webp, caps) {
-        .Some(header) => header,
-        .None => {
-            assert false
-            return
-        },
-    }
-    assert w_hdr.w == w && w_hdr.h == h && w_hdr.format == image.Format.Webp
-    let q40 = match sanguine.encode_rgba(rgba, w, h, .Jpeg, 40u32) {
-        .Ok(bytes) => bytes,
-        .Err(_) => {
-            assert false
-            Vec.new<u8>()
-        },
-    }
-    let q95 = match sanguine.encode_rgba(rgba, w, h, .Jpeg, 95u32) {
-        .Ok(bytes) => bytes,
-        .Err(_) => {
-            assert false
-            Vec.new<u8>()
-        },
-    }
-    assert q40.len() != q95.len()
-}
-
-test "shared encode core rejects malformed dimensions and inputs" {
-    assert sanguine.encode_rgba([], 0u32, 0u32, .Png, 90u32) is .Err
-    assert sanguine.encode_rgba([1u8, 2u8, 3u8], 4u32, 4u32, .Png, 90u32) is .Err
-    let rgba = tiny_rgba(3u32, 3u32)
-    assert sanguine.encode_rgba(rgba, 3u32, 3u32, .Jpeg, 101u32).is_err()
-    assert sanguine.encode_rgba(rgba, 3u32, 3u32, .Jpeg, 0u32).is_err()
-    assert sanguine.encode_rgba(rgba, 3u32, 3u32, .Png, 0u32).is_ok()
 }

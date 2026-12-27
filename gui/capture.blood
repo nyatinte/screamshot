@@ -253,7 +253,7 @@ fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.Sa
 
 
 fn drop_last_frame(mut frames: Vec<sanguine.ScrollFrame>) -> bool {
-    frames.pop() catch { _ => return false }
+    frames.pop() catch { NotFound => return false }
     true
 }
 

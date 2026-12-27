@@ -29,7 +29,7 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
   **同じ binary で `scripts/ui-smoke.sh`**（TCC + Accessibility、~12–15 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証。全 15 ツール・設定画面からの撮影も含む。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
   画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
 - 性能系は `blood bench -k annotate --samples 5` / `blood bench -k scroll --samples 5`、計測保存は `./bench/run.sh <name>`。
-- コミット前は **`scripts/verify.sh`**（check + rules + test + smoke + 全 bench、~7–13 秒）。
+- コミット前は **`scripts/verify.sh`**（check + lint + rules + test + smoke + 全 bench、~7–14 秒）。`blood lint` はプロジェクトの warning 0（advice 27 件と pkg/ui・image 側の advice は残る）。
 - Undo/Redo は `gui/core.blood` の `UndoEntry`（Ops / Sticker / Image）を `gui/history.blood` で処理する。透明化の Image スナップショットは最大 8 件、全体は 64 件。ステッカーは `gui/sticker.blood` の各操作で `record_sticker_undo` を呼ぶ。
 - テストの実効性は **`scripts/mutation.sh`**（mizchi/mutator + `scripts/mutator_blood.py`、既定 core/viewport + core/scroll、~4–5 分・Missed が残ると exit 2）で確認する。
   結果・等価ミュータントの分類・限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。`scripts/verify.sh` には含めない。
@@ -66,4 +66,4 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
     ルート直下の `.blood` は `main.blood` と `package.blood` のみ。CLI は `cli/`、実行基盤・スクロールは `core/`、注釈モデルは `annotate/`、
     Vision は `vision/`、URL は `url/`、GUI は `gui/`、設定は `settings/`、ラスタは `raster/`、ツールは `tools/` に機能別ファイルで置く。
     `gui/app.blood` は起動・`draw`・`run` のみ。一覧は `docs/dev-workflow.md`「モジュール分割（cli / core / annotate / vision / url / gui / raster / settings）」。
-- **完了条件:** `python3 scripts/check_rules.py` と `scripts/verify.sh`（check + rules + test + smoke + bench）を通す。`scripts/verify.sh --fast` は bench 抜き。
+- **完了条件:** `python3 scripts/check_rules.py` と `scripts/verify.sh`（check + lint + rules + test + smoke + bench）を通す。`scripts/verify.sh --fast` は bench 抜き。

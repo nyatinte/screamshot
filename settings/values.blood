@@ -1,7 +1,7 @@
 namespace sanguine.settings
 
 fn bool_text(b: bool) -> str {
-    if b { "true".clone() } else { "false".clone() }
+    if b { "true" } else { "false" }
 }
 
 
@@ -48,7 +48,7 @@ fn int_in(value: str, lo: u32, hi: u32) -> Option<u32> {
     if !is_digits(value) {
         return .None
     }
-    let n = std.num.parse_u64(value) catch { _ => return .None }
+    let n = std.num.parse_u64(value) catch { std.Malformed => return .None, std.Overflow => return .None }
     if n < lo.to_u64() || n > hi.to_u64() {
         return .None
     }
@@ -62,7 +62,7 @@ fn int_error(lo: u32, hi: u32, value: str) -> str {
 
 
 fn float_in(value: str, lo: f64, hi: f64) -> Option<f64> {
-    let x = std.num.parse_f64(value) catch { _ => return .None }
+    let x = std.num.parse_f64(value) catch { std.Malformed => return .None }
     if !(x >= lo && x <= hi) {
         return .None
     }

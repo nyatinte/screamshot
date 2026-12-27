@@ -32,7 +32,7 @@ fn parse_quoted(rhs: str) -> Result<QuotedScan, str> {
         if c == '\\' {
             b.push_str(rhs[start..i])
             if i + 1u64 >= n {
-                return .Err("unterminated escape sequence in string".clone())
+                return .Err("unterminated escape sequence in string")
             }
             let e = rhs.byte(i + 1u64)
             if e == '"' {
@@ -46,18 +46,18 @@ fn parse_quoted(rhs: str) -> Result<QuotedScan, str> {
             } else if e == 'r' {
                 b.push_byte('\r')
             } else {
-                return .Err("unsupported escape sequence (use \\\", \\\\, \\n, \\t or \\r)".clone())
+                return .Err("unsupported escape sequence (use \\\", \\\\, \\n, \\t or \\r)")
             }
             i += 2u64
             start = i
             continue
         }
         if c < 0x20u8 || c == 0x7fu8 {
-            return .Err("control characters are not allowed in strings".clone())
+            return .Err("control characters are not allowed in strings")
         }
         i += 1u64
     }
-    .Err("unterminated string (missing closing double quote)".clone())
+    .Err("unterminated string (missing closing double quote)")
 }
 
 
@@ -251,7 +251,7 @@ pub fn render_config(cfg: Config) -> str {
 
 
 fn io_error(path: str, what: str) -> ConfigError {
-    ConfigError { kind: .Io, line: 0u32, key: "".clone(), message: "${what} '${path}'" }
+    ConfigError { kind: .Io, line: 0u32, key: "", message: "${what} '${path}'" }
 }
 
 
@@ -278,11 +278,7 @@ pub fn try_load_config() -> Result<Config, ConfigError> needs { std.sys.Fs, std.
 }
 
 
-/// Convenience wrapper around `try_load_config`: returns the parsed configuration, or
-/// `Config.default()` when the file is missing, unreadable or invalid. Never fails;
-/// needs `std.sys.Fs` and `std.sys.Env`. Use `try_load_config` when a malformed file
-/// should be reported to the user instead of silently falling back to defaults.
-pub fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } {
+priv fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } {
     match try_load_config() {
         .Ok(cfg) => cfg,
         .Err(_) => Config.default(),
@@ -306,7 +302,7 @@ pub fn save_config(cfg: Config) -> bool needs { std.sys.Fs, std.sys.Env } {
 /// Needs `std.sys.Fs` and `std.sys.Env`.
 pub fn try_save_config(cfg: Config) -> Result<(), ConfigError> needs { std.sys.Fs, std.sys.Env } {
     let path = config_path_from_env()
-    let parent = std.path.parent(path) catch { _ => "".clone() }
+    let parent = std.path.parent(path) ?? ""
     if parent.len() > 0u64 {
         std.sys.Fs.make_dir_all(parent) catch {
             _ => return .Err(io_error(parent, "cannot create config directory")),

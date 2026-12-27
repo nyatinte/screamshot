@@ -156,21 +156,21 @@ pub fn parse_url(url: str) -> Result<UrlRequest, UrlError> {
     let rest = std.text.strip_prefix(low, "sanguine://") catch {
         _ => return .Err(url_error(.NotSanguine, "not a sanguine:// URL")),
     }
-    let hash_at = std.text.find(rest, "#") catch { _ => rest.len() }
+    let hash_at = std.text.find(rest, "#") catch { NotFound => rest.len() }
     if hash_at < rest.len() {
         return .Err(url_error(.Malformed, "fragments ('#...') are not supported"))
     }
-    let q_at = std.text.find(rest, "?") catch { _ => rest.len() }
+    let q_at = std.text.find(rest, "?") catch { NotFound => rest.len() }
     let before = rest[0..q_at].clone()
     let query = if q_at < rest.len() {
         rest[q_at + 1u64..rest.len()].clone()
     } else {
-        "".clone()
+        ""
     }
     if before.len() == 0u64 {
         return .Err(url_error(.EmptyRoute, "missing route after 'sanguine://' (expected grab/..., ocr, show, settings or load/clipboard)"))
     }
-    let slash = std.text.find(before, "/") catch { _ => before.len() }
+    let slash = std.text.find(before, "/") catch { NotFound => before.len() }
     let host = before[0..slash].clone()
     if host.len() == 0u64 {
         return .Err(url_error(.EmptyRoute, "missing route after 'sanguine://' (a path cannot be the first segment)"))
@@ -178,7 +178,7 @@ pub fn parse_url(url: str) -> Result<UrlRequest, UrlError> {
     let path = if slash < before.len() {
         before[slash + 1u64..before.len()].clone()
     } else {
-        "".clone()
+        ""
     }
     let end = path.len()
     while end > 0u64 && path.byte(end - 1u64) == '/' {
@@ -255,7 +255,7 @@ fn route_for(host: str, segs: Vec<str>) -> Result<UrlAction, UrlError> {
             return .Ok(.GrabDelayed { seconds: .None })
         }
         if sub.starts_with("delayed=") {
-            let spec = std.text.strip_prefix(sub, "delayed=") catch { _ => "".clone() }
+            let spec = sub[8u64..]
             if !is_digits(spec) {
                 return .Err(url_error(.InvalidDelayed, "delayed seconds must be digits only, 1-60 (got '${spec}')"))
             }
@@ -348,7 +348,7 @@ fn parse_then(query: str) -> Result<Vec<ThenAction>, UrlError> {
 }
 
 
-fn ok(url: str) -> UrlRequest {
+priv fn ok(url: str) -> UrlRequest {
     match parse_url(url) {
         .Ok(r) => r,
         .Err(_) => {
@@ -358,7 +358,7 @@ fn ok(url: str) -> UrlRequest {
     }
 }
 
-fn err_of(url: str) -> UrlError {
+priv fn err_of(url: str) -> UrlError {
     match parse_url(url) {
         .Err(e) => e,
         .Ok(_) => {
@@ -368,14 +368,14 @@ fn err_of(url: str) -> UrlError {
     }
 }
 
-fn action_is(url: str, want: UrlAction) -> bool {
+priv fn action_is(url: str, want: UrlAction) -> bool {
     match parse_url(url) {
         .Ok(r) => r.action == want,
         .Err(_) => false,
     }
 }
 
-fn then_is(url: str, want: [ThenAction]) -> bool {
+priv fn then_is(url: str, want: [ThenAction]) -> bool {
     match parse_url(url) {
         .Ok(r) => {
             if r.then.len() != want.len() {
@@ -394,14 +394,14 @@ fn then_is(url: str, want: [ThenAction]) -> bool {
     }
 }
 
-fn err_kind_is(url: str, kind: UrlErrorKind) -> bool {
+priv fn err_kind_is(url: str, kind: UrlErrorKind) -> bool {
     match parse_url(url) {
         .Err(e) => e.kind == kind,
         .Ok(_) => false,
     }
 }
 
-fn err_contains(url: str, kind: UrlErrorKind, part: str) -> bool {
+priv fn err_contains(url: str, kind: UrlErrorKind, part: str) -> bool {
     match parse_url(url) {
         .Err(e) => e.kind == kind && e.message.contains(part),
         .Ok(_) => false,

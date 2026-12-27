@@ -14,6 +14,7 @@ case "${1:-}" in
     ;;
 esac
 "$BLOOD" check
+"$BLOOD" lint
 python3 scripts/check_rules.py
 "$BLOOD" test
 "$BLOOD" build --release -o "$BIN"

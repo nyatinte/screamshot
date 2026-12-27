@@ -75,7 +75,7 @@ fn delete_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
         return
     } }
     begin_undo(mut s)
-    s.ops.remove(idx) catch { _ => return }
+    s.ops.remove(idx) catch { NotFound => return }
     s.selected = -1i64
     s.editing_text = false
     s.drag_kind = 0u8
@@ -92,7 +92,7 @@ fn bring_front(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     }
     begin_undo(mut s)
     let op = s.ops[idx].clone()
-    s.ops.remove(idx) catch { _ => return }
+    s.ops.remove(idx) catch { NotFound => return }
     s.ops.push(op)
     s.selected = s.ops.len().to_i64() - 1i64
     refresh(mut s)
@@ -128,8 +128,8 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.crop_pending = false
         }
         if s.drag_kind == 1u8 {
-            s.ops.pop() catch { _ => return }
-            s.undo_stack.pop() catch { _ => return }
+            s.ops.pop() catch { NotFound => return }
+            s.undo_stack.pop() catch { NotFound => return }
             s.selected = -1i64
         } else if s.drag_kind == 2u8 || s.drag_kind == 3u8 {
             if s.drag_undo_started {
@@ -373,8 +373,8 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                     b.2 < 2.0f64 || b.3 < 2.0f64
                 }
                 if too_small {
-                    s.ops.remove(idx) catch { _ => return }
-                    s.undo_stack.pop() catch { _ => return }
+                    s.ops.remove(idx) catch { NotFound => return }
+                    s.undo_stack.pop() catch { NotFound => return }
                     s.selected = -1i64
                     std.sys.Stdio.eprintln("sanguine[gui]: draw ok=0 reason=too_small")
                 } else {

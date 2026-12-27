@@ -91,8 +91,8 @@ pub fn run_ocr(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env
         .Some(v) => v
         .None => cfg.general.ocr_strip_newlines,
     }
-    let bytes = std.sys.Fs.read(path) catch {
-        _ => return emit_error(CODE_IO, "failed to read input image: ${path}", "Check that the path exists and is readable.", EXIT_FAILURE, opts.json),
+    let bytes = std.sys.Fs.read(path) catch { std.sys.IoError =>
+        return emit_error(CODE_IO, "failed to read input image: ${path}", "Check that the path exists and is readable.", EXIT_FAILURE, opts.json)
     }
     let result = match sanguine.recognize(bytes) {
         .Ok(r) => r,

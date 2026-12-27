@@ -41,7 +41,7 @@ fn apply_undo_image(mut s: GuiState, w: u32, h: u32, move pixels: Vec<u8>, move 
 
 
 fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
-    let prev = s.undo_stack.pop() catch { _ => return }
+    let prev = s.undo_stack.pop() catch { NotFound => return }
     match prev {
         .Ops { ops } => {
             s.redo_stack.push(UndoEntry.Ops { ops: s.ops.clone() })
@@ -76,7 +76,7 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
 
 
 fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
-    let next = s.redo_stack.pop() catch { _ => return }
+    let next = s.redo_stack.pop() catch { NotFound => return }
     match next {
         .Ops { ops } => {
             push_undo_capped(mut s, UndoEntry.Ops { ops: s.ops.clone() })
@@ -135,7 +135,7 @@ fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs } {
         backdrop: s.backdrop.clone(),
     })
     if s.history.len() > 8u64 {
-        s.history.remove(0u64) catch { _ => return }
+        s.history.remove(0u64) catch { NotFound => return }
     }
     s.hist_index = s.history.len() - 1u64
     sync_menu_state(s)
@@ -254,7 +254,15 @@ fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.S
     let nw = (ow * factor).round().max(8.0f64).min(16384.0f64)
     let nh = (oh * factor).round().max(8.0f64).min(16384.0f64)
     let resized = image.resize(s.base.clone(), nw.to_u32(), nh.to_u32()) catch {
-        _ => {
+        image.Error.Malformed => {
+            s.status = "リサイズに失敗しました。"
+            return
+        },
+        image.Error.Unsupported => {
+            s.status = "リサイズに失敗しました。"
+            return
+        },
+        image.Error.PixelLimit { .. } => {
             s.status = "リサイズに失敗しました。"
             return
         },

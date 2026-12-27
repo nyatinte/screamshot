@@ -96,13 +96,13 @@ fn ui_color_of(hex: str) -> ui.Color {
 
 
 fn size_label(s: GuiState) -> str {
-    if !s.has_base { return "—".clone() }
+    if !s.has_base { return "—" }
     "${s.out_w} × ${s.out_h}"
 }
 
 
 fn zoom_label(s: GuiState) -> str {
-    if !s.has_base { return "—".clone() }
+    if !s.has_base { return "—" }
     let z = s.zoom * sanguine.fit_scale(s.out_w, s.out_h)
     "${(z * 100.0f64).round().to_u64()}%"
 }

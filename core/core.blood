@@ -180,27 +180,30 @@ pub fn save_last_area(x: u32, y: u32, w: u32, h: u32) -> bool needs { std.sys.Fs
         .Some(p) => p,
         .None => return false,
     }
-    let dir = std.path.parent(path) catch { _ => return false }
-    let dir_exists = std.sys.Fs.exists(dir) catch { _ => return false }
+    let dir = std.path.parent(path) catch { NotFound => return false }
+    let dir_exists = std.sys.Fs.exists(dir) catch { std.sys.IoError => return false }
     if !dir_exists {
-        std.sys.Fs.make_dir_all(dir) catch { _ => return false }
+        std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError => return false }
     }
     let text = "${x},${y},${w},${h}\n"
-    std.sys.write_text(path, text) catch { _ => return false }
+    std.sys.write_text(path, text) catch { std.sys.IoError => return false }
     true
 }
 
 pub fn load_last_area() -> Option<(u32, u32, u32, u32)> needs { std.sys.Fs, std.sys.Env } {
     let path = last_area_path() ?? return .None
-    let text = std.sys.Fs.read_text(path) catch { _ => return .None }
+    let text = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError => return .None,
+        std.Malformed => return .None,
+    }
     let parts = text.trim().split(",")
     if parts.len() != 4u64 {
         return .None
     }
-    let x = std.num.parse_u64(parts[0u64].trim()) catch { _ => return .None }
-    let y = std.num.parse_u64(parts[1u64].trim()) catch { _ => return .None }
-    let w = std.num.parse_u64(parts[2u64].trim()) catch { _ => return .None }
-    let h = std.num.parse_u64(parts[3u64].trim()) catch { _ => return .None }
+    let x = std.num.parse_u64(parts[0u64].trim()) catch { std.Malformed => return .None, std.Overflow => return .None }
+    let y = std.num.parse_u64(parts[1u64].trim()) catch { std.Malformed => return .None, std.Overflow => return .None }
+    let w = std.num.parse_u64(parts[2u64].trim()) catch { std.Malformed => return .None, std.Overflow => return .None }
+    let h = std.num.parse_u64(parts[3u64].trim()) catch { std.Malformed => return .None, std.Overflow => return .None }
     if w == 0u64 || h == 0u64 || x > 65535u64 || y > 65535u64 || w > 65535u64 || h > 65535u64 {
         return .None
     }
@@ -222,10 +225,7 @@ pub fn capture_last_area() -> Shot needs { SanguineOs, std.sys.Fs, std.sys.Env }
     Shot { rgba: cropped.pixels, width: cropped.w, height: cropped.h }
 }
 
-/// Wraps owned straight RGBA8 pixels as a pkg/image raster (no copy). The fields of
-/// `image.Image` are public in image 0.1.0; M6 replaced the M1 PPM bridge with this direct
-/// constructor after confirming it compiles outside pkg/image. Saves ~21 ms per full frame.
-pub fn rgba_to_image(move rgba: Vec<u8>, w: u32, h: u32) -> image.Image {
+priv fn rgba_to_image(move rgba: Vec<u8>, w: u32, h: u32) -> image.Image {
     image.Image { w, h, pixels: move rgba }
 }
 
@@ -257,9 +257,7 @@ pub fn encode_image(img: image.Image, format: OutputFormat, quality: u32) -> Res
     .Ok(encoded)
 }
 
-/// Convenience for callers that still need the source RGBA buffer: copies it into an
-/// `image.Image` and encodes. Capture paths should prefer `encode_image(shot_to_image(..))`.
-pub fn encode_rgba(rgba: [u8], w: u32, h: u32, format: OutputFormat, quality: u32) -> Result<Vec<u8>, EncodeError> {
+priv fn encode_rgba(rgba: [u8], w: u32, h: u32, format: OutputFormat, quality: u32) -> Result<Vec<u8>, EncodeError> {
     if w == 0u32 || h == 0u32 {
         return .Err(.EncodeFailed)
     }
@@ -271,6 +269,7 @@ pub fn encode_rgba(rgba: [u8], w: u32, h: u32, format: OutputFormat, quality: u3
     encode_image(rgba_to_image(move pixels, w, h), format, quality)
 }
 
+@derive(Copy)
 pub enum DecodeError {
     DecodeFailed
 }

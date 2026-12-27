@@ -1,7 +1,7 @@
 namespace sanguine.cli
 
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 struct AnnotateTimings {
     decode: f64
     annotate: f64
@@ -96,9 +96,9 @@ pub fn parse_annotate_args(args: [str]) -> AnnotateOutcome {
         if arg.starts_with("--in=") || arg.starts_with("--ops=") || arg.starts_with("--out=") {
             let is_in = arg.starts_with("--in=")
             let is_ops = arg.starts_with("--ops=")
-            let raw = if is_in { std.text.strip_prefix(arg, "--in=") catch { _ => "" } }
-                else if is_ops { std.text.strip_prefix(arg, "--ops=") catch { _ => "" } }
-                else { std.text.strip_prefix(arg, "--out=") catch { _ => "" } }
+            let raw = if is_in { arg[5u64..].clone() }
+                else if is_ops { arg[6u64..].clone() }
+                else { arg[6u64..].clone() }
             if raw.len() == 0u64 {
                 return .Error(UsageError { message: "option requires a non-empty value", hint: hint.clone(), json: json_seen })
             }
@@ -109,7 +109,7 @@ pub fn parse_annotate_args(args: [str]) -> AnnotateOutcome {
             continue
         }
         if arg.starts_with("--format=") {
-            let raw = std.text.strip_prefix(arg, "--format=") catch { _ => "" }
+            let raw = arg[9u64..]
             match parse_format_value(raw) {
                 .Some(f) => opts.format = .Some(f),
                 .None => return .Error(UsageError { message: "unsupported --format '${raw}' (expected png, jpeg or webp)", hint: hint.clone(), json: json_seen }),
@@ -118,7 +118,7 @@ pub fn parse_annotate_args(args: [str]) -> AnnotateOutcome {
             continue
         }
         if arg.starts_with("--quality=") {
-            let raw = std.text.strip_prefix(arg, "--quality=") catch { _ => "" }
+            let raw = arg[10u64..]
             match parse_quality(raw) {
                 .Some(q) => opts.quality = q,
                 .None => return .Error(UsageError { message: "--quality must be an integer between 1 and 100", hint: hint.clone(), json: json_seen }),
@@ -158,8 +158,8 @@ fn execute_annotate(opts: AnnotateOptions) -> u8 needs { std.sys.Stdio, std.sys.
     let fmt_name = format_name(format)
 
     let t0 = std.perf.now_ns()
-    let input_bytes = std.sys.Fs.read(in_path) catch {
-        _ => return emit_error(CODE_IO, "failed to read input image: ${in_path}", "Check that the input path exists and is readable.", EXIT_FAILURE, json),
+    let input_bytes = std.sys.Fs.read(in_path) catch { std.sys.IoError =>
+        return emit_error(CODE_IO, "failed to read input image: ${in_path}", "Check that the input path exists and is readable.", EXIT_FAILURE, json)
     }
     let base = match sanguine.decode_image(input_bytes) {
         .Ok(img) => img,
@@ -168,7 +168,8 @@ fn execute_annotate(opts: AnnotateOptions) -> u8 needs { std.sys.Stdio, std.sys.
     let t1 = std.perf.now_ns()
 
     let ops_text = std.sys.Fs.read_text(ops_path) catch {
-        _ => return emit_error(CODE_IO, "failed to read ops file: ${ops_path}", "Check that the ops JSON path exists and is valid UTF-8.", EXIT_FAILURE, json),
+        std.sys.IoError => return emit_error(CODE_IO, "failed to read ops file: ${ops_path}", "Check that the ops JSON path exists and is valid UTF-8.", EXIT_FAILURE, json),
+        std.Malformed => return emit_error(CODE_IO, "failed to read ops file: ${ops_path}", "Check that the ops JSON path exists and is valid UTF-8.", EXIT_FAILURE, json),
     }
     let doc = match sanguine.parse_doc(ops_text) {
         .Ok(d) => d,
@@ -197,8 +198,8 @@ fn execute_annotate(opts: AnnotateOptions) -> u8 needs { std.sys.Stdio, std.sys.
         .Err(_) => return emit_error(CODE_ENCODE, "failed to encode ${fmt_name} output", "Try --format png or another quality.", EXIT_FAILURE, json),
     }
     let byte_count = encoded.len()
-    std.sys.Fs.write(out_path, encoded) catch {
-        _ => return emit_error(CODE_IO, "failed to write output file: ${out_path}", "Check that the parent directory exists and is writable.", EXIT_FAILURE, json),
+    std.sys.Fs.write(out_path, encoded) catch { std.sys.IoError =>
+        return emit_error(CODE_IO, "failed to write output file: ${out_path}", "Check that the parent directory exists and is writable.", EXIT_FAILURE, json)
     }
     let t3 = std.perf.now_ns()
     let decode_ms = ann_elapsed_ms(t0, t1)
@@ -228,7 +229,7 @@ pub fn run_annotate(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, sangui
 }
 
 
-fn expect_ann_run(args: [str]) -> AnnotateOptions {
+priv fn expect_ann_run(args: [str]) -> AnnotateOptions {
     match parse_annotate_args(args) {
         .Run(o) => o,
         .Help => {
@@ -242,7 +243,7 @@ fn expect_ann_run(args: [str]) -> AnnotateOptions {
     }
 }
 
-fn expect_ann_error(args: [str]) -> UsageError {
+priv fn expect_ann_error(args: [str]) -> UsageError {
     match parse_annotate_args(args) {
         .Error(e) => e,
         _ => {

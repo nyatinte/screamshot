@@ -220,7 +220,7 @@ fn trim_image_undos(mut s: GuiState) {
         let j = 0u64
         while j < s.undo_stack.len() {
             if s.undo_stack[j] is .Image {
-                s.undo_stack.remove(j) catch { _ => return }
+                s.undo_stack.remove(j) catch { NotFound => return }
                 return
             }
             j += 1u64

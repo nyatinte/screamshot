@@ -425,7 +425,7 @@ pub fn apply_canvas(doc: view Doc, move base: image.Image) -> Result<(image.Imag
             let w = c.2.floor()
             let h = c.3.floor()
             if x < 0.0f64 || y < 0.0f64 || w < 1.0f64 || h < 1.0f64 || x + w > img.w.to_f64() || y + h > img.h.to_f64() {
-                return .Err(OpsError { message: "canvas.crop must be within the input image".clone() })
+                return .Err(OpsError { message: "canvas.crop must be within the input image" })
             }
             let cropped = crop_image(img, x.to_u32(), y.to_u32(), w.to_u32(), h.to_u32())
             let ops2 = translate_ops(ops, -x, -y)
@@ -453,7 +453,7 @@ pub fn apply_canvas(doc: view Doc, move base: image.Image) -> Result<(image.Imag
             let rh = dim.1
             let sx = rw.to_f64() / img.w.to_f64()
             let sy = rh.to_f64() / img.h.to_f64()
-            let resized = image.resize(img, rw, rh) catch { _ => return .Err(OpsError { message: "canvas.resize failed".clone() }) }
+            let resized = image.resize(img, rw, rh) catch { _ => return .Err(OpsError { message: "canvas.resize failed" }) }
             let ops2 = scale_ops(ops, sx, sy)
             img = resized
             ops = ops2

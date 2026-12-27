@@ -19,7 +19,7 @@ pub struct SaveConfig {
 
 
 /// General behaviour (`general.*` keys).
-@derive(Eq)
+@derive(Eq, Copy)
 pub struct GeneralConfig {
     /// Run the `show` action after a capture. Default true.
     pub after_capture_show: bool = true
@@ -39,7 +39,7 @@ pub struct GeneralConfig {
 
 
 /// Scrolling-capture tuning (`scroll.*` keys).
-@derive(Eq)
+@derive(Eq, Copy)
 pub struct ScrollConfig {
     /// Maximum stitched height in pixels, 100..=100000. Default 20000.
     pub max_height: u32 = 20000u32
@@ -275,20 +275,20 @@ pub fn parse_hotkey(text: str) -> Option<Hotkey> {
 pub fn format_hotkey(hk: Hotkey) -> str {
     let parts: Vec<str> = Vec.new<str>()
     if hk.cmd {
-        parts.push("cmd".clone())
+        parts.push("cmd")
     }
     if hk.shift {
-        parts.push("shift".clone())
+        parts.push("shift")
     }
     if hk.opt {
-        parts.push("opt".clone())
+        parts.push("opt")
     }
     if hk.ctrl {
-        parts.push("ctrl".clone())
+        parts.push("ctrl")
     }
     let label = match key_label(hk.key_code) {
         .Some(name) => name,
-        .None => "?".clone(),
+        .None => "?",
     }
     parts.push(label)
     std.text.join(parts, "+")
@@ -380,75 +380,75 @@ fn key_code_for(token: str) -> Option<u32> {
 
 
 fn key_label(code: u32) -> Option<str> {
-    if code == 0u32 { return .Some("a".clone()) }
-    if code == 1u32 { return .Some("s".clone()) }
-    if code == 2u32 { return .Some("d".clone()) }
-    if code == 3u32 { return .Some("f".clone()) }
-    if code == 4u32 { return .Some("h".clone()) }
-    if code == 5u32 { return .Some("g".clone()) }
-    if code == 6u32 { return .Some("z".clone()) }
-    if code == 7u32 { return .Some("x".clone()) }
-    if code == 8u32 { return .Some("c".clone()) }
-    if code == 9u32 { return .Some("v".clone()) }
-    if code == 11u32 { return .Some("b".clone()) }
-    if code == 12u32 { return .Some("q".clone()) }
-    if code == 13u32 { return .Some("w".clone()) }
-    if code == 14u32 { return .Some("e".clone()) }
-    if code == 15u32 { return .Some("r".clone()) }
-    if code == 16u32 { return .Some("y".clone()) }
-    if code == 17u32 { return .Some("t".clone()) }
-    if code == 18u32 { return .Some("1".clone()) }
-    if code == 19u32 { return .Some("2".clone()) }
-    if code == 20u32 { return .Some("3".clone()) }
-    if code == 21u32 { return .Some("4".clone()) }
-    if code == 22u32 { return .Some("6".clone()) }
-    if code == 23u32 { return .Some("5".clone()) }
-    if code == 24u32 { return .Some("=".clone()) }
-    if code == 25u32 { return .Some("9".clone()) }
-    if code == 26u32 { return .Some("7".clone()) }
-    if code == 27u32 { return .Some("-".clone()) }
-    if code == 28u32 { return .Some("8".clone()) }
-    if code == 29u32 { return .Some("0".clone()) }
-    if code == 30u32 { return .Some("]".clone()) }
-    if code == 31u32 { return .Some("o".clone()) }
-    if code == 32u32 { return .Some("u".clone()) }
-    if code == 33u32 { return .Some("[".clone()) }
-    if code == 34u32 { return .Some("i".clone()) }
-    if code == 35u32 { return .Some("p".clone()) }
-    if code == 36u32 { return .Some("return".clone()) }
-    if code == 37u32 { return .Some("l".clone()) }
-    if code == 38u32 { return .Some("j".clone()) }
-    if code == 39u32 { return .Some("'".clone()) }
-    if code == 40u32 { return .Some("k".clone()) }
-    if code == 41u32 { return .Some(";".clone()) }
-    if code == 42u32 { return .Some("\\".clone()) }
-    if code == 43u32 { return .Some(",".clone()) }
-    if code == 44u32 { return .Some("/".clone()) }
-    if code == 45u32 { return .Some("n".clone()) }
-    if code == 46u32 { return .Some("m".clone()) }
-    if code == 47u32 { return .Some(".".clone()) }
-    if code == 48u32 { return .Some("tab".clone()) }
-    if code == 49u32 { return .Some("space".clone()) }
-    if code == 50u32 { return .Some("`".clone()) }
-    if code == 51u32 { return .Some("delete".clone()) }
-    if code == 53u32 { return .Some("escape".clone()) }
-    if code == 96u32 { return .Some("f5".clone()) }
-    if code == 97u32 { return .Some("f6".clone()) }
-    if code == 98u32 { return .Some("f7".clone()) }
-    if code == 99u32 { return .Some("f3".clone()) }
-    if code == 100u32 { return .Some("f8".clone()) }
-    if code == 101u32 { return .Some("f9".clone()) }
-    if code == 103u32 { return .Some("f11".clone()) }
-    if code == 109u32 { return .Some("f10".clone()) }
-    if code == 111u32 { return .Some("f12".clone()) }
-    if code == 117u32 { return .Some("forwarddelete".clone()) }
-    if code == 118u32 { return .Some("f4".clone()) }
-    if code == 120u32 { return .Some("f2".clone()) }
-    if code == 122u32 { return .Some("f1".clone()) }
-    if code == 123u32 { return .Some("left".clone()) }
-    if code == 124u32 { return .Some("right".clone()) }
-    if code == 125u32 { return .Some("down".clone()) }
-    if code == 126u32 { return .Some("up".clone()) }
+    if code == 0u32 { return .Some("a") }
+    if code == 1u32 { return .Some("s") }
+    if code == 2u32 { return .Some("d") }
+    if code == 3u32 { return .Some("f") }
+    if code == 4u32 { return .Some("h") }
+    if code == 5u32 { return .Some("g") }
+    if code == 6u32 { return .Some("z") }
+    if code == 7u32 { return .Some("x") }
+    if code == 8u32 { return .Some("c") }
+    if code == 9u32 { return .Some("v") }
+    if code == 11u32 { return .Some("b") }
+    if code == 12u32 { return .Some("q") }
+    if code == 13u32 { return .Some("w") }
+    if code == 14u32 { return .Some("e") }
+    if code == 15u32 { return .Some("r") }
+    if code == 16u32 { return .Some("y") }
+    if code == 17u32 { return .Some("t") }
+    if code == 18u32 { return .Some("1") }
+    if code == 19u32 { return .Some("2") }
+    if code == 20u32 { return .Some("3") }
+    if code == 21u32 { return .Some("4") }
+    if code == 22u32 { return .Some("6") }
+    if code == 23u32 { return .Some("5") }
+    if code == 24u32 { return .Some("=") }
+    if code == 25u32 { return .Some("9") }
+    if code == 26u32 { return .Some("7") }
+    if code == 27u32 { return .Some("-") }
+    if code == 28u32 { return .Some("8") }
+    if code == 29u32 { return .Some("0") }
+    if code == 30u32 { return .Some("]") }
+    if code == 31u32 { return .Some("o") }
+    if code == 32u32 { return .Some("u") }
+    if code == 33u32 { return .Some("[") }
+    if code == 34u32 { return .Some("i") }
+    if code == 35u32 { return .Some("p") }
+    if code == 36u32 { return .Some("return") }
+    if code == 37u32 { return .Some("l") }
+    if code == 38u32 { return .Some("j") }
+    if code == 39u32 { return .Some("'") }
+    if code == 40u32 { return .Some("k") }
+    if code == 41u32 { return .Some(";") }
+    if code == 42u32 { return .Some("\\") }
+    if code == 43u32 { return .Some(",") }
+    if code == 44u32 { return .Some("/") }
+    if code == 45u32 { return .Some("n") }
+    if code == 46u32 { return .Some("m") }
+    if code == 47u32 { return .Some(".") }
+    if code == 48u32 { return .Some("tab") }
+    if code == 49u32 { return .Some("space") }
+    if code == 50u32 { return .Some("`") }
+    if code == 51u32 { return .Some("delete") }
+    if code == 53u32 { return .Some("escape") }
+    if code == 96u32 { return .Some("f5") }
+    if code == 97u32 { return .Some("f6") }
+    if code == 98u32 { return .Some("f7") }
+    if code == 99u32 { return .Some("f3") }
+    if code == 100u32 { return .Some("f8") }
+    if code == 101u32 { return .Some("f9") }
+    if code == 103u32 { return .Some("f11") }
+    if code == 109u32 { return .Some("f10") }
+    if code == 111u32 { return .Some("f12") }
+    if code == 117u32 { return .Some("forwarddelete") }
+    if code == 118u32 { return .Some("f4") }
+    if code == 120u32 { return .Some("f2") }
+    if code == 122u32 { return .Some("f1") }
+    if code == 123u32 { return .Some("left") }
+    if code == 124u32 { return .Some("right") }
+    if code == 125u32 { return .Some("down") }
+    if code == 126u32 { return .Some("up") }
     .None
 }
 
@@ -501,7 +501,7 @@ pub fn expand_home(path: str, home: str) -> str {
         return home.clone()
     }
     if path.starts_with("~/") {
-        let rest = std.text.strip_prefix(path, "~/") catch { _ => return path.clone() }
+        let rest = std.text.strip_prefix(path, "~/") catch { NotFound => return path.clone() }
         if home.ends_with("/") {
             return "${home}${rest}"
         }

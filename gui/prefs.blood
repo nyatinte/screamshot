@@ -101,7 +101,7 @@ fn cycle_f64s(v: f64, vals: [f64; 6], n: u64, up: bool) -> f64 {
 fn cycle_pref(mut s: GuiState, field: u8) {
     match field {
         20u8 => {
-            s.cfg.save.format = if s.cfg.save.format == "png" { "jpeg".clone() } else if s.cfg.save.format == "jpeg" { "webp".clone() } else { "png".clone() }
+            s.cfg.save.format = if s.cfg.save.format == "png" { "jpeg" } else if s.cfg.save.format == "jpeg" { "webp" } else { "png" }
         },
         21u8 => s.cfg.save.jpeg_quality = cycle_u32(s.cfg.save.jpeg_quality, [70u32, 80u32, 85u32, 90u32, 95u32, 100u32], 6u64, true),
         22u8 => s.cfg.general.delay_seconds = cycle_u32(s.cfg.general.delay_seconds, [1u32, 3u32, 5u32, 10u32, 15u32, 30u32], 6u64, true),

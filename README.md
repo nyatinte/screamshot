@@ -39,7 +39,7 @@
 > - **設定 / 自動化:** Preferences 4 タブ、Apply & Save、Reload、設定 37 キー、URL 全ルート（`show` / `settings` / `load/clipboard` /
 >   `grab/fullscreen` / `area` / `window` / `scrolling` / `delayed` / `repeat` / `append` / `ocr`）と `then=copy,save,edit,pin`、
 >   メニュー「撮影」・Dock メニュー・ステータスメニューの有効/無効検証、画面収録の権限確認メニュー。
-> - **自動検証:** `scripts/ui-smoke.sh` が全 15 ツールショートカット、クリップボード読込、設定画面からの撮影、ズーム、OCR、Pin をログ/PNG で検証。
+> - **自動検証:** `scripts/ui-smoke.sh` が全 15 ツールショートカット、クリップボード読込、設定画面からの撮影、ズーム、OCR、Pin をログ/PNG で検証。`blood lint` はプロジェクトの warning 0（advice は残る）。
 > **`open` 起動の `.app` の Screen Recording 許可も検証済み（2026-12-27）:** この Mac でユーザーが許可→再起動後、常駐状態からの `⌘⇧⌥3` で
 > 3420×2214 のフルスクリーン撮影が成功し、`sanguine://grab/fullscreen?then=edit` も成功した。未許可時の失敗表示・権限メニューも確認済み。
 > ad-hoc 署名のため **再ビルド / 再インストールのたびに TCC がリセットされ再許可が必要**（2026-12-27 実測）。ターミナルから直接起動した `.app` / CLI は起動元の TCC を継承して動作する。
@@ -136,7 +136,7 @@
 cd ~/Developer/sanguine
 export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"
 
-scripts/verify.sh                # check + rules + test + smoke + 全 bench（~7–13 秒）
+scripts/verify.sh                # check + lint + rules + test + smoke + 全 bench（~7–14 秒）
 blood bench --samples 5          # 13 benchmarks（image + annotate + scroll）
 
 blood build --release -o /tmp/sanguine-bin   # warm ~0.5–1 秒
@@ -312,7 +312,7 @@ sanguine/
 ├── assets/                    # icon-1024.png / AppIcon.icns（Blood 血滴 + S）
 ├── packaging/Info.plist       # bundle id / URL scheme / icon / version
 ├── scripts/
-│   ├── verify.sh              # check + rules + test + smoke + bench（--fast で bench 省略）
+│   ├── verify.sh              # check + lint + rules + test + smoke + bench（--fast で bench 省略）
 │   ├── build-app.sh           # dist/Sanguine.app を生成
 │   ├── install-app.sh         # .app をビルドして /Applications 等へインストール
 │   ├── check_rules.py         # コメント規約・色リント・行数警告・アイコン/plist ルール

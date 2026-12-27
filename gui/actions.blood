@@ -321,7 +321,7 @@ fn format_pill_label(fmt: str) -> str {
 
 fn cycle_save_format(mut s: GuiState) {
     let low = std.text.ascii_lower_str(s.cfg.save.format)
-    s.cfg.save.format = if low == "png" { "jpeg".clone() } else if low == "jpeg" { "webp".clone() } else { "png".clone() }
+    s.cfg.save.format = if low == "png" { "jpeg" } else if low == "jpeg" { "webp" } else { "png" }
     s.cfg_dirty = true
     s.status = "保存形式を ${format_pill_label(s.cfg.save.format)} に変更しました（拡張子: .${ext_for_format(format_from_cfg(s.cfg))}）。「適用して保存」で設定ファイルに書き込みます。"
 }

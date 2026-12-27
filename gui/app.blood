@@ -25,7 +25,7 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
 fn env_str(name: str) -> str needs { std.sys.Env } {
     match std.sys.Env.var_non_empty(name) {
         .Some(v) => v,
-        .None => "".clone(),
+        .None => "",
     }
 }
 
@@ -33,7 +33,7 @@ fn env_str(name: str) -> str needs { std.sys.Env } {
 fn load_startup_config() -> (sanguine.settings.Config, str, str) needs { std.sys.Fs, std.sys.Env } {
     let path = sanguine.settings.config_path(env_str("SANGUINE_CONFIG"), env_str("XDG_CONFIG_HOME"), env_str("HOME"))
     match sanguine.settings.try_load_config() {
-        .Ok(c) => (c, "".clone(), path),
+        .Ok(c) => (c, "", path),
         .Err(e) => (sanguine.settings.Config.default(), "設定の警告: ${sanguine.settings.ConfigError.describe(e)} — 既定値を使用します。", path),
     }
 }
@@ -42,14 +42,14 @@ fn load_startup_config() -> (sanguine.settings.Config, str, str) needs { std.sys
 fn startup_status(cfg_warn: str, worker_warn: str) -> str {
     if cfg_warn.len() > 0u64 { return cfg_warn.clone() }
     if worker_warn.len() > 0u64 { return worker_warn.clone() }
-    "".clone()
+    ""
 }
 
 
 fn prepare_startup_worker() -> (str, str) needs { sanguine.SanguineOs } {
     match sanguine.worker_executable() {
-        .Some(w) => (w, "".clone()),
-        .None => ("".clone(), "キャプチャ用ワーカーを準備できませんでした。撮影できない可能性があります。"),
+        .Some(w) => (w, ""),
+        .None => ("", "キャプチャ用ワーカーを準備できませんでした。撮影できない可能性があります。"),
     }
 }
 

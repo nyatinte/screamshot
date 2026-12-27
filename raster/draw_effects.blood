@@ -182,8 +182,6 @@ fn draw_magnifier(mut img: image.Image, op: AnnOp, margin: f64) {
     }
     let sx0 = (margin + op.src_x).round().to_i64()
     let sy0 = (margin + op.src_y).round().to_i64()
-    let sw = (op.w / zoom).round().max(1.0f64).to_i64()
-    let sh = (op.h / zoom).round().max(1.0f64).to_i64()
     let tmp = Vec.zeroed_u8((dw * dh * 4i64).to_u64())
     let y = 0i64
     while y < dh {

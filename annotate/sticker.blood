@@ -175,7 +175,6 @@ pub fn apply_sticker(base: view image.Image, opts: StickerOptions) -> image.Imag
     let ow = out_w.to_u64()
     let oh = out_h.to_u64()
     let bw = base.w.to_u64()
-    let bh = base.h.to_u64()
     let count = ow * oh
     let width = if opts.width > STICKER_MAX_WIDTH { STICKER_MAX_WIDTH } else { opts.width }
     let ss = STICKER_SS

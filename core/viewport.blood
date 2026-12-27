@@ -115,8 +115,7 @@ pub fn pan_for_center(out_w: u32, out_h: u32, zoom: f64, center_x: f64, center_y
     (px, py)
 }
 
-/// Maps a preview-local pointer position (view points) to output pixels.
-pub fn view_to_output(vm: ViewMetrics, vx: f64, vy: f64) -> (f64, f64) {
+priv fn view_to_output(vm: ViewMetrics, vx: f64, vy: f64) -> (f64, f64) {
     if vm.scale <= 0.0f64 {
         return (0.0f64, 0.0f64)
     }

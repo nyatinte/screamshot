@@ -85,7 +85,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 let active_hex = current_color_hex(s)
                 let idx = 0u64
                 while idx < color_preset_count() {
-                    color_swatch_btn(mut v, idx, same_hex(color_preset(idx), active_hex.clone()))
+                    color_swatch_btn(mut v, idx, same_hex(color_preset(idx), active_hex))
                     idx += 1u64
                 }
             }
@@ -185,7 +185,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         let right = if s.has_base {
             "元に戻す ${s.undo_stack.len()}  ·  やり直す ${s.redo_stack.len()}"
         } else {
-            "".clone()
+            ""
         }
         let status_text = if s.has_base {
             "ツール: ${tool_name(s.tool)}${sel}${edit}  ·  ${s.status}"

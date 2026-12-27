@@ -6,7 +6,7 @@ fn timestamp_parts() -> (str, str, u64) needs { std.sys.Clock } {
     let date = "19700101"
     let time = "000000"
     let ts = std.time.Timestamp { ns: wall }
-    let dt = std.time.local(ts) catch { _ => return (date, time, unix_ms) }
+    let dt = std.time.local(ts) catch { std.sys.IoError => return (date, time, unix_ms) }
     date = std.time.format_civil(dt, "%Y%m%d")
     time = std.time.format_civil(dt, "%H%M%S")
     (date, time, unix_ms)
@@ -22,12 +22,12 @@ fn abs_path(path: str) -> str needs { std.sys.Env } {
 
 
 fn ensure_parent_dir(path: str) -> bool needs { std.sys.Fs } {
-    let dir = std.path.parent(path) ?? ".".clone()
-    let exists = std.sys.Fs.exists(dir) catch { _ => return false }
+    let dir = std.path.parent(path) ?? "."
+    let exists = std.sys.Fs.exists(dir) catch { std.sys.IoError => return false }
     if exists {
         return true
     }
-    std.sys.Fs.make_dir_all(dir) catch { _ => return false }
+    std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError => return false }
     true
 }
 
@@ -55,7 +55,15 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
         let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
         image.resize(full, half_w, half_h) catch {
-            _ => {
+            image.Error.Malformed => {
+                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
+                return false
+            },
+            image.Error.Unsupported => {
+                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
+                return false
+            },
+            image.Error.PixelLimit { .. } => {
                 s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
                 return false
             },
@@ -77,12 +85,10 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         return false
     }
     let byte_count = encoded.len()
-    std.sys.Fs.write(path, encoded) catch {
-        _ => {
-            s.status = "保存に失敗しました: ${path} に書き込めません。"
-            return false
-        },
-    }
+    std.sys.Fs.write(path, encoded) catch { std.sys.IoError => {
+        s.status = "保存に失敗しました: ${path} に書き込めません。"
+        return false
+    } }
     s.status = "${sanguine.cli.format_name(fmt)} を ${path} に保存しました"
     std.sys.Stdio.eprintln("sanguine[gui]: save ok=1 path=${path} bytes=${byte_count} width=${saved_w} height=${saved_h}")
     true
@@ -109,7 +115,7 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
             return false
         },
     }
-    let name = std.path.file_name_in(std.path.PathFlavor.Posix, pair.0) ?? "sanguine.png".clone()
+    let name = std.path.file_name_in(std.path.PathFlavor.Posix, pair.0) ?? "sanguine.png"
     let name_b = std.bytes.of_str(name)
     let buf = Vec.zeroed_u8(4096u64)
     let n = sanguine.SanguineOs.save_panel(name_b, mut buf)
@@ -125,12 +131,10 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
         s.status = "名前を付けて保存に失敗しました: パスが長すぎます。"
         return false
     }
-    let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch {
-        _ => {
-            s.status = "名前を付けて保存に失敗しました: パスが不正です。"
-            return false
-        },
-    }
+    let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch { std.Malformed => {
+        s.status = "名前を付けて保存に失敗しました: パスが不正です。"
+        return false
+    } }
     let fmt = sanguine.cli.format_for_path(path)
     save_to(mut s, path, fmt, s.cfg.save.jpeg_quality)
 }
@@ -208,7 +212,11 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
         },
     }
     let result = sanguine.recognize(png) catch {
-        _ => {
+        sanguine.OcrError.ImageDecode => {
+            s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
+            return false
+        },
+        sanguine.OcrError.VisionFailed => {
             s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
             return false
         },

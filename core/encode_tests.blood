@@ -1,0 +1,96 @@
+namespace sanguine
+
+test "shared encode core rejects malformed dimensions and inputs" {
+    assert encode_rgba([], 0u32, 0u32, .Png, 90u32) is .Err
+    assert encode_rgba([1u8, 2u8, 3u8], 4u32, 4u32, .Png, 90u32) is .Err
+    let rgba = Vec.zeroed_u8(9u64 * 4u64)
+    assert encode_rgba(rgba, 3u32, 3u32, .Jpeg, 101u32).is_err()
+    assert encode_rgba(rgba, 3u32, 3u32, .Jpeg, 0u32).is_err()
+    assert encode_rgba(rgba, 3u32, 3u32, .Png, 0u32).is_ok()
+}
+
+priv fn tiny_rgba(w: u32, h: u32) -> Vec<u8> {
+    let ww = w.to_u64()
+    let hh = h.to_u64()
+    let px = Vec.zeroed_u8(ww * hh * 4u64)
+    for y in 0..hh {
+        for x in 0..ww {
+            let i = (y * ww + x) * 4u64
+            px[i] = (x * 255u64 / ww).to_u8()
+            px[i + 1u64] = (y * 255u64 / hh).to_u8()
+            px[i + 2u64] = ((x ^ y) * 37u64).to_u8()
+            px[i + 3u64] = 255u8
+        }
+    }
+    px
+}
+
+test "shared encode core: RGBA -> PNG/JPEG/WebP" {
+    let w = 16u32
+    let h = 12u32
+    let rgba = tiny_rgba(w, h)
+    let png = match encode_rgba(rgba, w, h, .Png, 90u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            assert false
+            Vec.new<u8>()
+        },
+    }
+    let jpg = match encode_rgba(rgba, w, h, .Jpeg, 90u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            assert false
+            Vec.new<u8>()
+        },
+    }
+    let webp = match encode_rgba(rgba, w, h, .Webp, 90u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            assert false
+            Vec.new<u8>()
+        },
+    }
+    assert png.len() > 8u64 && png[0] == 0x89u8 && png[1] == 'P'
+    assert jpg.len() > 2u64 && jpg[0] == 0xffu8 && jpg[1] == 0xd8u8
+    assert webp.len() > 12u64 && webp[0] == 'R' && webp[1] == 'I' && webp[8] == 'W'
+    let caps = image.Caps.default()
+    let p_hdr = match image.probe(png, caps) {
+        .Some(header) => header,
+        .None => {
+            assert false
+            return
+        },
+    }
+    assert p_hdr.w == w && p_hdr.h == h && p_hdr.format == image.Format.Png
+    let j_hdr = match image.probe(jpg, caps) {
+        .Some(header) => header,
+        .None => {
+            assert false
+            return
+        },
+    }
+    assert j_hdr.w == w && j_hdr.h == h && j_hdr.format == image.Format.Jpeg
+    let w_hdr = match image.probe(webp, caps) {
+        .Some(header) => header,
+        .None => {
+            assert false
+            return
+        },
+    }
+    assert w_hdr.w == w && w_hdr.h == h && w_hdr.format == image.Format.Webp
+    let q40 = match encode_rgba(rgba, w, h, .Jpeg, 40u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            assert false
+            Vec.new<u8>()
+        },
+    }
+    let q95 = match encode_rgba(rgba, w, h, .Jpeg, 95u32) {
+        .Ok(bytes) => bytes,
+        .Err(_) => {
+            assert false
+            Vec.new<u8>()
+        },
+    }
+    assert q40.len() != q95.len()
+}
