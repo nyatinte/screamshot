@@ -1,0 +1,127 @@
+namespace sanguine.gui
+
+fn now_ms() -> u64 {
+    std.perf.now_ns() / 1_000_000u64
+}
+
+
+fn sleep_ms(ms: u64) needs { std.sys.Clock } {
+    if ms > 0u64 {
+        std.time.sleep(std.time.millis(ms.to_i64()))
+    }
+}
+
+
+fn backdrop_from_cfg(cfg: sanguine.settings.Config) -> sanguine.Backdrop {
+    sanguine.Backdrop {
+        enabled: cfg.annotation.backdrop_enabled,
+        mode: .Gradient,
+        color: cfg.annotation.backdrop_color.clone(),
+        color2: cfg.annotation.backdrop_color2.clone(),
+        margin: cfg.annotation.backdrop_margin,
+        radius: cfg.annotation.backdrop_radius,
+        shadow: cfg.annotation.backdrop_shadow,
+    }
+}
+
+
+fn carbon_mods(h: sanguine.settings.Hotkey) -> u32 {
+    let m: u32 = 0u32
+    if h.cmd { m |= 0x0100u32 }
+    if h.shift { m |= 0x0200u32 }
+    if h.opt { m |= 0x0800u32 }
+    if h.ctrl { m |= 0x1000u32 }
+    m
+}
+
+
+fn reg_hotkey(slot: i32, text: str) needs { sanguine.SanguineOs } {
+    match sanguine.settings.parse_hotkey(text) {
+        .Some(h) => {
+            let _ = sanguine.SanguineOs.register_hotkey(slot, h.key_code, carbon_mods(h))
+        },
+        .None => (),
+    }
+}
+
+
+fn register_hotkeys(s: GuiState) needs { sanguine.SanguineOs } {
+    reg_hotkey(1i32, s.cfg.hotkeys.fullscreen)
+    reg_hotkey(2i32, s.cfg.hotkeys.area)
+    reg_hotkey(3i32, s.cfg.hotkeys.window)
+    reg_hotkey(4i32, s.cfg.hotkeys.scroll)
+}
+
+
+fn set_main_visible(visible: bool) needs { sanguine.SanguineOs } {
+    let _ = sanguine.SanguineOs.set_main_visible(if visible { 1i32 } else { 0i32 })
+}
+
+
+fn ensure_worker(mut s: GuiState) -> bool needs { sanguine.SanguineOs } {
+    if s.worker.len() > 0u64 {
+        return true
+    }
+    match sanguine.worker_executable() {
+        .Some(w) => {
+            s.worker = w
+            true
+        },
+        .None => {
+            s.status = "撮影の準備に失敗しました: キャプチャ用ワーカーを準備できません（/tmp に書き込めるか確認してください）。"
+            false
+        },
+    }
+}
+
+
+fn worker_shot(mut s: GuiState, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<sanguine.Shot, sanguine.CaptureError> needs { sanguine.SanguineOs, std.sys.Fs } {
+    if !ensure_worker(mut s) {
+        return .Err(.Failed)
+    }
+    sanguine.worker_capture(s.worker, mode, x, y, w, h)
+}
+
+
+fn capture_failed_status(mut s: GuiState, err: sanguine.CaptureError, what: str) {
+    match err {
+        .PermissionDenied => {
+            s.status = "${what}の撮影に失敗しました: 画面収録の権限が必要です。「システム設定 → プライバシーとセキュリティ → 画面収録」で Sanguine（または起動元のターミナル）を許可してください。"
+        },
+        .Failed => {
+            s.status = "${what}の撮影に失敗しました: 画面を取得できませんでした。ディスプレイを確認して再試行してください。"
+        },
+        .NoLastArea => {
+            s.status = "再撮影に失敗しました: 前回の範囲が保存されていません。先に範囲撮影を行ってください。"
+        },
+    }
+}
+
+
+fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_ops: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    sync_history_current(mut s)
+    s.base = base
+    s.has_base = true
+    if !keep_ops {
+        s.ops = []
+        s.backdrop = backdrop_from_cfg(s.cfg)
+    }
+    s.selected = -1i64
+    s.editing_text = false
+    s.drag_kind = 0u8
+    after_canvas_change(mut s)
+    push_history(mut s, name.clone())
+}
+
+
+fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    if s.cfg.general.after_capture_copy {
+        let _ = copy_current(mut s)
+    }
+    if s.cfg.general.after_capture_save {
+        let _ = save_default(mut s)
+    }
+    if s.cfg.general.hide_preview || !s.cfg.general.after_capture_show {
+        set_main_visible(false)
+    }
+}

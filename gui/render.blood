@@ -1,0 +1,68 @@
+namespace sanguine.gui
+
+fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let old = s.preview_id
+    if !s.has_base {
+        if !old.is_none() {
+            let _ = ui.WindowHost.release_image(s.host, old.raw.to_u64())
+        }
+        s.preview_id = ui.ImageId.none()
+        s.view_w = 0.0
+        s.view_h = 0.0
+        s.out_w = 0u32
+        s.out_h = 0u32
+        s.preview_x0 = 0u32
+        s.preview_y0 = 0u32
+        s.preview_scale = 1.0f64
+        return
+    }
+    let doc = sanguine.Doc { ops: s.ops.clone(), backdrop: s.backdrop.clone() }
+    let rendered = sanguine.render_doc(doc, s.base, sanguine.Assets {})
+    let margin = if s.backdrop.enabled { s.backdrop.margin } else { 0u32 }
+    let vm = sanguine.compute_view(rendered.w, rendered.h, s.zoom, s.pan_x, s.pan_y)
+    if sanguine.has_transparency(rendered) {
+        let tile = sanguine.checker_tile_for_scale(vm.scale)
+        rendered = sanguine.composite_checkerboard(rendered, tile)
+    }
+    s.out_w = rendered.w
+    s.out_h = rendered.h
+    s.margin = margin
+    if s.selected >= 0i64 {
+        let idx = s.selected.to_u64()
+        if idx < s.ops.len() {
+            let op = s.ops[idx].clone()
+            sanguine.draw_selection_overlay(mut rendered, margin, op)
+        }
+    }
+    if s.tool is .Crop && s.crop_pending {
+        sanguine.draw_crop_overlay(mut rendered, margin, s.crop_x, s.crop_y, s.crop_w, s.crop_h)
+    }
+    s.zoom = vm.scale / vm.fit
+    s.pan_x = vm.pan_x
+    s.pan_y = vm.pan_y
+    s.view_w = vm.view_w.to_f32()
+    s.view_h = vm.view_h.to_f32()
+    s.preview_x0 = vm.crop_x
+    s.preview_y0 = vm.crop_y
+    s.preview_scale = vm.scale
+    if !old.is_none() {
+        let _ = ui.WindowHost.release_image(s.host, old.raw.to_u64())
+    }
+    let full = vm.crop_x == 0u32 && vm.crop_y == 0u32 && vm.crop_w == rendered.w && vm.crop_h == rendered.h
+    let id = if full {
+        ui.WindowHost.image(s.host, 0u64, rendered.pixels, rendered.w.to_u64(), rendered.h.to_u64())
+    } else {
+        let preview = sanguine.crop_image(rendered, vm.crop_x, vm.crop_y, vm.crop_w, vm.crop_h)
+        ui.WindowHost.image(s.host, 0u64, preview.pixels, vm.crop_w.to_u64(), vm.crop_h.to_u64())
+    }
+    s.preview_id = ui.ImageId { raw: id.to_u32() }
+}
+
+
+fn render_full(s: GuiState) -> Option<image.Image> needs { sanguine.SanguineOs } {
+    if !s.has_base {
+        return .None
+    }
+    let doc = sanguine.Doc { ops: s.ops.clone(), backdrop: s.backdrop.clone() }
+    .Some(sanguine.render_doc(doc, s.base, sanguine.Assets {}))
+}

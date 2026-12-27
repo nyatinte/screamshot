@@ -1,0 +1,272 @@
+namespace sanguine.gui
+
+fn pref_key(field: u8) -> Option<str> {
+    match field {
+        0u8 => .Some("save.dir")
+        1u8 => .Some("save.template")
+        2u8 => .Some("hotkeys.fullscreen")
+        3u8 => .Some("hotkeys.area")
+        4u8 => .Some("hotkeys.window")
+        5u8 => .Some("hotkeys.scroll")
+        _ => .None,
+    }
+}
+
+
+fn set_pref_field(mut s: GuiState, field: u8, value: str) {
+    let key = match pref_key(field) {
+        .Some(k) => k,
+        .None => return,
+    }
+    if sanguine.settings.set_value(mut s.cfg, key.clone(), value.clone()) {
+        s.cfg_dirty = true
+        s.status = "設定を更新しました: ${key}。「適用して保存」を押してください。"
+    } else {
+        s.status = "${key} の値が不正です: '${value}'。"
+    }
+}
+
+
+fn toggle_pref(mut s: GuiState, field: u8) {
+    match field {
+        10u8 => s.cfg.general.after_capture_show = !s.cfg.general.after_capture_show,
+        11u8 => s.cfg.general.after_capture_copy = !s.cfg.general.after_capture_copy,
+        12u8 => s.cfg.general.after_capture_save = !s.cfg.general.after_capture_save,
+        13u8 => s.cfg.general.hide_preview = !s.cfg.general.hide_preview,
+        14u8 => s.cfg.general.ocr_strip_newlines = !s.cfg.general.ocr_strip_newlines,
+        15u8 => s.cfg.save.retina_1x = !s.cfg.save.retina_1x,
+        16u8 => s.cfg.annotation.fill = !s.cfg.annotation.fill,
+        17u8 => s.cfg.annotation.backdrop_enabled = !s.cfg.annotation.backdrop_enabled,
+        18u8 => s.cfg.annotation.backdrop_shadow = !s.cfg.annotation.backdrop_shadow,
+        _ => return,
+    }
+    s.cfg_dirty = true
+    s.status = "設定を切り替えました。「適用して保存」を押してください。"
+}
+
+
+fn cycle_u32(v: u32, vals: [u32; 6], n: u64, up: bool) -> u32 {
+    let i: u64 = 0u64
+    while i < n {
+        if vals[i] == v {
+            if up { return vals[min_u64(i + 1u64, n - 1u64)] }
+            return vals[if i == 0u64 { 0u64 } else { i - 1u64 }]
+        }
+        i += 1u64
+    }
+    vals[0u64]
+}
+
+
+fn cycle_f64s(v: f64, vals: [f64; 6], n: u64, up: bool) -> f64 {
+    let i: u64 = 0u64
+    while i < n {
+        if (vals[i] - v).abs() < 0.02f64 {
+            if up { return vals[min_u64(i + 1u64, n - 1u64)] }
+            return vals[if i == 0u64 { 0u64 } else { i - 1u64 }]
+        }
+        i += 1u64
+    }
+    vals[0u64]
+}
+
+
+fn cycle_pref(mut s: GuiState, field: u8) {
+    match field {
+        20u8 => {
+            s.cfg.save.format = if s.cfg.save.format == "png" { "jpeg".clone() } else if s.cfg.save.format == "jpeg" { "webp".clone() } else { "png".clone() }
+        },
+        21u8 => s.cfg.save.jpeg_quality = cycle_u32(s.cfg.save.jpeg_quality, [70u32, 80u32, 85u32, 90u32, 95u32, 100u32], 6u64, true),
+        22u8 => s.cfg.general.delay_seconds = cycle_u32(s.cfg.general.delay_seconds, [1u32, 3u32, 5u32, 10u32, 15u32, 30u32], 6u64, true),
+        23u8 => s.cfg.scroll.max_height = cycle_u32(s.cfg.scroll.max_height, [10000u32, 20000u32, 30000u32, 50000u32, 80000u32, 100000u32], 6u64, true),
+        24u8 => s.cfg.scroll.step_px = cycle_u32(s.cfg.scroll.step_px, [200u32, 300u32, 400u32, 600u32, 800u32, 1000u32], 6u64, true),
+        25u8 => s.cfg.scroll.settle_ms = cycle_u32(s.cfg.scroll.settle_ms, [150u32, 250u32, 400u32, 500u32, 600u32, 800u32], 6u64, true),
+        26u8 => s.cfg.scroll.overlap_min = cycle_u32(s.cfg.scroll.overlap_min, [8u32, 16u32, 24u32, 32u32, 48u32, 64u32], 6u64, true),
+        27u8 => s.cfg.annotation.color = cycle_color(s.cfg.annotation.color.clone(), false),
+        29u8 => s.cfg.annotation.width = cycle_f64s(s.cfg.annotation.width, [2.0, 4.0, 6.0, 8.0, 12.0, 16.0], 6u64, true),
+        30u8 => s.cfg.annotation.opacity = cycle_f64s(s.cfg.annotation.opacity, [0.2, 0.4, 0.6, 0.8, 1.0, 1.0], 5u64, true),
+        31u8 => s.cfg.annotation.font_size = cycle_f64s(s.cfg.annotation.font_size.to_f64(), [16.0, 24.0, 32.0, 40.0, 48.0, 64.0], 6u64, true).to_u32(),
+        32u8 => s.cfg.annotation.highlighter_color = cycle_color(s.cfg.annotation.highlighter_color.clone(), false),
+        33u8 => s.cfg.annotation.highlighter_opacity = cycle_f64s(s.cfg.annotation.highlighter_opacity, [0.2, 0.3, 0.4, 0.5, 0.6, 0.8], 6u64, true),
+        34u8 => s.cfg.annotation.spotlight_opacity = cycle_f64s(s.cfg.annotation.spotlight_opacity, [0.3, 0.4, 0.55, 0.7, 0.8, 0.9], 6u64, true),
+        35u8 => s.cfg.annotation.blur_radius = cycle_u32(s.cfg.annotation.blur_radius, [4u32, 8u32, 12u32, 16u32, 24u32, 32u32], 6u64, true),
+        36u8 => s.cfg.annotation.pixelate_block = cycle_u32(s.cfg.annotation.pixelate_block, [6u32, 8u32, 12u32, 16u32, 24u32, 32u32], 6u64, true),
+        37u8 => s.cfg.annotation.ruler_color = cycle_color(s.cfg.annotation.ruler_color.clone(), false),
+        38u8 => s.cfg.annotation.backdrop_color = cycle_color(s.cfg.annotation.backdrop_color.clone(), false),
+        39u8 => s.cfg.annotation.backdrop_color2 = cycle_color(s.cfg.annotation.backdrop_color2.clone(), false),
+        40u8 => s.cfg.annotation.backdrop_margin = cycle_u32(s.cfg.annotation.backdrop_margin, [0u32, 16u32, 24u32, 32u32, 48u32, 64u32], 6u64, true),
+        41u8 => s.cfg.annotation.backdrop_radius = cycle_u32(s.cfg.annotation.backdrop_radius, [0u32, 8u32, 16u32, 24u32, 32u32, 48u32], 6u64, true),
+        _ => return,
+    }
+    s.cfg_dirty = true
+    s.status = "設定を変更しました。「適用して保存」を押してください。"
+}
+
+
+fn apply_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, sanguine.SanguineOs } {
+    if sanguine.settings.save_config(s.cfg) {
+        s.cfg_dirty = false
+        register_hotkeys(s)
+        s.status = "設定を ${s.cfg_path} に保存しました（ホットキーを再登録済み）。"
+    } else {
+        s.status = "設定ファイル ${s.cfg_path} に書き込めませんでした。"
+    }
+}
+
+
+fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, sanguine.SanguineOs } {
+    match sanguine.settings.try_load_config() {
+        .Ok(c) => {
+            s.cfg = c
+            s.cfg_dirty = false
+            register_hotkeys(s)
+            s.status = "${s.cfg_path} から設定を再読み込みしました。"
+        },
+        .Err(e) => {
+            s.status = "再読み込みに失敗しました: ${sanguine.settings.ConfigError.describe(e)}"
+        },
+    }
+}
+
+
+fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let surface = ui.Color.from_rgb(0x18181bu32, 1.0)
+    let field_bg = ui.Color.from_rgb(0x0e0e11u32, 1.0)
+    let border = ui.Color.from_rgb(0x2a2a30u32, 1.0)
+    let text = ui.Color.from_rgb(0xf4f4f5u32, 1.0)
+    let muted = ui.Color.from_rgb(0xa1a1aau32, 1.0)
+    let dim = ui.Color.from_rgb(0x73737du32, 1.0)
+    let accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
+
+    let title_st = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(text) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_REGULAR), color: .Some(muted) })
+    let section_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(dim) })
+    let label_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_MEDIUM), color: .Some(muted) })
+    let hint_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(muted) })
+    let tiny_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(dim) })
+    let card_st = v.style(ui.Style { bg: .Some(surface), radius: 14.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.all(20.0) })
+    let field_st = v.style(ui.Style {
+        bg: .Some(field_bg)
+        radius: 7.0
+        border_w: 1.0
+        border: .Some(border)
+        pad: ui.Insets.xy(10.0, 6.0)
+        color: .Some(text)
+        font: ui.Font.sized(12.5, ui.FACE_MEDIUM)
+    })
+
+    v.row("pref_head", ui.Box { w: .Fill, gap: 10.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.row("pref_head_l", ui.Box { w: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            v.system_symbol("pref_icon", "gearshape.fill", 30.0, 24.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: accent })
+            v.col("pref_head_t", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
+                v.text("pref_title", "設定", title_st)
+                v.text("pref_sub", "設定はすべて 1 つの設定ファイルに保存されます。変更は「適用して保存」で反映されます。", sub_st)
+            }
+        }
+        ui.kit.button(mut v, "pref_back_top", "エディタに戻る", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: 8.0 }, .Dark, .CloseSettings)
+    }
+
+    ui.kit.segments(mut v, "pref_tabs", ["一般", "ホットキー", "保存", "詳細"], s.prefs_tab.to_u64(), 440.0, .Dark, |i| GuiMsg.SetPrefsTab { tab: i.to_u8() })
+
+    v.col("pref_card", ui.Box { w: .Fill, h: .Fill, gap: 10.0, style: card_st }) { mut v =>
+        if s.prefs_tab == 0u8 {
+            v.text("gen_h1", "撮影後の動作", section_st)
+            ui.kit.switch(mut v, "g_show", "撮影後にエディタを開く", s.cfg.general.after_capture_show, .PrefToggle { field: 10u8 }, .Dark)
+            ui.kit.switch(mut v, "g_copy", "撮影後にクリップボードへコピー", s.cfg.general.after_capture_copy, .PrefToggle { field: 11u8 }, .Dark)
+            ui.kit.switch(mut v, "g_save", "撮影後に保存フォルダへ保存", s.cfg.general.after_capture_save, .PrefToggle { field: 12u8 }, .Dark)
+            v.text("gen_h2", "プレビューと OCR", section_st)
+            ui.kit.switch(mut v, "g_hide", "撮影後にプレビューを隠す", s.cfg.general.hide_preview, .PrefToggle { field: 13u8 }, .Dark)
+            ui.kit.switch(mut v, "g_strip", "OCR テキストから改行を除去", s.cfg.general.ocr_strip_newlines, .PrefToggle { field: 14u8 }, .Dark)
+            v.row("gen_delay", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                v.text("gen_delay_l", "遅延撮影の待ち時間", label_st)
+                pill_btn(mut v, "g_delay", "${s.cfg.general.delay_seconds} 秒", false, .PrefCycle { field: 22u8 })
+            }
+            v.text("gen_hint", "設定はすべて設定ファイルにあります。「適用して保存」で書き込みます。撮影ホットキーはグローバルに有効で、OCR の改行処理は `sanguine ocr` にも影響します。", hint_st)
+        } else if s.prefs_tab == 1u8 {
+            v.text("hk_h", "グローバル撮影ショートカット", section_st)
+            v.col("hk1", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("hk1_l", "フルスクリーン", label_st)
+                v.field("hk1_f", "", s.cfg.hotkeys.fullscreen, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 2u8, value: move value })
+            }
+            v.col("hk2", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("hk2_l", "範囲", label_st)
+                v.field("hk2_f", "", s.cfg.hotkeys.area, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 3u8, value: move value })
+            }
+            v.col("hk3", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("hk3_l", "ウィンドウ", label_st)
+                v.field("hk3_f", "", s.cfg.hotkeys.window, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 4u8, value: move value })
+            }
+            v.col("hk4", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("hk4_l", "スクロール", label_st)
+                v.field("hk4_f", "", s.cfg.hotkeys.scroll, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 5u8, value: move value })
+            }
+            v.text("hk_hint", "形式: 修飾キー + キー（例: cmd+shift+opt+3, cmd+shift+opt+4, opt+f1）。修飾キー: cmd, shift, opt, ctrl。`sanguine config set hotkeys.area 'cmd+shift+opt+4'` でも設定できます。", hint_st)
+        } else if s.prefs_tab == 2u8 {
+            v.text("sv_h", "保存先と形式", section_st)
+            v.col("sv1", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("sv1_l", "保存フォルダ", label_st)
+                v.field("sv1_f", "", s.cfg.save.dir, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 0u8, value: move value })
+            }
+            v.col("sv2", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("sv2_l", "ファイル名テンプレート", label_st)
+                v.field("sv2_f", "", s.cfg.save.template, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 1u8, value: move value })
+            }
+            v.row("sv3", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "sv_fmt", "形式: ${s.cfg.save.format}", false, .PrefCycle { field: 20u8 })
+                pill_btn(mut v, "sv_q", "JPEG 品質: ${s.cfg.save.jpeg_quality}", false, .PrefCycle { field: 21u8 })
+            }
+            ui.kit.switch(mut v, "sv_retina", "Retina 1x（半分のサイズで保存。コピーとピンは等倍のまま）", s.cfg.save.retina_1x, .PrefToggle { field: 15u8 }, .Dark)
+            v.text("sv_hint", "テンプレート変数: {date}, {time}, {unix_ms}。既定の保存先: ~/Pictures/Sanguine。「名前を付けて保存」では PNG / JPEG / WebP を明示的に選べます。", hint_st)
+        } else {
+            v.text("adv_sh", "スクロール撮影", section_st)
+            v.row("adv_scroll", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "sc_max", "最大高さ: ${s.cfg.scroll.max_height}", false, .PrefCycle { field: 23u8 })
+                pill_btn(mut v, "sc_step", "ステップ: ${s.cfg.scroll.step_px} px", false, .PrefCycle { field: 24u8 })
+                pill_btn(mut v, "sc_settle", "待機: ${s.cfg.scroll.settle_ms} ms", false, .PrefCycle { field: 25u8 })
+                pill_btn(mut v, "sc_overlap", "最小重なり: ${s.cfg.scroll.overlap_min} px", false, .PrefCycle { field: 26u8 })
+            }
+            v.text("adv_ah", "注釈の既定値", section_st)
+            v.row("adv_ann1", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "a_col", "色: ${s.cfg.annotation.color}", false, .PrefCycle { field: 27u8 })
+                pill_btn(mut v, "a_w", "線幅: ${s.cfg.annotation.width}", false, .PrefCycle { field: 29u8 })
+                pill_btn(mut v, "a_op", "不透明度: ${s.cfg.annotation.opacity}", false, .PrefCycle { field: 30u8 })
+                pill_btn(mut v, "a_fs", "文字サイズ: ${s.cfg.annotation.font_size}", false, .PrefCycle { field: 31u8 })
+                pill_btn(mut v, "a_ruler", "定規: ${s.cfg.annotation.ruler_color}", false, .PrefCycle { field: 37u8 })
+            }
+            v.row("adv_ann2", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "a_hl", "ハイライト: ${s.cfg.annotation.highlighter_color}", false, .PrefCycle { field: 32u8 })
+                pill_btn(mut v, "a_hlo", "ハイライト不透明: ${s.cfg.annotation.highlighter_opacity}", false, .PrefCycle { field: 33u8 })
+                pill_btn(mut v, "a_sp", "スポット不透明: ${s.cfg.annotation.spotlight_opacity}", false, .PrefCycle { field: 34u8 })
+                pill_btn(mut v, "a_blur", "ぼかし: ${s.cfg.annotation.blur_radius}", false, .PrefCycle { field: 35u8 })
+                pill_btn(mut v, "a_pix", "モザイク: ${s.cfg.annotation.pixelate_block}", false, .PrefCycle { field: 36u8 })
+            }
+            ui.kit.switch(mut v, "a_fill", "新しい図形を塗りつぶす", s.cfg.annotation.fill, .PrefToggle { field: 16u8 }, .Dark)
+            v.text("adv_bh", "背景の既定値", section_st)
+            ui.kit.switch(mut v, "a_bg", "新しい撮影に背景を追加", s.cfg.annotation.backdrop_enabled, .PrefToggle { field: 17u8 }, .Dark)
+            ui.kit.switch(mut v, "a_bgs", "背景の影", s.cfg.annotation.backdrop_shadow, .PrefToggle { field: 18u8 }, .Dark)
+            v.row("adv_bg", ui.Box { gap: 4.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "a_bgc", "色: ${s.cfg.annotation.backdrop_color}", false, .PrefCycle { field: 38u8 })
+                pill_btn(mut v, "a_bgc2", "色2: ${s.cfg.annotation.backdrop_color2}", false, .PrefCycle { field: 39u8 })
+                pill_btn(mut v, "a_bgm", "余白: ${s.cfg.annotation.backdrop_margin}", false, .PrefCycle { field: 40u8 })
+                pill_btn(mut v, "a_bgr", "角丸: ${s.cfg.annotation.backdrop_radius}", false, .PrefCycle { field: 41u8 })
+            }
+            v.text("adv_hint", "注釈の既定値は、何も選択していないときに新しい注釈へ適用されます。注釈を選択しているときは、ツールバーのボタンがその注釈を編集します。背景の既定値は新しい撮影に適用されます。", hint_st)
+        }
+    }
+
+    v.row("pref_footer", ui.Box { w: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween, h: .Hug }) { mut v =>
+        v.row("pref_footer_l", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            ui.kit.button(mut v, "pref_reload", "ファイルから再読み込み", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: 8.0 }, .Dark, .ReloadPrefs)
+        }
+        v.row("pref_footer_r", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            if s.cfg_dirty {
+                ui.kit.badge(mut v, "pref_dirty", "未保存の変更", .Accent, .Dark)
+            }
+            ui.kit.button(mut v, "pref_apply", "適用して保存", ui.kit.ButtonStyle { kind: .Primary, size: .Sm, radius: 8.0 }, .Dark, .ApplyPrefs)
+        }
+    }
+    v.row("pref_foot_info", ui.Box { w: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.text("pref_status", s.status, hint_st)
+        v.text("pref_path", "設定ファイル: ${s.cfg_path}", tiny_st)
+    }
+}

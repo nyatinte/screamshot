@@ -1,0 +1,70 @@
+namespace sanguine.gui
+
+@derive(Eq)
+pub enum GuiMsg {
+    Capture
+    Area
+    Window
+    Scroll
+    Delayed
+    Repeat
+    Save
+    SaveAs
+    Copy
+    Pin
+    Ocr
+    RemoveBackground
+    CycleFormat
+    LoadClipboard
+    Open
+    Undo
+    Redo
+    Delete
+    Front
+    Duplicate
+    RotateCw
+    RotateCcw
+    ResizeHalf
+    ResizeDouble
+    AddCapture
+    PrevCapture
+    NextCapture
+    ToggleSettings
+    CloseSettings
+    SetPrefsTab { tab: u8 }
+    SetField { field: u8, value: str }
+    PrefToggle { field: u8 }
+    PrefCycle { field: u8 }
+    ApplyPrefs
+    ReloadPrefs
+    Tool { tool: Tool }
+    HoverTool { tool: Tool }
+    HoverToolEnd { tool: Tool }
+    HoverAction { action: u8 }
+    HoverActionEnd { action: u8 }
+    ShortcutTool { tool: Tool }
+    ColorCycle
+    SetColor { color: str }
+    WidthDown
+    WidthUp
+    FillToggle
+    OpacityDown
+    OpacityUp
+    SizeDown
+    SizeUp
+    BgToggle
+    BgMode
+    MarginDown
+    MarginUp
+    RadiusDown
+    RadiusUp
+    ShadowToggle
+    ZoomIn
+    ZoomOut
+    ZoomFit
+    Zoom100
+    Pointer { phase: u8, x: f32, y: f32, shift: bool }
+    TextInput { text: str }
+    KeyInput { key: ui.KeyIn, shift: bool, opt: bool, ctrl: bool }
+    Url
+}

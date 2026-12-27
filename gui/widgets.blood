@@ -1,0 +1,126 @@
+namespace sanguine.gui
+
+fn pill_btn(mut v: ui.View<GuiMsg>, key: str, label: str, emphasis: bool, move msg: GuiMsg) {
+    let kind = if emphasis { ui.kit.ButtonKind.Secondary } else { ui.kit.ButtonKind.Ghost }
+    ui.kit.button(mut v, key, label, ui.kit.ButtonStyle { kind, size: .Sm, radius: 7.0 }, .Dark, move msg)
+}
+
+
+fn vsep(mut v: ui.View<GuiMsg>, key: str, color: ui.Color) {
+    let st = v.style(ui.Style { bg: .Some(color) })
+    v.col(key, ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 16.0 }, style: st }) { mut v =>
+        v.decorative()
+    }
+}
+
+
+fn current_color_hex(s: GuiState) -> str {
+    match selected_op(s) {
+        .Some(op) => if op.color.len() > 0u64 { op.color.clone() } else { tool_default_color(s) },
+        .None => tool_default_color(s),
+    }
+}
+
+
+fn same_hex(a: str, b: str) -> bool {
+    std.text.ascii_lower_str(a) == std.text.ascii_lower_str(b)
+}
+
+
+fn color_preset_name(idx: u64) -> str {
+    match idx {
+        0u64 => "赤"
+        1u64 => "オレンジ"
+        2u64 => "黄"
+        3u64 => "緑"
+        4u64 => "青"
+        5u64 => "藍"
+        6u64 => "紫"
+        7u64 => "白"
+        _ => "黒"
+    }
+}
+
+
+fn swatch_check_color(hex: str) -> ui.Color {
+    let low = std.text.ascii_lower_str(hex)
+    if low == "#ff9500" || low == "#ffd60a" || low == "#34c759" || low == "#ffffff" {
+        ui.Color.from_rgb(0x0d0d10u32, 1.0)
+    } else {
+        ui.Color.from_rgb(0xffffffu32, 1.0)
+    }
+}
+
+
+fn color_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool) {
+    let hex = color_preset(idx)
+    let name = "色: ${color_preset_name(idx)}"
+    let key = "color_${idx}"
+    v.stack(key, ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 } }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, 0u8)
+            bg: .Some(ui_color_of(hex.clone()))
+            radius: 10.0
+            border_w: 1.0
+            border: .Some(ui.Color.from_rgb(0x4a4a54u32, 1.0))
+            focus_for: action_id
+        })
+        v.button_box("action", name, .Fill, .Fill, st, GuiMsg.SetColor { color: hex.clone() })
+        if selected {
+            let overlay_st = v.style(ui.Style { pad: ui.Insets.all(1.0) })
+            v.col("check", ui.Box { style: overlay_st, w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                v.decorative()
+                v.system_symbol("icon", "checkmark", 16.0, 10.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: swatch_check_color(hex.clone()) })
+            }
+        }
+    }
+    v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+        let action = 20u8 + idx.to_u8()
+        match move ev.kind {
+            .Move => .Send(GuiMsg.HoverAction { action }),
+            .Leave => .Send(GuiMsg.HoverActionEnd { action }),
+            _ => .Pass,
+        }
+    })
+}
+
+
+fn ui_color_of(hex: str) -> ui.Color {
+    let rgba = sanguine.parse_color(hex) ?? 0xff3b30ffu32
+    let (r, g, b, a) = sanguine.color_channels(rgba)
+    let _ = a
+    ui.Color.srgb(r, g, b, 1.0)
+}
+
+
+fn size_label(s: GuiState) -> str {
+    if !s.has_base { return "—".clone() }
+    "${s.out_w} × ${s.out_h}"
+}
+
+
+fn zoom_label(s: GuiState) -> str {
+    if !s.has_base { return "—".clone() }
+    let z = s.zoom * sanguine.fit_scale(s.out_w, s.out_h)
+    "${(z * 100.0f64).round().to_u64()}%"
+}
+
+
+fn fill_active(s: GuiState) -> bool {
+    match selected_op(s) {
+        .Some(op) => op.fill.len() > 0u64,
+        .None => s.cfg.annotation.fill,
+    }
+}
+
+
+fn bg_active(s: GuiState) -> bool {
+    if s.has_base { s.backdrop.enabled } else { s.cfg.annotation.backdrop_enabled }
+}
+
+
+fn shadow_active(s: GuiState) -> bool {
+    let shadow = if s.has_base { s.backdrop.shadow } else { s.cfg.annotation.backdrop_shadow }
+    bg_active(s) && shadow
+}

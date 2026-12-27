@@ -1,0 +1,186 @@
+namespace sanguine.gui
+
+fn action_help(action: i64) -> (str, str, str, str) {
+    match action {
+        0i64 => ("folder", "画像を開く", "⌘O", "画像を開いて編集")
+        1i64 => ("doc.on.clipboard", "クリップボードから読み込む", "⌘⇧L", "クリップボードの画像をエディタで開く")
+        2i64 => ("square.and.arrow.down", "保存", "⌘S", "保存先へ保存")
+        3i64 => ("square.and.arrow.down.on.square", "名前を付けて保存", "⌘⇧S", "保存先と形式を選んで保存")
+        4i64 => ("doc.on.doc", "コピー", "⌘C", "PNG でコピー")
+        5i64 => ("pin", "ピン留め", "⌘⇧P", "最前面にピン留め")
+        6i64 => ("text.viewfinder", "OCR / QR 読み取り", "⌘⇧O", "テキストと QR を読み取り")
+        7i64 => ("scissors", "背景を透明化", "⌘⇧B", "被写体を残して背景を透明化")
+        8i64 => ("arrow.uturn.backward", "元に戻す", "⌘Z", "注釈操作を元に戻す")
+        9i64 => ("arrow.uturn.forward", "やり直す", "⌘⇧Z", "やり直す")
+        10i64 => ("trash", "削除", "⌫", "選択中の注釈を削除")
+        11i64 => ("gearshape", "設定", "⌘,", "設定を開く")
+        12i64 => ("square.and.arrow.down", "保存形式", "", "保存形式を PNG → JPEG → WebP と切替")
+        20i64 => ("circle.fill", "色: 赤", "", "色を赤にする")
+        21i64 => ("circle.fill", "色: オレンジ", "", "色をオレンジにする")
+        22i64 => ("circle.fill", "色: 黄", "", "色を黄にする")
+        23i64 => ("circle.fill", "色: 緑", "", "色を緑にする")
+        24i64 => ("circle.fill", "色: 青", "", "色を青にする")
+        25i64 => ("circle.fill", "色: 藍", "", "色を藍にする")
+        26i64 => ("circle.fill", "色: 紫", "", "色を紫にする")
+        27i64 => ("circle.fill", "色: 白", "", "色を白にする")
+        28i64 => ("circle.fill", "色: 黒", "", "色を黒にする")
+        _ => ("circle", "", "", ""),
+    }
+}
+
+
+fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    match move msg {
+        .Capture => {
+            do_fullscreen(mut s, 0u32, "フルスクリーン撮影")
+            apply_after_capture(mut s)
+        },
+        .Area => {
+            do_selection_capture(mut s, 0i32, "範囲撮影")
+            apply_after_capture(mut s)
+        },
+        .Window => {
+            do_selection_capture(mut s, 1i32, "ウィンドウ撮影")
+            apply_after_capture(mut s)
+        },
+        .Scroll => {
+            do_scroll_capture(mut s)
+            apply_after_capture(mut s)
+        },
+        .Delayed => {
+            let d = s.cfg.general.delay_seconds
+            do_fullscreen(mut s, d, "遅延撮影")
+            apply_after_capture(mut s)
+        },
+        .Repeat => {
+            do_repeat(mut s)
+            apply_after_capture(mut s)
+        },
+        .Save => { let _ = save_default(mut s) },
+        .SaveAs => { let _ = save_as(mut s) },
+        .Copy => { let _ = copy_current(mut s) },
+        .Pin => { let _ = pin_current(mut s) },
+        .Ocr => { let _ = ocr_current(mut s) },
+        .RemoveBackground => { let _ = cutout_current(mut s) },
+        .CycleFormat => cycle_save_format(mut s),
+        .LoadClipboard => open_editor_for_clipboard(mut s),
+        .Open => do_open(mut s),
+        .Undo => undo(mut s),
+        .Redo => redo(mut s),
+        .Delete => delete_selected(mut s),
+        .Front => bring_front(mut s),
+        .Duplicate => duplicate_selected(mut s),
+        .RotateCw => rotate_canvas(mut s, true),
+        .RotateCcw => rotate_canvas(mut s, false),
+        .ResizeHalf => resize_canvas(mut s, 0.5f64),
+        .ResizeDouble => resize_canvas(mut s, 2.0f64),
+        .AddCapture => do_add_capture(mut s),
+        .PrevCapture => prev_history(mut s),
+        .NextCapture => next_history(mut s),
+        .ToggleSettings => {
+            s.screen = 1u8
+            s.prefs_tab = 0u8
+            s.status = "設定画面です。「適用して保存」で ${s.cfg_path} に書き込みます。"
+            sanguine.SanguineOs.resize_window(700u32, 680u32)
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+        },
+        .CloseSettings => {
+            s.screen = 0u8
+            sanguine.SanguineOs.resize_window(1400u32, 900u32)
+            s.status = "エディタに戻りました。"
+        },
+        .SetPrefsTab { tab } => {
+            if tab <= 3u8 {
+                s.prefs_tab = tab
+            }
+        },
+        .SetField { field, value } => set_pref_field(mut s, field, value),
+        .PrefToggle { field } => toggle_pref(mut s, field),
+        .PrefCycle { field } => cycle_pref(mut s, field),
+        .ApplyPrefs => apply_prefs(mut s),
+        .ReloadPrefs => reload_prefs(mut s),
+        .Tool { tool } => select_tool(mut s, tool),
+        .HoverTool { tool } => {
+            s.hover_action = -1i64
+            s.hover_tool = tool_index(tool)
+        },
+        .HoverToolEnd { tool } => {
+            if s.hover_tool == tool_index(tool) {
+                s.hover_tool = -1i64
+            }
+        },
+        .HoverAction { action } => {
+            s.hover_tool = -1i64
+            s.hover_action = action.to_i64()
+        },
+        .HoverActionEnd { action } => {
+            if s.hover_action == action.to_i64() {
+                s.hover_action = -1i64
+            }
+        },
+        .ShortcutTool { tool } => {
+            if s.screen == 0u8 {
+                select_tool(mut s, tool)
+            }
+        },
+        .ColorCycle => mutate_selected_or_default(mut s, 0u8, true, 0.0f64),
+        .SetColor { color } => set_annotation_color(mut s, color),
+        .WidthDown => mutate_selected_or_default(mut s, 1u8, false, 0.0f64),
+        .WidthUp => mutate_selected_or_default(mut s, 1u8, true, 0.0f64),
+        .FillToggle => toggle_fill(mut s),
+        .OpacityDown => mutate_selected_or_default(mut s, 2u8, false, 0.0f64),
+        .OpacityUp => mutate_selected_or_default(mut s, 2u8, true, 0.0f64),
+        .SizeDown => mutate_selected_or_default(mut s, 3u8, false, 0.0f64),
+        .SizeUp => mutate_selected_or_default(mut s, 3u8, true, 0.0f64),
+        .BgToggle => backdrop_toggle(mut s),
+        .BgMode => backdrop_mode(mut s),
+        .MarginDown => backdrop_margin(mut s, false),
+        .MarginUp => backdrop_margin(mut s, true),
+        .RadiusDown => backdrop_radius(mut s, false),
+        .RadiusUp => backdrop_radius(mut s, true),
+        .ShadowToggle => backdrop_shadow(mut s),
+        .ZoomIn => {
+            zoom_in(mut s)
+            log_zoom(s)
+        },
+        .ZoomOut => {
+            zoom_out(mut s)
+            log_zoom(s)
+        },
+        .ZoomFit => {
+            zoom_fit(mut s)
+            log_zoom(s)
+        },
+        .Zoom100 => {
+            zoom_100(mut s)
+            log_zoom(s)
+        },
+        .Pointer { phase, x, y, shift } => pointer_event(mut s, phase, x, y, shift),
+        .TextInput { text } => {
+            if s.editing_text {
+                append_char(mut s, text)
+            } else if text.len() == 1u64 {
+                let _ = tool_shortcut_from_char(mut s, text.byte(0u64).to_u32())
+            }
+        },
+        .KeyInput { key, shift, opt, ctrl } => key_event(mut s, key, shift),
+        .Url => handle_url(mut s),
+    }
+}
+
+
+fn format_pill_label(fmt: str) -> str {
+    let low = std.text.ascii_lower_str(fmt)
+    if low == "jpeg" { return "JPEG" }
+    if low == "webp" { return "WebP" }
+    "PNG"
+}
+
+
+fn cycle_save_format(mut s: GuiState) {
+    let low = std.text.ascii_lower_str(s.cfg.save.format)
+    s.cfg.save.format = if low == "png" { "jpeg".clone() } else if low == "jpeg" { "webp".clone() } else { "png".clone() }
+    s.cfg_dirty = true
+    s.status = "保存形式を ${format_pill_label(s.cfg.save.format)} に変更しました（拡張子: .${ext_for_format(format_from_cfg(s.cfg))}）。「適用して保存」で設定ファイルに書き込みます。"
+}

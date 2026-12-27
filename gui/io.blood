@@ -1,0 +1,280 @@
+namespace sanguine.gui
+
+fn timestamp_parts() -> (str, str, u64) needs { std.sys.Clock } {
+    let wall = std.time.wall_ns()
+    let unix_ms = if wall > 0i64 { (wall / 1_000_000i64).to_u64() } else { 0u64 }
+    let date = "19700101"
+    let time = "000000"
+    let ts = std.time.Timestamp { ns: wall }
+    let dt = std.time.local(ts) catch { _ => return (date, time, unix_ms) }
+    date = std.time.format_civil(dt, "%Y%m%d")
+    time = std.time.format_civil(dt, "%H%M%S")
+    (date, time, unix_ms)
+}
+
+
+fn abs_path(path: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty("HOME") {
+        .Some(home) => sanguine.settings.expand_home(path, home),
+        .None => path.clone(),
+    }
+}
+
+
+fn ensure_parent_dir(path: str) -> bool needs { std.sys.Fs } {
+    let dir = std.path.parent(path) ?? ".".clone()
+    let exists = std.sys.Fs.exists(dir) catch { _ => return false }
+    if exists {
+        return true
+    }
+    std.sys.Fs.make_dir_all(dir) catch { _ => return false }
+    true
+}
+
+
+fn default_save_path(s: GuiState) -> Option<(str, sanguine.OutputFormat)> needs { std.sys.Env, std.sys.Clock } {
+    let fmt = format_from_cfg(s.cfg)
+    let dir = abs_path(s.cfg.save.dir)
+    let (date, time, unix_ms) = timestamp_parts()
+    let base = sanguine.settings.render_template(s.cfg.save.template, date, time, unix_ms)
+    let name = if base.len() == 0u64 { "sanguine-${unix_ms}".clone() } else { base }
+    let path = std.path.join(dir, "${name}.${ext_for_format(fmt)}")
+    .Some((path, fmt))
+}
+
+
+fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32) -> bool needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
+    let full = match render_full(s) {
+        .Some(img) => img,
+        .None => {
+            s.status = "保存する画像がありません。"
+            return false
+        },
+    }
+    let rendered = if s.cfg.save.retina_1x {
+        let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
+        let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
+        image.resize(full, half_w, half_h) catch {
+            _ => {
+                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
+                return false
+            },
+        }
+    } else {
+        full
+    }
+    let saved_w = rendered.w
+    let saved_h = rendered.h
+    let encoded = match sanguine.encode_image(rendered, fmt, quality) {
+        .Ok(b) => b,
+        .Err(_) => {
+            s.status = "保存に失敗しました: エンコードに失敗しました。"
+            return false
+        },
+    }
+    if !ensure_parent_dir(path) {
+        s.status = "保存に失敗しました: ${path} の保存先フォルダを作成できません。"
+        return false
+    }
+    let byte_count = encoded.len()
+    std.sys.Fs.write(path, encoded) catch {
+        _ => {
+            s.status = "保存に失敗しました: ${path} に書き込めません。"
+            return false
+        },
+    }
+    s.status = "${sanguine.cli.format_name(fmt)} を ${path} に保存しました"
+    std.sys.Stdio.eprintln("sanguine[gui]: save ok=1 path=${path} bytes=${byte_count} width=${saved_w} height=${saved_h}")
+    true
+}
+
+
+fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
+    let pair = match default_save_path(s) {
+        .Some(p) => p,
+        .None => {
+            s.status = "保存に失敗しました: HOME が設定されていません。"
+            return false
+        },
+    }
+    save_to(mut s, pair.0, pair.1, s.cfg.save.jpeg_quality)
+}
+
+
+fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
+    let pair = match default_save_path(s) {
+        .Some(p) => p,
+        .None => {
+            s.status = "名前を付けて保存に失敗しました: HOME が設定されていません。"
+            return false
+        },
+    }
+    let name = std.path.file_name_in(std.path.PathFlavor.Posix, pair.0) ?? "sanguine.png".clone()
+    let name_b = std.bytes.of_str(name)
+    let buf = Vec.zeroed_u8(4096u64)
+    let n = sanguine.SanguineOs.save_panel(name_b, mut buf)
+    if n <= 0i64 {
+        if n == 0i64 {
+            s.status = "名前を付けて保存をキャンセルしました。"
+        } else {
+            s.status = "名前を付けて保存に失敗しました: パネルエラー。"
+        }
+        return false
+    }
+    let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch {
+        _ => {
+            s.status = "名前を付けて保存に失敗しました: パスが不正です。"
+            return false
+        },
+    }
+    let fmt = sanguine.cli.format_for_path(path)
+    save_to(mut s, path, fmt, s.cfg.save.jpeg_quality)
+}
+
+
+fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs } {
+    let rendered = match render_full(s) {
+        .Some(img) => img,
+        .None => {
+            s.status = "コピーする画像がありません。"
+            return false
+        },
+    }
+    let png = match sanguine.encode_image(rendered, .Png, 90u32) {
+        .Ok(b) => b,
+        .Err(_) => {
+            s.status = "コピーに失敗しました: PNG エンコードに失敗しました。"
+            return false
+        },
+    }
+    let n = png.len()
+    if sanguine.copy_png_to_clipboard(png) {
+        s.status = "注釈付き PNG（${n} バイト）をクリップボードにコピーしました。"
+        std.sys.Stdio.eprintln("sanguine[gui]: copy ok=1 bytes=${n}")
+        true
+    } else {
+        s.status = "コピーに失敗しました: クリップボードに PNG を書き込めませんでした。"
+        std.sys.Stdio.eprintln("sanguine[gui]: copy ok=0")
+        false
+    }
+}
+
+
+fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs } {
+    let rendered = match render_full(s) {
+        .Some(img) => img,
+        .None => {
+            s.status = "ピン留めする画像がありません。"
+            return false
+        },
+    }
+    let png = match sanguine.encode_image(rendered, .Png, 90u32) {
+        .Ok(b) => b,
+        .Err(_) => {
+            s.status = "ピン留めに失敗しました: PNG エンコードに失敗しました。"
+            return false
+        },
+    }
+    let id = sanguine.SanguineOs.pin_png(png)
+    if id > 0i64 {
+        s.status = "画像をピン留めしました #${id}。ドラッグで移動、スクロールでサイズ変更。"
+        std.sys.Stdio.eprintln("sanguine[gui]: pin ok=1 id=${id}")
+        true
+    } else {
+        s.status = "ピン留めに失敗しました: ピンウィンドウを作成できませんでした。"
+        std.sys.Stdio.eprintln("sanguine[gui]: pin ok=0")
+        false
+    }
+}
+
+
+fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision } {
+    let rendered = match render_full(s) {
+        .Some(img) => img,
+        .None => {
+            s.status = "OCR: エディタに画像がありません。"
+            return false
+        },
+    }
+    let png = match sanguine.encode_image(rendered, .Png, 90u32) {
+        .Ok(b) => b,
+        .Err(_) => {
+            s.status = "OCR に失敗しました: PNG エンコードに失敗しました。"
+            return false
+        },
+    }
+    let result = sanguine.recognize(png) catch {
+        _ => {
+            s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
+            return false
+        },
+    }
+    let text = sanguine.normalize_text(result.text, s.cfg.general.ocr_strip_newlines)
+    s.ocr_text = text.clone()
+    let copy_text = text.clone()
+    let qr_joined = std.text.join(result.qr, "\n")
+    if qr_joined.len() > 0u64 {
+        copy_text.push("\nQR: ")
+        copy_text.push(qr_joined)
+    }
+    let bytes = std.bytes.of_str(copy_text)
+    let copied = sanguine.SanguineOs.clipboard_set_text(bytes) == 0
+    let has_qr = result.qr.len() > 0u64
+    if text.len() > 0u64 {
+        let short = if text.len() > 140u64 { text[0u64..std.text.floor_char_boundary(text, 140u64)].clone() } else { text.clone() }
+        s.status = if copied { "OCR → クリップボード: ${short}" } else { "OCR: ${short}" }
+    } else if has_qr {
+        let first = result.qr[0u64].clone()
+        s.status = if copied { "QR → クリップボード: ${first}" } else { "QR: ${first}" }
+    } else {
+        s.status = "OCR: テキストも QR コードも見つかりませんでした。"
+    }
+    std.sys.Stdio.eprintln("sanguine[gui]: ocr ok=1 text_len=${text.len()} qr=${result.qr.len()}")
+    true
+}
+
+
+fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, ui.WindowHost } {
+    if !s.has_base {
+        s.status = "背景を透明化: エディタに画像がありません。"
+        return false
+    }
+    let png = match sanguine.encode_image(s.base.clone(), .Png, 90u32) {
+        .Ok(b) => b,
+        .Err(_) => {
+            s.status = "背景を透明化に失敗しました: PNG エンコードに失敗しました。"
+            return false
+        },
+    }
+    let cut = match sanguine.subject_cutout(png) {
+        .Ok(c) => c,
+        .Err(e) => {
+            let msg = match e {
+                .NoSubject => "メインの被写体を検出できませんでした。"
+                .Unsupported => "この macOS では被写体検出を利用できません。"
+                .ImageDecode => "画像を読み込めませんでした。"
+                _ => "被写体の検出に失敗しました。"
+            }
+            s.status = "背景を透明化: ${msg}"
+            std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=0")
+            return false
+        },
+    }
+    let cx = cut.x
+    let cy = cut.y
+    let img = cut.image
+    let ops2 = if cx == 0u32 && cy == 0u32 {
+        s.ops.clone()
+    } else {
+        sanguine.translate_ops(s.ops.clone(), -(cx.to_f64()), -(cy.to_f64()))
+    }
+    s.base = img
+    s.ops = ops2
+    s.backdrop.enabled = false
+    after_canvas_change(mut s)
+    push_history(mut s, "背景を透明化")
+    s.tool = .Select
+    s.status = "背景を透明化しました（${s.base.w}x${s.base.h} px、被写体を切り出し）。PNG / WebP で保存すると透過が保たれます。"
+    std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy}")
+    true
+}

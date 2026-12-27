@@ -1,6 +1,5 @@
 namespace sanguine.gui
 
-
 pub struct HistEntry {
     pub name: str
     pub w: u32
@@ -9,6 +8,7 @@ pub struct HistEntry {
     pub ops: Vec<sanguine.AnnOp>
     pub backdrop: sanguine.Backdrop
 }
+
 
 pub struct GuiState {
     pub host: u64 = 0u64
@@ -60,10 +60,12 @@ pub struct GuiState {
     pub ocr_text: str = ""
 }
 
+
 fn format_from_cfg(cfg: sanguine.settings.Config) -> sanguine.OutputFormat {
     let low = std.text.ascii_lower_str(cfg.save.format)
     if low == "jpeg" { .Jpeg } else if low == "webp" { .Webp } else { .Png }
 }
+
 
 fn ext_for_format(f: sanguine.OutputFormat) -> str {
     match f {
@@ -73,19 +75,23 @@ fn ext_for_format(f: sanguine.OutputFormat) -> str {
     }
 }
 
+
 fn color_at(idx: u64) -> str {
     let palette: [str; 9] = ["#ff3b30", "#ff9500", "#ffd60a", "#34c759", "#0a84ff", "#5e5ce6", "#bf5af2", "#ffffff", "#000000"]
     palette[(idx % 9u64)].clone()
 }
+
 
 /// Public palette access for the editor's color preset swatches.
 pub fn color_preset_count() -> u64 {
     9u64
 }
 
+
 pub fn color_preset(idx: u64) -> str {
     color_at(idx)
 }
+
 
 fn cycle_color(current: str, backward: bool) -> str {
     let low = std.text.ascii_lower_str(current)
@@ -102,6 +108,7 @@ fn cycle_color(current: str, backward: bool) -> str {
     "#ff3b30"
 }
 
+
 fn opacity_cycle(current: f64, up: bool) -> f64 {
     let vals: [f64; 5] = [0.2, 0.4, 0.6, 0.8, 1.0]
     let i: u64 = 0u64
@@ -114,6 +121,7 @@ fn opacity_cycle(current: f64, up: bool) -> f64 {
     }
     1.0f64
 }
+
 
 fn width_cycle(current: f64, up: bool) -> f64 {
     let vals: [f64; 6] = [2.0, 4.0, 6.0, 8.0, 12.0, 16.0]
@@ -128,6 +136,7 @@ fn width_cycle(current: f64, up: bool) -> f64 {
     4.0f64
 }
 
+
 fn font_cycle(current: f64, up: bool) -> f64 {
     let vals: [f64; 7] = [16.0, 24.0, 32.0, 40.0, 48.0, 64.0, 80.0]
     let i: u64 = 0u64
@@ -141,17 +150,25 @@ fn font_cycle(current: f64, up: bool) -> f64 {
     40.0f64
 }
 
+
 fn clamp_f(v: f64, lo: f64, hi: f64) -> f64 {
     if v < lo { lo } else if v > hi { hi } else { v }
 }
 
+
 fn min_u32(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
+
+
 fn max_u32(a: u32, b: u32) -> u32 { if a > b { a } else { b } }
+
+
 fn min_u64(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+
 
 fn clamp_i(v: i64, lo: i64, hi: i64) -> i64 {
     if v < lo { lo } else if v > hi { hi } else { v }
 }
+
 
 fn selected_op(s: GuiState) -> Option<sanguine.AnnOp> {
     if s.selected < 0i64 {
@@ -164,6 +181,7 @@ fn selected_op(s: GuiState) -> Option<sanguine.AnnOp> {
     .Some(s.ops[idx].clone())
 }
 
+
 fn selected_index(s: GuiState) -> Option<u64> {
     if s.selected < 0i64 {
         return .None
@@ -175,551 +193,11 @@ fn selected_index(s: GuiState) -> Option<u64> {
     .Some(idx)
 }
 
+
 fn begin_undo(mut s: GuiState) {
     s.undo_stack.push(s.ops.clone())
     if s.undo_stack.len() > 64u64 {
         s.undo_stack = s.undo_stack.slice(1u64, s.undo_stack.len())
     }
     s.redo_stack.clear()
-}
-
-fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    let old = s.preview_id
-    if !s.has_base {
-        if !old.is_none() {
-            let _ = ui.WindowHost.release_image(s.host, old.raw.to_u64())
-        }
-        s.preview_id = ui.ImageId.none()
-        s.view_w = 0.0
-        s.view_h = 0.0
-        s.out_w = 0u32
-        s.out_h = 0u32
-        s.preview_x0 = 0u32
-        s.preview_y0 = 0u32
-        s.preview_scale = 1.0f64
-        return
-    }
-    let doc = sanguine.Doc { ops: s.ops.clone(), backdrop: s.backdrop.clone() }
-    let rendered = sanguine.render_doc(doc, s.base, sanguine.Assets {})
-    let margin = if s.backdrop.enabled { s.backdrop.margin } else { 0u32 }
-    let vm = sanguine.compute_view(rendered.w, rendered.h, s.zoom, s.pan_x, s.pan_y)
-    if sanguine.has_transparency(rendered) {
-        let tile = sanguine.checker_tile_for_scale(vm.scale)
-        rendered = sanguine.composite_checkerboard(rendered, tile)
-    }
-    s.out_w = rendered.w
-    s.out_h = rendered.h
-    s.margin = margin
-    if s.selected >= 0i64 {
-        let idx = s.selected.to_u64()
-        if idx < s.ops.len() {
-            let op = s.ops[idx].clone()
-            sanguine.draw_selection_overlay(mut rendered, margin, op)
-        }
-    }
-    if s.tool is .Crop && s.crop_pending {
-        sanguine.draw_crop_overlay(mut rendered, margin, s.crop_x, s.crop_y, s.crop_w, s.crop_h)
-    }
-    s.zoom = vm.scale / vm.fit
-    s.pan_x = vm.pan_x
-    s.pan_y = vm.pan_y
-    s.view_w = vm.view_w.to_f32()
-    s.view_h = vm.view_h.to_f32()
-    s.preview_x0 = vm.crop_x
-    s.preview_y0 = vm.crop_y
-    s.preview_scale = vm.scale
-    if !old.is_none() {
-        let _ = ui.WindowHost.release_image(s.host, old.raw.to_u64())
-    }
-    let full = vm.crop_x == 0u32 && vm.crop_y == 0u32 && vm.crop_w == rendered.w && vm.crop_h == rendered.h
-    let id = if full {
-        ui.WindowHost.image(s.host, 0u64, rendered.pixels, rendered.w.to_u64(), rendered.h.to_u64())
-    } else {
-        let preview = sanguine.crop_image(rendered, vm.crop_x, vm.crop_y, vm.crop_w, vm.crop_h)
-        ui.WindowHost.image(s.host, 0u64, preview.pixels, vm.crop_w.to_u64(), vm.crop_h.to_u64())
-    }
-    s.preview_id = ui.ImageId { raw: id.to_u32() }
-}
-
-fn render_full(s: GuiState) -> Option<image.Image> needs { sanguine.SanguineOs } {
-    if !s.has_base {
-        return .None
-    }
-    let doc = sanguine.Doc { ops: s.ops.clone(), backdrop: s.backdrop.clone() }
-    .Some(sanguine.render_doc(doc, s.base, sanguine.Assets {}))
-}
-
-fn timestamp_parts() -> (str, str, u64) needs { std.sys.Clock } {
-    let wall = std.time.wall_ns()
-    let unix_ms = if wall > 0i64 { (wall / 1_000_000i64).to_u64() } else { 0u64 }
-    let date = "19700101"
-    let time = "000000"
-    let ts = std.time.Timestamp { ns: wall }
-    let dt = std.time.local(ts) catch { _ => return (date, time, unix_ms) }
-    date = std.time.format_civil(dt, "%Y%m%d")
-    time = std.time.format_civil(dt, "%H%M%S")
-    (date, time, unix_ms)
-}
-
-fn abs_path(path: str) -> str needs { std.sys.Env } {
-    match std.sys.Env.var_non_empty("HOME") {
-        .Some(home) => sanguine.settings.expand_home(path, home),
-        .None => path.clone(),
-    }
-}
-
-fn ensure_parent_dir(path: str) -> bool needs { std.sys.Fs } {
-    let dir = std.path.parent(path) ?? ".".clone()
-    let exists = std.sys.Fs.exists(dir) catch { _ => return false }
-    if exists {
-        return true
-    }
-    std.sys.Fs.make_dir_all(dir) catch { _ => return false }
-    true
-}
-
-fn default_save_path(s: GuiState) -> Option<(str, sanguine.OutputFormat)> needs { std.sys.Env, std.sys.Clock } {
-    let fmt = format_from_cfg(s.cfg)
-    let dir = abs_path(s.cfg.save.dir)
-    let (date, time, unix_ms) = timestamp_parts()
-    let base = sanguine.settings.render_template(s.cfg.save.template, date, time, unix_ms)
-    let name = if base.len() == 0u64 { "sanguine-${unix_ms}".clone() } else { base }
-    let path = std.path.join(dir, "${name}.${ext_for_format(fmt)}")
-    .Some((path, fmt))
-}
-
-fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32) -> bool needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
-    let full = match render_full(s) {
-        .Some(img) => img,
-        .None => {
-            s.status = "保存する画像がありません。"
-            return false
-        },
-    }
-    let rendered = if s.cfg.save.retina_1x {
-        let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
-        let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
-        image.resize(full, half_w, half_h) catch {
-            _ => {
-                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
-                return false
-            },
-        }
-    } else {
-        full
-    }
-    let saved_w = rendered.w
-    let saved_h = rendered.h
-    let encoded = match sanguine.encode_image(rendered, fmt, quality) {
-        .Ok(b) => b,
-        .Err(_) => {
-            s.status = "保存に失敗しました: エンコードに失敗しました。"
-            return false
-        },
-    }
-    if !ensure_parent_dir(path) {
-        s.status = "保存に失敗しました: ${path} の保存先フォルダを作成できません。"
-        return false
-    }
-    let byte_count = encoded.len()
-    std.sys.Fs.write(path, encoded) catch {
-        _ => {
-            s.status = "保存に失敗しました: ${path} に書き込めません。"
-            return false
-        },
-    }
-    s.status = "${sanguine.cli.format_name(fmt)} を ${path} に保存しました"
-    std.sys.Stdio.eprintln("sanguine[gui]: save ok=1 path=${path} bytes=${byte_count} width=${saved_w} height=${saved_h}")
-    true
-}
-
-fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
-    let pair = match default_save_path(s) {
-        .Some(p) => p,
-        .None => {
-            s.status = "保存に失敗しました: HOME が設定されていません。"
-            return false
-        },
-    }
-    save_to(mut s, pair.0, pair.1, s.cfg.save.jpeg_quality)
-}
-
-fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
-    let pair = match default_save_path(s) {
-        .Some(p) => p,
-        .None => {
-            s.status = "名前を付けて保存に失敗しました: HOME が設定されていません。"
-            return false
-        },
-    }
-    let name = std.path.file_name_in(std.path.PathFlavor.Posix, pair.0) ?? "sanguine.png".clone()
-    let name_b = std.bytes.of_str(name)
-    let buf = Vec.zeroed_u8(4096u64)
-    let n = sanguine.SanguineOs.save_panel(name_b, mut buf)
-    if n <= 0i64 {
-        if n == 0i64 {
-            s.status = "名前を付けて保存をキャンセルしました。"
-        } else {
-            s.status = "名前を付けて保存に失敗しました: パネルエラー。"
-        }
-        return false
-    }
-    let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch {
-        _ => {
-            s.status = "名前を付けて保存に失敗しました: パスが不正です。"
-            return false
-        },
-    }
-    let fmt = sanguine.cli.format_for_path(path)
-    save_to(mut s, path, fmt, s.cfg.save.jpeg_quality)
-}
-
-fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs } {
-    let rendered = match render_full(s) {
-        .Some(img) => img,
-        .None => {
-            s.status = "コピーする画像がありません。"
-            return false
-        },
-    }
-    let png = match sanguine.encode_image(rendered, .Png, 90u32) {
-        .Ok(b) => b,
-        .Err(_) => {
-            s.status = "コピーに失敗しました: PNG エンコードに失敗しました。"
-            return false
-        },
-    }
-    let n = png.len()
-    if sanguine.copy_png_to_clipboard(png) {
-        s.status = "注釈付き PNG（${n} バイト）をクリップボードにコピーしました。"
-        std.sys.Stdio.eprintln("sanguine[gui]: copy ok=1 bytes=${n}")
-        true
-    } else {
-        s.status = "コピーに失敗しました: クリップボードに PNG を書き込めませんでした。"
-        std.sys.Stdio.eprintln("sanguine[gui]: copy ok=0")
-        false
-    }
-}
-
-fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs } {
-    let rendered = match render_full(s) {
-        .Some(img) => img,
-        .None => {
-            s.status = "ピン留めする画像がありません。"
-            return false
-        },
-    }
-    let png = match sanguine.encode_image(rendered, .Png, 90u32) {
-        .Ok(b) => b,
-        .Err(_) => {
-            s.status = "ピン留めに失敗しました: PNG エンコードに失敗しました。"
-            return false
-        },
-    }
-    let id = sanguine.SanguineOs.pin_png(png)
-    if id > 0i64 {
-        s.status = "画像をピン留めしました #${id}。ドラッグで移動、スクロールでサイズ変更。"
-        std.sys.Stdio.eprintln("sanguine[gui]: pin ok=1 id=${id}")
-        true
-    } else {
-        s.status = "ピン留めに失敗しました: ピンウィンドウを作成できませんでした。"
-        std.sys.Stdio.eprintln("sanguine[gui]: pin ok=0")
-        false
-    }
-}
-
-fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision } {
-    let rendered = match render_full(s) {
-        .Some(img) => img,
-        .None => {
-            s.status = "OCR: エディタに画像がありません。"
-            return false
-        },
-    }
-    let png = match sanguine.encode_image(rendered, .Png, 90u32) {
-        .Ok(b) => b,
-        .Err(_) => {
-            s.status = "OCR に失敗しました: PNG エンコードに失敗しました。"
-            return false
-        },
-    }
-    let result = sanguine.recognize(png) catch {
-        _ => {
-            s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
-            return false
-        },
-    }
-    let text = sanguine.normalize_text(result.text, s.cfg.general.ocr_strip_newlines)
-    s.ocr_text = text.clone()
-    let copy_text = text.clone()
-    let qr_joined = std.text.join(result.qr, "\n")
-    if qr_joined.len() > 0u64 {
-        copy_text.push("\nQR: ")
-        copy_text.push(qr_joined)
-    }
-    let bytes = std.bytes.of_str(copy_text)
-    let copied = sanguine.SanguineOs.clipboard_set_text(bytes) == 0
-    let has_qr = result.qr.len() > 0u64
-    if text.len() > 0u64 {
-        let short = if text.len() > 140u64 { text[0u64..std.text.floor_char_boundary(text, 140u64)].clone() } else { text.clone() }
-        s.status = if copied { "OCR → クリップボード: ${short}" } else { "OCR: ${short}" }
-    } else if has_qr {
-        let first = result.qr[0u64].clone()
-        s.status = if copied { "QR → クリップボード: ${first}" } else { "QR: ${first}" }
-    } else {
-        s.status = "OCR: テキストも QR コードも見つかりませんでした。"
-    }
-    std.sys.Stdio.eprintln("sanguine[gui]: ocr ok=1 text_len=${text.len()} qr=${result.qr.len()}")
-    true
-}
-
-
-fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, ui.WindowHost } {
-    if !s.has_base {
-        s.status = "背景を透明化: エディタに画像がありません。"
-        return false
-    }
-    let png = match sanguine.encode_image(s.base.clone(), .Png, 90u32) {
-        .Ok(b) => b,
-        .Err(_) => {
-            s.status = "背景を透明化に失敗しました: PNG エンコードに失敗しました。"
-            return false
-        },
-    }
-    let cut = match sanguine.subject_cutout(png) {
-        .Ok(c) => c,
-        .Err(e) => {
-            let msg = match e {
-                .NoSubject => "メインの被写体を検出できませんでした。"
-                .Unsupported => "この macOS では被写体検出を利用できません。"
-                .ImageDecode => "画像を読み込めませんでした。"
-                _ => "被写体の検出に失敗しました。"
-            }
-            s.status = "背景を透明化: ${msg}"
-            std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=0")
-            return false
-        },
-    }
-    let cx = cut.x
-    let cy = cut.y
-    let img = cut.image
-    let ops2 = if cx == 0u32 && cy == 0u32 {
-        s.ops.clone()
-    } else {
-        sanguine.translate_ops(s.ops.clone(), -(cx.to_f64()), -(cy.to_f64()))
-    }
-    s.base = img
-    s.ops = ops2
-    s.backdrop.enabled = false
-    after_canvas_change(mut s)
-    push_history(mut s, "背景を透明化")
-    s.tool = .Select
-    s.status = "背景を透明化しました（${s.base.w}x${s.base.h} px、被写体を切り出し）。PNG / WebP で保存すると透過が保たれます。"
-    std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy}")
-    true
-}
-
-fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    let prev = s.undo_stack.pop() catch { _ => return }
-    if false { s.status = "元に戻す操作はありません。" }
-    s.redo_stack.push(s.ops.clone())
-    s.ops = move prev
-    s.selected = -1i64
-    s.editing_text = false
-    s.drag_kind = 0u8
-    refresh(mut s)
-    s.status = "元に戻しました。"
-}
-
-fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    let next = s.redo_stack.pop() catch { _ => return }
-    if false { s.status = "やり直す操作はありません。" }
-    s.undo_stack.push(s.ops.clone())
-    s.ops = move next
-    s.selected = -1i64
-    s.editing_text = false
-    s.drag_kind = 0u8
-    refresh(mut s)
-    s.status = "やり直しました。"
-}
-
-
-fn sync_history_current(mut s: GuiState) {
-    if s.history.len() == 0u64 || s.hist_index >= s.history.len() {
-        return
-    }
-    s.history[s.hist_index].w = s.base.w
-    s.history[s.hist_index].h = s.base.h
-    s.history[s.hist_index].base = s.base.pixels.clone()
-    s.history[s.hist_index].ops = s.ops.clone()
-    s.history[s.hist_index].backdrop = s.backdrop.clone()
-}
-
-fn push_history(mut s: GuiState, move name: str) {
-    if s.history.len() > 0u64 && s.hist_index + 1u64 < s.history.len() {
-        s.history = s.history.slice(0u64, s.hist_index + 1u64)
-    }
-    s.history.push(HistEntry {
-        name,
-        w: s.base.w,
-        h: s.base.h,
-        base: s.base.pixels.clone(),
-        ops: s.ops.clone(),
-        backdrop: s.backdrop.clone(),
-    })
-    if s.history.len() > 8u64 {
-        s.history.remove(0u64) catch { _ => return }
-    }
-    s.hist_index = s.history.len() - 1u64
-}
-
-fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.SanguineOs } {
-    if idx >= s.history.len() {
-        return
-    }
-    let e = s.history[idx].clone()
-    s.base = image.Image { w: e.w, h: e.h, pixels: e.base }
-    s.ops = e.ops
-    s.backdrop = e.backdrop
-    s.has_base = true
-    s.hist_index = idx
-    s.selected = -1i64
-    s.editing_text = false
-    s.drag_kind = 0u8
-    s.crop_pending = false
-    s.undo_stack.clear()
-    s.redo_stack.clear()
-    s.zoom = 1.0f64
-    s.pan_x = 0.0f64
-    s.pan_y = 0.0f64
-    refresh(mut s)
-    s.status = "${e.name} を復元しました（${idx + 1u64}/${s.history.len()}）。"
-}
-
-fn prev_history(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    if s.hist_index == 0u64 {
-        s.status = "すでに最も古い撮影です。"
-        return
-    }
-    sync_history_current(mut s)
-    restore_history(mut s, s.hist_index - 1u64)
-}
-
-fn next_history(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    if s.hist_index + 1u64 >= s.history.len() {
-        s.status = "すでに最新の撮影です。"
-        return
-    }
-    sync_history_current(mut s)
-    restore_history(mut s, s.hist_index + 1u64)
-}
-
-
-fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    s.selected = -1i64
-    s.editing_text = false
-    s.drag_kind = 0u8
-    s.crop_pending = false
-    s.undo_stack.clear()
-    s.redo_stack.clear()
-    s.zoom = 1.0f64
-    s.pan_x = 0.0f64
-    s.pan_y = 0.0f64
-    refresh(mut s)
-}
-
-fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
-    if !s.has_base { return }
-    let ix = x.round().to_i64()
-    let iy = y.round().to_i64()
-    let iw = w.round().to_i64()
-    let ih = h.round().to_i64()
-    if ix < 0i64 || iy < 0i64 || iw < 4i64 || ih < 4i64 || ix + iw > s.base.w.to_i64() || iy + ih > s.base.h.to_i64() {
-        s.status = "切り抜きを無視しました: 選択範囲が画像の外です。"
-        return
-    }
-    let cropped = sanguine.crop_image(s.base, ix.to_u32(), iy.to_u32(), iw.to_u32(), ih.to_u32())
-    let ops2 = sanguine.translate_ops(s.ops.clone(), -ix.to_f64(), -iy.to_f64())
-    s.base = cropped
-    s.ops = ops2
-    after_canvas_change(mut s)
-    s.tool = .Select
-    s.status = "${iw}x${ih} px に切り抜きました。ツール: 選択。"
-}
-
-fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
-    if !s.has_base { return }
-    if clockwise {
-        let old_h = s.base.h.to_f64()
-        let img = sanguine.rotate_image_cw(s.base)
-        let ops2 = sanguine.rotate_ops_cw(s.ops.clone(), old_h)
-        s.base = img
-        s.ops = ops2
-    } else {
-        let old_w = s.base.w.to_f64()
-        let img = sanguine.rotate_image_ccw(s.base)
-        let ops2 = sanguine.rotate_ops_ccw(s.ops.clone(), old_w)
-        s.base = img
-        s.ops = ops2
-    }
-    after_canvas_change(mut s)
-    s.status = if clockwise { "右に 90° 回転しました。" } else { "左に 90° 回転しました。" }
-}
-
-fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
-    if !s.has_base { return }
-    let ow = s.base.w.to_f64()
-    let oh = s.base.h.to_f64()
-    let nw = (ow * factor).round().max(8.0f64).min(16384.0f64)
-    let nh = (oh * factor).round().max(8.0f64).min(16384.0f64)
-    let resized = image.resize(s.base.clone(), nw.to_u32(), nh.to_u32()) catch {
-        _ => {
-            s.status = "リサイズに失敗しました。"
-            return
-        },
-    }
-    let ops2 = sanguine.scale_ops(s.ops.clone(), nw / ow, nh / oh)
-    s.base = resized
-    s.ops = ops2
-    after_canvas_change(mut s)
-    s.status = "${nw.to_u32()}x${nh.to_u32()} px にリサイズしました。"
-}
-
-fn append_capture(mut s: GuiState, move extra: image.Image) needs { ui.WindowHost, sanguine.SanguineOs } {
-    if !s.has_base {
-        s.base = extra
-        s.has_base = true
-        s.ops = []
-        s.backdrop = sanguine.Backdrop {}
-        after_canvas_change(mut s)
-        return
-    }
-    let nw = max_u32(s.base.w, extra.w)
-    let nh = s.base.h + extra.h
-    let pixels = Vec.zeroed_u8(nw.to_u64() * nh.to_u64() * 4u64)
-    let y: u64 = 0u64
-    while y < s.base.h.to_u64() {
-        let src_row = y * s.base.w.to_u64() * 4u64
-        let dst_row = y * nw.to_u64() * 4u64
-        let x: u64 = 0u64
-        while x < s.base.w.to_u64() * 4u64 {
-            pixels[dst_row + x] = s.base.pixels[src_row + x]
-            x += 1u64
-        }
-        y += 1u64
-    }
-    let y2: u64 = 0u64
-    while y2 < extra.h.to_u64() {
-        let src_row = y2 * extra.w.to_u64() * 4u64
-        let dst_row = (s.base.h.to_u64() + y2) * nw.to_u64() * 4u64
-        let x2: u64 = 0u64
-        while x2 < extra.w.to_u64() * 4u64 {
-            pixels[dst_row + x2] = extra.pixels[src_row + x2]
-            x2 += 1u64
-        }
-        y2 += 1u64
-    }
-    s.base = image.Image { w: nw, h: nh, pixels }
-    s.has_base = true
-    after_canvas_change(mut s)
 }

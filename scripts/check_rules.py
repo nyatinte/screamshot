@@ -9,7 +9,9 @@ Rules enforced:
    - Swift: no `//` comments. Makefile: no `#` comment lines.
 2. No TODO/FIXME/XXX/HACK or "do not remove/change", IMPORTANT, "too risky",
    "fine for now" notes in comments.
-3. The app icon asset and Info.plist pointer exist, and build-app.sh ships it.
+3. Source `.blood` modules stay at or below 800 lines (test modules are exempt) so
+   feature areas stay split into files.
+4. The app icon asset and Info.plist pointer exist, and build-app.sh ships it.
 """
 import plistlib
 import re
@@ -23,6 +25,7 @@ BANNED = re.compile(
     re.IGNORECASE,
 )
 errors = []
+MAX_SOURCE_LINES = 800
 
 
 def err(path, line, msg):
@@ -232,6 +235,15 @@ for p in sorted(ROOT.rglob("*")):
             ci = line.find("#")
         if ci >= 0 and BANNED.search(line[ci:]):
             err(p, idx + 1, "banned comment idiom (TODO/FIXME/IMPORTANT/do-not-remove/...): encode it as a rule or delete it")
+
+for p in sorted(ROOT.rglob("*.blood")):
+    if any(part in SKIP_DIRS for part in p.parts) or p.name == "package.blood":
+        continue
+    if "tests" in p.stem:
+        continue
+    n = len(p.read_text(encoding="utf-8").splitlines())
+    if n > MAX_SOURCE_LINES:
+        err(p, n, f"source module has {n} lines (max {MAX_SOURCE_LINES}); split it by feature")
 
 icon = ROOT / "assets" / "AppIcon.icns"
 if not icon.is_file() or icon.stat().st_size == 0:

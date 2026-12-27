@@ -1,0 +1,660 @@
+namespace sanguine.settings
+
+fn bool_text(b: bool) -> str {
+    if b { "true".clone() } else { "false".clone() }
+}
+
+
+fn bool_in(value: str) -> Option<bool> {
+    if value == "true" {
+        return .Some(true)
+    }
+    if value == "false" {
+        return .Some(false)
+    }
+    .None
+}
+
+
+fn is_digits(s: str) -> bool {
+    if s.len() == 0u64 {
+        return false
+    }
+    let i = 0u64
+    while i < s.len() {
+        if !std.text.is_ascii_digit(s.byte(i)) {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}
+
+
+fn has_control_char(s: str) -> bool {
+    let i = 0u64
+    while i < s.len() {
+        let c = s.byte(i)
+        if c < 0x20u8 || c == 0x7fu8 {
+            return true
+        }
+        i += 1u64
+    }
+    false
+}
+
+
+fn int_in(value: str, lo: u32, hi: u32) -> Option<u32> {
+    if !is_digits(value) {
+        return .None
+    }
+    let n = std.num.parse_u64(value) catch { _ => return .None }
+    if n < lo.to_u64() || n > hi.to_u64() {
+        return .None
+    }
+    .Some(n.to_u32())
+}
+
+
+fn int_error(lo: u32, hi: u32, value: str) -> str {
+    "must be an integer between ${lo} and ${hi} (got '${value}')"
+}
+
+
+fn float_in(value: str, lo: f64, hi: f64) -> Option<f64> {
+    let x = std.num.parse_f64(value) catch { _ => return .None }
+    if !(x >= lo && x <= hi) {
+        return .None
+    }
+    .Some(x)
+}
+
+
+fn float_error(lo: f64, hi: f64, value: str) -> str {
+    "must be a number between ${lo} and ${hi} (got '${value}')"
+}
+
+
+/// Formats a float setting value: `std.text.show` with at least one fractional digit
+/// (`4.0`, `0.55`). Values that `std.text.show` prints in exponent form keep it.
+pub fn format_float(x: f64) -> str {
+    let s = std.text.show(x)
+    if s.contains(".") || s.contains("e") || s.contains("E") {
+        return s
+    }
+    std.text.concat(s, ".0")
+}
+
+
+/// True when `value` is exactly `#` followed by six ASCII hex digits (e.g. `#ff3b30`;
+/// upper-case digits are accepted and normalized to lower case by `set_value`).
+pub fn is_hex_color(value: str) -> bool {
+    if value.len() != 7u64 || value.byte(0u64) != '#' {
+        return false
+    }
+    let i = 1u64
+    while i < 7u64 {
+        if !std.text.is_ascii_hexdigit(value.byte(i)) {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}
+
+
+fn is_number_token(value: str) -> bool {
+    match try { std.num.parse_f64(value)? } {
+        .Ok(_) => true,
+        .Err(_) => false,
+    }
+}
+
+
+fn color_in(value: str) -> Option<str> {
+    if !is_hex_color(value) {
+        return .None
+    }
+    .Some(std.text.ascii_lower_str(value))
+}
+
+
+fn color_error(value: str) -> str {
+    "must be a hex color like '#ff3b30' (got '${value}')"
+}
+
+
+fn hotkey_error(value: str) -> str {
+    "must be a hotkey such as 'cmd+shift+3' (got '${value}')"
+}
+
+
+@derive(Copy, Eq)
+enum ValueKind {
+    Str
+    Int
+    Float
+    Bool
+}
+
+
+fn kind_name(kind: ValueKind) -> str {
+    if kind is .Str { return "a string" }
+    if kind is .Int { return "an integer" }
+    if kind is .Float { return "a number" }
+    "a boolean"
+}
+
+
+fn key_kind(key: str) -> Option<ValueKind> {
+    if key == "save.dir" { return .Some(.Str) }
+    if key == "save.format" { return .Some(.Str) }
+    if key == "save.template" { return .Some(.Str) }
+    if key == "annotation.color" { return .Some(.Str) }
+    if key == "annotation.highlighter_color" { return .Some(.Str) }
+    if key == "annotation.ruler_color" { return .Some(.Str) }
+    if key == "annotation.backdrop_color" { return .Some(.Str) }
+    if key == "annotation.backdrop_color2" { return .Some(.Str) }
+    if key == "hotkeys.fullscreen" { return .Some(.Str) }
+    if key == "hotkeys.area" { return .Some(.Str) }
+    if key == "hotkeys.window" { return .Some(.Str) }
+    if key == "hotkeys.scroll" { return .Some(.Str) }
+    if key == "save.jpeg_quality" { return .Some(.Int) }
+    if key == "general.delay_seconds" { return .Some(.Int) }
+    if key == "scroll.max_height" { return .Some(.Int) }
+    if key == "scroll.step_px" { return .Some(.Int) }
+    if key == "scroll.settle_ms" { return .Some(.Int) }
+    if key == "scroll.overlap_min" { return .Some(.Int) }
+    if key == "annotation.font_size" { return .Some(.Int) }
+    if key == "annotation.blur_radius" { return .Some(.Int) }
+    if key == "annotation.pixelate_block" { return .Some(.Int) }
+    if key == "annotation.backdrop_margin" { return .Some(.Int) }
+    if key == "annotation.backdrop_radius" { return .Some(.Int) }
+    if key == "annotation.width" { return .Some(.Float) }
+    if key == "annotation.opacity" { return .Some(.Float) }
+    if key == "annotation.highlighter_opacity" { return .Some(.Float) }
+    if key == "annotation.spotlight_opacity" { return .Some(.Float) }
+    if key == "save.retina_1x" { return .Some(.Bool) }
+    if key == "general.after_capture.show" { return .Some(.Bool) }
+    if key == "general.after_capture.copy" { return .Some(.Bool) }
+    if key == "general.after_capture.save" { return .Some(.Bool) }
+    if key == "general.hide_preview" { return .Some(.Bool) }
+    if key == "general.ocr_strip_newlines" { return .Some(.Bool) }
+    if key == "annotation.fill" { return .Some(.Bool) }
+    if key == "annotation.backdrop_enabled" { return .Some(.Bool) }
+    if key == "annotation.backdrop_shadow" { return .Some(.Bool) }
+    .None
+}
+
+
+/// Reads a setting in its logical string form: strings unquoted and raw, booleans as
+/// `true`/`false`, integers in decimal, floats with a fractional part (`4.0`, `0.55`),
+/// and hotkeys in canonical `format_hotkey` form. Returns `None` for unknown keys.
+/// The result of `get_value` can be passed back to `set_value` for any valid field.
+pub fn get_value(cfg: Config, key: str) -> Option<str> {
+    if key == "save.dir" { return .Some(cfg.save.dir.clone()) }
+    if key == "save.format" { return .Some(cfg.save.format.clone()) }
+    if key == "save.jpeg_quality" { return .Some(std.text.show(cfg.save.jpeg_quality.to_u64())) }
+    if key == "save.template" { return .Some(cfg.save.template.clone()) }
+    if key == "save.retina_1x" { return .Some(bool_text(cfg.save.retina_1x)) }
+    if key == "general.after_capture.show" { return .Some(bool_text(cfg.general.after_capture_show)) }
+    if key == "general.after_capture.copy" { return .Some(bool_text(cfg.general.after_capture_copy)) }
+    if key == "general.after_capture.save" { return .Some(bool_text(cfg.general.after_capture_save)) }
+    if key == "general.hide_preview" { return .Some(bool_text(cfg.general.hide_preview)) }
+    if key == "general.delay_seconds" { return .Some(std.text.show(cfg.general.delay_seconds.to_u64())) }
+    if key == "general.ocr_strip_newlines" { return .Some(bool_text(cfg.general.ocr_strip_newlines)) }
+    if key == "scroll.max_height" { return .Some(std.text.show(cfg.scroll.max_height.to_u64())) }
+    if key == "scroll.step_px" { return .Some(std.text.show(cfg.scroll.step_px.to_u64())) }
+    if key == "scroll.settle_ms" { return .Some(std.text.show(cfg.scroll.settle_ms.to_u64())) }
+    if key == "scroll.overlap_min" { return .Some(std.text.show(cfg.scroll.overlap_min.to_u64())) }
+    if key == "annotation.color" { return .Some(cfg.annotation.color.clone()) }
+    if key == "annotation.fill" { return .Some(bool_text(cfg.annotation.fill)) }
+    if key == "annotation.width" { return .Some(format_float(cfg.annotation.width)) }
+    if key == "annotation.opacity" { return .Some(format_float(cfg.annotation.opacity)) }
+    if key == "annotation.font_size" { return .Some(std.text.show(cfg.annotation.font_size.to_u64())) }
+    if key == "annotation.highlighter_color" { return .Some(cfg.annotation.highlighter_color.clone()) }
+    if key == "annotation.highlighter_opacity" { return .Some(format_float(cfg.annotation.highlighter_opacity)) }
+    if key == "annotation.spotlight_opacity" { return .Some(format_float(cfg.annotation.spotlight_opacity)) }
+    if key == "annotation.blur_radius" { return .Some(std.text.show(cfg.annotation.blur_radius.to_u64())) }
+    if key == "annotation.pixelate_block" { return .Some(std.text.show(cfg.annotation.pixelate_block.to_u64())) }
+    if key == "annotation.ruler_color" { return .Some(cfg.annotation.ruler_color.clone()) }
+    if key == "annotation.backdrop_enabled" { return .Some(bool_text(cfg.annotation.backdrop_enabled)) }
+    if key == "annotation.backdrop_color" { return .Some(cfg.annotation.backdrop_color.clone()) }
+    if key == "annotation.backdrop_color2" { return .Some(cfg.annotation.backdrop_color2.clone()) }
+    if key == "annotation.backdrop_margin" { return .Some(std.text.show(cfg.annotation.backdrop_margin.to_u64())) }
+    if key == "annotation.backdrop_radius" { return .Some(std.text.show(cfg.annotation.backdrop_radius.to_u64())) }
+    if key == "annotation.backdrop_shadow" { return .Some(bool_text(cfg.annotation.backdrop_shadow)) }
+    if key == "hotkeys.fullscreen" { return .Some(cfg.hotkeys.fullscreen.clone()) }
+    if key == "hotkeys.area" { return .Some(cfg.hotkeys.area.clone()) }
+    if key == "hotkeys.window" { return .Some(cfg.hotkeys.window.clone()) }
+    if key == "hotkeys.scroll" { return .Some(cfg.hotkeys.scroll.clone()) }
+    .None
+}
+
+
+/// Sets one setting from its logical string form (the same shape `get_value` returns:
+/// unquoted strings, `true`/`false`, decimal integers, float or integer text for float
+/// fields, and hotkey strings such as `cmd+shift+3`). The value is validated:
+///
+/// - `save.format`: `png`, `jpeg` or `webp` (case-insensitive, stored lowercase);
+/// - `save.dir`: non-empty, no control characters; `save.template`: non-empty, no
+///   control characters, no `/`; `save.jpeg_quality`: 1..=100;
+/// - `general.delay_seconds`: 0..=60; `general.*` / `save.retina_1x` booleans:
+///   `true` or `false`;
+/// - `scroll.max_height`: 100..=100000; `scroll.step_px`: 1..=10000;
+///   `scroll.settle_ms` and `scroll.overlap_min`: 0..=10000;
+/// - colors: `#rrggbb` (stored lowercase); `annotation.width`: 1.0..=100.0;
+///   `annotation.opacity`, `annotation.highlighter_opacity` and
+///   `annotation.spotlight_opacity`: 0.0..=1.0; `annotation.font_size`: 4..=400;
+///   `annotation.blur_radius`: 1..=100; `annotation.pixelate_block`: 1..=200;
+///   `annotation.backdrop_margin`: 0..=500; `annotation.backdrop_radius`: 0..=200;
+/// - `hotkeys.*`: must satisfy `parse_hotkey`, stored in canonical `format_hotkey` form.
+///
+/// Returns `true` when the value was accepted and applied, `false` for an unknown key
+/// or an invalid value; on `false` the configuration is left unchanged.
+pub fn set_value(mut cfg: Config, key: str, value: str) -> bool {
+    cfg.apply(key, value) is .None
+}
+
+
+fn Config.apply(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key_kind(key) is .None {
+        return .Some("unknown key '${key}'")
+    }
+    if key.starts_with("save.") {
+        return cfg.set_save(key, value)
+    }
+    if key.starts_with("general.") {
+        return cfg.set_general(key, value)
+    }
+    if key.starts_with("scroll.") {
+        return cfg.set_scroll(key, value)
+    }
+    if key.starts_with("annotation.") {
+        return cfg.set_annotation(key, value)
+    }
+    if key.starts_with("hotkeys.") {
+        return cfg.set_hotkeys(key, value)
+    }
+    .Some("unknown key '${key}'")
+}
+
+
+fn Config.set_save(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key == "save.dir" {
+        if value.len() == 0u64 {
+            return .Some("must not be empty")
+        }
+        if has_control_char(value) {
+            return .Some("must not contain control characters")
+        }
+        cfg.save.dir = value.clone()
+        return .None
+    }
+    if key == "save.format" {
+        let low = std.text.ascii_lower_str(value)
+        if low != "png" && low != "jpeg" && low != "webp" {
+            return .Some("must be png, jpeg or webp (got '${value}')")
+        }
+        cfg.save.format = low
+        return .None
+    }
+    if key == "save.jpeg_quality" {
+        match int_in(value, 1u32, 100u32) {
+            .Some(q) => {
+                cfg.save.jpeg_quality = q
+                return .None
+            },
+            .None => return .Some(int_error(1u32, 100u32, value)),
+        }
+    }
+    if key == "save.template" {
+        if value.len() == 0u64 {
+            return .Some("must not be empty")
+        }
+        if has_control_char(value) {
+            return .Some("must not contain control characters")
+        }
+        if value.contains("/") {
+            return .Some("must not contain '/' (it is a file name template, not a path)")
+        }
+        cfg.save.template = value.clone()
+        return .None
+    }
+    if key == "save.retina_1x" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.save.retina_1x = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    .Some("unknown key '${key}'")
+}
+
+
+fn Config.set_general(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key == "general.after_capture.show" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.after_capture_show = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.after_capture.copy" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.after_capture_copy = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.after_capture.save" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.after_capture_save = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.hide_preview" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.hide_preview = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.delay_seconds" {
+        match int_in(value, 0u32, 60u32) {
+            .Some(n) => {
+                cfg.general.delay_seconds = n
+                return .None
+            },
+            .None => return .Some(int_error(0u32, 60u32, value)),
+        }
+    }
+    if key == "general.ocr_strip_newlines" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.ocr_strip_newlines = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    .Some("unknown key '${key}'")
+}
+
+
+fn Config.set_scroll(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key == "scroll.max_height" {
+        match int_in(value, 100u32, 100000u32) {
+            .Some(n) => {
+                cfg.scroll.max_height = n
+                return .None
+            },
+            .None => return .Some(int_error(100u32, 100000u32, value)),
+        }
+    }
+    if key == "scroll.step_px" {
+        match int_in(value, 1u32, 10000u32) {
+            .Some(n) => {
+                cfg.scroll.step_px = n
+                return .None
+            },
+            .None => return .Some(int_error(1u32, 10000u32, value)),
+        }
+    }
+    if key == "scroll.settle_ms" {
+        match int_in(value, 0u32, 10000u32) {
+            .Some(n) => {
+                cfg.scroll.settle_ms = n
+                return .None
+            },
+            .None => return .Some(int_error(0u32, 10000u32, value)),
+        }
+    }
+    if key == "scroll.overlap_min" {
+        match int_in(value, 0u32, 10000u32) {
+            .Some(n) => {
+                cfg.scroll.overlap_min = n
+                return .None
+            },
+            .None => return .Some(int_error(0u32, 10000u32, value)),
+        }
+    }
+    .Some("unknown key '${key}'")
+}
+
+
+fn Config.set_annotation(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key == "annotation.color" {
+        match color_in(value) {
+            .Some(c) => {
+                cfg.annotation.color = c
+                return .None
+            },
+            .None => return .Some(color_error(value)),
+        }
+    }
+    if key == "annotation.fill" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.annotation.fill = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "annotation.width" {
+        match float_in(value, 1.0f64, 100.0f64) {
+            .Some(x) => {
+                cfg.annotation.width = x
+                return .None
+            },
+            .None => return .Some(float_error(1.0f64, 100.0f64, value)),
+        }
+    }
+    if key == "annotation.opacity" {
+        match float_in(value, 0.0f64, 1.0f64) {
+            .Some(x) => {
+                cfg.annotation.opacity = x
+                return .None
+            },
+            .None => return .Some(float_error(0.0f64, 1.0f64, value)),
+        }
+    }
+    if key == "annotation.font_size" {
+        match int_in(value, 4u32, 400u32) {
+            .Some(n) => {
+                cfg.annotation.font_size = n
+                return .None
+            },
+            .None => return .Some(int_error(4u32, 400u32, value)),
+        }
+    }
+    if key == "annotation.highlighter_color" {
+        match color_in(value) {
+            .Some(c) => {
+                cfg.annotation.highlighter_color = c
+                return .None
+            },
+            .None => return .Some(color_error(value)),
+        }
+    }
+    if key == "annotation.highlighter_opacity" {
+        match float_in(value, 0.0f64, 1.0f64) {
+            .Some(x) => {
+                cfg.annotation.highlighter_opacity = x
+                return .None
+            },
+            .None => return .Some(float_error(0.0f64, 1.0f64, value)),
+        }
+    }
+    if key == "annotation.spotlight_opacity" {
+        match float_in(value, 0.0f64, 1.0f64) {
+            .Some(x) => {
+                cfg.annotation.spotlight_opacity = x
+                return .None
+            },
+            .None => return .Some(float_error(0.0f64, 1.0f64, value)),
+        }
+    }
+    if key == "annotation.blur_radius" {
+        match int_in(value, 1u32, 100u32) {
+            .Some(n) => {
+                cfg.annotation.blur_radius = n
+                return .None
+            },
+            .None => return .Some(int_error(1u32, 100u32, value)),
+        }
+    }
+    if key == "annotation.pixelate_block" {
+        match int_in(value, 1u32, 200u32) {
+            .Some(n) => {
+                cfg.annotation.pixelate_block = n
+                return .None
+            },
+            .None => return .Some(int_error(1u32, 200u32, value)),
+        }
+    }
+    if key == "annotation.ruler_color" {
+        match color_in(value) {
+            .Some(c) => {
+                cfg.annotation.ruler_color = c
+                return .None
+            },
+            .None => return .Some(color_error(value)),
+        }
+    }
+    if key == "annotation.backdrop_enabled" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.annotation.backdrop_enabled = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "annotation.backdrop_color" {
+        match color_in(value) {
+            .Some(c) => {
+                cfg.annotation.backdrop_color = c
+                return .None
+            },
+            .None => return .Some(color_error(value)),
+        }
+    }
+    if key == "annotation.backdrop_color2" {
+        match color_in(value) {
+            .Some(c) => {
+                cfg.annotation.backdrop_color2 = c
+                return .None
+            },
+            .None => return .Some(color_error(value)),
+        }
+    }
+    if key == "annotation.backdrop_margin" {
+        match int_in(value, 0u32, 500u32) {
+            .Some(n) => {
+                cfg.annotation.backdrop_margin = n
+                return .None
+            },
+            .None => return .Some(int_error(0u32, 500u32, value)),
+        }
+    }
+    if key == "annotation.backdrop_radius" {
+        match int_in(value, 0u32, 200u32) {
+            .Some(n) => {
+                cfg.annotation.backdrop_radius = n
+                return .None
+            },
+            .None => return .Some(int_error(0u32, 200u32, value)),
+        }
+    }
+    if key == "annotation.backdrop_shadow" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.annotation.backdrop_shadow = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    .Some("unknown key '${key}'")
+}
+
+
+fn Config.set_hotkeys(mut cfg: Config, key: str, value: str) -> Option<str> {
+    if key == "hotkeys.fullscreen" {
+        match normalize_hotkey(value) {
+            .Some(h) => {
+                cfg.hotkeys.fullscreen = h
+                return .None
+            },
+            .None => return .Some(hotkey_error(value)),
+        }
+    }
+    if key == "hotkeys.area" {
+        match normalize_hotkey(value) {
+            .Some(h) => {
+                cfg.hotkeys.area = h
+                return .None
+            },
+            .None => return .Some(hotkey_error(value)),
+        }
+    }
+    if key == "hotkeys.window" {
+        match normalize_hotkey(value) {
+            .Some(h) => {
+                cfg.hotkeys.window = h
+                return .None
+            },
+            .None => return .Some(hotkey_error(value)),
+        }
+    }
+    if key == "hotkeys.scroll" {
+        match normalize_hotkey(value) {
+            .Some(h) => {
+                cfg.hotkeys.scroll = h
+                return .None
+            },
+            .None => return .Some(hotkey_error(value)),
+        }
+    }
+    .Some("unknown key '${key}'")
+}
+
+
+fn is_valid_key(key: str) -> bool {
+    if key.len() == 0u64 {
+        return false
+    }
+    let i = 0u64
+    let seg_start = true
+    while i < key.len() {
+        let c = key.byte(i)
+        if c == '.' {
+            if seg_start {
+                return false
+            }
+            seg_start = true
+            i += 1u64
+            continue
+        }
+        let ok = std.text.is_ascii_lower(c) || std.text.is_ascii_digit(c) || c == '_'
+        if !ok {
+            return false
+        }
+        seg_start = false
+        i += 1u64
+    }
+    !seg_start
+}

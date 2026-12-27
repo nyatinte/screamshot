@@ -1,0 +1,310 @@
+namespace sanguine.gui
+
+fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
+    if s.editing_text {
+        match key {
+            .Space => append_char(mut s, " "),
+            .Enter => append_char(mut s, "\n"),
+            .Backspace => backspace_text(mut s),
+            .Escape => {
+                s.editing_text = false
+                s.status = "テキストを確定しました（Enter で改行）。"
+            },
+            _ => (),
+        }
+        return
+    }
+    if key is .Char { ch } {
+        if tool_shortcut_from_char(mut s, ch) {
+            return
+        }
+    }
+    if s.tool is .Crop {
+        match key {
+            .Enter => {
+                if s.crop_pending {
+                    crop_canvas(mut s, s.crop_x, s.crop_y, s.crop_w, s.crop_h)
+                } else {
+                    s.status = "切り抜き: まず画像上で範囲をドラッグしてください。"
+                }
+                return
+            },
+            .Escape => {
+                if s.crop_pending {
+                    s.crop_pending = false
+                    s.status = "切り抜き範囲をクリアしました。もう一度ドラッグするか、Esc で選択ツールに戻ります。"
+                    refresh(mut s)
+                    return
+                }
+            },
+            .Left | .Right | .Up | .Down => {
+                if s.crop_pending {
+                    let step = if shift { 10.0f64 } else { 1.0f64 }
+                    let dx = if key is .Left { -step } else if key is .Right { step } else { 0.0f64 }
+                    let dy = if key is .Up { -step } else if key is .Down { step } else { 0.0f64 }
+                    let max_x = (s.base.w.to_f64() - s.crop_w).max(0.0f64)
+                    let max_y = (s.base.h.to_f64() - s.crop_h).max(0.0f64)
+                    s.crop_x = (s.crop_x + dx).max(0.0f64).min(max_x)
+                    s.crop_y = (s.crop_y + dy).max(0.0f64).min(max_y)
+                    refresh(mut s)
+                    s.status = "切り抜き: ${s.crop_w.round().to_u64()} × ${s.crop_h.round().to_u64()} px — Enter で適用、Esc でキャンセル。"
+                    return
+                }
+            },
+            .Backspace | .Delete => {
+                if s.crop_pending {
+                    s.crop_pending = false
+                    s.status = "切り抜き範囲をクリアしました。"
+                    refresh(mut s)
+                    return
+                }
+            },
+            _ => return,
+        }
+    }
+    match key {
+        .Escape => {
+            s.selected = -1i64
+            s.tool = .Select
+            s.status = "ツール: 選択。"
+            refresh(mut s)
+        },
+        .Backspace | .Delete => delete_selected(mut s),
+        .Left => nudge_selected(mut s, if shift { -10.0 } else { -1.0 }, 0.0),
+        .Right => nudge_selected(mut s, if shift { 10.0 } else { 1.0 }, 0.0),
+        .Up => nudge_selected(mut s, 0.0, if shift { -10.0 } else { -1.0 }),
+        .Down => nudge_selected(mut s, 0.0, if shift { 10.0 } else { 1.0 }),
+        _ => (),
+    }
+}
+
+
+fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    begin_undo(mut s)
+    s.ops[idx] = sanguine.translate(s.ops[idx].clone(), dx, dy)
+    refresh(mut s)
+    s.status = "注釈を ${dx.to_i64()}, ${dy.to_i64()} px 微調整しました。"
+}
+
+
+fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sanguine.SanguineOs } {
+    match selected_index(s) {
+        .Some(idx) => {
+            if idx >= s.ops.len() { return }
+            begin_undo(mut s)
+            s.ops[idx].color = hex.clone()
+            if s.ops[idx].fill.len() > 0u64 {
+                let c = sanguine.parse_color(hex.clone()) ?? 0xff3b30ffu32
+                s.ops[idx].fill = sanguine.format_color(sanguine.with_alpha(c, 0x55u8), true)
+            }
+            refresh(mut s)
+            s.status = "選択中の注釈の色を ${hex} に変更しました。"
+        },
+        .None => {
+            match tool_color_slot(s.tool) {
+                .Highlighter => s.cfg.annotation.highlighter_color = hex.clone(),
+                .Ruler => s.cfg.annotation.ruler_color = hex.clone(),
+                .Annotation => s.cfg.annotation.color = hex.clone(),
+            }
+            s.cfg_dirty = true
+            s.status = "既定の色を ${hex} に変更しました（保存するには設定の「適用して保存」）。"
+        },
+    }
+}
+
+
+fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
+    match selected_index(s) {
+        .Some(idx) => {
+            if idx >= s.ops.len() { return }
+            begin_undo(mut s)
+            match which {
+                0u8 => {
+                    let next = if up { cycle_color(s.ops[idx].color.clone(), false) } else { cycle_color(s.ops[idx].color.clone(), true) }
+                    s.ops[idx].color = next.clone()
+                    if s.ops[idx].fill.len() > 0u64 {
+                        let c = sanguine.parse_color(next) ?? 0xff3b30ffu32
+                        s.ops[idx].fill = sanguine.format_color(sanguine.with_alpha(c, 0x55u8), true)
+                    }
+                },
+                1u8 => s.ops[idx].width = width_cycle(s.ops[idx].width, up),
+                2u8 => s.ops[idx].opacity = opacity_cycle(s.ops[idx].opacity, up),
+                3u8 => {
+                    if s.ops[idx].kind is .Text || s.ops[idx].kind is .Ruler {
+                        s.ops[idx].font_size = font_cycle(s.ops[idx].font_size, up)
+                        if s.ops[idx].kind is .Text { update_text_bounds(mut s.ops[idx]) }
+                    }
+                },
+                _ => (),
+            }
+            refresh(mut s)
+            s.status = "選択中の注釈を更新しました。"
+        },
+        .None => {
+            if up {
+                match which {
+                    0u8 => s.cfg.annotation.color = cycle_color(s.cfg.annotation.color.clone(), false),
+                    1u8 => s.cfg.annotation.width = width_cycle(s.cfg.annotation.width, true),
+                    2u8 => s.cfg.annotation.opacity = opacity_cycle(s.cfg.annotation.opacity, true),
+                    3u8 => s.cfg.annotation.font_size = font_cycle(s.cfg.annotation.font_size.to_f64(), true).to_u32(),
+                    _ => (),
+                }
+            } else {
+                match which {
+                    0u8 => s.cfg.annotation.color = cycle_color(s.cfg.annotation.color.clone(), true),
+                    1u8 => s.cfg.annotation.width = width_cycle(s.cfg.annotation.width, false),
+                    2u8 => s.cfg.annotation.opacity = opacity_cycle(s.cfg.annotation.opacity, false),
+                    3u8 => s.cfg.annotation.font_size = font_cycle(s.cfg.annotation.font_size.to_f64(), false).to_u32(),
+                    _ => (),
+                }
+            }
+            s.cfg_dirty = true
+            s.status = "既定の注釈スタイルを更新しました（保存するには設定の「適用して保存」）。"
+        },
+    }
+}
+
+
+fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    match selected_index(s) {
+        .Some(idx) => {
+            if idx >= s.ops.len() { return }
+            begin_undo(mut s)
+            if s.ops[idx].fill.len() > 0u64 {
+                s.ops[idx].fill = ""
+            } else {
+                let c = sanguine.parse_color(s.ops[idx].color.clone()) ?? 0xff3b30ffu32
+                s.ops[idx].fill = sanguine.format_color(sanguine.with_alpha(c, 0x55u8), true)
+            }
+            refresh(mut s)
+            s.status = "選択中の注釈の塗りを切り替えました。"
+        },
+        .None => {
+            s.cfg.annotation.fill = !s.cfg.annotation.fill
+            s.cfg_dirty = true
+            s.status = "既定の塗りを切り替えました（保存するには設定の「適用して保存」）。"
+        },
+    }
+}
+
+
+fn backdrop_toggle(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base { return }
+    s.backdrop.enabled = !s.backdrop.enabled
+    if s.backdrop.enabled && s.backdrop.margin == 0u32 {
+        s.backdrop.margin = 24u32
+    }
+    refresh(mut s)
+    s.status = if s.backdrop.enabled { "背景を有効にしました。" } else { "背景を無効にしました。" }
+}
+
+
+fn backdrop_mode(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base { return }
+    s.backdrop.mode = if s.backdrop.mode is .Gradient { .Solid } else { .Gradient }
+    refresh(mut s)
+    s.status = if s.backdrop.mode is .Gradient { "背景: グラデーション。" } else { "背景: 単色。" }
+}
+
+
+fn backdrop_margin(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base { return }
+    let m = s.backdrop.margin.to_i64() + (if up { 8i64 } else { -8i64 })
+    s.backdrop.margin = clamp_i(m, 0i64, 500i64).to_u32()
+    refresh(mut s)
+    s.status = "背景の余白: ${s.backdrop.margin} px。"
+}
+
+
+fn backdrop_radius(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base { return }
+    let r = s.backdrop.radius.to_i64() + (if up { 4i64 } else { -4i64 })
+    s.backdrop.radius = clamp_i(r, 0i64, 200i64).to_u32()
+    refresh(mut s)
+    s.status = "背景の角丸: ${s.backdrop.radius} px。"
+}
+
+
+fn backdrop_shadow(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base { return }
+    s.backdrop.shadow = !s.backdrop.shadow
+    refresh(mut s)
+    s.status = if s.backdrop.shadow { "背景の影: オン。" } else { "背景の影: オフ。" }
+}
+
+
+fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
+    let had_crop = s.crop_pending
+    s.tool = tool
+    s.editing_text = false
+    s.crop_pending = false
+    if !(tool is .Select) || had_crop {
+        s.selected = -1i64
+        s.drag_kind = 0u8
+        refresh(mut s)
+    }
+    s.status = "ツール: ${tool_name(tool)} (${tool_shortcut(tool)})。${tool_hint(tool)}"
+}
+
+
+fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
+    match shortcut_tool(ch) {
+        .Some(t) => {
+            select_tool(mut s, t)
+            true
+        },
+        .None => false,
+    }
+}
+
+
+fn add_shortcuts(mut v: ui.View<GuiMsg>) {
+    v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods { cmd: true }, .Save)
+    v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods { cmd: true, shift: true }, .SaveAs)
+    v.key(ui.KeyIn.Char { ch: 'c' }, ui.Mods { cmd: true }, .Copy)
+    v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods { cmd: true }, .Undo)
+    v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods { cmd: true, shift: true }, .Redo)
+    v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true }, .Open)
+    v.key(ui.KeyIn.Char { ch: 'l' }, ui.Mods { cmd: true, shift: true }, .LoadClipboard)
+    v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods { cmd: true }, .Capture)
+    v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods { cmd: true, shift: true }, .Pin)
+    v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true, shift: true }, .Ocr)
+    v.key(ui.KeyIn.Char { ch: 'b' }, ui.Mods { cmd: true, shift: true }, .RemoveBackground)
+    v.key(ui.KeyIn.Char { ch: '=' }, ui.Mods { cmd: true }, .ZoomIn)
+    v.key(ui.KeyIn.Char { ch: '-' }, ui.Mods { cmd: true }, .ZoomOut)
+    v.key(ui.KeyIn.Char { ch: '0' }, ui.Mods { cmd: true }, .ZoomFit)
+    v.key(ui.KeyIn.Char { ch: '1' }, ui.Mods { cmd: true }, .Zoom100)
+    v.key(ui.KeyIn.Char { ch: 'v' }, ui.Mods {}, .ShortcutTool { tool: .Select })
+    v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods {}, .ShortcutTool { tool: .Pan })
+    v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods {}, .ShortcutTool { tool: .Rect })
+    v.key(ui.KeyIn.Char { ch: 'e' }, ui.Mods {}, .ShortcutTool { tool: .Ellipse })
+    v.key(ui.KeyIn.Char { ch: 'l' }, ui.Mods {}, .ShortcutTool { tool: .Line })
+    v.key(ui.KeyIn.Char { ch: 'a' }, ui.Mods {}, .ShortcutTool { tool: .Arrow })
+    v.key(ui.KeyIn.Char { ch: 't' }, ui.Mods {}, .ShortcutTool { tool: .Text })
+    v.key(ui.KeyIn.Char { ch: 'h' }, ui.Mods {}, .ShortcutTool { tool: .Highlight })
+    v.key(ui.KeyIn.Char { ch: 'f' }, ui.Mods {}, .ShortcutTool { tool: .Freehand })
+    v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods {}, .ShortcutTool { tool: .Spotlight })
+    v.key(ui.KeyIn.Char { ch: 'b' }, ui.Mods {}, .ShortcutTool { tool: .Blur })
+    v.key(ui.KeyIn.Char { ch: 'm' }, ui.Mods {}, .ShortcutTool { tool: .Pixelate })
+    v.key(ui.KeyIn.Char { ch: 'u' }, ui.Mods {}, .ShortcutTool { tool: .Ruler })
+    v.key(ui.KeyIn.Char { ch: 'i' }, ui.Mods {}, .ShortcutTool { tool: .Picker })
+    v.key(ui.KeyIn.Char { ch: 'c' }, ui.Mods {}, .ShortcutTool { tool: .Crop })
+    v.key(ui.KeyIn.Hotkey { id: 1u32 }, ui.Mods {}, .Capture)
+    v.key(ui.KeyIn.Hotkey { id: 2u32 }, ui.Mods {}, .Area)
+    v.key(ui.KeyIn.Hotkey { id: 3u32 }, ui.Mods {}, .Window)
+    v.key(ui.KeyIn.Hotkey { id: 4u32 }, ui.Mods {}, .Scroll)
+    v.key(ui.KeyIn.Hotkey { id: 5u32 }, ui.Mods {}, .Delayed)
+    v.key(ui.KeyIn.Hotkey { id: 6u32 }, ui.Mods {}, .Repeat)
+    v.key(ui.KeyIn.Hotkey { id: 7u32 }, ui.Mods {}, .PrevCapture)
+    v.key(ui.KeyIn.Hotkey { id: 8u32 }, ui.Mods {}, .NextCapture)
+    v.key(ui.KeyIn.Hotkey { id: 9u32 }, ui.Mods {}, .ToggleSettings)
+    v.key(ui.KeyIn.Hotkey { id: 11u32 }, ui.Mods {}, .Open)
+    v.key(ui.KeyIn.Hotkey { id: 17u32 }, ui.Mods {}, .LoadClipboard)
+    v.key(ui.KeyIn.Hotkey { id: 12u32 }, ui.Mods {}, .Save)
+    v.key(ui.KeyIn.Hotkey { id: 13u32 }, ui.Mods {}, .SaveAs)
+    v.key(ui.KeyIn.Hotkey { id: 14u32 }, ui.Mods {}, .Copy)
+    v.key(ui.KeyIn.Hotkey { id: 15u32 }, ui.Mods {}, .Pin)
+    v.key(ui.KeyIn.Hotkey { id: 16u32 }, ui.Mods {}, .Ocr)
+    v.key(ui.KeyIn.Hotkey { id: 200u32 }, ui.Mods {}, .Url)
+}

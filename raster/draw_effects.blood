@@ -1,0 +1,271 @@
+namespace sanguine
+
+fn draw_highlight(mut img: image.Image, op: AnnOp, margin: f64) {
+    if parse_color(op.color) is .Some(col) {
+        fill_box(mut img, margin + op.x, margin + op.y, margin + op.x + op.w, margin + op.y + op.h, col, op.opacity)
+    }
+}
+
+
+fn draw_spotlight(mut img: image.Image, op: AnnOp, margin: f64) {
+    let col = parse_color(op.color) ?? 0x000000ffu32
+    let cx = margin + op.x + op.w * 0.5f64
+    let cy = margin + op.y + op.h * 0.5f64
+    let a = op.w * 0.5f64
+    let b = op.h * 0.5f64
+    let cw = img.w.to_u64()
+    let ch = img.h.to_u64()
+    let y = 0u64
+    while y < ch {
+        let py = y.to_f64() + 0.5f64
+        let ny = if b > 0.0f64 { (py - cy) / b } else { 0.0f64 }
+        let x = 0u64
+        while x < cw {
+            let px = x.to_f64() + 0.5f64
+            let nx = if a > 0.0f64 { (px - cx) / a } else { 0.0f64 }
+            if nx * nx + ny * ny > 1.0f64 {
+                blend_px(mut img, x.to_i64(), y.to_i64(), col, op.opacity)
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+}
+
+
+fn draw_blur(mut img: image.Image, op: AnnOp, margin: f64) {
+    let x0 = clamp_i((margin + op.x).floor().to_i64(), 0i64, img.w.to_i64())
+    let y0 = clamp_i((margin + op.y).floor().to_i64(), 0i64, img.h.to_i64())
+    let x1 = clamp_i((margin + op.x + op.w).ceil().to_i64(), 0i64, img.w.to_i64())
+    let y1 = clamp_i((margin + op.y + op.h).ceil().to_i64(), 0i64, img.h.to_i64())
+    let rw = (x1 - x0).to_u64()
+    let rh = (y1 - y0).to_u64()
+    if rw == 0u64 || rh == 0u64 {
+        return
+    }
+    let rad = op.radius.round().to_u64()
+    if rad == 0u64 {
+        return
+    }
+    let stride = img.w.to_u64() * 4u64
+    let tmp = Vec.zeroed_u8(rw * rh * 4u64)
+    let yy = 0u64
+    while yy < rh {
+        let row = (y0.to_u64() + yy) * stride + x0.to_u64() * 4u64
+        let x = 0u64
+        while x < rw {
+            let sum_r: u64 = 0u64
+            let sum_g: u64 = 0u64
+            let sum_b: u64 = 0u64
+            let sum_a: u64 = 0u64
+            let count: u64 = 0u64
+            let k0 = if x > rad { x - rad } else { 0u64 }
+            let k1 = if x + rad < rw - 1u64 { x + rad } else { rw - 1u64 }
+            let k = k0
+            while k <= k1 {
+                let si = row + k * 4u64
+                sum_r += img.pixels[si].to_u64()
+                sum_g += img.pixels[si + 1u64].to_u64()
+                sum_b += img.pixels[si + 2u64].to_u64()
+                sum_a += img.pixels[si + 3u64].to_u64()
+                count += 1u64
+                k += 1u64
+            }
+            let di = (yy * rw + x) * 4u64
+            tmp[di] = (sum_r / count).to_u8()
+            tmp[di + 1u64] = (sum_g / count).to_u8()
+            tmp[di + 2u64] = (sum_b / count).to_u8()
+            tmp[di + 3u64] = (sum_a / count).to_u8()
+            x += 1u64
+        }
+        yy += 1u64
+    }
+    let y = 0u64
+    while y < rh {
+        let x = 0u64
+        while x < rw {
+            let sum_r: u64 = 0u64
+            let sum_g: u64 = 0u64
+            let sum_b: u64 = 0u64
+            let sum_a: u64 = 0u64
+            let count: u64 = 0u64
+            let k0 = if y > rad { y - rad } else { 0u64 }
+            let k1 = if y + rad < rh - 1u64 { y + rad } else { rh - 1u64 }
+            let k = k0
+            while k <= k1 {
+                let si = (k * rw + x) * 4u64
+                sum_r += tmp[si].to_u64()
+                sum_g += tmp[si + 1u64].to_u64()
+                sum_b += tmp[si + 2u64].to_u64()
+                sum_a += tmp[si + 3u64].to_u64()
+                count += 1u64
+                k += 1u64
+            }
+            let di = (y0.to_u64() + y) * stride + (x0.to_u64() + x) * 4u64
+            img.pixels[di] = (sum_r / count).to_u8()
+            img.pixels[di + 1u64] = (sum_g / count).to_u8()
+            img.pixels[di + 2u64] = (sum_b / count).to_u8()
+            img.pixels[di + 3u64] = (sum_a / count).to_u8()
+            x += 1u64
+        }
+        y += 1u64
+    }
+}
+
+
+fn draw_pixelate(mut img: image.Image, op: AnnOp, margin: f64) {
+    let x0 = clamp_i((margin + op.x).floor().to_i64(), 0i64, img.w.to_i64())
+    let y0 = clamp_i((margin + op.y).floor().to_i64(), 0i64, img.h.to_i64())
+    let x1 = clamp_i((margin + op.x + op.w).ceil().to_i64(), 0i64, img.w.to_i64())
+    let y1 = clamp_i((margin + op.y + op.h).ceil().to_i64(), 0i64, img.h.to_i64())
+    let block = op.block.round().to_i64()
+    if block < 2i64 || x1 <= x0 || y1 <= y0 {
+        return
+    }
+    let by = y0
+    while by < y1 {
+        let bx = x0
+        while bx < x1 {
+            let ex = min_i(bx + block, x1)
+            let ey = min_i(by + block, y1)
+            let sum_r: u64 = 0u64
+            let sum_g: u64 = 0u64
+            let sum_b: u64 = 0u64
+            let sum_a: u64 = 0u64
+            let count: u64 = 0u64
+            let y = by
+            while y < ey {
+                let x = bx
+                while x < ex {
+                    let si = (y.to_u64() * img.w.to_u64() + x.to_u64()) * 4u64
+                    sum_r += img.pixels[si].to_u64()
+                    sum_g += img.pixels[si + 1u64].to_u64()
+                    sum_b += img.pixels[si + 2u64].to_u64()
+                    sum_a += img.pixels[si + 3u64].to_u64()
+                    count += 1u64
+                    x += 1i64
+                }
+                y += 1i64
+            }
+            let ar = (sum_r / count).to_u8()
+            let ag = (sum_g / count).to_u8()
+            let ab = (sum_b / count).to_u8()
+            let aa = (sum_a / count).to_u8()
+            let y2 = by
+            while y2 < ey {
+                let x2 = bx
+                while x2 < ex {
+                    let di = (y2.to_u64() * img.w.to_u64() + x2.to_u64()) * 4u64
+                    img.pixels[di] = ar
+                    img.pixels[di + 1u64] = ag
+                    img.pixels[di + 2u64] = ab
+                    img.pixels[di + 3u64] = aa
+                    x2 += 1i64
+                }
+                y2 += 1i64
+            }
+            bx += block
+        }
+        by += block
+    }
+}
+
+
+fn draw_magnifier(mut img: image.Image, op: AnnOp, margin: f64) {
+    let zoom = if op.zoom < 1.0f64 { 1.0f64 } else { op.zoom }
+    let dx0 = clamp_i((margin + op.x).round().to_i64(), 0i64, img.w.to_i64())
+    let dy0 = clamp_i((margin + op.y).round().to_i64(), 0i64, img.h.to_i64())
+    let dw = clamp_i(op.w.round().to_i64(), 0i64, img.w.to_i64() - dx0)
+    let dh = clamp_i(op.h.round().to_i64(), 0i64, img.h.to_i64() - dy0)
+    if dw <= 0i64 || dh <= 0i64 {
+        return
+    }
+    let sx0 = (margin + op.src_x).round().to_i64()
+    let sy0 = (margin + op.src_y).round().to_i64()
+    let sw = (op.w / zoom).round().max(1.0f64).to_i64()
+    let sh = (op.h / zoom).round().max(1.0f64).to_i64()
+    let tmp = Vec.zeroed_u8((dw * dh * 4i64).to_u64())
+    let y = 0i64
+    while y < dh {
+        let x = 0i64
+        while x < dw {
+            let sx = clamp_i(sx0 + (x.to_f64() / zoom).floor().to_i64(), 0i64, img.w.to_i64() - 1i64)
+            let sy = clamp_i(sy0 + (y.to_f64() / zoom).floor().to_i64(), 0i64, img.h.to_i64() - 1i64)
+            let si = (sy.to_u64() * img.w.to_u64() + sx.to_u64()) * 4u64
+            let ti = ((y * dw + x) * 4i64).to_u64()
+            tmp[ti] = img.pixels[si]
+            tmp[ti + 1u64] = img.pixels[si + 1u64]
+            tmp[ti + 2u64] = img.pixels[si + 2u64]
+            tmp[ti + 3u64] = img.pixels[si + 3u64]
+            x += 1i64
+        }
+        y += 1i64
+    }
+    let y2 = 0i64
+    while y2 < dh {
+        let x2 = 0i64
+        while x2 < dw {
+            let ti = ((y2 * dw + x2) * 4i64).to_u64()
+            let sa = (tmp[ti + 3u64].to_f64() * op.opacity).round().to_u8()
+            blend_premul(mut img, dx0 + x2, dy0 + y2, tmp[ti], tmp[ti + 1u64], tmp[ti + 2u64], sa)
+            x2 += 1i64
+        }
+        y2 += 1i64
+    }
+    if op.width > 0.0f64 {
+        if parse_color(op.color) is .Some(col) {
+            let half = op.width * 0.5f64
+            let lx = dx0.to_f64()
+            let ly = dy0.to_f64()
+            let hx = dx0.to_f64() + dw.to_f64()
+            let hy = dy0.to_f64() + dh.to_f64()
+            fill_box(mut img, lx - half, ly - half, hx + half, ly + half, col, op.opacity)
+            fill_box(mut img, lx - half, hy - half, hx + half, hy + half, col, op.opacity)
+            fill_box(mut img, lx - half, ly + half, lx + half, hy - half, col, op.opacity)
+            fill_box(mut img, hx - half, ly + half, hx + half, hy - half, col, op.opacity)
+        }
+    }
+}
+
+
+fn draw_overlay_image(mut img: image.Image, op: AnnOp, ov: view image.Image, margin: f64) {
+    let src_w = ov.w
+    let src_h = ov.h
+    if src_w == 0u32 || src_h == 0u32 {
+        return
+    }
+    let dx0 = clamp_i((margin + op.x).round().to_i64(), 0i64, img.w.to_i64())
+    let dy0 = clamp_i((margin + op.y).round().to_i64(), 0i64, img.h.to_i64())
+    let dw = clamp_i(op.w.round().to_i64(), 0i64, img.w.to_i64() - dx0)
+    let dh = clamp_i(op.h.round().to_i64(), 0i64, img.h.to_i64() - dy0)
+    if dw <= 0i64 || dh <= 0i64 {
+        return
+    }
+    let y = 0i64
+    while y < dh {
+        let sy = ((y.to_f64() / dh.to_f64()) * src_h.to_f64()).floor().to_i64()
+        let syc = clamp_i(sy, 0i64, src_h.to_i64() - 1i64)
+        let x = 0i64
+        while x < dw {
+            let sx = ((x.to_f64() / dw.to_f64()) * src_w.to_f64()).floor().to_i64()
+            let sxc = clamp_i(sx, 0i64, src_w.to_i64() - 1i64)
+            let si = (syc.to_u64() * src_w.to_u64() + sxc.to_u64()) * 4u64
+            let sa = (ov.pixels[si + 3u64].to_f64() * op.opacity).round().to_u8()
+            blend_premul(mut img, dx0 + x, dy0 + y, ov.pixels[si], ov.pixels[si + 1u64], ov.pixels[si + 2u64], sa)
+            x += 1i64
+        }
+        y += 1i64
+    }
+}
+
+
+fn draw_overlay(mut img: image.Image, op: AnnOp, base: view image.Image, assets: view Assets, margin: f64) {
+    if op.src.len() == 0u64 {
+        draw_overlay_image(mut img, op, base, margin)
+        return
+    }
+    match assets.overlays.lookup(op.src) {
+        .Some(ov) => draw_overlay_image(mut img, op, ov, margin),
+        .None => (),
+    }
+}

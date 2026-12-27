@@ -1,0 +1,318 @@
+namespace sanguine.settings
+
+fn strip_trailing_comment(s: str) -> str {
+    let i = 0u64
+    while i < s.len() {
+        if s.byte(i) == '#' {
+            return s[0..i].trim()
+        }
+        i += 1u64
+    }
+    s.trim()
+}
+
+
+struct QuotedScan {
+    text: str
+    rest: str
+}
+
+
+fn parse_quoted(rhs: str) -> Result<QuotedScan, str> {
+    let b = std.text.Builder.new()
+    let n = rhs.len()
+    let start = 1u64
+    let i = 1u64
+    while i < n {
+        let c = rhs.byte(i)
+        if c == '"' {
+            b.push_str(rhs[start..i])
+            return .Ok(QuotedScan { text: b.finish(), rest: rhs[i + 1u64..n].clone() })
+        }
+        if c == '\\' {
+            b.push_str(rhs[start..i])
+            if i + 1u64 >= n {
+                return .Err("unterminated escape sequence in string".clone())
+            }
+            let e = rhs.byte(i + 1u64)
+            if e == '"' {
+                b.push_byte('"')
+            } else if e == '\\' {
+                b.push_byte('\\')
+            } else if e == 'n' {
+                b.push_byte('\n')
+            } else if e == 't' {
+                b.push_byte('\t')
+            } else if e == 'r' {
+                b.push_byte('\r')
+            } else {
+                return .Err("unsupported escape sequence (use \\\", \\\\, \\n, \\t or \\r)".clone())
+            }
+            i += 2u64
+            start = i
+            continue
+        }
+        if c < 0x20u8 || c == 0x7fu8 {
+            return .Err("control characters are not allowed in strings".clone())
+        }
+        i += 1u64
+    }
+    .Err("unterminated string (missing closing double quote)".clone())
+}
+
+
+/// Parses configuration text in Sanguine's flat TOML subset and returns the complete
+/// `Config`: keys that are absent keep their defaults. Format rules:
+///
+/// - One `key = value` assignment per line. Blank lines and `#` comment lines are
+///   ignored; a `#` after an unquoted value, or after the closing quote, starts a
+///   trailing comment. `\r\n` line endings are accepted.
+/// - Keys are the lowercase dotted names listed in `key_kind` / `get_value`. Unknown
+///   keys are **rejected** (`UnknownKey`), so a typo is reported instead of silently
+///   ignored. TOML tables (`[section]`), arrays and inline tables are not supported.
+/// - Strings must be double-quoted, with `\"`, `\\`, `\n`, `\r`, `\t` escapes; raw
+///   UTF-8 is kept as-is and raw control characters are rejected.
+/// - Integers are decimal digits only (no sign, no underscore, no hex); booleans are
+///   `true` / `false`; float fields accept integer or decimal text. Values are then
+///   validated exactly as by `set_value` (range, color, enum, hotkey).
+/// - A later assignment of the same key replaces the earlier one (last wins).
+///
+/// On failure returns a `ConfigError` with the 1-based line, the key (when known), a
+/// `ConfigErrorKind` and a message. Reading stops at the first error.
+pub fn parse_config(text: str) -> Result<Config, ConfigError> {
+    let cfg = Config.default()
+    let lines = text.lines()
+    let idx = 0u64
+    while idx < lines.len() {
+        let lineno = (idx + 1u64).to_u32()
+        let line = lines[idx].trim()
+        idx += 1u64
+        if line.len() == 0u64 || line.starts_with("#") {
+            continue
+        }
+        if line.starts_with("[") {
+            return .Err(config_error(.Syntax, lineno, "", "TOML tables are not supported; use flat 'key = value' lines"))
+        }
+        let pair = std.text.split_once(line, "=") catch {
+            _ => return .Err(config_error(.Syntax, lineno, "", "expected 'key = value'"))
+        }
+        let key = pair.before.trim()
+        let rhs = pair.after.trim()
+        if key.len() == 0u64 {
+            return .Err(config_error(.Syntax, lineno, "", "missing key before '='"))
+        }
+        if !is_valid_key(key) {
+            return .Err(config_error(.Syntax, lineno, key, "invalid key (keys are lowercase dotted names like 'save.dir')"))
+        }
+        let kind = match key_kind(key) {
+            .Some(k) => k,
+            .None => return .Err(config_error(.UnknownKey, lineno, key, "unknown key '${key}'")),
+        }
+        if rhs.len() == 0u64 || rhs.starts_with("#") {
+            return .Err(config_error(.Syntax, lineno, key, "missing value after '='"))
+        }
+        let value: str = ""
+        if rhs.starts_with("\"") {
+            if kind is .Str {
+                let scan = match parse_quoted(rhs) {
+                    .Ok(s) => s,
+                    .Err(msg) => return .Err(config_error(.Syntax, lineno, key, msg)),
+                }
+                let tail = scan.rest.trim()
+                if tail.len() > 0u64 && !tail.starts_with("#") {
+                    return .Err(config_error(.Syntax, lineno, key, "unexpected text after the closing quote"))
+                }
+                value = scan.text
+            } else {
+                return .Err(config_error(.BadType, lineno, key, "${kind_name(kind)} expected, got a string"))
+            }
+        } else {
+            let token = strip_trailing_comment(rhs)
+            if token.len() == 0u64 {
+                return .Err(config_error(.Syntax, lineno, key, "missing value after '='"))
+            }
+            if kind is .Str {
+                return .Err(config_error(.BadType, lineno, key, "a double-quoted string is required (got '${token}')"))
+            }
+            if kind is .Bool {
+                if token != "true" && token != "false" {
+                    return .Err(config_error(.BadType, lineno, key, "expected true or false (got '${token}')"))
+                }
+            } else if kind is .Int {
+                if !is_digits(token) {
+                    return .Err(config_error(.BadType, lineno, key, "expected a non-negative integer (got '${token}')"))
+                }
+            } else if !is_number_token(token) {
+                return .Err(config_error(.BadType, lineno, key, "expected a number (got '${token}')"))
+            }
+            value = token
+        }
+        match cfg.apply(key, value) {
+            .Some(msg) => return .Err(config_error(.BadValue, lineno, key, msg)),
+            .None => {}
+        }
+    }
+    .Ok(cfg)
+}
+
+
+fn quote_string(s: str) -> str {
+    let b = std.text.Builder.new()
+    b.push_str("\"")
+    let start = 0u64
+    let i = 0u64
+    while i < s.len() {
+        let c = s.byte(i)
+        let rep: str = ""
+        if c == '"' {
+            rep = "\\\""
+        } else if c == '\\' {
+            rep = "\\\\"
+        } else if c == '\n' {
+            rep = "\\n"
+        } else if c == '\r' {
+            rep = "\\r"
+        } else if c == '\t' {
+            rep = "\\t"
+        } else {
+            i += 1u64
+            continue
+        }
+        b.push_str(s[start..i])
+        b.push_str(rep)
+        i += 1u64
+        start = i
+    }
+    b.push_str(s[start..s.len()])
+    b.push_str("\"")
+    b.finish()
+}
+
+
+/// Renders a complete configuration as canonical flat TOML: every key is written in a
+/// fixed order, grouped by section with `#` comments (a header, then `# ---- Save ----`
+/// style headers for Save, General, Scroll capture, Annotation defaults and Hotkeys).
+/// Strings are double-quoted and escaped; floats keep a fractional part (`4.0`).
+/// `parse_config(render_config(cfg))` returns a `Config` equal to `cfg`, so this is
+/// the format `save_config` writes.
+pub fn render_config(cfg: Config) -> str {
+    let b = std.text.Builder.new()
+    b.push_line("# Sanguine configuration (flat TOML subset: `key = value`, # comments, no tables).")
+    b.push_line("# Missing keys keep their defaults; unknown keys and invalid values are rejected.")
+    b.push_line("")
+    b.push_line("# ---- Save ----")
+    b.push_line("save.dir = ${quote_string(cfg.save.dir)}")
+    b.push_line("save.format = ${quote_string(cfg.save.format)}")
+    b.push_line("save.jpeg_quality = ${cfg.save.jpeg_quality.to_u64()}")
+    b.push_line("save.template = ${quote_string(cfg.save.template)}")
+    b.push_line("save.retina_1x = ${bool_text(cfg.save.retina_1x)}")
+    b.push_line("")
+    b.push_line("# ---- General ----")
+    b.push_line("general.after_capture.show = ${bool_text(cfg.general.after_capture_show)}")
+    b.push_line("general.after_capture.copy = ${bool_text(cfg.general.after_capture_copy)}")
+    b.push_line("general.after_capture.save = ${bool_text(cfg.general.after_capture_save)}")
+    b.push_line("general.hide_preview = ${bool_text(cfg.general.hide_preview)}")
+    b.push_line("general.delay_seconds = ${cfg.general.delay_seconds.to_u64()}")
+    b.push_line("general.ocr_strip_newlines = ${bool_text(cfg.general.ocr_strip_newlines)}")
+    b.push_line("")
+    b.push_line("# ---- Scroll capture ----")
+    b.push_line("scroll.max_height = ${cfg.scroll.max_height.to_u64()}")
+    b.push_line("scroll.step_px = ${cfg.scroll.step_px.to_u64()}")
+    b.push_line("scroll.settle_ms = ${cfg.scroll.settle_ms.to_u64()}")
+    b.push_line("scroll.overlap_min = ${cfg.scroll.overlap_min.to_u64()}")
+    b.push_line("")
+    b.push_line("# ---- Annotation defaults ----")
+    b.push_line("annotation.color = ${quote_string(cfg.annotation.color)}")
+    b.push_line("annotation.fill = ${bool_text(cfg.annotation.fill)}")
+    b.push_line("annotation.width = ${format_float(cfg.annotation.width)}")
+    b.push_line("annotation.opacity = ${format_float(cfg.annotation.opacity)}")
+    b.push_line("annotation.font_size = ${cfg.annotation.font_size.to_u64()}")
+    b.push_line("annotation.highlighter_color = ${quote_string(cfg.annotation.highlighter_color)}")
+    b.push_line("annotation.highlighter_opacity = ${format_float(cfg.annotation.highlighter_opacity)}")
+    b.push_line("annotation.spotlight_opacity = ${format_float(cfg.annotation.spotlight_opacity)}")
+    b.push_line("annotation.blur_radius = ${cfg.annotation.blur_radius.to_u64()}")
+    b.push_line("annotation.pixelate_block = ${cfg.annotation.pixelate_block.to_u64()}")
+    b.push_line("annotation.ruler_color = ${quote_string(cfg.annotation.ruler_color)}")
+    b.push_line("annotation.backdrop_enabled = ${bool_text(cfg.annotation.backdrop_enabled)}")
+    b.push_line("annotation.backdrop_color = ${quote_string(cfg.annotation.backdrop_color)}")
+    b.push_line("annotation.backdrop_color2 = ${quote_string(cfg.annotation.backdrop_color2)}")
+    b.push_line("annotation.backdrop_margin = ${cfg.annotation.backdrop_margin.to_u64()}")
+    b.push_line("annotation.backdrop_radius = ${cfg.annotation.backdrop_radius.to_u64()}")
+    b.push_line("annotation.backdrop_shadow = ${bool_text(cfg.annotation.backdrop_shadow)}")
+    b.push_line("")
+    b.push_line("# ---- Hotkeys ----")
+    b.push_line("hotkeys.fullscreen = ${quote_string(cfg.hotkeys.fullscreen)}")
+    b.push_line("hotkeys.area = ${quote_string(cfg.hotkeys.area)}")
+    b.push_line("hotkeys.window = ${quote_string(cfg.hotkeys.window)}")
+    b.push_line("hotkeys.scroll = ${quote_string(cfg.hotkeys.scroll)}")
+    b.finish()
+}
+
+
+fn io_error(path: str, what: str) -> ConfigError {
+    ConfigError { kind: .Io, line: 0u32, key: "".clone(), message: "${what} '${path}'" }
+}
+
+
+/// Loads the configuration file selected by `config_path` from the process environment
+/// (`SANGUINE_CONFIG`, `XDG_CONFIG_HOME`, `HOME`). Needs `std.sys.Fs` and `std.sys.Env`.
+///
+/// A missing file returns `Config.default()`. Reading or parsing failures are returned
+/// as `ConfigError` (kind `Io` with line 0 for file errors; parse errors carry the
+/// line/key). Use this when the error must be shown or logged; `load_config` is the
+/// lenient variant.
+pub fn try_load_config() -> Result<Config, ConfigError> needs { std.sys.Fs, std.sys.Env } {
+    let path = config_path_from_env()
+    let exists = std.sys.Fs.exists(path) catch {
+        _ => return .Err(io_error(path, "cannot access config file")),
+    }
+    if !exists {
+        return .Ok(Config.default())
+    }
+    let text = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { .. } => return .Err(io_error(path, "cannot read config file")),
+        std.Malformed { .. } => return .Err(io_error(path, "config file is not valid UTF-8")),
+    }
+    parse_config(text)
+}
+
+
+/// Convenience wrapper around `try_load_config`: returns the parsed configuration, or
+/// `Config.default()` when the file is missing, unreadable or invalid. Never fails;
+/// needs `std.sys.Fs` and `std.sys.Env`. Use `try_load_config` when a malformed file
+/// should be reported to the user instead of silently falling back to defaults.
+pub fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } {
+    match try_load_config() {
+        .Ok(cfg) => cfg,
+        .Err(_) => Config.default(),
+    }
+}
+
+
+/// Writes `cfg` as canonical TOML (`render_config`) to the path from `config_path`,
+/// creating parent directories as needed. Needs `std.sys.Fs` and `std.sys.Env`.
+///
+/// Returns `true` on success. On failure returns `false`; use `try_save_config` to get
+/// the `ConfigError` (kind `Io`). Writes atomically via `std.sys.write_text`.
+pub fn save_config(cfg: Config) -> bool needs { std.sys.Fs, std.sys.Env } {
+    try_save_config(cfg) is .Ok
+}
+
+
+/// Saving variant that reports failures: `Ok(())` after writing `render_config(cfg)`
+/// to the resolved config path (creating parent directories), or `Err(ConfigError)`
+/// with kind `Io` (line 0) when the directory or file cannot be written.
+/// Needs `std.sys.Fs` and `std.sys.Env`.
+pub fn try_save_config(cfg: Config) -> Result<(), ConfigError> needs { std.sys.Fs, std.sys.Env } {
+    let path = config_path_from_env()
+    let parent = std.path.parent(path) catch { _ => "".clone() }
+    if parent.len() > 0u64 {
+        std.sys.Fs.make_dir_all(parent) catch {
+            _ => return .Err(io_error(parent, "cannot create config directory")),
+        }
+    }
+    std.sys.write_text(path, render_config(cfg)) catch {
+        _ => return .Err(io_error(path, "cannot write config file")),
+    }
+    .Ok(())
+}

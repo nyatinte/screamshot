@@ -248,7 +248,30 @@ sanguine/
 ├── raster.blood               # 単一ラスタライザ、canvas 変換、選択枠
 ├── core.blood                 # キャプチャ、エンコード、クリップボード、最終範囲
 ├── worker.blood               # GUI キャプチャワーカー（__capture-worker）
-├── gui.blood / gui_core.blood # pkg/ui エディタ、Preferences、URL、入力、キャプチャフロー
+├── gui.blood                  # GUI エントリ（起動・draw・run）
+├── gui/                       # GUI 機能モジュール（namespace sanguine.gui）
+│   ├── messages.blood         # GuiMsg
+│   ├── session.blood          # ワーカー・ホットキー登録・セッション・load_new_document
+│   ├── capture.blood          # フルスクリーン/範囲/ウィンドウ/スクロール/開く/クリップボード
+│   ├── url.blood              # URL ディスパッチ
+│   ├── pointer.blood          # キャンバスのポインタ・選択・テキスト入力・ズーム
+│   ├── input.blood            # ショートカット・ツール選択・色/背景の操作
+│   ├── prefs.blood            # 設定フィールド・循環・適用・設定画面 body
+│   ├── actions.blood          # action_help / handle_msg / 保存形式 helpers
+│   ├── widgets.blood          # ボタン・色スウォッチ・ラベル等の UI 部品
+│   ├── tooltip.blood          # ホバーツールチップ
+│   ├── editor.blood           # エディタ本体
+│   ├── render.blood           # refresh / render_full（gui_core 由来）
+│   ├── io.blood               # 保存/コピー/Pin/OCR/背景透明化（gui_core 由来）
+│   └── history.blood          # Undo/Redo/履歴/キャンバス変換（gui_core 由来）
+├── gui_core.blood             # GuiState / HistEntry / 色プリセット / 共通 helper
+├── raster.blood               # 単一ラスタライザのコア（合成・背景・キャンバス変換・選択枠）
+├── raster/draw_shapes.blood   # 図形・テキスト・フリーハンド・定規の描画
+├── raster/draw_effects.blood  # ハイライト/スポットライト/ぼかし/モザイク/ルーペ/オーバーレイ
+├── settings.blood             # Config スキーマ・ホットキー・テンプレート・パス
+├── settings/values.blood      # キー値の get/set・検証
+├── settings/io.blood          # TOML parse/render・load/save
+├── settings/tests.blood       # 設定テスト
 ├── .agents/skills/            # pstack スキル（no-comments / correct / tdd / how / why / principle-*）
 ├── scripts/check_rules.py     # コメント規約・アイコン/plist ルール（make rules）
 ├── scripts/make-icon.sh/.swift# アイコン生成（make icon）
@@ -259,7 +282,7 @@ sanguine/
 │   │                          # freehand, spotlight, blur, pixelate, ruler, picker, crop
 │   ├── toolbar.blood          # 40pt のツール/アクションボタン描画
 │   └── registry_tests.blood   # ツール登録の不変条件テスト
-├── settings.blood / url.blood / scroll.blood / ocr.blood
+├── url.blood / scroll.blood / ocr.blood / annotations.blood / checker.blood
 ├── native/
 │   ├── sanguine_mac.m         # ScreenCaptureKit / クリップボード / ワーカー生成
 │   ├── sanguine_ui.m          # メニューバー / Carbon ホットキー / URL / Pin / パネル / オーバーレイ / スクロール

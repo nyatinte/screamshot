@@ -6,19 +6,23 @@ pub struct Assets {
     pub overlays: Map<str, image.Image> = Map.new<str, image.Image>()
 }
 
+
 pub fn new_assets() -> Assets {
     Assets { overlays: Map.new<str, image.Image>() }
 }
 
+
 pub fn add_overlay(mut assets: Assets, src: str, move img: image.Image) {
     assets.overlays.insert(src.clone(), move img)
 }
+
 
 pub struct TextBitmap {
     pub w: u32
     pub h: u32
     pub pixels: Vec<u8>
 }
+
 
 /// CoreText boundary wrapper: renders one line into premultiplied RGBA8. Layout (line
 /// splitting, alignment, compositing) stays in Blood; only glyph rasterization is native.
@@ -52,17 +56,21 @@ fn clamp_i(v: i64, lo: i64, hi: i64) -> i64 {
     if v < lo { lo } else if v > hi { hi } else { v }
 }
 
+
 fn min_i(a: i64, b: i64) -> i64 {
     if a < b { a } else { b }
 }
+
 
 fn max_i(a: i64, b: i64) -> i64 {
     if a > b { a } else { b }
 }
 
+
 fn clamp01(v: f64) -> f64 {
     if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
 }
+
 
 fn blend_px(mut img: image.Image, x: i64, y: i64, rgba: u32, scale: f64) {
     let cw = img.w.to_i64()
@@ -98,6 +106,7 @@ fn blend_px(mut img: image.Image, x: i64, y: i64, rgba: u32, scale: f64) {
     img.pixels[i + 3u64] = ((255u32 * sa + da * inv + 127u32) / 255u32).to_u8()
 }
 
+
 fn blend_premul(mut img: image.Image, x: i64, y: i64, sr: u8, sg: u8, sb: u8, sa: u8) {
     let cw = img.w.to_i64()
     let ch = img.h.to_i64()
@@ -115,6 +124,7 @@ fn blend_premul(mut img: image.Image, x: i64, y: i64, sr: u8, sg: u8, sb: u8, sa
     img.pixels[i + 2u64] = (sb.to_u32() + (db * inv + 127u32) / 255u32).to_u8()
     img.pixels[i + 3u64] = (sa.to_u32() + (da * inv + 127u32) / 255u32).to_u8()
 }
+
 
 fn fill_box(mut img: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, rgba: u32, opacity: f64) {
     if x1 <= x0 || y1 <= y0 || opacity <= 0.0 {
@@ -141,6 +151,7 @@ fn fill_box(mut img: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, rgba: u32,
     }
 }
 
+
 fn inside_rounded(px: f64, py: f64, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64) -> bool {
     if px < x0 || px >= x1 || py < y0 || py >= y1 {
         return false
@@ -156,553 +167,6 @@ fn inside_rounded(px: f64, py: f64, x0: f64, y0: f64, x1: f64, y1: f64, radius: 
     dx * dx + dy * dy <= r * r
 }
 
-
-fn draw_rect_shape(mut img: image.Image, op: AnnOp, margin: f64) {
-    let ax = margin + op.x
-    let ay = margin + op.y
-    let ax1 = ax + op.w
-    let ay1 = ay + op.h
-    if op.fill.len() > 0u64 {
-        if parse_color(op.fill) is .Some(fc) {
-            fill_box(mut img, ax, ay, ax1, ay1, fc, op.opacity)
-        }
-    }
-    if op.width <= 0.0 {
-        return
-    }
-    if parse_color(op.color) is .Some(col) {
-        let w = op.width
-        let half = w * 0.5f64
-        fill_box(mut img, ax - half, ay - half, ax1 + half, ay + half, col, op.opacity)
-        fill_box(mut img, ax - half, ay1 - half, ax1 + half, ay1 + half, col, op.opacity)
-        fill_box(mut img, ax - half, ay + half, ax + half, ay1 - half, col, op.opacity)
-        fill_box(mut img, ax1 - half, ay + half, ax1 + half, ay1 - half, col, op.opacity)
-    }
-}
-
-fn draw_ellipse_shape(mut img: image.Image, op: AnnOp, margin: f64) {
-    let cx = margin + op.x + op.w * 0.5f64
-    let cy = margin + op.y + op.h * 0.5f64
-    let a = op.w * 0.5f64
-    let b = op.h * 0.5f64
-    if a <= 0.0 || b <= 0.0 {
-        return
-    }
-    let halfw = op.width * 0.5f64
-    let fill_rgba: Option<u32> = if op.fill.len() > 0u64 { parse_color(op.fill) } else { Option<u32>.None }
-    let stroke_rgba = parse_color(op.color)
-    let pad = halfw + 1.0f64
-    let x0 = (cx - a - pad).floor().to_i64()
-    let y0 = (cy - b - pad).floor().to_i64()
-    let x1 = (cx + a + pad).ceil().to_i64()
-    let y1 = (cy + b + pad).ceil().to_i64()
-    let ia = a - halfw
-    let ib = b - halfw
-    let can_stroke = halfw > 0.0f64 && ia > 0.0f64 && ib > 0.0f64 && stroke_rgba is .Some
-    let y = y0
-    while y < y1 {
-        let x = x0
-        while x < x1 {
-            let px = x.to_f64() + 0.5f64
-            let py = y.to_f64() + 0.5f64
-            let nx = (px - cx) / a
-            let ny = (py - cy) / b
-            let d2 = nx * nx + ny * ny
-            if d2 <= 1.0f64 {
-                if can_stroke {
-                    let inx = (px - cx) / ia
-                    let iny = (py - cy) / ib
-                    let inside_inner = inx * inx + iny * iny <= 1.0f64
-                    if !inside_inner {
-                        if stroke_rgba is .Some(sc) {
-                            blend_px(mut img, x, y, sc, op.opacity)
-                        }
-                    } else if fill_rgba is .Some(fc) {
-                        blend_px(mut img, x, y, fc, op.opacity)
-                    }
-                } else if fill_rgba is .Some(fc) {
-                    blend_px(mut img, x, y, fc, op.opacity)
-                }
-            }
-            x += 1i64
-        }
-        y += 1i64
-    }
-}
-
-fn stroke_segment(mut img: image.Image, sx: f64, sy: f64, ex: f64, ey: f64, rgba: u32, width: f64, opacity: f64) {
-    if width <= 0.0 || opacity <= 0.0 {
-        return
-    }
-    let vx = ex - sx
-    let vy = ey - sy
-    let len2 = vx * vx + vy * vy
-    let halfw = width * 0.5f64
-    let pad = halfw + 1.5f64
-    let x0 = (sx.min(ex) - pad).floor().to_i64()
-    let y0 = (sy.min(ey) - pad).floor().to_i64()
-    let x1 = (sx.max(ex) + pad).ceil().to_i64()
-    let y1 = (sy.max(ey) + pad).ceil().to_i64()
-    let y = y0
-    while y < y1 {
-        let x = x0
-        while x < x1 {
-            let px = x.to_f64() + 0.5f64
-            let py = y.to_f64() + 0.5f64
-            let t = if len2 > 0.000001f64 { clamp01(((px - sx) * vx + (py - sy) * vy) / len2) } else { 0.0f64 }
-            let qx = px - (sx + t * vx)
-            let qy = py - (sy + t * vy)
-            let dist = (qx * qx + qy * qy).sqrt()
-            let cov = clamp01(halfw + 0.5f64 - dist)
-            if cov > 0.0f64 {
-                blend_px(mut img, x, y, rgba, opacity * cov)
-            }
-            x += 1i64
-        }
-        y += 1i64
-    }
-}
-
-fn draw_triangle(mut img: image.Image, ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, rgba: u32, opacity: f64) {
-    let minx = ax.min(bx).min(cx).floor().to_i64() - 1i64
-    let maxx = ax.max(bx).max(cx).ceil().to_i64() + 1i64
-    let miny = ay.min(by).min(cy).floor().to_i64() - 1i64
-    let maxy = ay.max(by).max(cy).ceil().to_i64() + 1i64
-    let area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
-    if area.abs() < 0.0001f64 {
-        return
-    }
-    let y = miny
-    while y < maxy {
-        let x = minx
-        while x < maxx {
-            let px = x.to_f64() + 0.5f64
-            let py = y.to_f64() + 0.5f64
-            let w0 = ((bx - ax) * (py - ay) - (by - ay) * (px - ax)) / area
-            let w1 = ((cx - bx) * (py - by) - (cy - by) * (px - bx)) / area
-            let w2 = ((ax - cx) * (py - cy) - (ay - cy) * (px - cx)) / area
-            if w0 >= 0.0f64 && w1 >= 0.0f64 && w2 >= 0.0f64 {
-                blend_px(mut img, x, y, rgba, opacity)
-            }
-            x += 1i64
-        }
-        y += 1i64
-    }
-}
-
-fn draw_arrow_head(mut img: image.Image, sx: f64, sy: f64, ex: f64, ey: f64, rgba: u32, width: f64, opacity: f64) {
-    let vx = ex - sx
-    let vy = ey - sy
-    let len = (vx * vx + vy * vy).sqrt()
-    if len < 0.001f64 {
-        return
-    }
-    let ux = vx / len
-    let uy = vy / len
-    let size = (width * 4.0f64).max(14.0f64).min(len)
-    let half = size * 0.55f64
-    let bx = ex - ux * size
-    let by = ey - uy * size
-    let lx = bx - uy * half
-    let ly = by + ux * half
-    let rx = bx + uy * half
-    let ry = by - ux * half
-    draw_triangle(mut img, ex, ey, lx, ly, rx, ry, rgba, opacity)
-}
-
-fn draw_line_shape(mut img: image.Image, op: AnnOp, margin: f64, is_arrow: bool) {
-    if parse_color(op.color) is .None {
-        return
-    }
-    let col = parse_color(op.color) ?? 0u32
-    let sx = margin + op.x
-    let sy = margin + op.y
-    let ex = margin + op.x + op.w
-    let ey = margin + op.y + op.h
-    stroke_segment(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
-    if is_arrow {
-        draw_arrow_head(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
-    }
-}
-
-fn draw_dashed_ticks(mut img: image.Image, op: AnnOp, margin: f64, rgba: u32) {
-    let sx = margin + op.x
-    let sy = margin + op.y
-    let ex = margin + op.x + op.w
-    let ey = margin + op.y + op.h
-    let vx = ex - sx
-    let vy = ey - sy
-    let len = (vx * vx + vy * vy).sqrt()
-    if len < 0.001f64 {
-        return
-    }
-    let ux = vx / len
-    let uy = vy / len
-    let nx = -uy
-    let ny = ux
-    let tick = 9.0f64.max(op.width * 2.5f64)
-    let step = 40.0f64.max(op.font_size * 1.2f64)
-    let count = (len / step).floor().to_u64()
-    let i = 0u64
-    while i <= count {
-        let t = step * i.to_f64()
-        let px = sx + ux * t
-        let py = sy + uy * t
-        stroke_segment(mut img, px - nx * tick, py - ny * tick, px + nx * tick, py + ny * tick, rgba, (op.width * 0.6f64).max(1.5f64), op.opacity)
-        i += 1u64
-    }
-    stroke_segment(mut img, sx - nx * tick, sy - ny * tick, sx + nx * tick, sy + ny * tick, rgba, (op.width * 0.8f64).max(1.5f64), op.opacity)
-    stroke_segment(mut img, ex - nx * tick, ey - ny * tick, ex + nx * tick, ey + ny * tick, rgba, (op.width * 0.8f64).max(1.5f64), op.opacity)
-}
-
-fn draw_text_op(mut img: image.Image, op: AnnOp, margin: f64) needs { SanguineOs } {
-    if op.text.len() == 0u64 {
-        return
-    }
-    let col = parse_color(op.color) ?? 0xffffffffu32
-    let (r, g, b, a) = color_channels(col)
-    let alpha = (a.to_f64() * op.opacity).round()
-    let aa = if alpha < 0.0 { 0u8 } else if alpha > 255.0 { 255u8 } else { alpha.to_u8() }
-    if aa == 0u8 {
-        return
-    }
-    let rgba = (r.to_u32() << 24u32) | (g.to_u32() << 16u32) | (b.to_u32() << 8u32) | aa.to_u32()
-    let line_h = op.font_size * 1.25f64
-    let ax = (margin + op.x).round().to_i64()
-    let ay = (margin + op.y).round().to_i64()
-    let lines = op.text.split("\n")
-    let i: u64 = 0u64
-    for line in lines {
-        let by = ay + (line_h * i.to_f64()).round().to_i64()
-        if line.len() > 0u64 {
-            if text_bitmap(line, op.font_size, rgba) is .Some(tb) {
-                let yy = 0u64
-                while yy < tb.h.to_u64() {
-                    let xx = 0u64
-                    while xx < tb.w.to_u64() {
-                        let si = (yy * tb.w.to_u64() + xx) * 4u64
-                        blend_premul(mut img, ax + xx.to_i64(), by + yy.to_i64(), tb.pixels[si], tb.pixels[si + 1u64], tb.pixels[si + 2u64], tb.pixels[si + 3u64])
-                        xx += 1u64
-                    }
-                    yy += 1u64
-                }
-            }
-        }
-        i += 1u64
-    }
-}
-
-fn draw_highlight(mut img: image.Image, op: AnnOp, margin: f64) {
-    if parse_color(op.color) is .Some(col) {
-        fill_box(mut img, margin + op.x, margin + op.y, margin + op.x + op.w, margin + op.y + op.h, col, op.opacity)
-    }
-}
-
-fn draw_spotlight(mut img: image.Image, op: AnnOp, margin: f64) {
-    let col = parse_color(op.color) ?? 0x000000ffu32
-    let cx = margin + op.x + op.w * 0.5f64
-    let cy = margin + op.y + op.h * 0.5f64
-    let a = op.w * 0.5f64
-    let b = op.h * 0.5f64
-    let cw = img.w.to_u64()
-    let ch = img.h.to_u64()
-    let y = 0u64
-    while y < ch {
-        let py = y.to_f64() + 0.5f64
-        let ny = if b > 0.0f64 { (py - cy) / b } else { 0.0f64 }
-        let x = 0u64
-        while x < cw {
-            let px = x.to_f64() + 0.5f64
-            let nx = if a > 0.0f64 { (px - cx) / a } else { 0.0f64 }
-            if nx * nx + ny * ny > 1.0f64 {
-                blend_px(mut img, x.to_i64(), y.to_i64(), col, op.opacity)
-            }
-            x += 1u64
-        }
-        y += 1u64
-    }
-}
-
-fn draw_blur(mut img: image.Image, op: AnnOp, margin: f64) {
-    let x0 = clamp_i((margin + op.x).floor().to_i64(), 0i64, img.w.to_i64())
-    let y0 = clamp_i((margin + op.y).floor().to_i64(), 0i64, img.h.to_i64())
-    let x1 = clamp_i((margin + op.x + op.w).ceil().to_i64(), 0i64, img.w.to_i64())
-    let y1 = clamp_i((margin + op.y + op.h).ceil().to_i64(), 0i64, img.h.to_i64())
-    let rw = (x1 - x0).to_u64()
-    let rh = (y1 - y0).to_u64()
-    if rw == 0u64 || rh == 0u64 {
-        return
-    }
-    let rad = op.radius.round().to_u64()
-    if rad == 0u64 {
-        return
-    }
-    let stride = img.w.to_u64() * 4u64
-    let tmp = Vec.zeroed_u8(rw * rh * 4u64)
-    let yy = 0u64
-    while yy < rh {
-        let row = (y0.to_u64() + yy) * stride + x0.to_u64() * 4u64
-        let x = 0u64
-        while x < rw {
-            let sum_r: u64 = 0u64
-            let sum_g: u64 = 0u64
-            let sum_b: u64 = 0u64
-            let sum_a: u64 = 0u64
-            let count: u64 = 0u64
-            let k0 = if x > rad { x - rad } else { 0u64 }
-            let k1 = if x + rad < rw - 1u64 { x + rad } else { rw - 1u64 }
-            let k = k0
-            while k <= k1 {
-                let si = row + k * 4u64
-                sum_r += img.pixels[si].to_u64()
-                sum_g += img.pixels[si + 1u64].to_u64()
-                sum_b += img.pixels[si + 2u64].to_u64()
-                sum_a += img.pixels[si + 3u64].to_u64()
-                count += 1u64
-                k += 1u64
-            }
-            let di = (yy * rw + x) * 4u64
-            tmp[di] = (sum_r / count).to_u8()
-            tmp[di + 1u64] = (sum_g / count).to_u8()
-            tmp[di + 2u64] = (sum_b / count).to_u8()
-            tmp[di + 3u64] = (sum_a / count).to_u8()
-            x += 1u64
-        }
-        yy += 1u64
-    }
-    let y = 0u64
-    while y < rh {
-        let x = 0u64
-        while x < rw {
-            let sum_r: u64 = 0u64
-            let sum_g: u64 = 0u64
-            let sum_b: u64 = 0u64
-            let sum_a: u64 = 0u64
-            let count: u64 = 0u64
-            let k0 = if y > rad { y - rad } else { 0u64 }
-            let k1 = if y + rad < rh - 1u64 { y + rad } else { rh - 1u64 }
-            let k = k0
-            while k <= k1 {
-                let si = (k * rw + x) * 4u64
-                sum_r += tmp[si].to_u64()
-                sum_g += tmp[si + 1u64].to_u64()
-                sum_b += tmp[si + 2u64].to_u64()
-                sum_a += tmp[si + 3u64].to_u64()
-                count += 1u64
-                k += 1u64
-            }
-            let di = (y0.to_u64() + y) * stride + (x0.to_u64() + x) * 4u64
-            img.pixels[di] = (sum_r / count).to_u8()
-            img.pixels[di + 1u64] = (sum_g / count).to_u8()
-            img.pixels[di + 2u64] = (sum_b / count).to_u8()
-            img.pixels[di + 3u64] = (sum_a / count).to_u8()
-            x += 1u64
-        }
-        y += 1u64
-    }
-}
-
-fn draw_pixelate(mut img: image.Image, op: AnnOp, margin: f64) {
-    let x0 = clamp_i((margin + op.x).floor().to_i64(), 0i64, img.w.to_i64())
-    let y0 = clamp_i((margin + op.y).floor().to_i64(), 0i64, img.h.to_i64())
-    let x1 = clamp_i((margin + op.x + op.w).ceil().to_i64(), 0i64, img.w.to_i64())
-    let y1 = clamp_i((margin + op.y + op.h).ceil().to_i64(), 0i64, img.h.to_i64())
-    let block = op.block.round().to_i64()
-    if block < 2i64 || x1 <= x0 || y1 <= y0 {
-        return
-    }
-    let by = y0
-    while by < y1 {
-        let bx = x0
-        while bx < x1 {
-            let ex = min_i(bx + block, x1)
-            let ey = min_i(by + block, y1)
-            let sum_r: u64 = 0u64
-            let sum_g: u64 = 0u64
-            let sum_b: u64 = 0u64
-            let sum_a: u64 = 0u64
-            let count: u64 = 0u64
-            let y = by
-            while y < ey {
-                let x = bx
-                while x < ex {
-                    let si = (y.to_u64() * img.w.to_u64() + x.to_u64()) * 4u64
-                    sum_r += img.pixels[si].to_u64()
-                    sum_g += img.pixels[si + 1u64].to_u64()
-                    sum_b += img.pixels[si + 2u64].to_u64()
-                    sum_a += img.pixels[si + 3u64].to_u64()
-                    count += 1u64
-                    x += 1i64
-                }
-                y += 1i64
-            }
-            let ar = (sum_r / count).to_u8()
-            let ag = (sum_g / count).to_u8()
-            let ab = (sum_b / count).to_u8()
-            let aa = (sum_a / count).to_u8()
-            let y2 = by
-            while y2 < ey {
-                let x2 = bx
-                while x2 < ex {
-                    let di = (y2.to_u64() * img.w.to_u64() + x2.to_u64()) * 4u64
-                    img.pixels[di] = ar
-                    img.pixels[di + 1u64] = ag
-                    img.pixels[di + 2u64] = ab
-                    img.pixels[di + 3u64] = aa
-                    x2 += 1i64
-                }
-                y2 += 1i64
-            }
-            bx += block
-        }
-        by += block
-    }
-}
-
-fn draw_freehand(mut img: image.Image, op: AnnOp, margin: f64) {
-    if op.points.len() < 2u64 || parse_color(op.color) is .None {
-        return
-    }
-    let col = parse_color(op.color) ?? 0u32
-    let i: u64 = 1u64
-    while i < op.points.len() {
-        let a = op.points[i - 1u64]
-        let b = op.points[i]
-        stroke_segment(mut img, margin + a.x, margin + a.y, margin + b.x, margin + b.y, col, op.width, op.opacity)
-        i += 1u64
-    }
-}
-
-fn draw_ruler(mut img: image.Image, op: AnnOp, margin: f64) needs { SanguineOs } {
-    let col = parse_color(op.color) ?? 0xff3b30ffu32
-    let sx = margin + op.x
-    let sy = margin + op.y
-    let ex = margin + op.x + op.w
-    let ey = margin + op.y + op.h
-    stroke_segment(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
-    draw_dashed_ticks(mut img, op, margin, col)
-    let len = (op.w * op.w + op.h * op.h).sqrt()
-    let label = "${len.round().to_u64()}px"
-    let (r, g, b, a) = color_channels(col)
-    let alpha = (a.to_f64() * op.opacity).round()
-    let aa = if alpha < 0.0 { 0u8 } else if alpha > 255.0 { 255u8 } else { alpha.to_u8() }
-    let rgba = (r.to_u32() << 24u32) | (g.to_u32() << 16u32) | (b.to_u32() << 8u32) | aa.to_u32()
-    if text_bitmap(label, op.font_size, rgba) is .Some(tb) {
-        let nx = -op.h / if len > 0.001f64 { len } else { 1.0f64 }
-        let ny = op.w / if len > 0.001f64 { len } else { 1.0f64 }
-        let mx = (sx + ex) * 0.5f64 + nx * (op.font_size * 0.8f64) - tb.w.to_f64() * 0.5f64
-        let my = (sy + ey) * 0.5f64 + ny * (op.font_size * 0.8f64) - tb.h.to_f64() * 0.5f64
-        let ax = mx.round().to_i64()
-        let ay = my.round().to_i64()
-        let yy = 0u64
-        while yy < tb.h.to_u64() {
-            let xx = 0u64
-            while xx < tb.w.to_u64() {
-                let si = (yy * tb.w.to_u64() + xx) * 4u64
-                blend_premul(mut img, ax + xx.to_i64(), ay + yy.to_i64(), tb.pixels[si], tb.pixels[si + 1u64], tb.pixels[si + 2u64], tb.pixels[si + 3u64])
-                xx += 1u64
-            }
-            yy += 1u64
-        }
-    }
-}
-
-fn draw_magnifier(mut img: image.Image, op: AnnOp, margin: f64) {
-    let zoom = if op.zoom < 1.0f64 { 1.0f64 } else { op.zoom }
-    let dx0 = clamp_i((margin + op.x).round().to_i64(), 0i64, img.w.to_i64())
-    let dy0 = clamp_i((margin + op.y).round().to_i64(), 0i64, img.h.to_i64())
-    let dw = clamp_i(op.w.round().to_i64(), 0i64, img.w.to_i64() - dx0)
-    let dh = clamp_i(op.h.round().to_i64(), 0i64, img.h.to_i64() - dy0)
-    if dw <= 0i64 || dh <= 0i64 {
-        return
-    }
-    let sx0 = (margin + op.src_x).round().to_i64()
-    let sy0 = (margin + op.src_y).round().to_i64()
-    let sw = (op.w / zoom).round().max(1.0f64).to_i64()
-    let sh = (op.h / zoom).round().max(1.0f64).to_i64()
-    let tmp = Vec.zeroed_u8((dw * dh * 4i64).to_u64())
-    let y = 0i64
-    while y < dh {
-        let x = 0i64
-        while x < dw {
-            let sx = clamp_i(sx0 + (x.to_f64() / zoom).floor().to_i64(), 0i64, img.w.to_i64() - 1i64)
-            let sy = clamp_i(sy0 + (y.to_f64() / zoom).floor().to_i64(), 0i64, img.h.to_i64() - 1i64)
-            let si = (sy.to_u64() * img.w.to_u64() + sx.to_u64()) * 4u64
-            let ti = ((y * dw + x) * 4i64).to_u64()
-            tmp[ti] = img.pixels[si]
-            tmp[ti + 1u64] = img.pixels[si + 1u64]
-            tmp[ti + 2u64] = img.pixels[si + 2u64]
-            tmp[ti + 3u64] = img.pixels[si + 3u64]
-            x += 1i64
-        }
-        y += 1i64
-    }
-    let y2 = 0i64
-    while y2 < dh {
-        let x2 = 0i64
-        while x2 < dw {
-            let ti = ((y2 * dw + x2) * 4i64).to_u64()
-            let sa = (tmp[ti + 3u64].to_f64() * op.opacity).round().to_u8()
-            blend_premul(mut img, dx0 + x2, dy0 + y2, tmp[ti], tmp[ti + 1u64], tmp[ti + 2u64], sa)
-            x2 += 1i64
-        }
-        y2 += 1i64
-    }
-    if op.width > 0.0f64 {
-        if parse_color(op.color) is .Some(col) {
-            let half = op.width * 0.5f64
-            let lx = dx0.to_f64()
-            let ly = dy0.to_f64()
-            let hx = dx0.to_f64() + dw.to_f64()
-            let hy = dy0.to_f64() + dh.to_f64()
-            fill_box(mut img, lx - half, ly - half, hx + half, ly + half, col, op.opacity)
-            fill_box(mut img, lx - half, hy - half, hx + half, hy + half, col, op.opacity)
-            fill_box(mut img, lx - half, ly + half, lx + half, hy - half, col, op.opacity)
-            fill_box(mut img, hx - half, ly + half, hx + half, hy - half, col, op.opacity)
-        }
-    }
-}
-
-fn draw_overlay_image(mut img: image.Image, op: AnnOp, ov: view image.Image, margin: f64) {
-    let src_w = ov.w
-    let src_h = ov.h
-    if src_w == 0u32 || src_h == 0u32 {
-        return
-    }
-    let dx0 = clamp_i((margin + op.x).round().to_i64(), 0i64, img.w.to_i64())
-    let dy0 = clamp_i((margin + op.y).round().to_i64(), 0i64, img.h.to_i64())
-    let dw = clamp_i(op.w.round().to_i64(), 0i64, img.w.to_i64() - dx0)
-    let dh = clamp_i(op.h.round().to_i64(), 0i64, img.h.to_i64() - dy0)
-    if dw <= 0i64 || dh <= 0i64 {
-        return
-    }
-    let y = 0i64
-    while y < dh {
-        let sy = ((y.to_f64() / dh.to_f64()) * src_h.to_f64()).floor().to_i64()
-        let syc = clamp_i(sy, 0i64, src_h.to_i64() - 1i64)
-        let x = 0i64
-        while x < dw {
-            let sx = ((x.to_f64() / dw.to_f64()) * src_w.to_f64()).floor().to_i64()
-            let sxc = clamp_i(sx, 0i64, src_w.to_i64() - 1i64)
-            let si = (syc.to_u64() * src_w.to_u64() + sxc.to_u64()) * 4u64
-            let sa = (ov.pixels[si + 3u64].to_f64() * op.opacity).round().to_u8()
-            blend_premul(mut img, dx0 + x, dy0 + y, ov.pixels[si], ov.pixels[si + 1u64], ov.pixels[si + 2u64], sa)
-            x += 1i64
-        }
-        y += 1i64
-    }
-}
-
-fn draw_overlay(mut img: image.Image, op: AnnOp, base: view image.Image, assets: view Assets, margin: f64) {
-    if op.src.len() == 0u64 {
-        draw_overlay_image(mut img, op, base, margin)
-        return
-    }
-    match assets.overlays.lookup(op.src) {
-        .Some(ov) => draw_overlay_image(mut img, op, ov, margin),
-        .None => (),
-    }
-}
 
 fn draw_op(mut canvas: image.Image, op: AnnOp, base: view image.Image, assets: view Assets, margin: f64) needs { SanguineOs } {
     match op.kind {
@@ -752,6 +216,7 @@ fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32) {
     }
 }
 
+
 fn shadow_rect(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64, alpha: f64) {
     let ix0 = (x0 - 1.0f64).floor().to_i64()
     let iy0 = (y0 - 1.0f64).floor().to_i64()
@@ -769,6 +234,7 @@ fn shadow_rect(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius:
         y += 1i64
     }
 }
+
 
 fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, margin: u32) {
     let bw = base.w.to_i64()
@@ -810,6 +276,7 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
     }
 }
 
+
 /// Renders the base image, optional backdrop and all annotation ops to a new image.
 /// Op coordinates stay in source-image pixels; the backdrop margin shifts them on output.
 pub fn render_doc(doc: view Doc, base: view image.Image, assets: view Assets) -> image.Image needs { SanguineOs } {
@@ -850,6 +317,7 @@ fn draw_op_shapes(mut canvas: image.Image, op: AnnOp, base: view image.Image, as
         .Ruler | .Text | .Picker => (),
     }
 }
+
 
 /// Service-free flattening of non-text annotations (shapes, pixellation, blur,
 /// spotlight, magnifier, overlays and backdrop). Text/ruler glyphs need CoreText
@@ -894,6 +362,7 @@ pub fn crop_image(base: view image.Image, x: u32, y: u32, w: u32, h: u32) -> ima
     out
 }
 
+
 pub fn rotate_image_cw(base: view image.Image) -> image.Image {
     let nw = base.h
     let nh = base.w
@@ -917,6 +386,7 @@ pub fn rotate_image_cw(base: view image.Image) -> image.Image {
     out
 }
 
+
 pub fn rotate_image_ccw(base: view image.Image) -> image.Image {
     let nw = base.h
     let nh = base.w
@@ -939,6 +409,7 @@ pub fn rotate_image_ccw(base: view image.Image) -> image.Image {
     }
     out
 }
+
 
 /// Applies doc.canvas (crop -> rotate -> resize) and returns the new base + transformed
 /// ops. Used by the headless annotate CLI. The GUI applies the same helpers per gesture.
@@ -991,6 +462,7 @@ pub fn apply_canvas(doc: view Doc, move base: image.Image) -> Result<(image.Imag
     .Ok((img, ops))
 }
 
+
 /// Loads overlay images referenced by ops (non-empty `src`). Base-image overlays need no
 /// asset. Errors name the missing/unreadable path so the CLI can report a usage error.
 pub fn load_assets(doc: view Doc) -> Result<Assets, OpsError> needs { std.sys.Fs } {
@@ -1011,6 +483,7 @@ pub fn load_assets(doc: view Doc) -> Result<Assets, OpsError> needs { std.sys.Fs
     }
     .Ok(assets)
 }
+
 
 /// Measures the rendered text box (widest line, total line height) in source pixels.
 pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { SanguineOs } {
@@ -1033,6 +506,7 @@ pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { SanguineOs 
     }
     (max_w, i.to_f64() * font_size * 1.25f64)
 }
+
 
 /// Preview-only selection outline and corner handles (never drawn for export).
 /// Dims everything outside a pending crop rectangle (base pixels + backdrop margin) and
@@ -1065,6 +539,7 @@ pub fn draw_crop_overlay(mut img: image.Image, margin: u32, x: f64, y: f64, w: f
         fill_box(mut img, c.0 - hs, c.1 - hs, c.0 + hs, c.1 + hs, 0xffffffffu32, 1.0f64)
     }
 }
+
 
 pub fn draw_selection_overlay(mut img: image.Image, margin: u32, op: AnnOp) {
     let b = bounds(op)

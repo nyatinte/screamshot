@@ -1,0 +1,95 @@
+namespace sanguine.gui
+
+fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
+    if s.hover_tool < 0i64 && s.hover_action < 0i64 {
+        return
+    }
+    let sym = "circle"
+    let name = ""
+    let key = ""
+    let desc = ""
+    let anchor_x = 42.0f32
+    let anchor_y = 66.0f32
+    if s.hover_action >= 20i64 {
+        let (a_sym, a_name, a_key, a_desc) = action_help(s.hover_action)
+        sym = a_sym
+        name = a_name
+        key = a_key
+        desc = a_desc
+        anchor_x = 80.0 + 24.0 * (s.hover_action - 20i64).to_f32()
+        anchor_y = 158.0
+    } else if s.hover_action >= 0i64 {
+        let (a_sym, a_name, a_key, a_desc) = action_help(s.hover_action)
+        sym = a_sym
+        name = a_name
+        key = a_key
+        desc = a_desc
+        if s.hover_action == 11i64 {
+            anchor_x = 526.0f32
+        } else {
+            anchor_x = 42.0 + 41.0 * s.hover_action.to_f32()
+        }
+        anchor_y = 116.0
+    } else {
+        let ht = tool_from_index(s.hover_tool)
+        sym = tool_symbol(ht)
+        name = tool_name(ht)
+        key = tool_shortcut(ht)
+        desc = tool_tip(ht)
+        anchor_x = 42.0 + 41.0 * s.hover_tool.to_f32()
+        anchor_y = 66.0
+    }
+    let tip_w = 400.0f32
+    let tip_h = 30.0f32
+    let tip_x = anchor_x - tip_w * 0.5
+    if tip_x < 12.0f32 { tip_x = 12.0f32 }
+    if tip_x + tip_w > 1388.0f32 { tip_x = 1388.0f32 - tip_w }
+    let above = anchor_y - 26.0f32 - tip_h
+    let tip_y = if above >= 8.0f32 { above } else { anchor_y + 26.0f32 }
+    if tip_y < 44.0f32 && tip_x < 76.0f32 {
+        tip_x = 76.0f32
+    }
+
+    let tip_text = ui.Color.from_rgb(0xe9e9efu32, 1.0)
+    let tip_muted = ui.Color.from_rgb(0xa6a6b0u32, 1.0)
+    let tip_accent = ui.Color.from_rgb(0xdc2626u32, 1.0)
+    let tip_st = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x1c1c21u32, 1.0).with_alpha(0.82))
+        radius: 8.0
+        border_w: 1.0
+        border: .Some(ui.Color.from_rgb(0xffffffu32, 1.0).with_alpha(0.10))
+        pad: ui.Insets.xy(10.0, 6.0)
+        shadow_blur: 10.0
+        shadow_dy: 4.0
+        shadow_alpha: 0.18
+    })
+    let tip_name_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD), color: .Some(tip_text) })
+    let tip_desc_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(tip_muted) })
+    let tip_key_st = v.style(ui.Style { font: ui.Font.sized(9.5, ui.FACE_SEMIBOLD), color: .Some(tip_text) })
+    let tip_key_box = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xffffffu32, 1.0).with_alpha(0.08)), radius: 4.0, pad: ui.Insets.xy(5.0, 1.5) })
+    let layer_st = v.style(ui.Style {
+        overlay: true
+        blocks_input: false
+        fade_enter: true
+        fade_exit: true
+        enter_dy: 4.0
+    })
+    v.col("tooltip_layer", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
+        v.spacer("tt_top", .Fill, .Fixed { pt: tip_y })
+        v.row("tt_row", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            v.spacer("tt_left", .Fixed { pt: tip_x }, .Fill)
+            v.row("tt_panel", ui.Box { w: .Fixed { pt: tip_w }, h: .Hug, gap: 6.0, align: .Center, style: tip_st }) { mut v =>
+                v.system_symbol("tt_icon", sym, 15.0, 12.5, ui.FACE_MEDIUM, ui.IconTint.Color { color: tip_accent })
+                v.text("tt_name", name, tip_name_st)
+                if key.len() > 0u64 {
+                    v.row("tt_key_box", ui.Box { w: .Hug, h: .Hug, align: .Center, style: tip_key_box }) { mut v =>
+                        v.text("tt_key", key, tip_key_st)
+                    }
+                }
+                v.text("tt_desc", desc, tip_desc_st)
+            }
+            v.spacer("tt_right", .Fill, .Fill)
+        }
+        v.spacer("tt_bottom", .Fill, .Fill)
+    }
+}
