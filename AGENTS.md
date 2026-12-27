@@ -27,10 +27,10 @@ Screamshot は Blood で書く macOS スクリーンショット & アノテー�
 - 編集中は **変更ファイルだけ** チェック: `blood check <file>`（全体は `blood check`、70ms 前後）。
 - テストは全体が 2–3 秒（キャッシュ済み）。出力を絞るなら `blood test -k <pattern>`、失敗再実行は `blood test --failed`。
 - CLI/設定/注釈を触ったら **`blood build --release -o /tmp/sanguine-bin` の後に `scripts/smoke.sh`**（TCC 不要・~0.3–0.4 秒。annotate 10 ops + overlay + canvas + エラー経路 + config）。GUI のキャプチャ/保存/コピー/ズーム/OCR/Pin を触ったら
-  **同じ binary で `scripts/ui-smoke.sh`**（TCC + Accessibility、~12–15 秒、隔離 HOME/SCREAMSHOT_CONFIG、ログ+ファイル検証。インストール済み `Screenshot.app` が常駐しているとグローバルホットキーが競合するため、一時バイナリの ui-smoke 前に `.app` を終了する。全 15 ツール・設定画面からの撮影も含む。コピー/保存の自動クローズを確認したら再撮影して続行する順序。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
+  **同じ binary で `scripts/ui-smoke.sh`**（TCC + Accessibility、~12–15 秒、隔離 HOME/SCREAMSHOT_CONFIG、ログ+ファイル検証。インストール済み `Screamshot.app` が常駐しているとグローバルホットキーが競合するため、一時バイナリの ui-smoke 前に `.app` を終了する。全 15 ツール・設定画面からの撮影も含む。コピー/保存の自動クローズを確認したら再撮影して続行する順序。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
   画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
 - 性能系は `blood bench -k annotate --samples 5` / `blood bench -k scroll --samples 5`、計測保存は `./bench/run.sh <name>`。
-- コミット前は **`scripts/verify.sh`**（check + lint + rules + test + smoke + 全 bench、~7–14 秒）。`blood lint` はプロジェクトの warning 0（advice 27 件と pkg/ui・image 側の advice は残る）。
+- コミット前は **`scripts/verify.sh`**（check + lint + rules + test + smoke + 全 bench、~7–14 秒）。`blood lint` はプロジェクトの warning 0（0.0.25 で advice 23 件。pkg/ui・image 側の advice は残る）。
 - **ツールチェーン:** `package.blood` の `toolchain: "0.0.23"` で **Blood 0.0.23** に固定（2026-12-27 移行）。プロジェクト内では `blood` が自動で 0.0.23 を使う。`package.lock` の `.Blood` 依存（`ui` / `image` / `abi` / `ui.*`）も 0.0.23 の commit に更新済み。更新は `blood pkg update`、切替は `blood toolchain use 0.0.23`（既定 toolchain は 0.0.22 のままでよい）。0.0.23 では `.blood` キャッシュが使われず、`warning: ignoring ".blood" for the workspace store` が出るが無害。
 - Undo/Redo は `gui/core.blood` の `UndoEntry`（Ops / Sticker / Image）を `gui/history.blood` で処理する。透明化・切り抜き・回転・リサイズは Image スナップショット（最大 8 件、全体は 64 件）。切り抜き/回転/リサイズは変換前に `image_undo_entry` を取り、`after_canvas_change` の後に `push_undo_entry` する。ステッカーは `gui/sticker.blood` の各操作で `record_sticker_undo` を呼ぶ。
 - テストの実効性は **`scripts/mutation.sh`**（mizchi/mutator + `scripts/mutator_blood.py`、既定 core/viewport + core/scroll、~4–5 分・Missed が残ると exit 2）で確認する。
