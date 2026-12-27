@@ -42,9 +42,10 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
   `sanguine[gui]: capture_fullscreen ok=1 ... / save ok=1 ... / copy ok=1 ...` のログと一時ファイルで確認する
   （実画面はコミットしない）。手動の目視は hide ロジックやレイアウト変更時の最小限にする。
 - 画面スリープ中はキャプチャが `capture_failed`（NSError なし）になる。`caffeinate -u -t 1` で起こしてから検証する。
+- **切り抜きの穴補完:** `vision/cutout.blood` の `fill_enclosed_holes` が、背景から到達できない alpha < 128 の内部領域を補完する（既定 ON、`general.fill_cutout_holes`、Preferences → 詳細）。ネイティブ `sg_subject_cutout` は透明ピクセルの RGB を保持して返す（Blood 側で外側背景の RGB はゼロ化）。OFF のときは従来の切り抜き。`vision/cutout_tests.blood` の 2 テスト。
 - **カラーピッカー:** 注釈/ステッカーの `カラー…` はネイティブ `NSColorPanel`（`native/sanguine_ui.m` の `sg_color_panel_open` / `sg_take_picked_color`、action 220 → `.ColorPicked`）。`GuiState.color_pick_target`（0=注釈、1=ステッカー）で適用先を保持。`gui/input.blood` の `open_color_picker` / `apply_picked_color`。HEX は不透明 sRGB 6 桁。TCC 不要。
 - **TCC と再インストール:** `scripts/install-app.sh` は再ビルド + ad-hoc 再署名するため、許可済みでも TCC がリセットされる（2026-12-27 実測）。`.app` の再ビルドはまとめて行い、再インストール後はユーザーに再許可を依頼する。lint / テストだけの変更では再インストールしない。
-- **設定キー:** 37 キー（`general.show_splash` を追加）。キーを増やすときは `settings/core.blood`・`values.blood`・`io.blood`・`cli/config_cmd.blood`・`cli/cli.blood` のヘルプ・`scripts/smoke.sh` の件数・`settings/tests.blood`・Preferences・`docs/config-and-url.md` を同時に更新する。
+- **設定キー:** 38 キー（`general.show_splash` / `general.fill_cutout_holes` を追加）。キーを増やすときは `settings/core.blood`・`values.blood`・`io.blood`・`cli/config_cmd.blood`・`cli/cli.blood` のヘルプ・`scripts/smoke.sh` の件数・`settings/tests.blood`・Preferences・`docs/config-and-url.md` を同時に更新する。
 
 ## pstack / ルール（no-comments / correct）
 

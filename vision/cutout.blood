@@ -14,6 +14,99 @@ pub struct SubjectCutout {
     pub image: image.Image
     pub x: u32
     pub y: u32
+    pub filled: u32
+}
+
+
+fn fill_enclosed_holes(mut img: image.Image) -> u32 {
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    if w == 0u64 || h == 0u64 {
+        return 0u32
+    }
+    let n = w * h
+    let visited = Vec.zeroed_u8(n)
+    let queue: Vec<u32> = []
+    let x = 0u64
+    while x < w {
+        let top = x
+        if img.pixels[top * 4u64 + 3u64] < 128u8 && visited[top] == 0u8 {
+            visited[top] = 1u8
+            queue.push(top.to_u32())
+        }
+        let bottom = (h - 1u64) * w + x
+        if img.pixels[bottom * 4u64 + 3u64] < 128u8 && visited[bottom] == 0u8 {
+            visited[bottom] = 1u8
+            queue.push(bottom.to_u32())
+        }
+        x += 1u64
+    }
+    let y = 1u64
+    while y + 1u64 < h {
+        let left = y * w
+        if img.pixels[left * 4u64 + 3u64] < 128u8 && visited[left] == 0u8 {
+            visited[left] = 1u8
+            queue.push(left.to_u32())
+        }
+        let right = y * w + (w - 1u64)
+        if img.pixels[right * 4u64 + 3u64] < 128u8 && visited[right] == 0u8 {
+            visited[right] = 1u8
+            queue.push(right.to_u32())
+        }
+        y += 1u64
+    }
+    let head = 0u64
+    while head < queue.len() {
+        let idx = queue[head].to_u64()
+        head += 1u64
+        let cx = idx % w
+        let cy = idx / w
+        if cx > 0u64 {
+            let ni = idx - 1u64
+            if img.pixels[ni * 4u64 + 3u64] < 128u8 && visited[ni] == 0u8 {
+                visited[ni] = 1u8
+                queue.push(ni.to_u32())
+            }
+        }
+        if cx + 1u64 < w {
+            let ni = idx + 1u64
+            if img.pixels[ni * 4u64 + 3u64] < 128u8 && visited[ni] == 0u8 {
+                visited[ni] = 1u8
+                queue.push(ni.to_u32())
+            }
+        }
+        if cy > 0u64 {
+            let ni = idx - w
+            if img.pixels[ni * 4u64 + 3u64] < 128u8 && visited[ni] == 0u8 {
+                visited[ni] = 1u8
+                queue.push(ni.to_u32())
+            }
+        }
+        if cy + 1u64 < h {
+            let ni = idx + w
+            if img.pixels[ni * 4u64 + 3u64] < 128u8 && visited[ni] == 0u8 {
+                visited[ni] = 1u8
+                queue.push(ni.to_u32())
+            }
+        }
+    }
+    let filled = 0u32
+    let i = 0u64
+    while i < n {
+        let o = i * 4u64
+        if img.pixels[o + 3u64] < 128u8 {
+            if visited[i] == 0u8 {
+                img.pixels[o + 3u64] = 255u8
+                filled += 1u32
+            } else {
+                img.pixels[o] = 0u8
+                img.pixels[o + 1u64] = 0u8
+                img.pixels[o + 2u64] = 0u8
+            }
+        }
+        i += 1u64
+    }
+    filled
 }
 
 fn cutout_error(code: i64) -> CutoutError {
@@ -26,7 +119,7 @@ fn cutout_error(code: i64) -> CutoutError {
 
 /// Detects the main subject(s) in encoded image bytes and returns an RGBA image
 /// with the background transparent, cropped to the subject extent.
-pub fn subject_cutout(bytes: [u8]) -> Result<SubjectCutout, CutoutError> needs { SanguineVision } {
+pub fn subject_cutout(bytes: [u8], fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { SanguineVision } {
     if bytes.len() == 0u64 {
         return .Err(.ImageDecode)
     }
@@ -59,5 +152,20 @@ pub fn subject_cutout(bytes: [u8]) -> Result<SubjectCutout, CutoutError> needs {
         return .Err(.VisionFailed)
     }
     let pixels = out.slice(16u64, 16u64 + payload)
-    .Ok(SubjectCutout { image: image.Image { w, h, pixels }, x: px, y: py })
+    let img = image.Image { w, h, pixels }
+    let filled = if fill_holes {
+        fill_enclosed_holes(mut img)
+    } else {
+        let i = 0u64
+        while i < img.pixels.len() {
+            if img.pixels[i + 3u64] == 0u8 {
+                img.pixels[i] = 0u8
+                img.pixels[i + 1u64] = 0u8
+                img.pixels[i + 2u64] = 0u8
+            }
+            i += 4u64
+        }
+        0u32
+    }
+    .Ok(SubjectCutout { image: img, x: px, y: py, filled })
 }

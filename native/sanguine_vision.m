@@ -327,14 +327,10 @@ int64_t sg_subject_cutout(const uint8_t *data, size_t data_len, uint8_t *out, si
                 for (size_t x = 0u; x < cw; x++) {
                     size_t so = ((min_y + y) * W + (min_x + x)) * 4u;
                     size_t doff = (y * cw + x) * 4u;
-                    if (rgba[so + 3u] == 0u) {
-                        dst[doff] = 0u; dst[doff + 1u] = 0u; dst[doff + 2u] = 0u; dst[doff + 3u] = 0u;
-                    } else {
-                        dst[doff] = rgba[so];
-                        dst[doff + 1u] = rgba[so + 1u];
-                        dst[doff + 2u] = rgba[so + 2u];
-                        dst[doff + 3u] = rgba[so + 3u];
-                    }
+                    dst[doff] = rgba[so];
+                    dst[doff + 1u] = rgba[so + 1u];
+                    dst[doff + 2u] = rgba[so + 2u];
+                    dst[doff + 3u] = rgba[so + 3u];
                 }
             }
             free(rgba);

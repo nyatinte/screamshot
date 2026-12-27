@@ -35,6 +35,7 @@ fn toggle_pref(mut s: GuiState, field: u8) {
         13u8 => s.cfg.general.hide_preview = !s.cfg.general.hide_preview,
         14u8 => s.cfg.general.ocr_strip_newlines = !s.cfg.general.ocr_strip_newlines,
         19u8 => s.cfg.general.show_splash = !s.cfg.general.show_splash,
+        20u8 => s.cfg.general.fill_cutout_holes = !s.cfg.general.fill_cutout_holes,
         15u8 => s.cfg.save.retina_1x = !s.cfg.save.retina_1x,
         16u8 => s.cfg.annotation.fill = !s.cfg.annotation.fill,
         17u8 => s.cfg.annotation.backdrop_enabled = !s.cfg.annotation.backdrop_enabled,
@@ -280,6 +281,8 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 pill_btn(mut v, "a_bgm", "余白: ${s.cfg.annotation.backdrop_margin}", false, .PrefCycle { field: 40u8 })
                 pill_btn(mut v, "a_bgr", "角丸: ${s.cfg.annotation.backdrop_radius}", false, .PrefCycle { field: 41u8 })
             }
+            v.text("adv_ch", "切り抜き", section_st)
+            ui.kit.switch(mut v, "adv_cutout_holes", "切り抜きの内部の穴を埋める（被写体に囲まれた透過領域を補完）", s.cfg.general.fill_cutout_holes, .PrefToggle { field: 20u8 }, .Dark)
             v.text("adv_hint", "注釈の既定値は、何も選択していないときに新しい注釈へ適用されます。注釈を選択しているときは、ツールバーのボタンがその注釈を編集します。背景の既定値は新しい撮影に適用されます。", hint_st)
         }
     }

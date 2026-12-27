@@ -258,7 +258,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
             return false
         },
     }
-    let cut = match sanguine.subject_cutout(png) {
+    let cut = match sanguine.subject_cutout(png, s.cfg.general.fill_cutout_holes) {
         .Ok(c) => c,
         .Err(e) => {
             let msg = match e {
@@ -289,7 +289,9 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     push_undo_entry(mut s, undo_entry)
     push_history(mut s, "背景を透明化")
     s.tool = .Select
-    s.status = "背景を透明化しました（${s.base.w}x${s.base.h} px、被写体を切り出し）。PNG / WebP で保存すると透過が保たれます。"
-    std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy} undo=1")
+    let fill_note = if cut.filled > 0u32 { "、内部の透過 ${cut.filled} px を補完" } else { "" }
+    s.status = "背景を透明化しました（${s.base.w}x${s.base.h} px、被写体を切り出し${fill_note}）。PNG / WebP で保存すると透過が保たれます。"
+    let fill_setting = if s.cfg.general.fill_cutout_holes { "1" } else { "0" }
+    std.sys.Stdio.eprintln("sanguine[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy} undo=1 holes=${cut.filled} fill=${fill_setting}")
     true
 }

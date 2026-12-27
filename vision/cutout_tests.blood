@@ -1,0 +1,94 @@
+namespace sanguine
+
+priv fn hole_px(img: view image.Image, x: u64, y: u64) -> (u8, u8, u8, u8) {
+    let i = (y * img.w.to_u64() + x) * 4u64
+    (img.pixels[i], img.pixels[i + 1u64], img.pixels[i + 2u64], img.pixels[i + 3u64])
+}
+
+test "cutout hole filling keeps enclosed transparency and clears outer background" {
+    let px = Vec.zeroed_u8(25u64 * 4u64)
+    let i = 0u64
+    while i < 25u64 {
+        let o = i * 4u64
+        px[o] = 7u8
+        px[o + 1u64] = 8u8
+        px[o + 2u64] = 9u8
+        px[o + 3u64] = 0u8
+        i += 1u64
+    }
+    let y = 1u64
+    while y < 4u64 {
+        let x = 1u64
+        while x < 4u64 {
+            let o = (y * 5u64 + x) * 4u64
+            px[o] = 100u8
+            px[o + 1u64] = 110u8
+            px[o + 2u64] = 120u8
+            px[o + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    let c = (2u64 * 5u64 + 2u64) * 4u64
+    px[c] = 10u8
+    px[c + 1u64] = 20u8
+    px[c + 2u64] = 30u8
+    px[c + 3u64] = 0u8
+    let e = (4u64 * 5u64 + 0u64) * 4u64
+    px[e] = 1u8
+    px[e + 1u64] = 2u8
+    px[e + 2u64] = 3u8
+    px[e + 3u64] = 128u8
+    let out = image.Image { w: 5u32, h: 5u32, pixels: px }
+    let filled = fill_enclosed_holes(mut out)
+    assert filled == 1u32
+    assert hole_px(out, 2u64, 2u64) == (10u8, 20u8, 30u8, 255u8)
+    assert hole_px(out, 1u64, 1u64) == (100u8, 110u8, 120u8, 255u8)
+    assert hole_px(out, 0u64, 0u64) == (0u8, 0u8, 0u8, 0u8)
+    assert hole_px(out, 0u64, 4u64) == (1u8, 2u8, 3u8, 128u8)
+}
+
+test "cutout hole filling fills only regions disconnected from the border" {
+    let px = Vec.zeroed_u8(49u64 * 4u64)
+    let i = 0u64
+    while i < 49u64 {
+        let o = i * 4u64
+        px[o] = 7u8
+        px[o + 1u64] = 8u8
+        px[o + 2u64] = 9u8
+        px[o + 3u64] = 0u8
+        i += 1u64
+    }
+    let y = 1u64
+    while y < 6u64 {
+        let x = 1u64
+        while x < 6u64 {
+            let o = (y * 7u64 + x) * 4u64
+            px[o] = 100u8
+            px[o + 1u64] = 110u8
+            px[o + 2u64] = 120u8
+            px[o + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    let a = (2u64 * 7u64 + 2u64) * 4u64
+    px[a] = 10u8
+    px[a + 1u64] = 20u8
+    px[a + 2u64] = 30u8
+    px[a + 3u64] = 0u8
+    let b = (3u64 * 7u64 + 4u64) * 4u64
+    px[b] = 11u8
+    px[b + 1u64] = 21u8
+    px[b + 2u64] = 31u8
+    px[b + 3u64] = 0u8
+    let notch = (5u64 * 7u64 + 5u64) * 4u64
+    px[notch + 3u64] = 0u8
+    let out = image.Image { w: 7u32, h: 7u32, pixels: px }
+    let filled = fill_enclosed_holes(mut out)
+    assert filled == 2u32
+    assert hole_px(out, 2u64, 2u64) == (10u8, 20u8, 30u8, 255u8)
+    assert hole_px(out, 4u64, 3u64) == (11u8, 21u8, 31u8, 255u8)
+    assert hole_px(out, 5u64, 5u64) == (0u8, 0u8, 0u8, 0u8)
+    assert hole_px(out, 0u64, 0u64) == (0u8, 0u8, 0u8, 0u8)
+}

@@ -17,7 +17,7 @@
 - [x] **M1:** フルスクリーン取得 → GUI 表示 → PNG/JPEG/WebP 保存・コピー、CLI `capture`
 - [x] **M2:** 注釈モデル + 単一ラスタライザ（14 op + backdrop）、`annotate` CLI、GUI エディタ（15 ツール）
   （選択・移動・リサイズ、Undo/Redo、プロパティ、キャンバス回転/リサイズ/クロップ、Open/Save/Save As/Copy/Pin/OCR）
-- [x] **M3:** 設定ファイル（37 キー、flat TOML、`config` CLI、Preferences 4 タブ）、テンプレート保存、
+- [x] **M3:** 設定ファイル（38 キー、flat TOML、`config` CLI、Preferences 4 タブ）、テンプレート保存、
   Save As、Pin、メニューバー、URL スキーム、グローバルホットキー、アプリアイコン + `.app`
 - [x] **M4:** カーソルディスプレイ取得、範囲/ウィンドウ/スクロールキャプチャの実装、`--area` / `--delay` / `--repeat`、
  追加キャプチャ（Add Cap）、履歴（Prev/Next）、最終範囲の再取得。GUI + CLI の同一実行ファイル排他をワーカー分離で解消
@@ -36,7 +36,7 @@
 > - **ファイル / 出力:** Open（PNG/JPEG ほか対応形式）、Save / Save As、Copy、Pin（ドラッグ / リサイズ）、OCR/QR、形式切替、
 >   クリップボード読込（ボタン / `⌘⇧L` / ランチャーのショートカット / メニュー / URL / 設定画面から）、背景透明化（実写真・複数被写体・注釈付き・被写体なし）、ステッカー（ワンクリック透明化＋白枠、枠色/幅/影/HEX/枠外し、保存透過、設定記憶、JPEG→PNG 自動切替）、Undo/Redo（透明化・ステッカー・注釈、画像スナップショット）、
 >   透過プレビューの市松模様（Fit / 100% / 約400%・保存は透過のまま）。
-> - **設定 / 自動化:** Preferences 4 タブ、Apply & Save、Reload、設定 37 キー、URL 全ルート（`show` / `settings` / `load/clipboard` /
+> - **設定 / 自動化:** Preferences 4 タブ、Apply & Save、Reload、設定 38 キー、URL 全ルート（`show` / `settings` / `load/clipboard` /
 >   `grab/fullscreen` / `area` / `window` / `scrolling` / `delayed` / `repeat` / `append` / `ocr`）と `then=copy,save,edit,pin`、
 >   メニュー「撮影」・Dock メニュー・ステータスメニューの有効/無効検証、画面収録の権限確認メニュー。
 > - **自動検証:** `scripts/ui-smoke.sh` が全 15 ツールショートカット、クリップボード読込、設定画面からの撮影、ズーム、OCR、Pin をログ/PNG で検証。`blood lint` はプロジェクトの warning 0（advice は残る）。
@@ -109,6 +109,8 @@
   メニュー「撮影」→「背景を透明化」／Dock 右クリックメニューから実行。macOS Vision の前景インスタンスマスクを使って
   メインの被写体を検出し、背景を透明化して被写体の範囲へ自動切り抜き。ベース画像に適用し、注釈は切り抜き分だけ平行移動。
   背景（Backdrop）はオフになる。**`⌘Z` で透明化を Undo できる**（透明化前の画像・注釈・背景をスナップショットから復元、Redo も可）。**プレビューでは透過部分をグレー／白の市松模様（チェッカー柄）で表示**し、透過していることが分かるように。
+  **内部の穴補完:** Vision のマスクが背景と同系色の被写体内部（例: 紫の背景に紫の帽子）を背景と誤判定して穴を開けることがあるため、**被写体に囲まれた閉じた透過領域（alpha < 128）を自動で埋める**（既定 ON）。
+  設定 `general.fill_cutout_holes`（Preferences → 詳細「切り抜きの内部の穴を埋める」、既定 true）で OFF にすると従来どおり穴を残す。腕と体の間など本来の背景の隙間も埋まる場合があるため、その場合は OFF にする。
   保存・コピー・Pin・OCR はチェッカーを焼き込まず、実際の透過のまま扱う。**PNG / WebP は透過を保持**、JPEG は透過を保存できない（形式ピルで切替可）。
 - **ステッカー（切り抜き後の枠）:** 切り抜き後のインラインバー、または 2 行目の **「ステッカー」** ボタンから作成。
   - 透明化していない画像で「ステッカー」を押すと、**背景を透明化 → 白枠追加を 1 クリック**で実行（すでに透過済みの画像では枠だけ追加）。
@@ -196,7 +198,7 @@ Screen Recording 権限（TCC）。CLI の Screen Recording は実行元（タ�
 ### 設定ファイル
 
 すべての設定は **`~/.config/sanguine/config.toml`**（`SANGUINE_CONFIG` / `XDG_CONFIG_HOME` で上書き可）に集約。
-37 キー。CLI から読み書きできる:
+38 キー。CLI から読み書きできる:
 
 ```sh
 sanguine config path
@@ -226,7 +228,7 @@ GUI の Preferences（Settings ボタン / メニューバー / `sanguine://sett
 - **自動化:** CLI（`--json`、安定した終了コード、stdout/stderr 分離）、`sanguine://` URL スキーム（`grab/*`, `ocr`, `show`,
   `settings`, `load/clipboard`, `then=copy,save,edit,pin`）、グローバルホットキー（Carbon、設定可能）、メニューバー
   （アプリメニュー「撮影」・Dock 右クリックメニュー・ステータスメニュー。画像なし等では項目が無効化される）。
-- **設定:** 37 キーの flat TOML、CLI `config`、Preferences、テンプレート `{date}` `{time}` `{unix_ms}`。
+- **設定:** 38 キーの flat TOML、CLI `config`、Preferences、テンプレート `{date}` `{time}` `{unix_ms}`。
 
 詳細: [`docs/features.md`](docs/features.md) / [`docs/annotations.md`](docs/annotations.md) /
 [`docs/config-and-url.md`](docs/config-and-url.md) / [`docs/cli-and-agent.md`](docs/cli-and-agent.md)。
@@ -334,12 +336,12 @@ sanguine/
 ├── docs/
 │   ├── dev-workflow.md        # 開発ループ・ツール追加手順・プラットフォーム制約・ルール
 │   ├── annotations.md         # 注釈 ops JSON スキーマ
-│   ├── config-and-url.md      # 設定 37 キー・URL・ホットキー
+│   ├── config-and-url.md      # 設定 38 キー・URL・ホットキー
 │   ├── cli-and-agent.md       # CLI / エージェント契約
 │   ├── features.md            # 機能インベントリ（Shottr 比較・実装状況）
 │   ├── mutation-testing.md    # ミューテーションテスト
 │   ├── measurements/2026-12-27-spot.md
-│   └── ui/                    # launcher / editor / settings / tooltip / cutout / sticker / sticker-color / sticker-backdrop / color-panel
+│   └── ui/                    # launcher / editor / settings / settings-details / tooltip / cutout / sticker / sticker-color / sticker-backdrop / color-panel
 ├── .agents/skills/            # pstack スキル
 └── AGENTS.md
 ```
