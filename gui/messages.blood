@@ -82,4 +82,5 @@ pub enum GuiMsg {
     Reopen
     HideToLauncher
     RestoreRecent { index: u64 }
+    RestoreRecentLatest { offset: u8 }
 }

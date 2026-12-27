@@ -64,6 +64,18 @@ fn restore_recent(mut s: GuiState, index: u64) needs { ui.WindowHost, sanguine.S
 }
 
 
+fn restore_recent_latest(mut s: GuiState, offset: u8) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    if s.screen != 2u8 || s.history.len() == 0u64 {
+        return
+    }
+    let off = offset.to_u64()
+    if off >= s.history.len() {
+        return
+    }
+    restore_recent(mut s, s.history.len() - 1u64 - off)
+}
+
+
 fn recent_label(name: str, w: u32, h: u32, latest: bool) -> str {
     if latest {
         "最新  ·  ${name}  ·  ${w} × ${h} px"
@@ -101,7 +113,7 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         }
         v.text("launcher_hint1", "⌘⇧⌥3 全画面   ⌘⇧⌥4 範囲   ⌘⇧⌥5 ウインドウ   ⌘⇧⌥6 スクロール", muted_st)
         v.text("launcher_hint2", "⌘⇧L クリップボード   ⌘O 画像を開く   ⌘, 設定   ·   終了は ⌘Q", dim_st)
-        v.text("launcher_hint3", "ウィンドウを閉じるとランチャーに戻ります", dim_st)
+        v.text("launcher_hint3", "1〜5 で最近の撮影を開く  ·  ウィンドウを閉じるとランチャーに戻ります", dim_st)
         if s.status.len() > 0u64 {
             v.text("launcher_status", s.status, dim_st)
         }

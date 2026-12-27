@@ -31,12 +31,12 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
 - 性能系は `blood bench -k annotate --samples 5` / `blood bench -k scroll --samples 5`、計測保存は `./bench/run.sh <name>`。
 - コミット前は **`scripts/verify.sh`**（check + lint + rules + test + smoke + 全 bench、~7–14 秒）。`blood lint` はプロジェクトの warning 0（advice 27 件と pkg/ui・image 側の advice は残る）。
 - **ツールチェーン:** `package.blood` の `toolchain: "0.0.23"` で **Blood 0.0.23** に固定（2026-12-27 移行）。プロジェクト内では `blood` が自動で 0.0.23 を使う。`package.lock` の `.Blood` 依存（`ui` / `image` / `abi` / `ui.*`）も 0.0.23 の commit に更新済み。更新は `blood pkg update`、切替は `blood toolchain use 0.0.23`（既定 toolchain は 0.0.22 のままでよい）。0.0.23 では `.blood` キャッシュが使われず、`warning: ignoring ".blood" for the workspace store` が出るが無害。
-- Undo/Redo は `gui/core.blood` の `UndoEntry`（Ops / Sticker / Image）を `gui/history.blood` で処理する。透明化の Image スナップショットは最大 8 件、全体は 64 件。ステッカーは `gui/sticker.blood` の各操作で `record_sticker_undo` を呼ぶ。
+- Undo/Redo は `gui/core.blood` の `UndoEntry`（Ops / Sticker / Image）を `gui/history.blood` で処理する。透明化・切り抜き・回転・リサイズは Image スナップショット（最大 8 件、全体は 64 件）。切り抜き/回転/リサイズは変換前に `image_undo_entry` を取り、`after_canvas_change` の後に `push_undo_entry` する。ステッカーは `gui/sticker.blood` の各操作で `record_sticker_undo` を呼ぶ。
 - テストの実効性は **`scripts/mutation.sh`**（mizchi/mutator + `scripts/mutator_blood.py`、既定 core/viewport + core/scroll、~4–5 分・Missed が残ると exit 2）で確認する。
   結果・等価ミュータントの分類・限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。`scripts/verify.sh` には含めない。
 - 通常の GUI イテレーションは `blood build --release -o /tmp/sanguine-bin` + `scripts/ui-smoke.sh`。**アプリバンドルは必要なときだけ:**
   `scripts/build-app.sh`（または `scripts/install-app.sh`）は Info.plist / アイコン / URL / バンドル版 TCC を確認するときだけ（`.app` キャプチャは Screen Recording 許可が必要）。
-- **常駐起動 / ランチャー:** GUI は起動時にウィンドウを表示しない（`resident hidden=1`）。Dock クリック / `open -a` / `sanguine://show` は action 210（`.Reopen`）→ 720×560 のランチャー（最近の撮影 + ショートカット）を表示。赤ボタン / `⌘W` は `SgWindowDelegate` が横取りして action 211（`.HideToLauncher`）→ 履歴同期してランチャーへ隠す（終了は `⌘Q` / アプリメニュー）。起動時ランチャーは `general.show_splash`（既定 false）。ランチャーの最近の撮影は現在セッションの `s.history` 最新 5 件のみ（再起動をまたぐ永続化は未対応）。`ui-smoke` は起動後にグローバルホットキー `⌘⇧⌥3` を送って起こす。ウィンドウショートカット（`⌘O` / `⌘⇧L` / `⌘R` 等）はウィンドウ表示中のみ。
+- **常駐起動 / ランチャー:** GUI は起動時にウィンドウを表示しない（`resident hidden=1`）。Dock クリック / `open -a` / `sanguine://show` は action 210（`.Reopen`）→ 720×560 のランチャー（最近の撮影 + ショートカット）を表示。赤ボタン / `⌘W` は `SgWindowDelegate` が横取りして action 211（`.HideToLauncher`）→ 履歴同期してランチャーへ隠す（終了は `⌘Q` / アプリメニュー）。起動時ランチャーは `general.show_splash`（既定 false）。ランチャーの最近の撮影は現在セッションの `s.history` 最新 5 件のみ（再起動をまたぐ永続化は未対応）。`ui-smoke` は起動後にグローバルホットキー `⌘⇧⌥3` を送って起こす。ランチャーでは `1`〜`5` キーで最近の撮影を復元（`RestoreRecentLatest`）。ウィンドウショートカット（`⌘O` / `⌘⇧L` / `⌘R` 等）はウィンドウ表示中のみ。
 - `.blood/` のインクリメンタルキャッシュは消さない。`blood build --release` は warm 0.5–1.0 秒。
   `--dev` は release より速くならず、`--engine vm` も速くない。実画面スクリーンショットは読まず、
   `sanguine[gui]: capture_fullscreen ok=1 ... / save ok=1 ... / copy ok=1 ...` のログと一時ファイルで確認する

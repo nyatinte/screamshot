@@ -217,11 +217,13 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
         s.status = "切り抜きを無視しました: 選択範囲が画像の外です。"
         return
     }
+    let undo_entry = image_undo_entry(s)
     let cropped = sanguine.crop_image(s.base, ix.to_u32(), iy.to_u32(), iw.to_u32(), ih.to_u32())
     let ops2 = sanguine.translate_ops(s.ops.clone(), -ix.to_f64(), -iy.to_f64())
     s.base = cropped
     s.ops = ops2
     after_canvas_change(mut s)
+    push_undo_entry(mut s, undo_entry)
     s.tool = .Select
     s.status = "${iw}x${ih} px に切り抜きました。ツール: 選択。"
 }
@@ -229,6 +231,7 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
 
 fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
     if !s.has_base { return }
+    let undo_entry = image_undo_entry(s)
     if clockwise {
         let old_h = s.base.h.to_f64()
         let img = sanguine.rotate_image_cw(s.base)
@@ -243,6 +246,7 @@ fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, sangui
         s.ops = ops2
     }
     after_canvas_change(mut s)
+    push_undo_entry(mut s, undo_entry)
     s.status = if clockwise { "右に 90° 回転しました。" } else { "左に 90° 回転しました。" }
 }
 
@@ -267,10 +271,12 @@ fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.S
             return
         },
     }
+    let undo_entry = image_undo_entry(s)
     let ops2 = sanguine.scale_ops(s.ops.clone(), nw / ow, nh / oh)
     s.base = resized
     s.ops = ops2
     after_canvas_change(mut s)
+    push_undo_entry(mut s, undo_entry)
     s.status = "${nw.to_u32()}x${nh.to_u32()} px にリサイズしました。"
 }
 
