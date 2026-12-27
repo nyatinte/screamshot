@@ -15,4 +15,5 @@ Package {
             frameworks: ["Foundation", "AppKit", "ScreenCaptureKit", "CoreGraphics", "CoreText", "Carbon", "Vision", "ImageIO", "CoreVideo", "UniformTypeIdentifiers"]
         }
     }
+    toolchain: "0.0.23"
 }

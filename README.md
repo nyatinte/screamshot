@@ -177,9 +177,9 @@ ad-hoc 署名なので、**再ビルド / 再インストールのたびに画�
 
 開発ループの実測とコツは [`docs/dev-workflow.md`](docs/dev-workflow.md) を参照。編集時は `blood check <file>`、
 CLI は `blood build --release -o /tmp/sanguine-bin` の後に `scripts/smoke.sh`（~0.3 秒）、GUI は同じ binary で `scripts/ui-smoke.sh`、
-コミット前に `scripts/verify.sh`（~7–13 秒）。`Makefile` は使わず、`blood` の標準コマンドと `scripts/` に集約している。
+コミット前に `scripts/verify.sh`（check + lint + rules + test + smoke + bench、~7–14 秒）。`Makefile` は使わず、`blood` の標準コマンドと `scripts/` に集約している。
 
-必要なもの: **macOS 15.2+ arm64**（検証は macOS 27.0.1 / Apple M5）、Xcode Command Line Tools、Blood 0.0.22、
+必要なもの: **macOS 15.2+ arm64**（検証は macOS 27.0.1 / Apple M5）、Xcode Command Line Tools、Blood 0.0.23（`package.blood` の `toolchain: "0.0.23"` で固定）、
 Screen Recording 権限（TCC）。CLI の Screen Recording は実行元（ターミナル等）に、`.app` はバンドルに許可が必要。
 `blood` が見つからない場合は `export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"`。
 `scripts/make-icon.sh`（`scripts/make-icon.swift` + `sips` + `iconutil`）で `assets/icon-1024.png` と `assets/AppIcon.icns` を再生成できる（生成物はコミット）。
