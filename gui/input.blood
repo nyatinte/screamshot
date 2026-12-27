@@ -158,6 +158,35 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sangui
 }
 
 
+fn open_color_picker(mut s: GuiState, target: u8) needs { sanguine.SanguineOs, std.sys.Stdio } {
+    let initial = if target == 1u8 { s.sticker_color.clone() } else { current_color_hex(s) }
+    let bytes = std.bytes.of_str(initial)
+    let rc = sanguine.SanguineOs.open_color_panel(bytes)
+    s.color_pick_target = target
+    s.status = if target == 1u8 { "カラーパネルで枠色を選択してください。" } else { "カラーパネルで色を選択してください。" }
+    std.sys.Stdio.eprintln("sanguine[gui]: color_panel open=1 target=${target} rc=${rc}")
+}
+
+
+fn apply_picked_color(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    let picked = sanguine.SanguineOs.take_picked_color()
+    if picked == 0u64 { return }
+    let rgba = (picked.to_u32() & 0xffffff00u32) | 0xffu32
+    let hex = sanguine.format_color(rgba, false)
+    if s.color_pick_target == 1u8 {
+        if !s.sticker_active {
+            s.status = "カラーパネルの色はステッカーが有効なときに適用できます。"
+            return
+        }
+        set_sticker_color(mut s, hex)
+        std.sys.Stdio.eprintln("sanguine[gui]: color_panel pick ok=1 target=sticker color=${hex}")
+        return
+    }
+    set_annotation_color(mut s, hex)
+    std.sys.Stdio.eprintln("sanguine[gui]: color_panel pick ok=1 target=annotation color=${hex}")
+}
+
+
 fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
     match selected_index(s) {
         .Some(idx) => {
@@ -373,4 +402,5 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Hotkey { id: 200u32 }, ui.Mods {}, .Url)
     v.key(ui.KeyIn.Hotkey { id: 210u32 }, ui.Mods {}, .Reopen)
     v.key(ui.KeyIn.Hotkey { id: 211u32 }, ui.Mods {}, .HideToLauncher)
+    v.key(ui.KeyIn.Hotkey { id: 220u32 }, ui.Mods {}, .ColorPicked)
 }

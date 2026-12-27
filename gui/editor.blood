@@ -89,6 +89,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                     idx += 1u64
                 }
             }
+            pill_btn(mut v, "color_panel", "カラー…", false, .PickColor { target: 0u8 })
             vsep(mut v, "sep_color", border)
             pill_btn(mut v, "wminus", "線-", false, .WidthDown)
             pill_btn(mut v, "wplus", "線+", false, .WidthUp)

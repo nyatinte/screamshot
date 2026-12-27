@@ -27,6 +27,8 @@ pub enum GuiMsg {
     StickerShadowToggle
     SetStickerColor { color: str }
     SetStickerHex { value: str }
+    PickColor { target: u8 }
+    ColorPicked
     Undo
     Redo
     Delete

@@ -168,6 +168,7 @@ fn sticker_bar(s: GuiState, mut v: ui.View<GuiMsg>) {
                 }
             }
             v.field("sticker_hex", "", s.sticker_hex_draft.clone(), ui.FieldSpec { w: .Fixed { pt: 84.0 }, h: .Fixed { pt: 24.0 }, style: field_st }, |move value| GuiMsg.SetStickerHex { value: move value })
+            pill_btn(mut v, "sticker_color_panel", "カラー…", false, .PickColor { target: 1u8 })
             vsep(mut v, "sticker_sep1", th.border)
             v.text("sticker_width_label", "枠幅", label_st)
             pill_btn(mut v, "sticker_wminus", "−", false, .StickerWidthDown)

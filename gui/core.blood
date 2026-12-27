@@ -71,6 +71,7 @@ pub struct GuiState {
     pub sticker_hex_draft: str = "#ffffff"
     pub sticker_width: u32 = 12u32
     pub sticker_shadow: bool = false
+    pub color_pick_target: u8 = 0u8
 }
 
 

@@ -38,6 +38,9 @@ static NSMenu *g_dock_menu = nil;
 static id g_app_delegate = nil;
 static id g_window_delegate = nil;
 static BOOL g_quitting = NO;
+static NSColorPanel *g_color_panel = nil;
+static id g_color_panel_target = nil;
+static uint32_t g_picked_color = 0u;
 
 static void sg_install_window_delegate(void);
 
@@ -1027,5 +1030,88 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
         [win orderOut:nil];
         [win close];
         return rc;
+    }
+}
+
+
+static int sg_hex_nibble(uint8_t c) {
+    if (c >= '0' && c <= '9') return (int)(c - '0');
+    if (c >= 'a' && c <= 'f') return (int)(c - 'a') + 10;
+    if (c >= 'A' && c <= 'F') return (int)(c - 'A') + 10;
+    return -1;
+}
+
+static uint32_t sg_panel_hex(const uint8_t *hex, size_t len) {
+    size_t start = 0;
+    if (len > 0 && hex[0] == '#') start = 1;
+    if (len - start != 6 && len - start != 8) return 0xff3b30ffu;
+    uint32_t out = 0u;
+    for (size_t i = 0; i < 6; i += 2) {
+        int hi = sg_hex_nibble(hex[start + i]);
+        int lo = sg_hex_nibble(hex[start + i + 1]);
+        if (hi < 0 || lo < 0) return 0xff3b30ffu;
+        out = (out << 8) | (uint32_t)((hi << 4) | lo);
+    }
+    return (out << 8) | 0xffu;
+}
+
+static uint32_t sg_panel_byte(CGFloat v) {
+    CGFloat scaled = v * 255.0 + 0.5;
+    if (scaled < 0.0) return 0u;
+    if (scaled > 255.0) return 255u;
+    return (uint32_t)scaled;
+}
+
+@interface SgColorPanelTarget : NSObject
+- (void)colorChanged:(id)sender;
+@end
+@implementation SgColorPanelTarget
+- (void)colorChanged:(id)sender {
+    @autoreleasepool {
+        NSColor *raw = [sender color];
+        if (raw == nil) return;
+        NSColor *c = [raw colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+        if (c == nil) return;
+        CGFloat r = 0.0, g = 0.0, b = 0.0, a = 1.0;
+        [c getRed:&r green:&g blue:&b alpha:&a];
+        uint32_t rr = sg_panel_byte(r);
+        uint32_t gg = sg_panel_byte(g);
+        uint32_t bb = sg_panel_byte(b);
+        g_picked_color = (rr << 24u) | (gg << 16u) | (bb << 8u) | 0xffu;
+        sg_post_action(220);
+    }
+}
+@end
+
+int32_t sg_color_panel_open(const uint8_t *hex, size_t hex_len) {
+    @autoreleasepool {
+        uint32_t rgba = sg_panel_hex(hex, hex_len);
+        CGFloat r = (CGFloat)((rgba >> 24u) & 0xffu) / 255.0;
+        CGFloat g = (CGFloat)((rgba >> 16u) & 0xffu) / 255.0;
+        CGFloat b = (CGFloat)((rgba >> 8u) & 0xffu) / 255.0;
+        if (g_color_panel == nil) {
+            g_color_panel = [NSColorPanel sharedColorPanel];
+            if (g_color_panel == nil) return 1;
+            g_color_panel_target = [[SgColorPanelTarget alloc] init];
+            [g_color_panel setShowsAlpha:NO];
+            [g_color_panel setContinuous:NO];
+        }
+        g_picked_color = 0u;
+        [g_color_panel setTarget:nil];
+        [g_color_panel setAction:NULL];
+        [g_color_panel setColor:[NSColor colorWithSRGBRed:r green:g blue:b alpha:1.0]];
+        [g_color_panel setTarget:g_color_panel_target];
+        [g_color_panel setAction:@selector(colorChanged:)];
+        [NSApp activateIgnoringOtherApps:YES];
+        [g_color_panel makeKeyAndOrderFront:nil];
+        return 0;
+    }
+}
+
+uint64_t sg_take_picked_color(void) {
+    @autoreleasepool {
+        uint64_t out = (uint64_t)g_picked_color;
+        g_picked_color = 0u;
+        return out;
     }
 }

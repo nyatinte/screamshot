@@ -106,6 +106,8 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .StickerShadowToggle => sticker_toggle_shadow(mut s),
         .SetStickerColor { color } => set_sticker_color(mut s, color),
         .SetStickerHex { value } => set_sticker_color(mut s, value),
+        .PickColor { target } => open_color_picker(mut s, target),
+        .ColorPicked => apply_picked_color(mut s),
         .CycleFormat => cycle_save_format(mut s),
         .LoadClipboard => open_editor_for_clipboard(mut s),
         .Noop => (),

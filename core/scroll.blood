@@ -859,7 +859,7 @@ test "scroll stitch: tolerant overlap counts matching rows rather than mismatche
             anchor = y
         }
     }
-    let noisy = test_noisy_rows(base.pixels.clone(), row_bytes, anchor.to_u64(), anchor.to_u64() + 1u64, 3u8)
+    let noisy = test_noisy_rows(base.pixels, row_bytes, anchor.to_u64(), anchor.to_u64() + 1u64, 3u8)
     let frame = ScrollFrame { w, h: 8u32, pixels: noisy }
     let out = expect_frame(stitch_vertical([base, frame], ScrollOptions { max_height: 100u32, min_overlap: 4u32 }))
     assert out.h == 8u32
