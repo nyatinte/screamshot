@@ -23,17 +23,17 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
 
 詳細と実測: [`docs/dev-workflow.md`](docs/dev-workflow.md)。要点:
 
-- 編集中は **変更ファイルだけ** チェック: `make check F=<file>` または `blood check <file>`（70ms 前後）。
-- テストは全体が 2–3 秒（キャッシュ済み）。出力を絞るなら `make test-one K=<pattern>`、失敗再実行は `make test-failed`。
-- CLI/設定/注釈を触ったら **`make smoke`**（TCC 不要・~0.3–0.4 秒。annotate 10 ops + overlay + canvas + エラー経路 + config）。GUI のキャプチャ/保存/コピー/ズーム/OCR/Pin を触ったら
-  **`make ui-smoke`**（TCC + Accessibility、~12–15 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証。全 15 ツール・設定画面からの撮影も含む。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
+- 編集中は **変更ファイルだけ** チェック: `blood check <file>`（全体は `blood check`、70ms 前後）。
+- テストは全体が 2–3 秒（キャッシュ済み）。出力を絞るなら `blood test -k <pattern>`、失敗再実行は `blood test --failed`。
+- CLI/設定/注釈を触ったら **`blood build --release -o /tmp/sanguine-bin` の後に `scripts/smoke.sh`**（TCC 不要・~0.3–0.4 秒。annotate 10 ops + overlay + canvas + エラー経路 + config）。GUI のキャプチャ/保存/コピー/ズーム/OCR/Pin を触ったら
+  **同じ binary で `scripts/ui-smoke.sh`**（TCC + Accessibility、~12–15 秒、隔離 HOME/SANGUINE_CONFIG、ログ+ファイル検証。全 15 ツール・設定画面からの撮影も含む。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
   画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
-- 性能系は `make bench-one K=annotate` / `K=scroll`、計測保存は `make bench-save NAME=<name>`。
-- コミット前は **`make verify`**（check + rules + test + smoke + 全 bench、~7–13 秒）。
-- テストの実効性は **`make mutation`**（mizchi/mutator + `scripts/mutator_blood.py`、既定 core/viewport + core/scroll、~4–5 分・Missed が残ると exit 2）で確認する。
-  結果・等価ミュータントの分類・限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。`make verify` には含めない。
-- 通常の GUI イテレーションは `make build`（`/tmp/sanguine-bin`）+ `make ui-smoke`。**`make app` は
-  Info.plist / アイコン / URL / バンドル版 TCC を確認するときだけ**（`.app` キャプチャは Screen Recording 許可が必要）。
+- 性能系は `blood bench -k annotate --samples 5` / `blood bench -k scroll --samples 5`、計測保存は `./bench/run.sh <name>`。
+- コミット前は **`scripts/verify.sh`**（check + rules + test + smoke + 全 bench、~7–13 秒）。
+- テストの実効性は **`scripts/mutation.sh`**（mizchi/mutator + `scripts/mutator_blood.py`、既定 core/viewport + core/scroll、~4–5 分・Missed が残ると exit 2）で確認する。
+  結果・等価ミュータントの分類・限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。`scripts/verify.sh` には含めない。
+- 通常の GUI イテレーションは `blood build --release -o /tmp/sanguine-bin` + `scripts/ui-smoke.sh`。**アプリバンドルは必要なときだけ:**
+  `scripts/build-app.sh`（または `scripts/install-app.sh`）は Info.plist / アイコン / URL / バンドル版 TCC を確認するときだけ（`.app` キャプチャは Screen Recording 許可が必要）。
 - `.blood/` のインクリメンタルキャッシュは消さない。`blood build --release` は warm 0.5–1.0 秒。
   `--dev` は release より速くならず、`--engine vm` も速くない。実画面スクリーンショットは読まず、
   `sanguine[gui]: capture_fullscreen ok=1 ... / save ok=1 ... / copy ok=1 ...` のログと一時ファイルで確認する
@@ -45,21 +45,21 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
 - pstack スキルを `.agents/skills/` に導入済み（`no-comments` / `correct` / `tdd` / `how` / `why` / `principle-*`）。
   該当作業では該当する `.agents/skills/<name>/SKILL.md` を読む。`no-comments` はコメントを削るのではなく、
   制約を型・テスト・レジストリ・lint・ルールへ移す（`correct` / `principle-encode-lessons-in-structure`）。
-- **コメント規約（`make rules` で強制）:**
+- **コメント規約（`python3 scripts/check_rules.py` で強制）:**
   - コードコメントは **公開 API の doc コメント（`///`）のみ**。Blood は `pub` の item / field / variant に付く `///` だけ、
-    Objective-C は `///` のみ。Shell / Python はコメントなし（shebang と Python docstring は可）、Swift / Makefile もコメントなし。
+    Objective-C は `///` のみ。Shell / Python はコメントなし（shebang と Python docstring は可）、Swift もコメントなし。
   - ナレーション・バナー（`// ----`）・TODO/FIXME/IMPORTANT・`do not remove`・「とりあえず」は禁止。
     テスト内の説明コメントも禁止（テスト名と assert で表す）。
   - プラットフォーム / 依存ライブラリの非自明な制約はコメントではなく `docs/dev-workflow.md` の
-    「プラットフォーム制約」節や `docs/measurements/` に書く。再発する間違いは `make rules` の検査・テスト・
+    「プラットフォーム制約」節や `docs/measurements/` に書く。再発する間違いは `python3 scripts/check_rules.py` の検査・テスト・
     `tools/registry_tests.blood` のような不変条件テストへ移す。
-  - アイコンは `assets/AppIcon.icns` + `CFBundleIconFile=AppIcon` + `build-app.sh` の同梱を `make rules` が検査する。
-  - **UI カラー:** `ui.Color.from_rgb` は `gui/theme.blood` のみ。それ以外は `dark_palette()` の Palette トークンを使う（`make rules` が検査）。
+  - アイコンは `assets/AppIcon.icns` + `CFBundleIconFile=AppIcon` + `build-app.sh` の同梱を `python3 scripts/check_rules.py` が検査する。
+  - **UI カラー:** `ui.Color.from_rgb` は `gui/theme.blood` のみ。それ以外は `dark_palette()` の Palette トークンを使う（`python3 scripts/check_rules.py` が検査）。
     hex (blood branch) の `theme.blood` / `color-lint` と同様に、色を UI 各所へ直書きしない。
   - **無効状態:** 実行できないアクション（画像なしの Save/Copy/Pin/OCR/背景透明化、Undo/Redo 不可、未選択の Delete）は
     アイコンを減光し、クリックは `GuiMsg.Noop` にする（hex Shot Editor の enabled 相当）。
-  - **モジュール分割:** 非テストの `.blood` は 800 行前後を分割の目安とし、**1500 行を超えたら `make rules` が警告**（失敗にはしない）。
+  - **モジュール分割:** 非テストの `.blood` は 800 行前後を分割の目安とし、**1500 行を超えたら `python3 scripts/check_rules.py` が警告**（失敗にはしない）。
     ルート直下の `.blood` は `main.blood` と `package.blood` のみ。CLI は `cli/`、実行基盤・スクロールは `core/`、注釈モデルは `annotate/`、
     Vision は `vision/`、URL は `url/`、GUI は `gui/`、設定は `settings/`、ラスタは `raster/`、ツールは `tools/` に機能別ファイルで置く。
     `gui/app.blood` は起動・`draw`・`run` のみ。一覧は `docs/dev-workflow.md`「モジュール分割（cli / core / annotate / vision / url / gui / raster / settings）」。
-- **完了条件:** `make rules` と `make verify`（check + rules + test + smoke + bench）を通す。`make verify-fast` は bench 抜き。
+- **完了条件:** `python3 scripts/check_rules.py` と `scripts/verify.sh`（check + rules + test + smoke + bench）を通す。`scripts/verify.sh --fast` は bench 抜き。

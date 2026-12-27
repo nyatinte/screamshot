@@ -348,7 +348,7 @@ def main() -> int:
         out.update(
             name="blood",
             extension=".blood",
-            globalPaths=["Makefile", "scripts/", "package.blood", "package.lock"],
+            globalPaths=["scripts/", "package.blood", "package.lock"],
         )
     elif op == "fingerprint":
         h = hashlib.sha256()

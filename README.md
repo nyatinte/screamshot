@@ -39,7 +39,7 @@
 > - **設定 / 自動化:** Preferences 4 タブ、Apply & Save、Reload、設定 36 キー、URL 全ルート（`show` / `settings` / `load/clipboard` /
 >   `grab/fullscreen` / `area` / `window` / `scrolling` / `delayed` / `repeat` / `append` / `ocr`）と `then=copy,save,edit,pin`、
 >   メニュー「撮影」・Dock メニュー・ステータスメニューの有効/無効検証、画面収録の権限確認メニュー。
-> - **自動検証:** `make ui-smoke` が全 15 ツールショートカット、クリップボード読込、設定画面からの撮影、ズーム、OCR、Pin をログ/PNG で検証。
+> - **自動検証:** `scripts/ui-smoke.sh` が全 15 ツールショートカット、クリップボード読込、設定画面からの撮影、ズーム、OCR、Pin をログ/PNG で検証。
 > 残る外部環境依存は **`open` で起動した `.app` の Screen Recording 許可**のみ（この Mac では未許可。権限確認メニューからシステム設定を開ける。
 > 許可して再起動すれば有効。ターミナルから直接起動した `.app` は起動元の TCC を継承して動作）。
 > 後から追加した改善: セマンティックテーマ `gui/theme.blood` と色リント、無効アクションの減光、全操作の構造化ログ、
@@ -65,11 +65,11 @@
 - **ツールの分割:** ツールは `tools/` に 1 ツール 1 ファイルで定義し、`tools/spec.blood` のレジストリ（`all_tools` / `tool_spec` / ショートカット / 既定注釈 / 色スロット）を介して
   ツールバー・ツールチップ・入力処理が参照する。ツールバーは `all_tools()` を回して生成するため、ボタン一覧の手編集は不要
   （追加手順は [`docs/dev-workflow.md`](docs/dev-workflow.md)）。
-- **[hex (blood branch)](https://github.com/anomalyco/hex/tree/blood) の Shot Editor を参考:** `theme.blood` に UI 色を Palette として集約し、`make rules` が
+- **[hex (blood branch)](https://github.com/anomalyco/hex/tree/blood) の Shot Editor を参考:** `theme.blood` に UI 色を Palette として集約し、`python3 scripts/check_rules.py` が
   `gui/theme.blood` 以外の `ui.Color.from_rgb` を拒否する（hex の `theme.blood` / `color-lint` 相当）。
   ツールバーの Undo/Redo・選択なしの Delete・画像なしの Save/Copy/Pin/OCR/背景透明化は hex と同じく**無効状態を減光**し、クリックしても何もしない。
 - **アイコン:** Blood 言語のブランド（`#dc1f3a` の血滴・`#0e0e0e` の黒）に Sanguine の白い `S` を重ねたアイコン。
-  `make icon` で 16–512@2x の 10 サイズ入り `AppIcon.icns` を再生成できる。
+  `scripts/make-icon.sh` で 16–512@2x の 10 サイズ入り `AppIcon.icns` を再生成できる。
 - **トップバー:** 角丸ドックに SF Symbols のツール 15 個（選択 / パン / 矩形 / 楕円 / 直線 / 矢印 / テキスト / ハイライト / フリーハンド / スポットライト / ぼかし / モザイク / 定規 / スポイト / 切り抜き）とファイル操作 12 個
   （Open / **クリップボードから読み込む** / Save / Save As / Copy / Pin / OCR / 背景を透明化 / Undo / Redo / Delete / Settings）を集約。右端に**色・画像サイズ・ズーム**のメタピル（例: `#ff3b30 · 3420 × 2214 · 27%`）。
 - **コンパクトなストリップ:** `STYLE` / `BACKDROP` と `CANVAS` / `TRANSFORM` / `ZOOM` / `LAYER` を小さなピルで整理。
@@ -114,35 +114,35 @@
 ```sh
 cd ~/Developer/sanguine
 export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"
-make help                        # 開発ループの高速ターゲット一覧
 
-make verify                      # check + test + smoke + 全 bench（~7 秒）
+scripts/verify.sh                # check + rules + test + smoke + 全 bench（~7–13 秒）
 blood bench --samples 5          # 13 benchmarks（image + annotate + scroll）
 
-make build                       # /tmp/sanguine-bin（warm ~0.5–1 秒）
-./sanguine-bin --help
-./sanguine-bin capture --fullscreen --out /tmp/shot.png --json
-./sanguine-bin capture --area 100,100,800,600 --out /tmp/area.png --json
-./sanguine-bin capture --repeat --out /tmp/area-again.png --json
-./sanguine-bin annotate --in /tmp/shot.png --ops ops.json --out /tmp/annotated.png --json
-./sanguine-bin ocr /tmp/shot.png --json
-./sanguine-bin config path
-./sanguine-bin config set save.format jpeg
-./sanguine-bin                    # GUI を起動（または blood run）
+blood build --release -o /tmp/sanguine-bin   # warm ~0.5–1 秒
+/tmp/sanguine-bin --help
+/tmp/sanguine-bin capture --fullscreen --out /tmp/shot.png --json
+/tmp/sanguine-bin capture --area 100,100,800,600 --out /tmp/area.png --json
+/tmp/sanguine-bin capture --repeat --out /tmp/area-again.png --json
+/tmp/sanguine-bin annotate --in /tmp/shot.png --ops ops.json --out /tmp/annotated.png --json
+/tmp/sanguine-bin ocr /tmp/shot.png --json
+/tmp/sanguine-bin config path
+/tmp/sanguine-bin config set save.format jpeg
+/tmp/sanguine-bin                    # GUI を起動（または blood run）
 
 # GUI の自動スモーク（キャプチャ→保存→コピー→ズーム→15 ツール→設定画面撮影→OCR→Pin。TCC/Accessibility 必要、~12–15 秒）
-make ui-smoke
+scripts/ui-smoke.sh
 
 # アプリバンドル（アイコン + URL スキーム付き）
-make app                          # -> dist/Sanguine.app
-make install                      # -> /Applications/Sanguine.app（INSTALL_DIR=... で変更可）
+scripts/build-app.sh             # -> dist/Sanguine.app
+scripts/install-app.sh           # -> /Applications/Sanguine.app（引数でインストール先を変更可）
 open /Applications/Sanguine.app
 open 'sanguine://settings'
+
 ```
 
 ### アプリとして使う（画面収録の許可）
 
-`make app` / `make install` で通常の `.app` としてビルド・インストールでき、`open` で起動できる（起動・ウィンドウ表示・
+`scripts/build-app.sh` / `scripts/install-app.sh` で通常の `.app` としてビルド・インストールでき、`open` で起動できる（起動・ウィンドウ表示・
 日本語システムメニュー・保存パネルまで確認済み）。**撮影だけは初回に画面収録の許可が必要**:
 
 1. `open /Applications/Sanguine.app` で起動する
@@ -154,13 +154,14 @@ open 'sanguine://settings'
 開発中に `dist/Sanguine.app/Contents/MacOS/sanguine` をターミナルから直接起動する場合は、ターミナル側の画面収録権限で動作する。
 ad-hoc 署名なので、再ビルド後に画面収録の再許可を求められる場合がある。
 
-開発ループの実測とコツは [`docs/dev-workflow.md`](docs/dev-workflow.md) を参照。編集時は `make check F=<file>`、
-CLI は `make smoke`（~0.3 秒）、GUI は `make ui-smoke`、コミット前に `make verify`（~7–13 秒）。
+開発ループの実測とコツは [`docs/dev-workflow.md`](docs/dev-workflow.md) を参照。編集時は `blood check <file>`、
+CLI は `blood build --release -o /tmp/sanguine-bin` の後に `scripts/smoke.sh`（~0.3 秒）、GUI は同じ binary で `scripts/ui-smoke.sh`、
+コミット前に `scripts/verify.sh`（~7–13 秒）。`Makefile` は使わず、`blood` の標準コマンドと `scripts/` に集約している。
 
 必要なもの: **macOS 15.2+ arm64**（検証は macOS 27.0.1 / Apple M5）、Xcode Command Line Tools、Blood 0.0.22、
 Screen Recording 権限（TCC）。CLI の Screen Recording は実行元（ターミナル等）に、`.app` はバンドルに許可が必要。
 `blood` が見つからない場合は `export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"`。
-`make icon`（`scripts/make-icon.swift` + `sips` + `iconutil`）で `assets/icon-1024.png` と `assets/AppIcon.icns` を再生成できる（生成物はコミット）。
+`scripts/make-icon.sh`（`scripts/make-icon.swift` + `sips` + `iconutil`）で `assets/icon-1024.png` と `assets/AppIcon.icns` を再生成できる（生成物はコミット）。
   アイコンは Blood のブランド（クリムゾン `#dc1f3a` の血滴 + 白い S、`#0e0e0e` の黒）に寄せている。
 
 ### 設定ファイル
@@ -210,7 +211,7 @@ GUI の Preferences（Settings ボタン / メニューバー / `sanguine://sett
   実測 **hotkey→capture ログ 0.21–0.37 秒（中央値 0.26 秒）** に短縮（M1 は 56.8 ms）。詳細は
   [`docs/measurements/2026-12-27-spot.md`](docs/measurements/2026-12-27-spot.md)（最適化後のスポット計測）。
 - **ミューテーションテスト:** [mizchi/mutator](https://github.com/mizchi/mutator) の外部ランナーとして Blood 用アダプタ
-  [`scripts/mutator_blood.py`](scripts/mutator_blood.py) を実装。`make mutation` で `core/viewport.blood` / `core/scroll.blood` を対象に実行できる。
+  [`scripts/mutator_blood.py`](scripts/mutator_blood.py) を実装。`scripts/mutation.sh` で `core/viewport.blood` / `core/scroll.blood` を対象に実行できる。
   2026-12-27 の結果は **72 候補 / 41 kill / 31 等価（非等価の生存 0）**。追加テスト 8 本で 19 個を新たに kill した。
   詳細と限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。
 - **Shottr との比較:** 直接の head-to-head は未計測。2026-12-27 のスポット計測では、
@@ -286,14 +287,16 @@ sanguine/
 ├── assets/                    # icon-1024.png / AppIcon.icns（Blood 血滴 + S）
 ├── packaging/Info.plist       # bundle id / URL scheme / icon / version
 ├── scripts/
+│   ├── verify.sh              # check + rules + test + smoke + bench（--fast で bench 省略）
 │   ├── build-app.sh           # dist/Sanguine.app を生成
+│   ├── install-app.sh         # .app をビルドして /Applications 等へインストール
 │   ├── check_rules.py         # コメント規約・色リント・行数警告・アイコン/plist ルール
-│   ├── make-icon.sh/.swift    # アイコン生成（make icon）
+│   ├── make-icon.sh/.swift    # アイコン生成
 │   ├── smoke.sh               # ヘッドレス CLI スモーク（TCC 不要）
 │   ├── ui-smoke.sh            # GUI スモーク（キャプチャ→保存→コピー→ツール→設定→OCR→Pin）
+│   ├── mutation.sh            # ミューテーション実行 / 候補一覧 / セットアップ
 │   ├── mutator_blood.py       # mizchi/mutator 用 Blood アダプタ
 │   └── ui_probe.swift         # ui-smoke 用 CGEvent/AX ドライバ
-├── Makefile                   # check/test/build/smoke/ui-smoke/bench/verify/mutation
 ├── bench/                     # image_bench, annotate_bench, scroll_bench, run.sh, results/
 ├── docs/
 │   ├── dev-workflow.md        # 開発ループ・ツール追加手順・プラットフォーム制約・ルール

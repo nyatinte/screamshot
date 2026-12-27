@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Repository rules (pstack no-comments policy + icon/packaging guards).
+"""Repository rules (pstack no-comments policy, semantic UI colors, module size, icon/packaging guards).
+Run directly with `python3 scripts/check_rules.py` (also part of scripts/verify.sh).
 
 Rules enforced:
 1. Code comments are limited to public API doc comments:
    - Blood: only `///` docs attached to a `pub` item/field/variant. No other `//` comments.
    - Objective-C: only `///` docs. No other `//` comments.
    - Shell/Python: no `#` comments (shebang and Python docstrings allowed).
-   - Swift: no `//` comments. Makefile: no `#` comment lines.
+   - Swift: no `//` comments. Shell/Python: no `#` comments (shebang/docstring excepted).
 2. No TODO/FIXME/XXX/HACK or "do not remove/change", IMPORTANT, "too risky",
    "fine for now" notes in comments.
 3. Source `.blood` modules over 1500 lines emit a warning (test modules are exempt);
@@ -230,10 +231,6 @@ for p in sorted(ROOT.rglob("*")):
         scan_hash(p, lines, True)
     elif p.suffix == ".py":
         scan_hash(p, lines, False)
-    elif p.name == "Makefile":
-        for idx, line in enumerate(lines):
-            if line.lstrip().startswith("#"):
-                err(p, idx + 1, "Makefile comment; keep usage in README/docs or a lint rule")
     else:
         continue
     for idx, line in enumerate(lines):

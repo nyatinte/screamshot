@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 BIN=${1:-/tmp/sanguine-bin}
-[ -x "$BIN" ] || { echo "ui-smoke: binary not found: $BIN (run 'make build')" >&2; exit 2; }
+[ -x "$BIN" ] || { echo "ui-smoke: binary not found: $BIN (run 'blood build --release -o /tmp/sanguine-bin')" >&2; exit 2; }
 BASE=${TMPDIR:-/tmp}
 BASE=${BASE%/}
 WORK=$(mktemp -d "$BASE/sanguine-ui-smoke.XXXXXX")
@@ -44,7 +44,7 @@ if command -v caffeinate >/dev/null 2>&1; then caffeinate -u -t 1 || true; sleep
 if ! "$BIN" capture --fullscreen --out "$WORK/tcc.png" --json > "$WORK/tcc.json" 2>"$WORK/tcc.err"; then
   echo "ui-smoke: SKIPPED (capture preflight failed: display asleep/locked or Screen Recording not granted)"
   if [ -s "$WORK/tcc.json" ]; then sed -n '1p' "$WORK/tcc.json" >&2 || true; fi
-  echo "          wake the display / grant Screen Recording, then rerun 'make ui-smoke'"
+  echo "          wake the display / grant Screen Recording, then rerun 'scripts/ui-smoke.sh'"
   exit 0
 fi
 EXPECT=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["width"], d["height"])' "$WORK/tcc.json")
