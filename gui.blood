@@ -16,6 +16,7 @@ pub enum GuiMsg {
     Ocr
     RemoveBackground
     CycleFormat
+    LoadClipboard
     Open
     Undo
     Redo
@@ -339,27 +340,40 @@ fn do_add_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, s
     s.status = "現在のキャンバスの下に撮影を追加しました（${s.base.w}x${s.base.h} px）。切り抜き: 範囲をドラッグして Enter。"
 }
 
-fn load_clipboard_image(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
+fn load_clipboard_image(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
     let buf = Vec.zeroed_u8(64u64 * 1024u64 * 1024u64)
     let n = sanguine.SanguineOs.clipboard_read_png(mut buf)
     if n <= 0i64 {
         s.status = "クリップボードからの読み込みに失敗しました: PNG/TIFF 画像がありません。"
+        std.sys.Stdio.eprintln("sanguine[gui]: load_clipboard ok=0")
         return
     }
     if n.to_u64() > buf.len() {
         s.status = "クリップボードからの読み込みに失敗しました: 画像が大きすぎます。"
+        std.sys.Stdio.eprintln("sanguine[gui]: load_clipboard ok=0")
         return
     }
     let bytes = buf.slice(0u64, n.to_u64())
     let img = sanguine.decode_image(bytes) catch {
         _ => {
             s.status = "クリップボードからの読み込みに失敗しました: 画像をデコードできません。"
+            std.sys.Stdio.eprintln("sanguine[gui]: load_clipboard ok=0")
             return
         },
     }
     load_new_document(mut s, img, "クリップボード画像", false)
     s.tool = .Select
     s.status = "クリップボードの画像を読み込みました（${s.base.w}x${s.base.h} px）。"
+    std.sys.Stdio.eprintln("sanguine[gui]: load_clipboard ok=1 width=${s.base.w} height=${s.base.h}")
+}
+
+fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
+    load_clipboard_image(mut s)
+    s.screen = 0u8
+    s.tool = .Select
+    sanguine.SanguineOs.resize_window(1400u32, 900u32)
+    set_main_visible(true)
+    let _ = sanguine.SanguineOs.activate_app()
 }
 
 fn drop_last_frame(mut frames: Vec<sanguine.ScrollFrame>) -> bool {
@@ -1443,17 +1457,18 @@ fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHo
 fn action_help(action: i64) -> (str, str, str, str) {
     match action {
         0i64 => ("folder", "画像を開く", "⌘O", "画像を開いて編集")
-        1i64 => ("square.and.arrow.down", "保存", "⌘S", "保存先へ保存")
-        2i64 => ("square.and.arrow.down.on.square", "名前を付けて保存", "⌘⇧S", "保存先と形式を選んで保存")
-        3i64 => ("doc.on.doc", "コピー", "⌘C", "PNG でコピー")
-        4i64 => ("pin", "ピン留め", "⌘⇧P", "最前面にピン留め")
-        5i64 => ("text.viewfinder", "OCR / QR 読み取り", "⌘⇧O", "テキストと QR を読み取り")
-        6i64 => ("scissors", "背景を透明化", "⌘⇧B", "被写体を残して背景を透明化")
-        7i64 => ("arrow.uturn.backward", "元に戻す", "⌘Z", "注釈操作を元に戻す")
-        8i64 => ("arrow.uturn.forward", "やり直す", "⌘⇧Z", "やり直す")
-        9i64 => ("trash", "削除", "⌫", "選択中の注釈を削除")
-        10i64 => ("gearshape", "設定", "⌘,", "設定を開く")
-        11i64 => ("square.and.arrow.down", "保存形式", "", "保存形式を PNG → JPEG → WebP と切替")
+        1i64 => ("doc.on.clipboard", "クリップボードから読み込む", "⌘⇧V", "クリップボードの画像をエディタで開く")
+        2i64 => ("square.and.arrow.down", "保存", "⌘S", "保存先へ保存")
+        3i64 => ("square.and.arrow.down.on.square", "名前を付けて保存", "⌘⇧S", "保存先と形式を選んで保存")
+        4i64 => ("doc.on.doc", "コピー", "⌘C", "PNG でコピー")
+        5i64 => ("pin", "ピン留め", "⌘⇧P", "最前面にピン留め")
+        6i64 => ("text.viewfinder", "OCR / QR 読み取り", "⌘⇧O", "テキストと QR を読み取り")
+        7i64 => ("scissors", "背景を透明化", "⌘⇧B", "被写体を残して背景を透明化")
+        8i64 => ("arrow.uturn.backward", "元に戻す", "⌘Z", "注釈操作を元に戻す")
+        9i64 => ("arrow.uturn.forward", "やり直す", "⌘⇧Z", "やり直す")
+        10i64 => ("trash", "削除", "⌫", "選択中の注釈を削除")
+        11i64 => ("gearshape", "設定", "⌘,", "設定を開く")
+        12i64 => ("square.and.arrow.down", "保存形式", "", "保存形式を PNG → JPEG → WebP と切替")
         20i64 => ("circle.fill", "色: 赤", "", "色を赤にする")
         21i64 => ("circle.fill", "色: オレンジ", "", "色をオレンジにする")
         22i64 => ("circle.fill", "色: 黄", "", "色を黄にする")
@@ -1501,6 +1516,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .Ocr => { let _ = ocr_current(mut s) },
         .RemoveBackground => { let _ = cutout_current(mut s) },
         .CycleFormat => cycle_save_format(mut s),
+        .LoadClipboard => open_editor_for_clipboard(mut s),
         .Open => do_open(mut s),
         .Undo => undo(mut s),
         .Redo => redo(mut s),
@@ -1614,6 +1630,7 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods { cmd: true }, .Undo)
     v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods { cmd: true, shift: true }, .Redo)
     v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true }, .Open)
+    v.key(ui.KeyIn.Char { ch: 'v' }, ui.Mods { cmd: true, shift: true }, .LoadClipboard)
     v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods { cmd: true }, .Capture)
     v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods { cmd: true, shift: true }, .Pin)
     v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true, shift: true }, .Ocr)
@@ -1647,6 +1664,7 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Hotkey { id: 8u32 }, ui.Mods {}, .NextCapture)
     v.key(ui.KeyIn.Hotkey { id: 9u32 }, ui.Mods {}, .ToggleSettings)
     v.key(ui.KeyIn.Hotkey { id: 11u32 }, ui.Mods {}, .Open)
+    v.key(ui.KeyIn.Hotkey { id: 17u32 }, ui.Mods {}, .LoadClipboard)
     v.key(ui.KeyIn.Hotkey { id: 12u32 }, ui.Mods {}, .Save)
     v.key(ui.KeyIn.Hotkey { id: 13u32 }, ui.Mods {}, .SaveAs)
     v.key(ui.KeyIn.Hotkey { id: 14u32 }, ui.Mods {}, .Copy)
@@ -1907,24 +1925,25 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         v.row("action_left", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
             v.row("file_dock", ui.Box { w: .Hug, gap: 1.0, align: .Center, style: dock_st }) { mut v =>
                 action_icon_btn(mut v, "open", "画像を開く", "folder", .Open, 0u8)
-                action_icon_btn(mut v, "save", "保存", "square.and.arrow.down", .Save, 1u8)
-                action_icon_btn(mut v, "saveas", "名前を付けて保存", "square.and.arrow.down.on.square", .SaveAs, 2u8)
-                action_icon_btn(mut v, "copy", "クリップボードにコピー", "doc.on.doc", .Copy, 3u8)
-                action_icon_btn(mut v, "pin", "ピン留め", "pin", .Pin, 4u8)
-                action_icon_btn(mut v, "ocr", "OCR / QR 読み取り", "text.viewfinder", .Ocr, 5u8)
-                action_icon_btn(mut v, "cutout", "背景を透明化", "scissors", .RemoveBackground, 6u8)
-                action_icon_btn(mut v, "undo", "元に戻す", "arrow.uturn.backward", .Undo, 7u8)
-                action_icon_btn(mut v, "redo", "やり直す", "arrow.uturn.forward", .Redo, 8u8)
-                action_icon_btn(mut v, "del", "選択中の注釈を削除", "trash", .Delete, 9u8)
-                action_icon_btn(mut v, "settings", "設定", "gearshape", .ToggleSettings, 10u8)
+                action_icon_btn(mut v, "loadclip", "クリップボードから読み込む", "doc.on.clipboard", .LoadClipboard, 1u8)
+                action_icon_btn(mut v, "save", "保存", "square.and.arrow.down", .Save, 2u8)
+                action_icon_btn(mut v, "saveas", "名前を付けて保存", "square.and.arrow.down.on.square", .SaveAs, 3u8)
+                action_icon_btn(mut v, "copy", "クリップボードにコピー", "doc.on.doc", .Copy, 4u8)
+                action_icon_btn(mut v, "pin", "ピン留め", "pin", .Pin, 5u8)
+                action_icon_btn(mut v, "ocr", "OCR / QR 読み取り", "text.viewfinder", .Ocr, 6u8)
+                action_icon_btn(mut v, "cutout", "背景を透明化", "scissors", .RemoveBackground, 7u8)
+                action_icon_btn(mut v, "undo", "元に戻す", "arrow.uturn.backward", .Undo, 8u8)
+                action_icon_btn(mut v, "redo", "やり直す", "arrow.uturn.forward", .Redo, 9u8)
+                action_icon_btn(mut v, "del", "選択中の注釈を削除", "trash", .Delete, 10u8)
+                action_icon_btn(mut v, "settings", "設定", "gearshape", .ToggleSettings, 11u8)
             }
             v.stack("format_pill", ui.Box { w: .Hug, h: .Hug }) { mut v =>
                 pill_btn(mut v, "fmt", "形式: ${format_pill_label(s.cfg.save.format)}", false, .CycleFormat)
             }
             v.on_input(|move ev| -> ui.Reply<GuiMsg> {
                 match move ev.kind {
-                    .Move => .Send(GuiMsg.HoverAction { action: 11u8 }),
-                    .Leave => .Send(GuiMsg.HoverActionEnd { action: 11u8 }),
+                    .Move => .Send(GuiMsg.HoverAction { action: 12u8 }),
+                    .Leave => .Send(GuiMsg.HoverActionEnd { action: 12u8 }),
                     _ => .Pass,
                 }
             })
@@ -2052,9 +2071,10 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                     ui.kit.button(mut v, "hero_area", "範囲", ui.kit.ButtonStyle { kind: .Secondary, size: .Md, radius: 8.0 }, .Dark, .Area)
                     ui.kit.button(mut v, "hero_window", "ウィンドウ", ui.kit.ButtonStyle { kind: .Secondary, size: .Md, radius: 8.0 }, .Dark, .Window)
                     ui.kit.button(mut v, "hero_scroll", "スクロール", ui.kit.ButtonStyle { kind: .Secondary, size: .Md, radius: 8.0 }, .Dark, .Scroll)
+                    ui.kit.button(mut v, "hero_clipboard", "クリップボード", ui.kit.ButtonStyle { kind: .Ghost, size: .Md, radius: 8.0 }, .Dark, .LoadClipboard)
                     ui.kit.button(mut v, "hero_open", "開く…", ui.kit.ButtonStyle { kind: .Ghost, size: .Md, radius: 8.0 }, .Dark, .Open)
                 }
-                v.text("empty_shortcuts", "範囲  ⌘⇧⌥4   ·   ウィンドウ  ⌘⇧⌥5   ·   スクロール  ⌘⇧⌥6", dim_st)
+                v.text("empty_shortcuts", "範囲  ⌘⇧⌥4   ·   ウィンドウ  ⌘⇧⌥5   ·   スクロール  ⌘⇧⌥6   ·   クリップボード  ⌘⇧V", dim_st)
             }
         }
     }

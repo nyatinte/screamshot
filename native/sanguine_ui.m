@@ -195,6 +195,7 @@ int32_t sg_install_app(void) {
             sg_menu_item(g_status_menu, @"次の撮影", 8, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
             sg_menu_item(g_status_menu, @"画像を開く…", 11, @"o", NSEventModifierFlagCommand);
+            sg_menu_item(g_status_menu, @"クリップボードから読み込む", 17, @"V", NSEventModifierFlagCommand | NSEventModifierFlagShift);
             sg_menu_item(g_status_menu, @"保存", 12, @"s", NSEventModifierFlagCommand);
             sg_menu_item(g_status_menu, @"名前を付けて保存…", 13, @"S", NSEventModifierFlagCommand | NSEventModifierFlagShift);
             sg_menu_item(g_status_menu, @"画像をコピー", 14, @"c", NSEventModifierFlagCommand);
