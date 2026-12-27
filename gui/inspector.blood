@@ -180,6 +180,17 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
                     }
                     ui.kit.slider(mut v, "insp_width", "太さ", wv, ui.kit.SliderSpec { min: 2.0, max: 24.0, step: 1.0, width: 170.0 }, .Dark, |value| GuiMsg.SetInspectorWidth { value })
                 }
+                if kind is .Text {
+                    let has_bg = match selected_index(s) {
+                        .Some(idx) => idx < s.ops.len() && s.ops[idx].fill.len() > 0u64,
+                        .None => s.text_label,
+                    }
+                    v.row("insp_textbg_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        v.text("insp_textbg_label", "背景", label_st)
+                        v.spacer("insp_textbg_gap", .Fill, .Fill)
+                        pill_btn(mut v, "insp_textbg_btn", if has_bg { "あり" } else { "透明" }, has_bg, .FillToggle)
+                    }
+                }
                 if op_accepts_font(kind) {
                     let fv = inspector_font_value(s)
                     v.row("insp_font_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>

@@ -16,5 +16,16 @@ pub fn text_spec() -> ToolSpec {
 
 pub fn text_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
     let ann = s.cfg.annotation
-    sanguine.AnnOp { kind: .Text, x, y, w: 0.0, h: 0.0, color: ann.color.clone(), font_size: ann.font_size.to_f64(), opacity: ann.opacity }
+    let label = s.text_label
+    sanguine.AnnOp {
+        kind: .Text
+        x
+        y
+        w: 0.0
+        h: 0.0
+        color: if label { "#ffffff" } else { ann.color.clone() }
+        fill: if label { ann.color.clone() } else { "" }
+        font_size: ann.font_size.to_f64()
+        opacity: ann.opacity
+    }
 }

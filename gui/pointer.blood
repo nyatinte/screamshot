@@ -36,8 +36,15 @@ fn hit_test(s: GuiState, bx: f64, by: f64) -> i64 {
 
 fn update_text_bounds(mut op: sanguine.AnnOp) needs { sanguine.SanguineOs } {
     let (w, h) = sanguine.measure_text(op.text, op.font_size)
-    op.w = w
-    op.h = h
+    if op.fill.len() > 0u64 {
+        let content_w = if w > 0.0f64 { w } else { op.font_size * 0.5f64 }
+        let content_h = if h > 0.0f64 { h } else { op.font_size * 1.25f64 }
+        op.w = content_w + sanguine.TEXT_BG_PAD_X * 2.0f64
+        op.h = content_h + sanguine.TEXT_BG_PAD_Y * 2.0f64
+    } else {
+        op.w = w
+        op.h = h
+    }
 }
 
 
@@ -242,6 +249,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             let idx = s.ops.len() - 1u64
             s.selected = idx.to_i64()
             s.editing_text = true
+            update_text_bounds(mut s.ops[idx])
             s.drag_kind = 0u8
             refresh(mut s)
             s.status = "テキスト: 入力してください（Enter で改行、Esc で確定）。"

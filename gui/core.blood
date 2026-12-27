@@ -30,6 +30,7 @@ pub struct GuiState {
     pub backdrop: sanguine.Backdrop = sanguine.Backdrop {}
     pub selected: i64 = -1i64
     pub editing_text: bool = false
+    pub text_label: bool = true
     pub tool: Tool = .Select
     pub preview_id: ui.ImageId = ui.ImageId.none()
     pub view_w: f32 = 0.0

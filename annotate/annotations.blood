@@ -1,6 +1,13 @@
 namespace sanguine
 
 /// Annotation tool kinds supported by the v1.0 editor and `screamshot annotate`.
+/// Horizontal padding around a text label background, in source pixels.
+pub const TEXT_BG_PAD_X: f64 = 12.0
+/// Vertical padding around a text label background, in source pixels.
+pub const TEXT_BG_PAD_Y: f64 = 8.0
+/// Corner radius of a text label background, in source pixels.
+pub const TEXT_BG_RADIUS: f64 = 10.0
+
 @derive(Copy, Eq, Show)
 pub enum OpKind {
     Rect
@@ -346,6 +353,7 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
                 return .Err(op_error("op ${index} (text): non-empty text is required"))
             }
             op.color = opt_str(raw.color, "#ff3b30")
+            op.fill = opt_str(raw.fill, "")
             op.font_size = opt_f(raw.size, 40.0)
             op.opacity = opt_f(raw.opacity, 1.0)
             op.width = 0.0
@@ -449,8 +457,14 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
         for line in lines {
             if line.len() > max_len { max_len = line.len() }
         }
-        op.w = (max_len.to_f64() * op.font_size * 0.60f64).max(op.font_size)
-        op.h = (lines.len().to_f64() * op.font_size * 1.30f64).max(op.font_size)
+        let tw = (max_len.to_f64() * op.font_size * 0.60f64).max(op.font_size)
+        let th = (lines.len().to_f64() * op.font_size * 1.30f64).max(op.font_size)
+        if op.fill.len() > 0u64 {
+            tw += TEXT_BG_PAD_X * 2.0f64
+            th += TEXT_BG_PAD_Y * 2.0f64
+        }
+        op.w = tw
+        op.h = th
     }
     .Ok(op)
 }
