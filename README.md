@@ -81,6 +81,7 @@
 - **アイコン:** 「叫ぶウインドウ」— 月明かりの下で叫ぶウインドウとキャプチャブラケットのイラスト。
   正本は `assets/final.svg`（1024）と `assets/small.svg`（16/32px 用の簡略版）。`scripts/make-icon.sh` が SVG から
   `assets/icon-1024.png` と 16–512@2x の 10 サイズ入り `assets/AppIcon.icns` を生成する（SVG 全体を 824/1024 に収めて中央配置してから、macOS 標準の余白 100/1024・スクワークル角丸を適用。角の外側は透明。16/32px は `small.svg`、それ以外は `final.svg`。`small.svg` は 16px でも目と口が読めるよう調整）。
+- **ロゴフォント:** ランチャー中央の `Screamshot` は **Chalkduster**（macOS 標準のホラー調チョークフォント）。起動時に `ui.Window.font` で `ui.FACE_USER` スロットへ登録し、30pt で表示する（登録失敗時はシステムフォント 22pt にフォールバック）。
 - **トップバー:** 角丸ドックに SF Symbols のツール 15 個（選択 / パン / 矩形 / 楕円 / 直線 / 矢印 / テキスト / ハイライト / フリーハンド / スポットライト / ぼかし / モザイク / 定規 / スポイト / 切り抜き）とファイル操作 12 個
   （Open / **クリップボードから読み込む** / Save / Save As / Copy / Pin / OCR / 背景を透明化 / Undo / Redo / Delete / Settings）を集約。右端に**色・画像サイズ・ズーム**のメタピル（例: `#ff3b30 · 3420 × 2214 · 27%`）。
 - **コンパクトなストリップ:** `STYLE` / `BACKDROP` と `CANVAS` / `TRANSFORM` / `ZOOM` / `LAYER` を小さなピルで整理。

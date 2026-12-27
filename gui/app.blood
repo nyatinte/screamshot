@@ -62,11 +62,16 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     }
     let host = sh.host_handle()
     defer sh.close()
+    let logo_font_ok = ui.Window.font(mut sh, ui.FACE_USER, "/System/Library/Fonts/Supplemental/Chalkduster.ttf", 0u8)
     let scene = ui.Scene.new<GuiMsg>(1400.0, 900.0)
     let (cfg, cfg_warn, cfg_path) = load_startup_config()
     let (worker, worker_warn) = prepare_startup_worker()
     let status = startup_status(cfg_warn, worker_warn)
     let state = GuiState { host, worker, cfg, cfg_path, status }
+    if logo_font_ok {
+        state.logo_face = ui.FACE_USER
+    }
+    std.sys.Stdio.eprintln("screamshot[gui]: logo_font ok=${if logo_font_ok { "1" } else { "0" }} face=Chalkduster")
     sanguine.SanguineOs.set_ui_host(host)
     let _ = sanguine.SanguineOs.install_app()
     let _ = register_hotkeys(state)

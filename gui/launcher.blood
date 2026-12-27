@@ -87,7 +87,8 @@ fn recent_label(name: str, w: u32, h: u32, latest: bool) -> str {
 
 fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let th = dark_palette()
-    let title_st = v.style(ui.Style { font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let title_pt = if s.logo_face == ui.FACE_USER { 30.0 } else { 22.0 }
+    let title_st = v.style(ui.Style { font: ui.Font.sized(title_pt, s.logo_face), color: .Some(th.text) })
     let section_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.dim) })
     let muted_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(th.muted) })
     let dim_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(th.dim) })
