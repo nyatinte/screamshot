@@ -14,21 +14,21 @@
   </g>
   <g id="face">
     <g id="eye-outlines" fill="#0B0B0D">
-      <circle cx="355" cy="436" r="106"/>
-      <circle cx="669" cy="436" r="106"/>
+      <circle cx="355" cy="436" r="130"/>
+      <circle cx="669" cy="436" r="130"/>
     </g>
     <g id="eye-whites" fill="#E8E1D4">
-      <circle cx="355" cy="436" r="92"/>
-      <circle cx="669" cy="436" r="92"/>
+      <circle cx="355" cy="436" r="114"/>
+      <circle cx="669" cy="436" r="114"/>
     </g>
     <g id="pupils" fill="#0B0B0D">
-      <circle cx="355" cy="436" r="24"/>
-      <circle cx="669" cy="436" r="24"/>
+      <circle cx="355" cy="436" r="36"/>
+      <circle cx="669" cy="436" r="36"/>
     </g>
   </g>
   <g id="mouth">
-    <ellipse cx="512" cy="684" rx="112" ry="166" fill="#DE1E3B"/>
-    <ellipse cx="512" cy="684" rx="88" ry="134" fill="#480913"/>
+    <ellipse cx="512" cy="678" rx="150" ry="184" fill="#DE1E3B"/>
+    <ellipse cx="512" cy="678" rx="72" ry="106" fill="#480913"/>
   </g>
   <g id="flippers">
     <g id="flipper-left">
