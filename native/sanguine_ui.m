@@ -768,11 +768,17 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
 
 - (void)mouseUp:(NSEvent *)event {
     (void)event;
-    if (_mode == 0) {
-        _dragging = NO;
-        if (_selW < 2.0 || _selH < 2.0) _hasSelection = NO;
-        [self setNeedsDisplay:YES];
+    if (_mode != 0) return;
+    _dragging = NO;
+    double vx = _scaleX > 0.0 ? _selW / _scaleX : 0.0;
+    double vy = _scaleY > 0.0 ? _selH / _scaleY : 0.0;
+    if (_hasSelection && vx >= 4.0 && vy >= 4.0) {
+        _confirmed = YES;
+        [NSApp stopModal];
+        return;
     }
+    _hasSelection = NO;
+    [self setNeedsDisplay:YES];
 }
 
 - (void)mouseMoved:(NSEvent *)event {
@@ -789,51 +795,21 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     [self setNeedsDisplay:YES];
 }
 
-- (void)nudge:(double)dx dy:(double)dy {
-    if (!_hasSelection) return;
-    double nx = _selX + dx, ny = _selY + dy;
-    if (nx < 0.0) nx = 0.0;
-    if (ny < 0.0) ny = 0.0;
-    if (nx + _selW > _imgW) nx = _imgW - _selW;
-    if (ny + _selH > _imgH) ny = _imgH - _selH;
-    _selX = nx; _selY = ny;
-    [self setNeedsDisplay:YES];
-}
-
 - (void)keyDown:(NSEvent *)event {
     unsigned short kc = event.keyCode;
-    BOOL shift = ([NSEvent modifierFlags] & NSEventModifierFlagShift) != 0;
-    double step = shift ? 10.0 : 1.0;
     if (kc == 0u && (([NSEvent modifierFlags] & NSEventModifierFlagCommand) != 0)) {
         _selX = 0.0;
         _selY = 0.0;
         _selW = _imgW;
         _selH = _imgH;
         _hasSelection = YES;
-        [self setNeedsDisplay:YES];
+        _confirmed = YES;
+        [NSApp stopModal];
         return;
     }
     if (kc == 53u) {
         _cancelled = YES;
         [NSApp stopModal];
-        return;
-    }
-    if (kc == 36u || kc == 76u) {
-        if (_hasSelection && _selW >= 2.0 && _selH >= 2.0) {
-            _confirmed = YES;
-            [NSApp stopModal];
-        } else {
-            NSBeep();
-        }
-        return;
-    }
-    if (kc == 123u) { [self nudge:-step dy:0.0]; return; }
-    if (kc == 124u) { [self nudge:step dy:0.0]; return; }
-    if (kc == 125u) { [self nudge:0.0 dy:step]; return; }
-    if (kc == 126u) { [self nudge:0.0 dy:-step]; return; }
-    if (kc == 51u || kc == 117u) {
-        _hasSelection = NO;
-        [self setNeedsDisplay:YES];
         return;
     }
 }
@@ -887,7 +863,7 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     }
     NSString *hint = _mode == 1
         ? @"クリックでウインドウを撮影  ·  Esc: キャンセル"
-        : @"ドラッグで範囲選択  ·  Enter: 確定  ·  Esc: キャンセル  ·  矢印: 1px  ·  Shift: 正方形  ·  ⌘A: 全画面";
+        : @"ドラッグして離すと撮影  ·  Esc: キャンセル  ·  Shift: 正方形  ·  ⌘A: 全画面を撮影";
     NSFont *hf = [NSFont systemFontOfSize:14.0 weight:NSFontWeightMedium];
     NSDictionary *hattrs = @{ NSFontAttributeName: hf, NSForegroundColorAttributeName: [NSColor whiteColor] };
     NSSize hsz = [hint sizeWithAttributes:hattrs];
