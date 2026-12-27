@@ -40,7 +40,7 @@ fn load_startup_config() -> (sanguine.settings.Config, str, str) needs { std.sys
 fn startup_status(cfg_warn: str, worker_warn: str) -> str {
     if cfg_warn.len() > 0u64 { return cfg_warn.clone() }
     if worker_warn.len() > 0u64 { return worker_warn.clone() }
-    "準備完了。ツールを選ぶか、メニューバーのアイコン／グローバルホットキーで撮影してください。".clone()
+    "".clone()
 }
 
 
