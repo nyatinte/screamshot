@@ -190,7 +190,7 @@ open 'screamshot://settings'
 開発中に `dist/Screamshot.app/Contents/MacOS/screamshot` をターミナルから直接起動する場合は、ターミナル側の画面収録権限で動作する。
 ad-hoc 署名なので、**再ビルド / 再インストールのたびに画面収録の再許可が必要**になる（2026-12-27 実測: スムージング改修後の再インストールで TCC がリセットされ、再許可が必要になった）。
 現在の `/Applications/Screamshot.app` は 2026-12-27 の最終バッチ（Blood 0.0.23、ネイティブカラーパネル、Backdrop 修正、切り抜きの内部穴補完、キャンバス変換の Undo/Redo、ランチャー `1`〜`5` キー、画像最適化プリセット等）で再インストール済み。
-新しい Bundle ID `dev.screamshot.app` で **画面収録を再許可済み**。`screamshot://grab/fullscreen?then=save` で全画面撮影（3420×2214・949,641 B、エディタ 1400×900）が成功することを確認した（確認用ファイルは削除済み）。再インストール時は ad-hoc 署名変更で TCC が再びリセットされる。
+新しい Bundle ID `dev.screamshot.app` で **画面収録を再許可済み**。`screamshot://grab/fullscreen?then=save` で全画面撮影（3420×2214・1,157,127 B、エディタ 1400×900）が成功することを確認した（確認用ファイルは削除済み）。再インストール時は ad-hoc 署名変更で TCC が再びリセットされる。
 
 開発ループの実測とコツは [`docs/dev-workflow.md`](docs/dev-workflow.md) を参照。編集時は `blood check <file>`、
 CLI は `blood build --release -o /tmp/sanguine-bin` の後に `scripts/smoke.sh`（~0.3 秒）、GUI は同じ binary で `scripts/ui-smoke.sh`、
