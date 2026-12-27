@@ -54,9 +54,9 @@ EXPECT_H=${EXPECT#* }
 TOOLS_DIR="$PWD/.blood/dev"
 mkdir -p "$TOOLS_DIR"
 PROBE="$TOOLS_DIR/ui_probe"
-if [ ! -x "$PROBE" ] || [ scripts/ui_probe.swift -nt "$PROBE" ]; then
+if [ ! -x "$PROBE" ] || [ scripts/lib/ui_probe.swift -nt "$PROBE" ]; then
   command -v swiftc >/dev/null 2>&1 || fail "swiftc not found (install Xcode Command Line Tools)"
-  swiftc -O scripts/ui_probe.swift -o "$PROBE" 2>"$WORK/swiftc.err" || { cat "$WORK/swiftc.err" >&2; fail "could not compile scripts/ui_probe.swift"; }
+  swiftc -O scripts/lib/ui_probe.swift -o "$PROBE" 2>"$WORK/swiftc.err" || { cat "$WORK/swiftc.err" >&2; fail "could not compile scripts/lib/ui_probe.swift"; }
 fi
 
 export HOME="$WORK/home"

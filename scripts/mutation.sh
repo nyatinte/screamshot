@@ -26,7 +26,7 @@ if [ ! -x "$MUTATOR_EXEC" ]; then
   scripts/mutator-setup.sh "$MUTATOR_DIR"
 fi
 if [ "$MODE" = "list" ]; then
-  BLOOD="$BLOOD_BIN" BLOOD_MUTATOR_TARGETS="$MUTATOR_TARGETS" "$MUTATOR_EXEC" --all --list --json -- python3 scripts/mutator_blood.py
+  BLOOD="$BLOOD_BIN" BLOOD_MUTATOR_TARGETS="$MUTATOR_TARGETS" "$MUTATOR_EXEC" --all --list --json -- python3 scripts/lib/mutator_blood.py
 else
-  BLOOD="$BLOOD_BIN" BLOOD_MUTATOR_TARGETS="$MUTATOR_TARGETS" "$MUTATOR_EXEC" --all --json -- python3 scripts/mutator_blood.py
+  BLOOD="$BLOOD_BIN" BLOOD_MUTATOR_TARGETS="$MUTATOR_TARGETS" "$MUTATOR_EXEC" --all --json -- python3 scripts/lib/mutator_blood.py
 fi

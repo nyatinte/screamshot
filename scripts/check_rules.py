@@ -12,12 +12,14 @@ Rules enforced:
    "fine for now" notes in comments.
 3. Every `.blood` file (sources and tests) must be at most 1000 lines; split feature areas
    around 800 lines. Over-limit files fail the check.
-4. Module boundaries: `blood map <module> --deps --json` must only report the edges in
-   ALLOWED_MODULE_DEPS, every top-level project module must be in that table, and the
-   resulting module graph must be acyclic. New cross-module edges or cycles fail the check.
-5. UI colors are semantic: `ui.Color.from_rgb` may appear only in `gui/theme.blood`.
+4. Directory hygiene: at most 10 code files (`.blood`, `.m`, `.swift`, `.sh`, `.py`, `.c`, `.h`)
+   directly in one directory; deepen the tree by feature instead of growing one folder.
+5. Module boundaries: `blood map <module> --deps --json` (rolled up to top-level modules) must
+   only report the edges in ALLOWED_MODULE_DEPS, every top-level project module must be in that
+   table, and the resulting module graph must be acyclic. New cross-module edges or cycles fail.
+6. UI colors are semantic: `ui.Color.from_rgb` may appear only in `gui/editor/theme.blood`.
    Everything else (toolbar, editor, tooltip, settings, panes) reads Palette tokens.
-6. The app icon asset and Info.plist pointer exist, and build-app.sh ships it.
+7. The app icon asset and Info.plist pointer exist, and build-app.sh ships it.
 """
 import concurrent.futures
 import json
@@ -38,6 +40,8 @@ BANNED = re.compile(
 errors = []
 warnings = []
 MAX_FILE_LINES = 1000
+MAX_CODE_FILES_PER_DIR = 10
+CODE_SUFFIXES = {".blood", ".m", ".swift", ".sh", ".py", ".c", ".h"}
 ALLOWED_MODULE_DEPS = {
     "core": set(),
     "settings": set(),
@@ -269,10 +273,26 @@ for p in sorted(ROOT.rglob("*.blood")):
         err(p, n, f"file has {n} lines (>{MAX_FILE_LINES}); split it by feature/module")
     if "tests" in p.stem:
         continue
-    if p.relative_to(ROOT).as_posix() != "gui/theme.blood":
+    if p.relative_to(ROOT).as_posix() != "gui/editor/theme.blood":
         for line_no, line in enumerate(text.splitlines(), 1):
             if "ui.Color.from_rgb" in line:
-                err(p, line_no, "hard-coded UI color; use a Palette token from gui/theme.blood")
+                err(p, line_no, "hard-coded UI color; use a Palette token from gui/editor/theme.blood")
+
+
+code_dirs = {}
+for p in ROOT.rglob("*"):
+    if not p.is_file() or p.suffix not in CODE_SUFFIXES:
+        continue
+    rel = p.relative_to(ROOT)
+    if any(part in SKIP_DIRS for part in rel.parts):
+        continue
+    if rel.as_posix() == "package.blood":
+        continue
+    code_dirs.setdefault(rel.parent, []).append(p.name)
+for directory, names in sorted(code_dirs.items()):
+    if len(names) > MAX_CODE_FILES_PER_DIR:
+        shown = str(directory) if str(directory) != "." else "."
+        err(ROOT / shown / "check_rules", 0, f"directory has {len(names)} code files (>{MAX_CODE_FILES_PER_DIR}); deepen the tree by feature")
 
 
 def find_blood():
@@ -289,15 +309,16 @@ def find_blood():
 
 
 def check_module_deps():
-    discovered = sorted(
+    blood_dirs = sorted(
         {
-            p.relative_to(ROOT).parts[0]
+            p.parent.relative_to(ROOT).as_posix()
             for p in ROOT.rglob("*.blood")
-            if p.relative_to(ROOT).as_posix() != "package.blood"
-            and len(p.relative_to(ROOT).parts) > 1
+            if p.parent != ROOT
+            and p.relative_to(ROOT).as_posix() != "package.blood"
             and not any(part in SKIP_DIRS for part in p.parts)
         }
     )
+    discovered = sorted({d.split("/")[0] for d in blood_dirs})
     rules_path = ROOT / "scripts" / "check_rules.py"
     for module in discovered:
         if module not in ALLOWED_MODULE_DEPS:
@@ -307,30 +328,42 @@ def check_module_deps():
     if blood is None:
         err(rules_path, 0, "module dependency check needs blood (set BLOOD or PATH; see README)")
         return
-    def map_module(module):
+    def map_dir(directory):
         result = subprocess.run(
-            [blood, "map", module, "--deps", "--json"],
+            [blood, "map", directory, "--deps", "--json"],
             cwd=ROOT,
             capture_output=True,
             text=True,
             timeout=120,
         )
         if result.returncode != 0:
-            return module, None, (result.stderr or result.stdout).strip().splitlines()[-1:] or ["map failed"]
+            return directory, None, (result.stderr or result.stdout).strip().splitlines()[-1:] or ["map failed"]
         try:
-            return module, json.loads(result.stdout), None
+            return directory, json.loads(result.stdout), None
         except Exception as exc:
-            return module, None, [str(exc)]
-    edges = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
-        results = list(pool.map(map_module, modules))
-    for module, data, failure in results:
+            return directory, None, [str(exc)]
+    edges = {module: set() for module in modules}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(map_dir, blood_dirs))
+    for directory, data, failure in results:
         if failure is not None:
-            err(rules_path, 0, f"module dependency check failed for {module}: {failure[0][:160]}")
+            err(rules_path, 0, f"module dependency check failed for {directory}: {failure[0][:160]}")
             continue
-        actual = sorted({edge["to"] for edge in data.get("deps", []) if edge["to"] in ALLOWED_MODULE_DEPS})
-        edges[module] = actual
-        for target in actual:
+        for edge in data.get("deps", []):
+            target = edge["to"]
+            source = edge["from"]
+            if target.startswith(".blood/") or target.startswith("std"):
+                continue
+            source_top = source.split("/")[0]
+            target_top = target.split("/")[0]
+            if source_top == target_top:
+                continue
+            if source_top not in ALLOWED_MODULE_DEPS or target_top not in ALLOWED_MODULE_DEPS:
+                err(rules_path, 0, f"module dependency target is not a known top-level module: {source} -> {target}")
+                continue
+            edges.setdefault(source_top, set()).add(target_top)
+    for module in sorted(edges):
+        for target in sorted(edges[module]):
             if target not in ALLOWED_MODULE_DEPS[module]:
                 err(rules_path, 0, f"module dependency not allowed: {module} -> {target} (allowed: {', '.join(sorted(ALLOWED_MODULE_DEPS[module])) or 'none'})")
     visiting = set()
@@ -338,7 +371,7 @@ def check_module_deps():
     def visit(node, path):
         visiting.add(node)
         path.append(node)
-        for nxt in edges.get(node, []):
+        for nxt in sorted(edges.get(node, [])):
             if nxt in visiting:
                 cycle = path[path.index(nxt):] + [nxt]
                 err(rules_path, 0, "module dependency cycle: " + " -> ".join(cycle))

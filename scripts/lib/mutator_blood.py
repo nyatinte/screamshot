@@ -2,7 +2,7 @@
 
 Usage (via the Rust host built from https://github.com/mizchi/mutator):
 
-    mutator-exec --all --json -- python3 scripts/mutator_blood.py
+    mutator-exec --all --json -- python3 scripts/lib/mutator_blood.py
 
 The host runs `describe`, `fingerprint`, `baseline`, `discover`, `execute` as
 separate stdin/stdout JSON exchanges. This adapter:

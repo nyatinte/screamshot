@@ -42,7 +42,7 @@
 > **`open` 起動の `.app` の Screen Recording 許可も検証済み（2026-12-27）:** この Mac でユーザーが許可→再起動後、常駐状態からの `⌘⇧⌥3` で
 > 3420×2214 のフルスクリーン撮影が成功し、`screamshot://grab/fullscreen?then=edit` も成功した。未許可時の失敗表示・権限メニューも確認済み。
 > ad-hoc 署名のため **再ビルド / 再インストールのたびに TCC がリセットされ再許可が必要**（2026-12-27 実測）。ターミナルから直接起動した `.app` / CLI は起動元の TCC を継承して動作する。
-> 後から追加した改善: セマンティックテーマ `gui/theme.blood` と色リント、無効アクションの減光、全操作の構造化ログ、
+> 後から追加した改善: セマンティックテーマ `gui/editor/theme.blood` と色リント、無効アクションの減光、全操作の構造化ログ、
 > GUI/設定/ラスタの機能別ファイル分割、`hex` (blood) の Shot Editor を参考にした UI 規約。
 > **M1 の既知制約は解消:** GUI のキャプチャは専用ワーカー実行（`/tmp/screamshot-capture-worker-<uid>`）に分離したため、
 > **GUI 起動中でも同じ実行パスの CLI がキャプチャできる**（実測確認済み）。並列 CLI 同士は依然として排他。
@@ -80,7 +80,7 @@
   ツールバー・ツールチップ・入力処理が参照する。ツールバーは `all_tools()` を回して生成するため、ボタン一覧の手編集は不要
   （追加手順は [`docs/dev-workflow.md`](docs/dev-workflow.md)）。
 - **[hex (blood branch)](https://github.com/anomalyco/hex/tree/blood) の Shot Editor を参考:** `theme.blood` に UI 色を Palette として集約し、`python3 scripts/check_rules.py` が
-  `gui/theme.blood` 以外の `ui.Color.from_rgb` を拒否する（hex の `theme.blood` / `color-lint` 相当）。
+  `gui/editor/theme.blood` 以外の `ui.Color.from_rgb` を拒否する（hex の `theme.blood` / `color-lint` 相当）。
   ツールバーの Undo/Redo・選択なしの Delete・画像なしの Save/Copy/Pin/OCR/背景透明化は hex と同じく**無効状態を減光**し、クリックしても何もしない。
 - **アイコン:** 「叫ぶウインドウ」— 月明かりの下で叫ぶウインドウとキャプチャブラケットのイラスト。
   正本は `assets/final.svg`（1024）と `assets/small.svg`（16/32px 用の簡略版）。`scripts/make-icon.sh` が SVG から
@@ -254,7 +254,7 @@ GUI の Preferences（Settings ボタン / メニューバー / `screamshot://se
   実測 **hotkey→capture ログ 0.21–0.37 秒（中央値 0.26 秒）** に短縮（M1 は 56.8 ms）。詳細は
   [`docs/measurements/2026-12-27-spot.md`](docs/measurements/2026-12-27-spot.md)（最適化後のスポット計測）。
 - **ミューテーションテスト:** [mizchi/mutator](https://github.com/mizchi/mutator) の外部ランナーとして Blood 用アダプタ
-  [`scripts/mutator_blood.py`](scripts/mutator_blood.py) を実装。`scripts/mutation.sh` で `core/viewport.blood` / `core/scroll.blood` を対象に実行できる。
+  [`scripts/lib/mutator_blood.py`](scripts/lib/mutator_blood.py) を実装。`scripts/mutation.sh` で `core/viewport.blood` / `core/scroll.blood` を対象に実行できる。
   2026-12-27 の結果は **72 候補 / 41 kill / 31 等価（非等価の生存 0）**。追加テスト 8 本で 19 個を新たに kill した。
   詳細と限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。
 - **Shottr との比較:** 直接の head-to-head は未計測。2026-12-27 のスポット計測では、
@@ -292,28 +292,38 @@ sanguine/
 ├── url/url.blood              # screamshot:// URL パーサ（namespace sanguine.url）
 ├── gui/                       # GUI（namespace sanguine.gui）
 │   ├── app.blood              # 起動・draw・run
-│   ├── core.blood             # GuiState / HistEntry / 色プリセット / 共通 helper
-│   ├── messages.blood         # GuiMsg
-│   ├── session.blood          # ワーカー・ホットキー登録・load_new_document
-│   ├── capture.blood          # フルスクリーン/範囲/ウィンドウ/スクロール/開く/クリップボード
-│   ├── url.blood              # URL ディスパッチ
-│   ├── pointer.blood          # ポインタ・選択・テキスト入力・ズーム
-│   ├── input.blood            # キー・ショートカット・色/背景・ツール選択
-│   ├── prefs.blood            # 設定フィールド・循環・適用・設定画面
-│   ├── actions.blood          # action_help / handle_msg / 保存形式
-│   ├── widgets.blood          # ボタン・色スウォッチ・ラベル
-│   ├── theme.blood            # セマンティック Palette（UI 色はここだけ）
-│   ├── tooltip.blood          # ホバーツールチップ
-│   ├── toolbar.blood          # 40pt のツール/アクションボタン描画
-│   ├── editor.blood           # エディタ本体
-│   ├── checker.blood          # 透過プレビューの市松模様
-│   ├── render.blood           # refresh / render_full
-│   ├── io.blood               # 保存/コピー/Pin/OCR/背景透明化
-│   ├── sticker.blood          # ステッカーバー・色/幅/影/枠外しの操作
-│   ├── optimize.blood         # 画像最適化プリセット（エンコード・保存・バー）
-│   ├── history.blood          # Undo/Redo/履歴/キャンバス変換
-│   ├── launcher.blood         # ランチャー（最近の撮影 + ショートカット）・起動スプラッシュ
-│   └── *_tests.blood          # actions / input / prefs / optimize のテスト
+│   ├── state/                 # 状態・メッセージ・セッション
+│   │   ├── core.blood         # GuiState / HistEntry / 色プリセット / 共通 helper
+│   │   ├── messages.blood     # GuiMsg
+│   │   └── session.blood      # ワーカー・ホットキー登録・load_new_document
+│   ├── editor/                # エディタ描画・テーマ・部品
+│   │   ├── editor.blood       # エディタ本体
+│   │   ├── toolbar.blood      # 40pt のツール/アクションボタン描画
+│   │   ├── widgets.blood      # ボタン・色スウォッチ・ラベル
+│   │   ├── theme.blood        # セマンティック Palette（UI 色はここだけ）
+│   │   └── checker.blood      # 透過プレビューの市松模様
+│   ├── canvas/                # キャンバス操作
+│   │   ├── render.blood       # refresh / render_full
+│   │   ├── pointer.blood      # ポインタ・選択・テキスト入力・ズーム
+│   │   ├── input.blood        # キー・ショートカット・色/背景・ツール選択
+│   │   └── history.blood      # Undo/Redo/履歴/キャンバス変換
+│   ├── flows/                 # 撮影・入出力・URL・最適化のフロー
+│   │   ├── actions.blood      # action_help / handle_msg / 保存形式
+│   │   ├── capture.blood      # フルスクリーン/範囲/ウィンドウ/スクロール/開く/クリップボード
+│   │   ├── io.blood           # 保存/コピー/Pin/OCR/背景透明化
+│   │   ├── url.blood          # URL ディスパッチ
+│   │   └── optimize.blood     # 画像最適化プリセット（エンコード・保存・バー）
+│   ├── panels/                # パネル・インスペクタ
+│   │   ├── inspector.blood    # 右側インスペクタ
+│   │   ├── prefs.blood        # 設定フィールド・循環・適用・設定画面
+│   │   ├── launcher.blood     # ランチャー（最近の撮影 + ショートカット）・起動スプラッシュ
+│   │   ├── tooltip.blood      # ホバーツールチップ
+│   │   └── sticker.blood      # ステッカーバー・色/幅/影/枠外しの操作
+│   └── tests/                 # GUI のテスト（actions / input / prefs / optimize）
+│       ├── actions_tests.blood
+│       ├── input_tests.blood
+│       ├── prefs_tests.blood
+│       └── optimize_tests.blood
 ├── raster/                    # 単一ラスタライザ（namespace sanguine）
 │   ├── core.blood             # 合成・背景・キャンバス変換・選択枠・render_doc
 │   ├── draw_shapes.blood      # 図形・テキスト・フリーハンド・定規
@@ -327,9 +337,11 @@ sanguine/
 ├── tools/                     # ツール定義（1 ツール 1 ファイル + レジストリ）
 │   ├── tool.blood             # Tool enum
 │   ├── spec.blood             # all_tools / ToolSpec / ToolStyle / shortcut / default_op_for
-│   ├── <name>.blood           # select, pan, rect, ellipse, line, arrow, text, highlight,
-│   │                          # freehand, spotlight, blur, pixelate, ruler, picker, crop
-│   └── registry_tests.blood   # ツール登録の不変条件テスト
+│   ├── registry_tests.blood   # ツール登録の不変条件テスト
+│   ├── shape/                 # rect / ellipse / line / arrow
+│   ├── ink/                   # text / freehand / highlight / ruler
+│   ├── effect/                # blur / pixelate / spotlight
+│   └── cursor/                # select / pan / picker / crop
 ├── native/
 │   ├── sanguine_mac.m         # ScreenCaptureKit / クリップボード / ワーカー生成
 │   ├── sanguine_ui.m          # メニューバー / Carbon ホットキー / URL / Pin / パネル / オーバーレイ / スクロール
@@ -341,13 +353,14 @@ sanguine/
 │   ├── verify.sh              # check + lint + rules + test + smoke + bench（--fast で bench 省略）
 │   ├── build-app.sh           # dist/Screamshot.app を生成
 │   ├── install-app.sh         # .app をビルドして /Applications 等へインストール
-│   ├── check_rules.py         # コメント規約・色リント・1000 行上限・モジュール依存境界/非循環・アイコン/plist ルール
+│   ├── check_rules.py         # コメント規約・色リント・1000 行上限・1 フォルダ 10 ファイル・モジュール依存境界/非循環・アイコン/plist ルール
 │   ├── make-icon.sh/.swift    # SVG → icon-1024.png / AppIcon.icns（sips + マスク + iconutil）
 │   ├── smoke.sh               # ヘッドレス CLI スモーク（TCC 不要）
 │   ├── ui-smoke.sh            # GUI スモーク（キャプチャ→保存→コピー→ツール→設定→OCR→Pin）
 │   ├── mutation.sh            # ミューテーション実行 / 候補一覧 / セットアップ
-│   ├── mutator_blood.py       # mizchi/mutator 用 Blood アダプタ
-│   └── ui_probe.swift         # ui-smoke 用 CGEvent/AX ドライバ
+│   └── lib/                   # スクリプト補助
+│       ├── mutator_blood.py   # mizchi/mutator 用 Blood アダプタ
+│       └── ui_probe.swift     # ui-smoke 用 CGEvent/AX ドライバ
 ├── bench/                     # image_bench, annotate_bench, scroll_bench, run.sh, results/
 ├── docs/
 │   ├── dev-workflow.md        # 開発ループ・ツール追加手順・プラットフォーム制約・ルール
