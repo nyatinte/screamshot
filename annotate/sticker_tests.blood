@@ -89,3 +89,13 @@ test "sticker width cycles through presets and handles non-presets" {
     assert sticker_padding(StickerOptions { color: "#ffffff", width: 100u32, shadow: false }) == 64u32
     assert sticker_padding(StickerOptions { color: "#ffffff", width: 100u32, shadow: true }) == 72u32
 }
+
+test "sticker: faint alpha fringe does not push the outline outward" {
+    let base = sticker_test_image(5u32, 5u32)
+    sticker_set_px(mut base, 2u32, 2u32, 20u8, 20u8, 20u8, 255u8)
+    sticker_set_px(mut base, 3u32, 2u32, 20u8, 20u8, 20u8, 16u8)
+    let out = apply_sticker(base, StickerOptions { color: "#ffffff", width: 1u32, shadow: false })
+    assert out.w == 7u32
+    assert sticker_px(out, 5u32, 3u32).3 == 0u8
+    assert sticker_px(out, 4u32, 3u32).3 == 255u8
+}

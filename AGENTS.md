@@ -41,6 +41,7 @@ Blood で書く macOS スクリーンショット & アノテーションツー�
   `sanguine[gui]: capture_fullscreen ok=1 ... / save ok=1 ... / copy ok=1 ...` のログと一時ファイルで確認する
   （実画面はコミットしない）。手動の目視は hide ロジックやレイアウト変更時の最小限にする。
 - 画面スリープ中はキャプチャが `capture_failed`（NSError なし）になる。`caffeinate -u -t 1` で起こしてから検証する。
+- **TCC と再インストール:** `scripts/install-app.sh` は再ビルド + ad-hoc 再署名するため、許可済みでも TCC がリセットされる（2026-12-27 実測）。`.app` の再ビルドはまとめて行い、再インストール後はユーザーに再許可を依頼する。lint / テストだけの変更では再インストールしない。
 
 ## pstack / ルール（no-comments / correct）
 
