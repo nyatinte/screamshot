@@ -111,7 +111,7 @@ COPY_LINE=$(grep 'copy ok=1' "$LOG" | tail -1)
 
 CLIP_COUNT=$(grep -c 'sanguine\[gui\]: load_clipboard ok=1' "$LOG" 2>/dev/null || true)
 CLIP_COUNT=${CLIP_COUNT:-0}
-"$PROBE" keyto "$PID" v cmd+shift
+"$PROBE" keyto "$PID" l cmd+shift
 wait_count 'sanguine\[gui\]: load_clipboard ok=1' $((CLIP_COUNT + 1)) 10 "$LOG" || fail "clipboard load shortcut produced no load_clipboard ok=1 log"
 CLIP_LINE=$(grep 'sanguine\[gui\]: load_clipboard ok=1' "$LOG" | tail -1)
 echo "$CLIP_LINE" | grep -q 'width=3420 height=2214' || fail "expected full-resolution clipboard image, got: $CLIP_LINE"

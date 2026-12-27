@@ -1457,7 +1457,7 @@ fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHo
 fn action_help(action: i64) -> (str, str, str, str) {
     match action {
         0i64 => ("folder", "画像を開く", "⌘O", "画像を開いて編集")
-        1i64 => ("doc.on.clipboard", "クリップボードから読み込む", "⌘⇧V", "クリップボードの画像をエディタで開く")
+        1i64 => ("doc.on.clipboard", "クリップボードから読み込む", "⌘⇧L", "クリップボードの画像をエディタで開く")
         2i64 => ("square.and.arrow.down", "保存", "⌘S", "保存先へ保存")
         3i64 => ("square.and.arrow.down.on.square", "名前を付けて保存", "⌘⇧S", "保存先と形式を選んで保存")
         4i64 => ("doc.on.doc", "コピー", "⌘C", "PNG でコピー")
@@ -1630,7 +1630,7 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods { cmd: true }, .Undo)
     v.key(ui.KeyIn.Char { ch: 'z' }, ui.Mods { cmd: true, shift: true }, .Redo)
     v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true }, .Open)
-    v.key(ui.KeyIn.Char { ch: 'v' }, ui.Mods { cmd: true, shift: true }, .LoadClipboard)
+    v.key(ui.KeyIn.Char { ch: 'l' }, ui.Mods { cmd: true, shift: true }, .LoadClipboard)
     v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods { cmd: true }, .Capture)
     v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods { cmd: true, shift: true }, .Pin)
     v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true, shift: true }, .Ocr)
@@ -2074,7 +2074,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                     ui.kit.button(mut v, "hero_clipboard", "クリップボード", ui.kit.ButtonStyle { kind: .Ghost, size: .Md, radius: 8.0 }, .Dark, .LoadClipboard)
                     ui.kit.button(mut v, "hero_open", "開く…", ui.kit.ButtonStyle { kind: .Ghost, size: .Md, radius: 8.0 }, .Dark, .Open)
                 }
-                v.text("empty_shortcuts", "範囲  ⌘⇧⌥4   ·   ウィンドウ  ⌘⇧⌥5   ·   スクロール  ⌘⇧⌥6   ·   クリップボード  ⌘⇧V", dim_st)
+                v.text("empty_shortcuts", "範囲  ⌘⇧⌥4   ·   ウィンドウ  ⌘⇧⌥5   ·   スクロール  ⌘⇧⌥6   ·   クリップボード  ⌘⇧L", dim_st)
             }
         }
     }
