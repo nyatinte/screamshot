@@ -542,7 +542,7 @@ test "scroll stitch: tolerates antialiasing noise across frames" {
     let row_bytes = w.to_u64() * 4u64
     let a = test_strip(tall, w, 0u32, 20u32)
     let raw = test_strip(tall, w, 12u32, 20u32)
-    let b = ScrollFrame { w: raw.w, h: raw.h, pixels: test_noisy_rows(raw.pixels.clone(), row_bytes, 4u64, 8u64, 3u8) }
+    let b = ScrollFrame { w: raw.w, h: raw.h, pixels: test_noisy_rows(raw.pixels, row_bytes, 4u64, 8u64, 3u8) }
     let out = expect_frame(stitch_vertical([a, b], ScrollOptions.default()))
     assert out.w == w
     assert out.h == 32u32

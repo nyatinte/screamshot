@@ -39,6 +39,7 @@ pub struct Backdrop {
 
 /// Canvas transforms applied before annotation rendering (CLI `annotate` only; the GUI
 /// applies them to its base image and ops immediately).
+@derive(Copy)
 pub struct CanvasSpec {
     pub crop: Option<(f64, f64, f64, f64)> = .None
     pub rotate: i32 = 0i32

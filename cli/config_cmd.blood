@@ -181,10 +181,10 @@ pub fn run_config(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.
             .Ok(c) => c,
             .Err(code) => return code,
         }
-        if !sanguine.settings.set_value(mut cfg, key.clone(), value.clone()) {
+        if !sanguine.settings.set_value(mut cfg, key, value) {
             return emit_config_usage("invalid config key or value: ${key} = '${value}'", "Run 'screamshot config list' to see keys and current values.", json)
         }
-        let normalized = sanguine.settings.get_value(cfg, key.clone()) ?? value.clone()
+        let normalized = sanguine.settings.get_value(cfg, key) ?? value.clone()
         if !sanguine.settings.save_config(cfg) {
             return emit_error(CODE_IO, "failed to write config file: ${path}", "Check that the config directory is writable.", EXIT_FAILURE, json)
         }

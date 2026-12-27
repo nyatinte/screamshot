@@ -69,7 +69,7 @@ fn worker_fail(code: u8, msg: str) -> u8 needs { std.sys.Stdio } {
 }
 
 /// Hidden `__capture-worker` entry point. args: mode out_path [x y w h].
-pub fn run_worker_command(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, SanguineOs } {
+pub fn run_worker_command(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, SanguineOs } {
     if args.len() < 2u64 {
         return worker_fail(1u8, "usage: __capture-worker <fullscreen|region|repeat> <out.raw> [x y w h]")
     }

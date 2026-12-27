@@ -217,7 +217,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 let hex = sanguine.format_color(rgba, false)
                 s.cfg.annotation.color = hex.clone()
                 s.cfg_dirty = true
-                let _ = copy_text(hex.clone())
+                let _ = copy_text(hex)
                 s.status = "${hex} を取得しました（クリップボードにコピー、既定の注釈色も更新）。"
             } else {
                 s.status = "スポイト: 画像内をクリックしてください。"

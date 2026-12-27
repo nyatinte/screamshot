@@ -22,7 +22,7 @@ fn parse_error_at(text: str, kind: ConfigErrorKind, line: u32, key: str) -> bool
 }
 
 
-fn hotkey_is(text: str, code: u32, cmd: bool, shift: bool, opt: bool, ctrl: bool) -> bool {
+priv fn hotkey_is(text: str, code: u32, cmd: bool, shift: bool, opt: bool, ctrl: bool) -> bool {
     match parse_hotkey(text) {
         .Some(h) => {
             h.key_code == code && h.cmd == cmd && h.shift == shift && h.opt == opt && h.ctrl == ctrl

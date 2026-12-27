@@ -7,7 +7,6 @@ pub const VIEW_FIT_CAP: f64 = 4.0
 pub const VIEW_MIN_ZOOM: f64 = 0.5
 pub const VIEW_MAX_ZOOM: f64 = 8.0
 
-@derive(Copy)
 pub struct ViewMetrics {
     /// View points per output pixel.
     pub scale: f64

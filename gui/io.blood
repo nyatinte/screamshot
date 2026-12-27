@@ -251,7 +251,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
         s.status = "背景を透明化: エディタに画像がありません。"
         return false
     }
-    let png = match sanguine.encode_image(s.base.clone(), .Png, 90u32) {
+    let png = match sanguine.encode_image(s.base, .Png, 90u32) {
         .Ok(b) => b,
         .Err(_) => {
             s.status = "背景を透明化に失敗しました: PNG エンコードに失敗しました。"
@@ -279,7 +279,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     let ops2 = if cx == 0u32 && cy == 0u32 {
         s.ops.clone()
     } else {
-        sanguine.translate_ops(s.ops.clone(), -(cx.to_f64()), -(cy.to_f64()))
+        sanguine.translate_ops(s.ops, -(cx.to_f64()), -(cy.to_f64()))
     }
     s.base = img
     s.ops = ops2

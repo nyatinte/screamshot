@@ -18,7 +18,7 @@ fn set_pref_field(mut s: GuiState, field: u8, value: str) {
         .Some(k) => k,
         .None => return,
     }
-    if sanguine.settings.set_value(mut s.cfg, key.clone(), value.clone()) {
+    if sanguine.settings.set_value(mut s.cfg, key, value) {
         s.cfg_dirty = true
         s.status = "設定を更新しました: ${key}。「適用して保存」を押してください。"
     } else {

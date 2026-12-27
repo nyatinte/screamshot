@@ -150,7 +150,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { u
 }
 
 
-fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
     let buf = Vec.zeroed_u8(4096u64)
     let n = sanguine.SanguineOs.open_panel(mut buf)
     if n <= 0i64 {
@@ -229,7 +229,7 @@ fn do_add_capture(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.Sangu
 }
 
 
-fn load_clipboard_image(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
+fn load_clipboard_image(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
     let buf = Vec.zeroed_u8(64u64 * 1024u64 * 1024u64)
     let n = sanguine.SanguineOs.clipboard_read_png(mut buf)
     if n <= 0i64 {
@@ -258,7 +258,7 @@ fn load_clipboard_image(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine
 }
 
 
-fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
+fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
     let _ = load_clipboard_image(mut s)
     s.screen = 0u8
     s.tool = .Select

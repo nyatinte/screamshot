@@ -1,6 +1,6 @@
 namespace sanguine.gui
 
-fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
+fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
     if s.editing_text {
         match key {
             .Space => append_char(mut s, " "),
@@ -139,7 +139,7 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sangui
             begin_undo(mut s)
             s.ops[idx].color = hex.clone()
             if s.ops[idx].fill.len() > 0u64 {
-                let c = sanguine.parse_color(hex.clone()) ?? 0xff3b30ffu32
+                let c = sanguine.parse_color(hex) ?? 0xff3b30ffu32
                 s.ops[idx].fill = sanguine.format_color(sanguine.with_alpha(c, 0x55u8), true)
             }
             refresh(mut s)
@@ -229,7 +229,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
         .None => {
             if up {
                 match which {
-                    0u8 => s.cfg.annotation.color = cycle_color(s.cfg.annotation.color.clone(), false),
+                    0u8 => s.cfg.annotation.color = cycle_color(s.cfg.annotation.color, false),
                     1u8 => s.cfg.annotation.width = width_cycle(s.cfg.annotation.width, true),
                     2u8 => s.cfg.annotation.opacity = opacity_cycle(s.cfg.annotation.opacity, true),
                     3u8 => s.cfg.annotation.font_size = font_cycle(s.cfg.annotation.font_size.to_f64(), true).to_u32(),
@@ -237,7 +237,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
                 }
             } else {
                 match which {
-                    0u8 => s.cfg.annotation.color = cycle_color(s.cfg.annotation.color.clone(), true),
+                    0u8 => s.cfg.annotation.color = cycle_color(s.cfg.annotation.color, true),
                     1u8 => s.cfg.annotation.width = width_cycle(s.cfg.annotation.width, false),
                     2u8 => s.cfg.annotation.opacity = opacity_cycle(s.cfg.annotation.opacity, false),
                     3u8 => s.cfg.annotation.font_size = font_cycle(s.cfg.annotation.font_size.to_f64(), false).to_u32(),
@@ -323,7 +323,7 @@ fn backdrop_shadow(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
 }
 
 
-fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
+fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.SanguineOs } {
     let had_crop = s.crop_pending
     s.tool = tool
     s.editing_text = false
@@ -337,7 +337,7 @@ fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.Sang
 }
 
 
-fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs } {
+fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHost, sanguine.SanguineOs } {
     match shortcut_tool(ch) {
         .Some(t) => {
             select_tool(mut s, t)
