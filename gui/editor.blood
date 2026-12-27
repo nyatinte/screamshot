@@ -50,6 +50,9 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.stack("format_pill", ui.Box { w: .Hug, h: .Hug }) { mut v =>
                 pill_btn(mut v, "fmt", "形式: ${format_pill_label(s.cfg.save.format)}", false, .CycleFormat)
             }
+            if has_base {
+                pill_btn(mut v, "cutout_pill", "背景を透明化", true, .RemoveBackground)
+            }
             v.on_input(|move ev| -> ui.Reply<GuiMsg> {
                 match move ev.kind {
                     .Move => .Send(GuiMsg.HoverAction { action: 12u8 }),
@@ -175,7 +178,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.col("empty_card", ui.Box { w: .Fixed { pt: 640.0 }, h: .Hug, gap: 12.0, align: .Center, style: hero_st }) { mut v =>
                 v.system_symbol("hero_icon", "camera.viewfinder", 58.0, 46.0, ui.FACE_REGULAR, ui.IconTint.Color { color: accent })
                 v.text("empty_title", "準備完了", title_st)
-                v.text("empty_sub", "フルスクリーン、範囲、ウィンドウ、スクロールページを撮影できます。撮影した画像はここでテキスト・矢印・ぼかし・OCR などで編集できます。", sub_st)
+                v.text("empty_sub", "フルスクリーン、範囲、ウィンドウ、スクロールページを撮影できます。撮影した画像はここでテキスト・矢印・ぼかし・OCR、背景の透明化などで編集できます。", sub_st)
                 v.row("empty_actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                     ui.kit.button(mut v, "hero_full", "フルスクリーン撮影", ui.kit.ButtonStyle { kind: .Primary, size: .Md, radius: 8.0 }, .Dark, .Capture)
                     ui.kit.button(mut v, "hero_area", "範囲", ui.kit.ButtonStyle { kind: .Secondary, size: .Md, radius: 8.0 }, .Dark, .Area)

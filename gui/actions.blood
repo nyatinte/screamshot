@@ -9,7 +9,7 @@ fn action_help(action: i64) -> (str, str, str, str) {
         4i64 => ("doc.on.doc", "コピー", "⌘C", "PNG でコピー")
         5i64 => ("pin", "ピン留め", "⌘⇧P", "最前面にピン留め")
         6i64 => ("text.viewfinder", "OCR / QR 読み取り", "⌘⇧O", "テキストと QR を読み取り")
-        7i64 => ("scissors", "背景を透明化", "⌘⇧B", "被写体を残して背景を透明化")
+        7i64 => ("scissors", "背景を透明化", "⌘⇧B", "被写体を自動で切り抜いて背景を透明にする")
         8i64 => ("arrow.uturn.backward", "元に戻す", "⌘Z", "注釈操作を元に戻す")
         9i64 => ("arrow.uturn.forward", "やり直す", "⌘⇧Z", "やり直す")
         10i64 => ("trash", "削除", "⌫", "選択中の注釈を削除")
