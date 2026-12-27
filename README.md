@@ -193,7 +193,7 @@ open 'screamshot://settings'
 「フルスクリーンの撮影に失敗しました: 画面収録の権限が必要です。…」と表示される（アプリ自体は起動・編集できる）。
 開発中に `dist/Screamshot.app/Contents/MacOS/screamshot` をターミナルから直接起動する場合は、ターミナル側の画面収録権限で動作する。
 ad-hoc 署名なので、**再ビルド / 再インストールのたびに画面収録の再許可が必要**になる（2026-12-27 実測: スムージング改修後の再インストールで TCC がリセットされ、再許可が必要になった）。
-現在の `/Applications/Screamshot.app` は 2026-12-28 の **Blood 0.0.25 移行バッチ**（Space ウィンドウ選択 / 自動クローズ / 右インスペクタを含む）で再インストール済み。この再インストールで **画面収録の TCC はリセットされ、再許可待ち**（後続タスク後に再許可するため、現行ビルドでの全画面撮影は未確認）。TCC 不要なクリップボード読み込み + コピー自動クローズは `.app` でも確認済み。1 つ前の撮影音ビルド（`27268c9`）では新しい Bundle ID `dev.screamshot.app` で再許可後に `screamshot://grab/fullscreen?then=save` が成功（3420×2214・1,157,127 B、エディタ 1400×900、確認用ファイルは削除済み）。再インストールのたびに ad-hoc 署名変更で TCC がリセットされる。
+現在の `/Applications/Screamshot.app` は 2026-12-28 の **Blood 0.0.25 移行バッチ**（Space ウィンドウ選択 / 自動クローズ / 右インスペクタを含む）で再インストール済み。再インストールでリセットされた画面収録の TCC は 2026-12-28 に **再許可済み**で、`.app` で以下を確認した: `screamshot://grab/fullscreen?then=save` → 3420×2214・869,717 B（エディタ 1400×900）、範囲オーバーレイ `⌘⇧⌥4` → Space → Finder ウィンドウをクリック → 保存で 1840×984（920×492pt の Finder ウィンドウ）、保存成功後の自動クローズ（ウィンドウ 0・プロセス生存）、クリップボード読み込み + コピー自動クローズ。確認用のテスト撮影ファイルは削除済み。再インストールのたびに ad-hoc 署名変更で TCC がリセットされる。
 
 開発ループの実測とコツは [`docs/dev-workflow.md`](docs/dev-workflow.md) を参照。編集時は `blood check <file>`、
 CLI は `blood build --release -o /tmp/sanguine-bin` の後に `scripts/smoke.sh`（~0.3 秒）、GUI は同じ binary で `scripts/ui-smoke.sh`、
