@@ -843,9 +843,12 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     [self setNeedsDisplay:YES];
 }
 
-- (void)mouseMoved:(NSEvent *)event {
-    (void)event;
-    if (_mode != 1 || _confirmed) return;
+- (void)refreshWindowHover {
+    if (_mode != 1 || _confirmed) {
+        _hasSelection = NO;
+        [self setNeedsDisplay:YES];
+        return;
+    }
     NSRect r;
     BOOL found = [self windowRectUnderCursor:&r];
     if (found) {
@@ -855,6 +858,16 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         _hasSelection = NO;
     }
     [self setNeedsDisplay:YES];
+}
+
+- (void)mouseMoved:(NSEvent *)event {
+    (void)event;
+    [self refreshWindowHover];
+}
+
+- (void)resetCursorRects {
+    NSCursor *cursor = _mode == 1 ? [NSCursor pointingHandCursor] : [NSCursor crosshairCursor];
+    [self addCursorRect:self.bounds cursor:cursor];
 }
 
 - (void)keyDown:(NSEvent *)event {
@@ -868,6 +881,19 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         _confirmed = YES;
         [NSApp stopModal];
         return;
+    }
+    if (kc == 49u) {
+        NSEventModifierFlags mods = [NSEvent modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption);
+        if (mods == 0u) {
+            _mode = _mode == 1 ? 0 : 1;
+            _dragging = NO;
+            _hasSelection = NO;
+            _confirmed = NO;
+            [self.window invalidateCursorRectsForView:self];
+            [self refreshWindowHover];
+            [self setNeedsDisplay:YES];
+            return;
+        }
     }
     if (kc == 53u) {
         _cancelled = YES;
@@ -924,8 +950,8 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         [self drawLabel:sizeText at:NSMakePoint(lx, ly)];
     }
     NSString *hint = _mode == 1
-        ? @"クリックでウインドウを撮影  ·  Esc: キャンセル"
-        : @"ドラッグして離すと撮影  ·  Esc: キャンセル  ·  Shift: 正方形  ·  ⌘A: 全画面を撮影";
+        ? @"クリックでウインドウを撮影  ·  Space: 範囲選択に戻る  ·  Esc: キャンセル"
+        : @"ドラッグして離すと撮影  ·  Space: ウィンドウを選択  ·  Esc: キャンセル  ·  Shift: 正方形  ·  ⌘A: 全画面撮影";
     NSFont *hf = [NSFont systemFontOfSize:14.0 weight:NSFontWeightMedium];
     NSDictionary *hattrs = @{ NSFontAttributeName: hf, NSForegroundColorAttributeName: [NSColor whiteColor] };
     NSSize hsz = [hint sizeWithAttributes:hattrs];
@@ -1024,6 +1050,10 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
                 memcpy(out + 4u, &y, 4u);
                 memcpy(out + 8u, &sw, 4u);
                 memcpy(out + 12u, &sh, 4u);
+                if (out_len >= 20u) {
+                    int32_t picked_mode = view.mode;
+                    memcpy(out + 16u, &picked_mode, 4u);
+                }
                 rc = 0;
             }
         }

@@ -85,13 +85,14 @@ fn crop_shot(move frozen: sanguine.Shot, x: u32, y: u32, w: u32, h: u32) -> sang
 }
 
 
-fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32)> needs { sanguine.SanguineOs } {
-    let meta: [u8; 16] = [0u8; 16]
+fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32, i32)> needs { sanguine.SanguineOs } {
+    let meta: [u8; 20] = [0u8; 20]
     let rc = sanguine.SanguineOs.pick_region(frozen.rgba, frozen.width, frozen.height, mode, mut meta)
     if rc != 0i32 {
         return .None
     }
-    .Some((std.bytes.load_u32_le(meta, 0), std.bytes.load_u32_le(meta, 4), std.bytes.load_u32_le(meta, 8), std.bytes.load_u32_le(meta, 12)))
+    let picked_mode = std.bytes.load_u32_le(meta, 16).to_i32()
+    .Some((std.bytes.load_u32_le(meta, 0), std.bytes.load_u32_le(meta, 4), std.bytes.load_u32_le(meta, 8), std.bytes.load_u32_le(meta, 12), picked_mode))
 }
 
 
@@ -128,7 +129,8 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { u
                 std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=0 mode=${mode} reason=invalid_rect")
                 false
             } else {
-            if mode == 0i32 {
+            let chosen_mode = r.4
+            if mode == 0i32 && chosen_mode == 0i32 {
                 let _ = sanguine.save_last_area(r.0, r.1, r.2, r.3)
             }
             let shot = crop_shot(frozen, r.0, r.1, r.2, r.3)
@@ -139,7 +141,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { u
             load_new_document(mut s, img, name, false)
             s.tool = .Crop
             s.status = "画面から ${s.base.w}x${s.base.h} px を撮影しました。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
-            std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=1 mode=${mode} width=${s.base.w} height=${s.base.h} px=${r.0},${r.1}")
+            std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=1 mode=${chosen_mode} width=${s.base.w} height=${s.base.h} px=${r.0},${r.1}")
             play_capture_sound(s)
             true
             }

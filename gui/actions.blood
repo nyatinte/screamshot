@@ -92,9 +92,21 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
                 apply_after_capture(mut s)
             }
         },
-        .Save => { let _ = save_default(mut s) },
-        .SaveAs => { let _ = save_as(mut s) },
-        .Copy => { let _ = copy_current(mut s) },
+        .Save => {
+            if save_default(mut s) {
+                hide_to_launcher(mut s)
+            }
+        },
+        .SaveAs => {
+            if save_as(mut s) {
+                hide_to_launcher(mut s)
+            }
+        },
+        .Copy => {
+            if copy_current(mut s) {
+                hide_to_launcher(mut s)
+            }
+        },
         .Pin => { let _ = pin_current(mut s) },
         .Ocr => { let _ = ocr_current(mut s) },
         .RemoveBackground => { let _ = cutout_current(mut s) },
@@ -247,6 +259,8 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             mutate_selected_or_default(mut s, 3u8, true, 0.0f64)
             log_style(s)
         },
+        .SetInspectorWidth { value } => set_inspector_width(mut s, value),
+        .SetInspectorFontSize { value } => set_inspector_font_size(mut s, value),
         .BgToggle => {
             backdrop_toggle(mut s)
             log_backdrop(s)
@@ -312,7 +326,11 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .RestoreRecentLatest { offset } => restore_recent_latest(mut s, offset),
         .OptimizeToggle => toggle_optimize(mut s),
         .OptimizeSelect { preset } => optimize_select(mut s, preset),
-        .OptimizeSave => optimize_save(mut s),
+        .OptimizeSave => {
+            if optimize_save(mut s) {
+                hide_to_launcher(mut s)
+            }
+        },
         .OptimizeClose => { s.opt_bar = false },
     }
 }

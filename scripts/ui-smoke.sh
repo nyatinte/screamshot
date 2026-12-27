@@ -85,28 +85,20 @@ CAP_LINE=$(grep 'capture_fullscreen ok=1' "$LOG" | tail -1)
 echo "$CAP_LINE" | grep -Eq "width=${EXPECT_W} height=${EXPECT_H}" || fail "unexpected capture dimensions (expected ${EXPECT_W}x${EXPECT_H}): $CAP_LINE"
 sleep 1.0
 
-"$PROBE" activate "$PID" >/dev/null 2>&1 || true
-sleep 0.2
-"$PROBE" keyto "$PID" s cmd
-wait_for 'save ok=1' 10 "$LOG" || fail "GUI save did not complete within 10s"
-SAVE_LINE=$(grep 'save ok=1' "$LOG" | tail -1)
-SAVE_PATH=$(echo "$SAVE_LINE" | sed -E 's/.* path=([^ ]+) bytes=.*/\1/')
-[ -f "$SAVE_PATH" ] || fail "save log reported a path that does not exist: $SAVE_PATH"
-python3 - "$SAVE_PATH" "$SAVE_W" "$SAVE_H" <<'PY'
-import struct, sys
-p = sys.argv[1]
-ew, eh = int(sys.argv[2]), int(sys.argv[3])
-data = open(p, "rb").read()
-assert data[:8] == b"\x89PNG\r\n\x1a\n", "saved file is not PNG"
-w, h = struct.unpack(">II", data[16:24])
-assert (w, h) == (ew, eh), (w, h, ew, eh, p)
-assert len(data) > 10000, len(data)
-print(f"ui-smoke: saved PNG {w}x{h}, {len(data)} bytes")
-PY
-
+COPY_COUNT=$(grep -c 'screamshot\[gui\]: copy ok=1' "$LOG" 2>/dev/null || true)
+COPY_COUNT=${COPY_COUNT:-0}
+HIDE_COUNT=$(grep -c 'launcher hide=1' "$LOG" 2>/dev/null || true)
+HIDE_COUNT=${HIDE_COUNT:-0}
 "$PROBE" keyto "$PID" c cmd
-wait_for 'copy ok=1' 10 "$LOG" || fail "GUI copy did not complete within 10s"
+wait_count 'screamshot\[gui\]: copy ok=1' $((COPY_COUNT + 1)) 10 "$LOG" || fail "GUI copy did not complete within 10s"
 COPY_LINE=$(grep 'copy ok=1' "$LOG" | tail -1)
+wait_count 'launcher hide=1' $((HIDE_COUNT + 1)) 5 "$LOG" || fail "copy did not close the editor window"
+
+CAP_REOPEN_COUNT=$(grep -c 'screamshot\[gui\]: capture_fullscreen ok=1' "$LOG" 2>/dev/null || true)
+CAP_REOPEN_COUNT=${CAP_REOPEN_COUNT:-0}
+"$PROBE" hotkey 3 cmd+shift+opt
+wait_count 'screamshot\[gui\]: capture_fullscreen ok=1' $((CAP_REOPEN_COUNT + 1)) 25 "$LOG" || fail "capture after copy auto-close did not finish"
+sleep 0.8
 
 CLIP_COUNT=$(grep -c 'screamshot\[gui\]: load_clipboard ok=1' "$LOG" 2>/dev/null || true)
 CLIP_COUNT=${CLIP_COUNT:-0}
@@ -154,12 +146,22 @@ CAP_SET_COUNT=${CAP_SET_COUNT:-0}
 "$PROBE" keyto "$PID" r cmd
 wait_count 'screamshot\[gui\]: capture_fullscreen ok=1' $((CAP_SET_COUNT + 1)) 25 "$LOG" || fail "capture from Preferences did not finish"
 sleep 0.5
+OCR_COUNT=$(grep -c 'screamshot\[gui\]: ocr ok=1' "$LOG" 2>/dev/null || true)
+OCR_COUNT=${OCR_COUNT:-0}
+"$PROBE" keyto "$PID" o cmd+shift
+wait_count 'screamshot\[gui\]: ocr ok=1' $((OCR_COUNT + 1)) 25 "$LOG" || fail "OCR shortcut produced no ocr ok=1 log"
+OCR_LINE=$(grep 'screamshot\[gui\]: ocr ok=1' "$LOG" | tail -1)
+
+SAVE_COUNT=$(grep -c 'screamshot\[gui\]: save ok=1' "$LOG" 2>/dev/null || true)
+SAVE_COUNT=${SAVE_COUNT:-0}
+HIDE_SAVE_COUNT=$(grep -c 'launcher hide=1' "$LOG" 2>/dev/null || true)
+HIDE_SAVE_COUNT=${HIDE_SAVE_COUNT:-0}
 "$PROBE" keyto "$PID" s cmd
-wait_for 'save ok=1' 10 "$LOG" || fail "save after capture from Preferences did not complete"
-SAVE_SET_LINE=$(grep 'save ok=1' "$LOG" | tail -1)
-SAVE_SET_PATH=$(echo "$SAVE_SET_LINE" | sed -E 's/.* path=([^ ]+) bytes=.*/\1/')
-[ -f "$SAVE_SET_PATH" ] || fail "save after capture from Preferences reported missing file: $SAVE_SET_PATH"
-python3 - "$SAVE_SET_PATH" "$SAVE_W" "$SAVE_H" <<'PY'
+wait_count 'screamshot\[gui\]: save ok=1' $((SAVE_COUNT + 1)) 10 "$LOG" || fail "GUI save did not complete within 10s"
+SAVE_LINE=$(grep 'save ok=1' "$LOG" | tail -1)
+SAVE_PATH=$(echo "$SAVE_LINE" | sed -E 's/.* path=([^ ]+) bytes=.*/\1/')
+[ -f "$SAVE_PATH" ] || fail "save log reported a path that does not exist: $SAVE_PATH"
+python3 - "$SAVE_PATH" "$SAVE_W" "$SAVE_H" <<'PY'
 import struct, sys
 p = sys.argv[1]
 ew, eh = int(sys.argv[2]), int(sys.argv[3])
@@ -167,14 +169,18 @@ data = open(p, "rb").read()
 assert data[:8] == b"\x89PNG\r\n\x1a\n", "saved file is not PNG"
 w, h = struct.unpack(">II", data[16:24])
 assert (w, h) == (ew, eh), (w, h, ew, eh, p)
-print(f"ui-smoke: capture from Preferences saved PNG {w}x{h}, {len(data)} bytes")
+assert len(data) > 10000, len(data)
+print(f"ui-smoke: saved PNG {w}x{h}, {len(data)} bytes")
 PY
+wait_count 'launcher hide=1' $((HIDE_SAVE_COUNT + 1)) 5 "$LOG" || fail "save did not close the editor window"
 
-OCR_COUNT=$(grep -c 'screamshot\[gui\]: ocr ok=1' "$LOG" 2>/dev/null || true)
-OCR_COUNT=${OCR_COUNT:-0}
-"$PROBE" keyto "$PID" o cmd+shift
-wait_count 'screamshot\[gui\]: ocr ok=1' $((OCR_COUNT + 1)) 25 "$LOG" || fail "OCR shortcut produced no ocr ok=1 log"
-OCR_LINE=$(grep 'screamshot\[gui\]: ocr ok=1' "$LOG" | tail -1)
+CAP_AFTER_SAVE=$(grep -c 'screamshot\[gui\]: capture_fullscreen ok=1' "$LOG" 2>/dev/null || true)
+CAP_AFTER_SAVE=${CAP_AFTER_SAVE:-0}
+"$PROBE" hotkey 3 cmd+shift+opt
+wait_count 'screamshot\[gui\]: capture_fullscreen ok=1' $((CAP_AFTER_SAVE + 1)) 25 "$LOG" || fail "capture after save auto-close did not finish"
+sleep 0.8
+"$PROBE" activate "$PID" >/dev/null 2>&1 || true
+sleep 0.2
 
 PIN_COUNT=$(grep -c 'screamshot\[gui\]: pin ok=1' "$LOG" 2>/dev/null || true)
 PIN_COUNT=${PIN_COUNT:-0}

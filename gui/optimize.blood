@@ -178,10 +178,10 @@ fn optimize_select(mut s: GuiState, preset: u8) needs { sanguine.SanguineOs, std
 }
 
 
-fn optimize_save(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
+fn optimize_save(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
     if !s.has_base {
         s.status = "最適化する画像がありません。"
-        return
+        return false
     }
     let preset = s.opt_preset
     let (bytes, w, h, alpha_lost) = match optimize_encode(s, preset) {
@@ -189,7 +189,7 @@ fn optimize_save(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env
         .None => {
             s.status = "最適化に失敗しました。"
             std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=0 reason=encode")
-            return
+            return false
         },
     }
     let fmt = optimize_preset_format(preset)
@@ -202,13 +202,13 @@ fn optimize_save(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env
     if !ensure_parent_dir(path) {
         s.status = "最適化して保存できませんでした: ${path} の保存先フォルダを作成できません。"
         std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=0 reason=parent")
-        return
+        return false
     }
     let byte_count = bytes.len()
     std.sys.Fs.write(path, bytes) catch { std.sys.IoError => {
         s.status = "最適化して保存できませんでした: ${path} に書き込めません。"
         std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=0 reason=write")
-        return
+        return false
     } }
     s.opt_bar = true
     s.opt_preset = preset
@@ -219,6 +219,7 @@ fn optimize_save(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, std.sys.Env
     s.opt_alpha_lost = alpha_lost
     s.status = "最適化して保存: ${path}（${optimize_format_label(preset)} ${w}×${h}・約 ${optimize_size_text(byte_count)}${if alpha_lost { "・透過なし" } else { "" }}）"
     std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=1 preset=${optimize_preset_slug(preset)} format=${sanguine.cli.format_name(fmt)} width=${w} height=${h} bytes=${byte_count} path=${path}")
+    true
 }
 
 

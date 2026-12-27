@@ -1,0 +1,198 @@
+namespace sanguine.gui
+
+fn tool_op_kind(t: Tool) -> Option<sanguine.OpKind> {
+    match t {
+        .Rect => .Some(.Rect),
+        .Ellipse => .Some(.Ellipse),
+        .Line => .Some(.Line),
+        .Arrow => .Some(.Arrow),
+        .Text => .Some(.Text),
+        .Highlight => .Some(.Highlight),
+        .Freehand => .Some(.Freehand),
+        .Spotlight => .Some(.Spotlight),
+        .Blur => .Some(.Blur),
+        .Pixelate => .Some(.Pixelate),
+        .Ruler => .Some(.Ruler),
+        _ => .None,
+    }
+}
+
+
+fn inspector_kind(s: GuiState) -> Option<sanguine.OpKind> {
+    match selected_index(s) {
+        .Some(idx) => if idx < s.ops.len() { .Some(s.ops[idx].kind) } else { .None },
+        .None => tool_op_kind(s.tool),
+    }
+}
+
+
+fn inspector_title(kind: sanguine.OpKind) -> str {
+    match kind {
+        .Rect => "矩形",
+        .Ellipse => "楕円",
+        .Line => "直線",
+        .Arrow => "矢印",
+        .Text => "テキスト",
+        .Highlight => "ハイライト",
+        .Freehand => "フリーハンド",
+        .Spotlight => "スポットライト",
+        .Blur => "ぼかし",
+        .Pixelate => "モザイク",
+        .Ruler => "定規",
+        .Picker => "スポイト",
+        _ => "編集",
+    }
+}
+
+
+fn inspector_visible(s: GuiState) -> bool {
+    if !s.has_base || s.screen != 0u8 {
+        return false
+    }
+    match inspector_kind(s) {
+        .Some(kind) => op_accepts_width(kind) || op_accepts_font(kind),
+        .None => false,
+    }
+}
+
+
+fn inspector_width_value(s: GuiState) -> f32 {
+    match selected_index(s) {
+        .Some(idx) => if idx < s.ops.len() { s.ops[idx].width.to_f32() } else { 4.0f32 },
+        .None => s.cfg.annotation.width.to_f32(),
+    }
+}
+
+
+fn inspector_font_value(s: GuiState) -> f32 {
+    match selected_index(s) {
+        .Some(idx) => if idx < s.ops.len() { s.ops[idx].font_size.to_f32() } else { 40.0f32 },
+        .None => s.cfg.annotation.font_size.to_f32(),
+    }
+}
+
+
+fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    let v = clamp_f(value.to_f64(), 2.0f64, 24.0f64)
+    match selected_index(s) {
+        .Some(idx) => {
+            if idx >= s.ops.len() { return }
+            if !op_accepts_width(s.ops[idx].kind) {
+                s.status = "選択中の注釈は太さの変更に対応していません。"
+                return
+            }
+            begin_undo(mut s)
+            s.ops[idx].width = v
+            refresh(mut s)
+            s.status = "太さを ${v.to_u32()} px にしました。"
+            std.sys.Stdio.eprintln("screamshot[gui]: inspector width=${v.to_u32()} selected=1")
+        },
+        .None => {
+            s.cfg.annotation.width = v
+            s.cfg_dirty = true
+            s.status = "新しい図形の太さを ${v.to_u32()} px にしました（保存するには設定の「適用して保存」）。"
+            std.sys.Stdio.eprintln("screamshot[gui]: inspector width=${v.to_u32()} selected=0")
+        },
+    }
+}
+
+
+fn set_inspector_font_size(mut s: GuiState, value: f32) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    let v = clamp_f(value.to_f64(), 12.0f64, 96.0f64)
+    match selected_index(s) {
+        .Some(idx) => {
+            if idx >= s.ops.len() { return }
+            if !op_accepts_font(s.ops[idx].kind) {
+                s.status = "選択中の注釈はサイズの変更に対応していません。"
+                return
+            }
+            begin_undo(mut s)
+            s.ops[idx].font_size = v
+            if s.ops[idx].kind is .Text {
+                update_text_bounds(mut s.ops[idx])
+            }
+            refresh(mut s)
+            s.status = "サイズを ${v.to_u32()} px にしました。"
+            std.sys.Stdio.eprintln("screamshot[gui]: inspector font=${v.to_u32()} selected=1")
+        },
+        .None => {
+            s.cfg.annotation.font_size = v.to_u32()
+            s.cfg_dirty = true
+            s.status = "新しいテキストのサイズを ${v.to_u32()} px にしました（保存するには設定の「適用して保存」）。"
+            std.sys.Stdio.eprintln("screamshot[gui]: inspector font=${v.to_u32()} selected=0")
+        },
+    }
+}
+
+
+fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
+    if !inspector_visible(s) {
+        return
+    }
+    let kind = match inspector_kind(s) {
+        .Some(k) => k,
+        .None => return,
+    }
+    let th = dark_palette()
+    let bars = (if s.sticker_bar { 38.0f32 } else { 0.0f32 }) + (if s.opt_bar { 38.0f32 } else { 0.0f32 })
+    let top = 258.0f32 + bars
+    let layer_st = v.style(ui.Style { overlay: true, blocks_input: false })
+    let panel_st = v.style(ui.Style {
+        overlay: true
+        blocks_input: true
+        bg: .Some(th.surface)
+        radius: 14.0
+        border_w: 1.0
+        border: .Some(th.border)
+        pad: ui.Insets.all(10.0)
+        shadow_blur: 18.0
+        shadow_dy: 6.0
+        shadow_alpha: 0.34
+    })
+    let title_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let label_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_MEDIUM), color: .Some(th.muted) })
+    let value_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let hint_st = v.style(ui.Style { font: ui.Font.sized(9.5, ui.FACE_REGULAR), color: .Some(th.dim) })
+    let hex_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_MEDIUM), color: .Some(th.muted) })
+    v.col("inspector_layer", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
+        v.spacer("insp_top", .Fill, .Fixed { pt: top })
+        v.row("insp_row", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            v.spacer("insp_left", .Fill, .Fill)
+            v.col("inspector_panel", ui.Box { w: .Fixed { pt: 190.0 }, h: .Hug, gap: 8.0, style: panel_st }) { mut v =>
+                v.row("insp_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    v.system_symbol("insp_icon", "slider.horizontal.3", 14.0, 12.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
+                    v.text("insp_title", inspector_title(kind), title_st)
+                    v.spacer("insp_head_gap", .Fill, .Fill)
+                    v.text("insp_scope", if s.selected >= 0i64 { "選択中" } else { "新規" }, hint_st)
+                }
+                v.row("insp_color_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                    v.system_symbol("insp_swatch", "circle.fill", 20.0, 20.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: ui_color_of(current_color_hex(s)) })
+                    v.text("insp_hex", current_color_hex(s), hex_st)
+                    v.spacer("insp_color_gap", .Fill, .Fill)
+                    pill_btn(mut v, "insp_color_btn", "カラー…", false, .PickColor { target: 0u8 })
+                }
+                if op_accepts_width(kind) {
+                    let wv = inspector_width_value(s)
+                    v.row("insp_width_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        v.text("insp_width_label", "太さ", label_st)
+                        v.spacer("insp_width_gap", .Fill, .Fill)
+                        v.text("insp_width_value", "${wv.to_u32()} px", value_st)
+                    }
+                    ui.kit.slider(mut v, "insp_width", "太さ", wv, ui.kit.SliderSpec { min: 2.0, max: 24.0, step: 1.0, width: 170.0 }, .Dark, |value| GuiMsg.SetInspectorWidth { value })
+                }
+                if op_accepts_font(kind) {
+                    let fv = inspector_font_value(s)
+                    v.row("insp_font_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        v.text("insp_font_label", "サイズ", label_st)
+                        v.spacer("insp_font_gap", .Fill, .Fill)
+                        v.text("insp_font_value", "${fv.to_u32()} px", value_st)
+                    }
+                    ui.kit.slider(mut v, "insp_font", "サイズ", fv, ui.kit.SliderSpec { min: 12.0, max: 96.0, step: 2.0, width: 170.0 }, .Dark, |value| GuiMsg.SetInspectorFontSize { value })
+                }
+                v.text("insp_hint", if s.selected >= 0i64 { "選択中の注釈に反映" } else { "新しい注釈の既定値に反映" }, hint_st)
+            }
+            v.spacer("insp_right", .Fixed { pt: 24.0 }, .Fill)
+        }
+        v.spacer("insp_bottom", .Fill, .Fill)
+    }
+}
