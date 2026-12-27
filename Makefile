@@ -28,7 +28,7 @@ help:
 	@echo "  make install               build + copy Sanguine.app to INSTALL_DIR (default /Applications)"
 	@echo "  make bench                 full blood bench --samples 5"
 	@echo "  make bench-one K=pattern   targeted bench (e.g. K=annotate, K=scroll; ~2.5s)"
-	@echo "  make bench-save NAME=x.v1  full bench + save bench/results/x.v1.json"
+	@echo "  make bench-save NAME=2026-12-27  full bench + save bench/results/<name>.json"
 	@echo "  make verify-fast           check + rules + test + smoke (no bench; pre-commit light)"
 	@echo "  make verify                verify-fast + full bench"
 	@echo "  make mutation              mutate viewport/scroll with mizchi/mutator (targets: MUTATOR_TARGETS=...; ~3 min)"

@@ -9,9 +9,9 @@
   「血」と「描画」を重ねた名前。
 - **旧仮称:** Bloodshot（Blood + shot）。
 - **パッケージ名 / 実行ファイル:** `sanguine`
-- **バージョン:** 1.0.0（2026-12-26: M2–M6 実装。**一部の GUI 操作は未検証** — [`docs/v1-notes.md`](docs/v1-notes.md)）
+- **バージョン:** 1.0.0（**一部の GUI 操作・`.app` の TCC キャプチャは未検証**。下記「既知の制約・未検証」参照）
 
-## いまの状態（2026-12-26）
+## いまの状態
 
 - [x] 基盤: Blood package（`image` + `ui`）、CLI、GUI、計測、ドキュメント
 - [x] **M1:** フルスクリーン取得 → GUI 表示 → PNG/JPEG/WebP 保存・コピー、CLI `capture`
@@ -22,7 +22,7 @@
 - [x] **M4:** カーソルディスプレイ取得、範囲/ウィンドウ/スクロールキャプチャの実装、`--area` / `--delay` / `--repeat`、
  追加キャプチャ（Add Cap）、履歴（Prev/Next）、最終範囲の再取得。GUI + CLI の同一実行ファイル排他をワーカー分離で解消
 - [x] **M5:** OCR/QR（Vision、ja-JP/en-US、CLI `ocr` + GUI OCR、QR payload、改行除去・二重スペース防止）
-- [x] **M6 / F:** ベンチ（注釈 20 図形、スクロール合成）、計測レポート、設定/URL/注釈ドキュメント、`v1-notes`
+- [x] **M6 / F:** ベンチ（注釈 20 図形、スクロール合成）、計測レポート、設定/URL/注釈ドキュメント
 
 > **v1.0 完了について（重要）:** 2026-12-26 時点で、CLI・注釈・設定/URL・画像/OCR パイプラインは自動テストまたは実測で
 > 確認済み。GUI の基本操作（起動、`⌘R` クリーンキャプチャ、矩形描画、保存、コピー、OCR、Preferences 表示、`.app` 起動、
@@ -54,7 +54,8 @@
 > UI は日本語第一に切り替え、エディタ・設定（一般/詳細）・空状態・範囲オーバーレイのヒント・システムメニュー
 > （`編集` / `表示` / `ウインドウ`）・ネイティブ保存パネル（`保存` / `名前` / `場所` / `キャンセル`）が日本語で表示されることを確認済み。
 > ただし **`Open Image…`、Add Cap / Prev / Next、キャンバス変換・プロパティ・Backdrop 系ボタン、URL `grab/*`、`open` 経由の `.app` キャプチャ（TCC 未許可）** は未検証のため、
-> **全 must-have を検証し切った「完全な v1.0」とはまだ言えない**。詳細と v1.1 送りは [`docs/v1-notes.md`](docs/v1-notes.md)。
+> **全 must-have を検証し切った「完全な v1.0」とはまだ言えない**（下記「既知の制約・未検証」参照）。
+> その後、ツール定義を `tools/` に分割、`make rules` / pstack スキル導入、アイコンを Blood ブランド（血滴 + S）へ刷新、不要ドキュメントを整理。
 
 > **M1 の既知制約は解消:** GUI のキャプチャは専用ワーカー実行（`/tmp/sanguine-capture-worker-<uid>`）に分離したため、
 > **GUI 起動中でも同じ実行パスの CLI がキャプチャできる**（実測確認済み）。並列 CLI 同士は依然として排他。
@@ -214,8 +215,7 @@ GUI の Preferences（Settings ボタン / メニューバー / `sanguine://sett
 - 新規: `bench_annotate_flatten`（20 図形、3420×2214）**4.44 ms**、`bench_scroll_stitch`（10 strips → 3420×4920）**5.20 ms**。
 - GUI キャプチャは自ウィンドウ除外のため ~1 秒に退行していたが、hide の固定 0.4 秒 pump と 60ms settle を外し、
   実測 **hotkey→capture ログ 0.21–0.37 秒（中央値 0.26 秒）** に短縮（M1 は 56.8 ms）。詳細は
-  [`docs/measurements/2026-12-26-v1.md`](docs/measurements/2026-12-26-v1.md) と
-  [`docs/measurements/2026-12-27-spot.md`](docs/measurements/2026-12-27-spot.md)。
+  [`docs/measurements/2026-12-27-spot.md`](docs/measurements/2026-12-27-spot.md)（最適化後のスポット計測）。
 - **ミューテーションテスト:** [mizchi/mutator](https://github.com/mizchi/mutator) の外部ランナーとして Blood 用アダプタ
   [`scripts/mutator_blood.py`](scripts/mutator_blood.py) を実装。`make mutation` で `viewport.blood` / `scroll.blood` を対象に実行できる。
   2026-12-27 の結果は **72 候補 / 41 kill / 31 等価（非等価の生存 0）**。追加テスト 8 本で 19 個を新たに kill した。
@@ -244,6 +244,7 @@ sanguine/
 ├── gui.blood / gui_core.blood # pkg/ui エディタ、Preferences、URL、入力、キャプチャフロー
 ├── .agents/skills/            # pstack スキル（no-comments / correct / tdd / how / why / principle-*）
 ├── scripts/check_rules.py     # コメント規約・アイコン/plist ルール（make rules）
+├── scripts/make-icon.sh/.swift# アイコン生成（make icon）
 ├── tools/                     # ツール定義（1 ツール 1 ファイル + レジストリ）
 │   ├── tool.blood             # Tool enum
 │   ├── spec.blood             # all_tools / ToolSpec / shortcut / default_op_for の集約
@@ -266,13 +267,14 @@ sanguine/
 ├── Makefile                   # check/test/build/smoke/ui-smoke/bench/verify
 ├── bench/                     # image_bench, annotate_bench, scroll_bench, run.sh, results/
 ├── docs/
-│   ├── dev-workflow.md        # 開発ループ高速化（計測・Makefile・ui-smoke）
-│   ├── v1-notes.md            # 実装・検証マトリクス・未検証・v1.1
+│   ├── dev-workflow.md        # 開発ループ・ツール追加手順・プラットフォーム制約・ルール
 │   ├── annotations.md         # 注釈 ops JSON スキーマ
 │   ├── config-and-url.md      # 設定 36 キー・URL・ホットキー
-│   ├── measurements/2026-12-26-v1.md
-│   ├── mutation-testing.md   # mizchi/mutator によるミューテーションテスト
-│   ├── cli-and-agent.md / features.md / m1-notes.md / v1-progress.md / prompts/
+│   ├── cli-and-agent.md       # CLI / エージェント契約
+│   ├── features.md            # 機能インベントリ（Shottr 比較・実装状況）
+│   ├── mutation-testing.md    # mizchi/mutator によるミューテーションテスト
+│   ├── measurements/2026-12-27-spot.md
+│   └── ui/                    # editor / empty / settings / tooltip / cutout のスクリーンショット
 └── AGENTS.md
 ```
 
@@ -286,13 +288,19 @@ sanguine/
 - **測ってから速くする。** 新規パイプラインには `bench_*` を追加し、`bench/results/` に生データを残す。
 - **日本語ドキュメント、英語コード。**
 
+## 既知の制約・未検証
+
+- `.app` に Screen Recording を許可した環境でのバンドル版キャプチャ（TCC 未許可）。`.app` を Terminal から直接起動すると Terminal の TCC を継承する
+- メニューバーのステータスアイコンはこの Mac のメニューバーが満杯だと macOS のオーバーフローで隠れる（項目を整理すると表示）
+- `Open Image…` のパス、Add Cap / Prev / Next ボタン、キャンバス変換・プロパティ・Backdrop ボタン、URL `grab/*` は未検証
+- 背景透明化は合成画像のみ検証（実写真・複数被写体・注釈付き画像は未確認）。チェッカー柄は 400% 表示のみ確認
+- ツールチップのアニメーション途中フレーム、1055 幅でのクランプは未確認
+- `annotate` CLI の `magnifier` / `overlay` は GUI から削除済みだが互換のため維持
+
 ## 次の一手
 
-未検証・未実装の詳細は [`docs/v1-notes.md`](docs/v1-notes.md) §5–6。優先順:
-
 1. `.app` に Screen Recording を許可した環境でバンドル版キャプチャを確認
-2. 残りのボタン（Add Cap / Prev / Next、キャンバス変換、プロパティ、Backdrop）と `Open Image…`、URL `grab/*`、`open` 経由の `.app` キャプチャを確認
-3. メニューバー/ホットキー発火、未検証 GUI ツール（Text, Save As 等）、Pin のドラッグ/リサイズ、Pan ドラッグを操作検証
-4. GUI キャプチャ高速化（SCK 除外 or 常駐ワーカー）
-5. ズーム/パンの見た目と Pan ドラッグの実機確認
-6. v1.1: S3/Cloud、App Intents、手描き風/アーチ矢印/スマート選択/オブジェクト消去、印刷、ドラッグアウト、通知アニメ、テーマ切替
+2. 未検証のボタン（Open Image / Add Cap / Prev / Next / キャンバス変換 / プロパティ / Backdrop）と URL `grab/*` を確認
+3. 背景透明化を実写真・複数被写体・注釈付き画像で確認し、チェッカー柄を等倍・縮小でも確認
+4. 残りのツールショートカット・ホバーアクションを実機確認
+5. v1.1: クラウド共有、手描き風/アーチ矢印/スマート選択/オブジェクト消去、印刷、ドラッグアウト、通知アニメ、テーマ切替
