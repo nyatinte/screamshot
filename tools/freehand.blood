@@ -14,8 +14,8 @@ pub fn freehand_spec() -> ToolSpec {
     }
 }
 
-pub fn freehand_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
-    let ann = s.cfg.annotation
+pub fn freehand_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = style.ann
     let color = ann.color.clone()
     sanguine.AnnOp { kind: .Freehand, x, y, color, width: ann.width, opacity: ann.opacity, points: [sanguine.Pt { x, y }] }
 }

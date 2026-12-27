@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repository rules (pstack no-comments policy, semantic UI colors, module size, icon/packaging guards).
+"""Repository rules (pstack no-comments policy, semantic UI colors, module size/boundaries, icon/packaging guards).
 Run directly with `python3 scripts/check_rules.py` (also part of scripts/verify.sh).
 
 Rules enforced:
@@ -10,14 +10,22 @@ Rules enforced:
    - Swift: no `//` comments. Shell/Python: no `#` comments (shebang/docstring excepted).
 2. No TODO/FIXME/XXX/HACK or "do not remove/change", IMPORTANT, "too risky",
    "fine for now" notes in comments.
-3. Source `.blood` modules over 1500 lines emit a warning (test modules are exempt);
-   split feature areas around 800 lines to keep modules small. Warnings do not fail.
-4. UI colors are semantic: `ui.Color.from_rgb` may appear only in `gui/theme.blood`.
+3. Every `.blood` file (sources and tests) must be at most 1000 lines; split feature areas
+   around 800 lines. Over-limit files fail the check.
+4. Module boundaries: `blood map <module> --deps --json` must only report the edges in
+   ALLOWED_MODULE_DEPS, every top-level project module must be in that table, and the
+   resulting module graph must be acyclic. New cross-module edges or cycles fail the check.
+5. UI colors are semantic: `ui.Color.from_rgb` may appear only in `gui/theme.blood`.
    Everything else (toolbar, editor, tooltip, settings, panes) reads Palette tokens.
-5. The app icon asset and Info.plist pointer exist, and build-app.sh ships it.
+6. The app icon asset and Info.plist pointer exist, and build-app.sh ships it.
 """
+import concurrent.futures
+import json
+import os
 import plistlib
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -29,7 +37,19 @@ BANNED = re.compile(
 )
 errors = []
 warnings = []
-WARN_SOURCE_LINES = 1500
+MAX_FILE_LINES = 1000
+ALLOWED_MODULE_DEPS = {
+    "core": set(),
+    "settings": set(),
+    "annotate": set(),
+    "vision": set(),
+    "url": set(),
+    "raster": {"annotate", "core"},
+    "tools": {"annotate", "settings"},
+    "gui": {"annotate", "core", "raster", "settings", "tools", "url", "vision"},
+    "cli": {"annotate", "core", "raster", "settings", "vision"},
+    "bench": {"annotate", "core", "raster"},
+}
 
 
 def err(path, line, msg):
@@ -243,16 +263,98 @@ for p in sorted(ROOT.rglob("*")):
 for p in sorted(ROOT.rglob("*.blood")):
     if any(part in SKIP_DIRS for part in p.parts) or p.name == "package.blood":
         continue
-    if "tests" in p.stem:
-        continue
     text = p.read_text(encoding="utf-8")
     n = len(text.splitlines())
-    if n > WARN_SOURCE_LINES:
-        warn(p, n, f"source module has {n} lines (>{WARN_SOURCE_LINES}); consider splitting by feature")
+    if n > MAX_FILE_LINES:
+        err(p, n, f"file has {n} lines (>{MAX_FILE_LINES}); split it by feature/module")
+    if "tests" in p.stem:
+        continue
     if p.relative_to(ROOT).as_posix() != "gui/theme.blood":
         for line_no, line in enumerate(text.splitlines(), 1):
             if "ui.Color.from_rgb" in line:
                 err(p, line_no, "hard-coded UI color; use a Palette token from gui/theme.blood")
+
+
+def find_blood():
+    env = os.environ.get("BLOOD")
+    if env and Path(env).is_file():
+        return env
+    found = shutil.which("blood")
+    if found:
+        return found
+    for candidate in (Path.home() / ".blood" / "bin" / "blood", Path.home() / ".local" / "blood" / "blood"):
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+def check_module_deps():
+    discovered = sorted(
+        {
+            p.relative_to(ROOT).parts[0]
+            for p in ROOT.rglob("*.blood")
+            if p.relative_to(ROOT).as_posix() != "package.blood"
+            and len(p.relative_to(ROOT).parts) > 1
+            and not any(part in SKIP_DIRS for part in p.parts)
+        }
+    )
+    rules_path = ROOT / "scripts" / "check_rules.py"
+    for module in discovered:
+        if module not in ALLOWED_MODULE_DEPS:
+            err(rules_path, 0, f"module '{module}' is not in ALLOWED_MODULE_DEPS; add it after reviewing its dependencies")
+    modules = sorted(m for m in discovered if m in ALLOWED_MODULE_DEPS)
+    blood = find_blood()
+    if blood is None:
+        err(rules_path, 0, "module dependency check needs blood (set BLOOD or PATH; see README)")
+        return
+    def map_module(module):
+        result = subprocess.run(
+            [blood, "map", module, "--deps", "--json"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if result.returncode != 0:
+            return module, None, (result.stderr or result.stdout).strip().splitlines()[-1:] or ["map failed"]
+        try:
+            return module, json.loads(result.stdout), None
+        except Exception as exc:
+            return module, None, [str(exc)]
+    edges = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+        results = list(pool.map(map_module, modules))
+    for module, data, failure in results:
+        if failure is not None:
+            err(rules_path, 0, f"module dependency check failed for {module}: {failure[0][:160]}")
+            continue
+        actual = sorted({edge["to"] for edge in data.get("deps", []) if edge["to"] in ALLOWED_MODULE_DEPS})
+        edges[module] = actual
+        for target in actual:
+            if target not in ALLOWED_MODULE_DEPS[module]:
+                err(rules_path, 0, f"module dependency not allowed: {module} -> {target} (allowed: {', '.join(sorted(ALLOWED_MODULE_DEPS[module])) or 'none'})")
+    visiting = set()
+    visited = set()
+    def visit(node, path):
+        visiting.add(node)
+        path.append(node)
+        for nxt in edges.get(node, []):
+            if nxt in visiting:
+                cycle = path[path.index(nxt):] + [nxt]
+                err(rules_path, 0, "module dependency cycle: " + " -> ".join(cycle))
+            elif nxt not in visited:
+                visit(nxt, path)
+        path.pop()
+        visiting.remove(node)
+        visited.add(node)
+    for module in modules:
+        if module not in visited:
+            visit(module, [])
+    edge_count = sum(len(v) for v in edges.values())
+    print(f"rules: modules OK ({len(modules)} modules, {edge_count} allowed edges, acyclic)")
+
+
+check_module_deps()
 
 icon = ROOT / "assets" / "AppIcon.icns"
 if not icon.is_file() or icon.stat().st_size == 0:

@@ -25,11 +25,11 @@ test "property applicability rejects no-op kinds" {
 }
 
 test "text label defaults to filled red with white text and transparent option" {
-    let label = text_default_op(GuiState { text_label: true }, 10.0, 20.0)
+    let label = text_default_op(ToolStyle { text_label: true }, 10.0, 20.0)
     assert label.kind is .Text
     assert label.fill == "#ff3b30"
     assert label.color == "#ffffff"
-    let plain = text_default_op(GuiState { text_label: false }, 10.0, 20.0)
+    let plain = text_default_op(ToolStyle { text_label: false }, 10.0, 20.0)
     assert plain.fill.len() == 0u64
     assert plain.color == "#ff3b30"
     assert current_color_hex(GuiState { ops: [sanguine.AnnOp { kind: .Text, fill: "#ff3b30", color: "#ffffff" }], selected: 0 }) == "#ff3b30"

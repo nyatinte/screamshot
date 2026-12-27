@@ -289,3 +289,22 @@ pub fn decode_image(bytes: [u8]) -> Result<image.Image, DecodeError> {
 pub fn copy_png_to_clipboard(png: [u8]) -> bool needs { SanguineOs } {
     SanguineOs.clipboard_set_png(png) == 0
 }
+
+
+/// Crops a straight RGBA8 image to a pixel rectangle.
+pub fn crop_image(base: view image.Image, x: u32, y: u32, w: u32, h: u32) -> image.Image {
+    let out = image.Image { w, h, pixels: Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64) }
+    let yy: u64 = 0u64
+    while yy < h.to_u64() {
+        let src_row = (y.to_u64() + yy) * base.w.to_u64() * 4u64 + x.to_u64() * 4u64
+        let dst_row = yy * w.to_u64() * 4u64
+        let n = w.to_u64() * 4u64
+        let i: u64 = 0u64
+        while i < n {
+            out.pixels[dst_row + i] = base.pixels[src_row + i]
+            i += 1u64
+        }
+        yy += 1u64
+    }
+    out
+}

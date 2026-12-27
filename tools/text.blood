@@ -14,9 +14,9 @@ pub fn text_spec() -> ToolSpec {
     }
 }
 
-pub fn text_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
-    let ann = s.cfg.annotation
-    let label = s.text_label
+pub fn text_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = style.ann
+    let label = style.text_label
     sanguine.AnnOp {
         kind: .Text
         x

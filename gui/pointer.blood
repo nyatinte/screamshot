@@ -244,7 +244,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         }
         if s.tool is .Text {
             begin_undo(mut s)
-            let op = default_op_for(s, .Text, bx, by)
+            let op = default_op_for(tool_style(s), .Text, bx, by)
             s.ops.push(op)
             let idx = s.ops.len() - 1u64
             s.selected = idx.to_i64()
@@ -256,7 +256,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             return
         }
         begin_undo(mut s)
-        let op = default_op_for(s, s.tool, bx, by)
+        let op = default_op_for(tool_style(s), s.tool, bx, by)
         s.ops.push(op)
         let idx = s.ops.len() - 1u64
         s.selected = idx.to_i64()

@@ -1,6 +1,12 @@
 namespace sanguine.gui
 
 
+/// Default style inputs for creating a tool's annotation.
+pub struct ToolStyle {
+    pub ann: sanguine.settings.AnnotationConfig = sanguine.settings.AnnotationConfig {}
+    pub text_label: bool = true
+}
+
 @derive(Copy, Eq)
 pub enum ColorSlot {
     Annotation
@@ -98,30 +104,30 @@ pub fn shortcut_tool(ch: u32) -> Option<Tool> {
     .None
 }
 
-pub fn tool_default_color(s: GuiState) -> str {
-    match tool_color_slot(s.tool) {
-        .Highlighter => s.cfg.annotation.highlighter_color.clone()
-        .Ruler => s.cfg.annotation.ruler_color.clone()
-        .Annotation => s.cfg.annotation.color.clone()
+pub fn tool_default_color(style: ToolStyle, tool: Tool) -> str {
+    match tool_color_slot(tool) {
+        .Highlighter => style.ann.highlighter_color.clone()
+        .Ruler => style.ann.ruler_color.clone()
+        .Annotation => style.ann.color.clone()
     }
 }
 
-pub fn default_op_for(s: GuiState, tool: Tool, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn default_op_for(style: ToolStyle, tool: Tool, x: f64, y: f64) -> sanguine.AnnOp {
     match tool {
-        .Select => select_default_op(s, x, y)
-        .Pan => pan_default_op(s, x, y)
-        .Rect => rect_default_op(s, x, y)
-        .Ellipse => ellipse_default_op(s, x, y)
-        .Line => line_default_op(s, x, y)
-        .Arrow => arrow_default_op(s, x, y)
-        .Text => text_default_op(s, x, y)
-        .Highlight => highlight_default_op(s, x, y)
-        .Freehand => freehand_default_op(s, x, y)
-        .Spotlight => spotlight_default_op(s, x, y)
-        .Blur => blur_default_op(s, x, y)
-        .Pixelate => pixelate_default_op(s, x, y)
-        .Ruler => ruler_default_op(s, x, y)
-        .Picker => picker_default_op(s, x, y)
-        .Crop => crop_default_op(s, x, y)
+        .Select => select_default_op(style, x, y)
+        .Pan => pan_default_op(style, x, y)
+        .Rect => rect_default_op(style, x, y)
+        .Ellipse => ellipse_default_op(style, x, y)
+        .Line => line_default_op(style, x, y)
+        .Arrow => arrow_default_op(style, x, y)
+        .Text => text_default_op(style, x, y)
+        .Highlight => highlight_default_op(style, x, y)
+        .Freehand => freehand_default_op(style, x, y)
+        .Spotlight => spotlight_default_op(style, x, y)
+        .Blur => blur_default_op(style, x, y)
+        .Pixelate => pixelate_default_op(style, x, y)
+        .Ruler => ruler_default_op(style, x, y)
+        .Picker => picker_default_op(style, x, y)
+        .Crop => crop_default_op(style, x, y)
     }
 }

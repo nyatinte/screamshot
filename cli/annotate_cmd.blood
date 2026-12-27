@@ -74,7 +74,7 @@ pub fn parse_annotate_args(args: [str]) -> AnnotateOutcome {
                 return .Error(UsageError { message: "missing value for --format png|jpeg|webp", hint: hint.clone(), json: json_seen })
             }
             let raw = args[i + 1u64].clone()
-            match parse_format_value(raw) {
+            match sanguine.parse_format_value(raw) {
                 .Some(f) => opts.format = .Some(f),
                 .None => return .Error(UsageError { message: "unsupported --format '${raw}' (expected png, jpeg or webp)", hint: hint.clone(), json: json_seen }),
             }
@@ -110,7 +110,7 @@ pub fn parse_annotate_args(args: [str]) -> AnnotateOutcome {
         }
         if arg.starts_with("--format=") {
             let raw = arg[9u64..]
-            match parse_format_value(raw) {
+            match sanguine.parse_format_value(raw) {
                 .Some(f) => opts.format = .Some(f),
                 .None => return .Error(UsageError { message: "unsupported --format '${raw}' (expected png, jpeg or webp)", hint: hint.clone(), json: json_seen }),
             }
@@ -154,8 +154,8 @@ fn execute_annotate(opts: AnnotateOptions) -> u8 needs { std.sys.Stdio, std.sys.
     let in_path = match opts.input { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --in <image>", "See 'screamshot annotate --help'.", EXIT_USAGE, json) }
     let ops_path = match opts.ops { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --ops <ops.json>", "See 'screamshot annotate --help'.", EXIT_USAGE, json) }
     let out_path = match opts.out { .Some(p) => p, .None => return emit_error(CODE_USAGE, "missing required option --out <path>", "See 'screamshot annotate --help'.", EXIT_USAGE, json) }
-    let format = match opts.format { .Some(f) => f, .None => format_for_path(out_path) }
-    let fmt_name = format_name(format)
+    let format = match opts.format { .Some(f) => f, .None => sanguine.format_for_path(out_path) }
+    let fmt_name = sanguine.format_name(format)
 
     let t0 = std.perf.now_ns()
     let input_bytes = std.sys.Fs.read(in_path) catch { std.sys.IoError =>

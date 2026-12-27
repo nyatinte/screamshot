@@ -14,7 +14,7 @@ pub fn ruler_spec() -> ToolSpec {
     }
 }
 
-pub fn ruler_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
-    let ann = s.cfg.annotation
+pub fn ruler_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
+    let ann = style.ann
     sanguine.AnnOp { kind: .Ruler, x, y, w: 0.0, h: 0.0, color: ann.ruler_color.clone(), width: ann.width, font_size: ann.font_size.to_f64(), opacity: ann.opacity }
 }

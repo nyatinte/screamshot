@@ -14,6 +14,6 @@ pub fn crop_spec() -> ToolSpec {
     }
 }
 
-pub fn crop_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn crop_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
     sanguine.AnnOp { kind: .Rect, x, y }
 }

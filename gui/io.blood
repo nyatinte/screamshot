@@ -89,7 +89,7 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         s.status = "保存に失敗しました: ${path} に書き込めません。"
         return false
     } }
-    s.status = "${sanguine.cli.format_name(fmt)} を ${path} に保存しました"
+    s.status = "${sanguine.format_name(fmt)} を ${path} に保存しました"
     std.sys.Stdio.eprintln("screamshot[gui]: save ok=1 path=${path} bytes=${byte_count} width=${saved_w} height=${saved_h}")
     true
 }
@@ -135,7 +135,7 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
         s.status = "名前を付けて保存に失敗しました: パスが不正です。"
         return false
     } }
-    let fmt = sanguine.cli.format_for_path(path)
+    let fmt = sanguine.format_for_path(path)
     save_to(mut s, path, fmt, s.cfg.save.jpeg_quality)
 }
 

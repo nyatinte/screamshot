@@ -54,42 +54,6 @@ fn has_arg(args: [str], needle: str) -> bool {
     false
 }
 
-pub fn parse_format_value(raw: str) -> Option<sanguine.OutputFormat> {
-    let low = std.text.ascii_lower_str(raw)
-    if low == "png" {
-        return .Some(.Png)
-    }
-    if low == "jpeg" {
-        return .Some(.Jpeg)
-    }
-    if low == "webp" {
-        return .Some(.Webp)
-    }
-    .None
-}
-
-/// Infers the output format from the path's extension. Unknown or missing extensions
-/// default to PNG, matching docs/cli-and-agent.md.
-pub fn format_for_path(path: str) -> sanguine.OutputFormat {
-    let ext = std.path.extension_in(std.path.PathFlavor.Posix, path) catch { std.NotFound => return .Png }
-    let low = std.text.ascii_lower_str(ext)
-    if low == "jpg" || low == "jpeg" {
-        return .Jpeg
-    }
-    if low == "webp" {
-        return .Webp
-    }
-    .Png
-}
-
-pub fn format_name(format: sanguine.OutputFormat) -> str {
-    match format {
-        .Png => "png",
-        .Jpeg => "jpeg",
-        .Webp => "webp",
-    }
-}
-
 fn usage_error(message: str, hint: str, json: bool) -> ParseOutcome {
     .Error(UsageError { message: message.clone(), hint: hint.clone(), json })
 }
@@ -188,7 +152,7 @@ pub fn parse_capture_args(args: [str]) -> ParseOutcome {
                 return usage_error("missing value for --format png|jpeg|webp", hint, json_seen)
             }
             let raw = args[i + 1u64]
-            let parsed = parse_format_value(raw)
+            let parsed = sanguine.parse_format_value(raw)
             if parsed is .None {
                 return usage_error("unsupported --format '${raw}' (expected png, jpeg or webp)", hint, json_seen)
             }
@@ -198,7 +162,7 @@ pub fn parse_capture_args(args: [str]) -> ParseOutcome {
         }
         if arg.starts_with("--format=") {
             let raw = arg[9u64..]
-            let parsed = parse_format_value(raw)
+            let parsed = sanguine.parse_format_value(raw)
             if parsed is .None {
                 return usage_error("unsupported --format '${raw}' (expected png, jpeg or webp)", hint, json_seen)
             }
@@ -351,9 +315,9 @@ fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs
     }
     let format = match requested_format {
         .Some(format) => format,
-        .None => format_for_path(path),
+        .None => sanguine.format_for_path(path),
     }
-    let fmt_name = format_name(format)
+    let fmt_name = sanguine.format_name(format)
 
     if opts.delay > 0u32 {
         std.time.sleep(std.time.seconds(opts.delay.to_i64()))
@@ -487,7 +451,7 @@ test "capture args: minimal run and defaults" {
         .Some(p) => assert p == "/tmp/shot.png",
         .None => assert false,
     }
-    assert format_for_path("/tmp/shot.png") == sanguine.OutputFormat.Png
+    assert sanguine.format_for_path("/tmp/shot.png") == sanguine.OutputFormat.Png
 }
 
 test "capture args: explicit format, quality, json and equals forms" {
@@ -512,21 +476,21 @@ test "capture args: help wins over validation" {
 }
 
 test "format inference and accepted --format values" {
-    assert format_for_path("/tmp/a.jpg") == sanguine.OutputFormat.Jpeg
-    assert format_for_path("/tmp/a.jpeg") == sanguine.OutputFormat.Jpeg
-    assert format_for_path("/tmp/a.JPEG") == sanguine.OutputFormat.Jpeg
-    assert format_for_path("/tmp/a.webp") == sanguine.OutputFormat.Webp
-    assert format_for_path("/tmp/a.WEBP") == sanguine.OutputFormat.Webp
-    assert format_for_path("/tmp/a.png") == sanguine.OutputFormat.Png
-    assert format_for_path("/tmp/a.gif") == sanguine.OutputFormat.Png
-    assert format_for_path("/tmp/a") == sanguine.OutputFormat.Png
-    assert format_for_path("/tmp/dir.with.dots/shot") == sanguine.OutputFormat.Png
-    assert parse_format_value("png") is .Some
-    assert parse_format_value("JPEG") is .Some
-    assert parse_format_value("WebP") is .Some
-    assert parse_format_value("jpg") is .None
-    assert parse_format_value("gif") is .None
-    assert parse_format_value("") is .None
+    assert sanguine.format_for_path("/tmp/a.jpg") == sanguine.OutputFormat.Jpeg
+    assert sanguine.format_for_path("/tmp/a.jpeg") == sanguine.OutputFormat.Jpeg
+    assert sanguine.format_for_path("/tmp/a.JPEG") == sanguine.OutputFormat.Jpeg
+    assert sanguine.format_for_path("/tmp/a.webp") == sanguine.OutputFormat.Webp
+    assert sanguine.format_for_path("/tmp/a.WEBP") == sanguine.OutputFormat.Webp
+    assert sanguine.format_for_path("/tmp/a.png") == sanguine.OutputFormat.Png
+    assert sanguine.format_for_path("/tmp/a.gif") == sanguine.OutputFormat.Png
+    assert sanguine.format_for_path("/tmp/a") == sanguine.OutputFormat.Png
+    assert sanguine.format_for_path("/tmp/dir.with.dots/shot") == sanguine.OutputFormat.Png
+    assert sanguine.parse_format_value("png") is .Some
+    assert sanguine.parse_format_value("JPEG") is .Some
+    assert sanguine.parse_format_value("WebP") is .Some
+    assert sanguine.parse_format_value("jpg") is .None
+    assert sanguine.parse_format_value("gif") is .None
+    assert sanguine.parse_format_value("") is .None
 }
 
 test "usage errors: missing required options and unsupported values" {

@@ -1,7 +1,5 @@
 namespace sanguine
 
-pub const VERSION: str = "1.0.0"
-
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     provide { ui.WindowHost, SanguineOs, SanguineVision } {
         let args = std.os.args()

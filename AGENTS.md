@@ -74,7 +74,7 @@ Screamshot は Blood で書く macOS スクリーンショット & アノテー�
     hex (blood branch) の `theme.blood` / `color-lint` と同様に、色を UI 各所へ直書きしない。
   - **無効状態:** 実行できないアクション（画像なしの Save/Copy/Pin/OCR/背景透明化、Undo/Redo 不可、未選択の Delete）は
     アイコンを減光し、クリックは `GuiMsg.Noop` にする（hex Shot Editor の enabled 相当）。
-  - **モジュール分割:** 非テストの `.blood` は 800 行前後を分割の目安とし、**1500 行を超えたら `python3 scripts/check_rules.py` が警告**（失敗にはしない）。
+  - **モジュール分割・境界:** `.blood` はテスト含め **1000 行超で `python3 scripts/check_rules.py` が失敗**（800 行前後が分割目安）。`check_rules.py` は `blood map <module> --deps --json` でプロジェクト内のモジュール依存を取得し、**ALLOWED_MODULE_DEPS にない新しい辺・不明なトップレベルモジュール・モジュール循環を失敗**にする（`blood` が必要。探索は `BLOOD` / PATH / `~/.blood/bin` / `~/.local/blood`）。2026-12-28 時点の DAG: `core` / `settings` / `annotate` / `vision` / `url` は依存なし、`raster -> annotate, core`、`tools -> annotate, settings`、`gui -> annotate, core, raster, settings, tools, url, vision`、`cli -> annotate, core, raster, settings, vision`、`bench -> annotate, core, raster`。ツール既定値は `ToolStyle { ann, text_label }`（`tools/spec.blood`）を受け取り、`GuiState` を tools へ漏らさない。`tools/toolbar.blood` は `gui/toolbar.blood`。`VERSION` は `core/version.blood`、`crop_image` は `core/core.blood`、保存形式 helper は `core/format.blood`。
     ルート直下の `.blood` は `main.blood` と `package.blood` のみ。CLI は `cli/`、実行基盤・スクロールは `core/`、注釈モデルは `annotate/`、
     Vision は `vision/`、URL は `url/`、GUI は `gui/`、設定は `settings/`、ラスタは `raster/`、ツールは `tools/` に機能別ファイルで置く。
     `gui/app.blood` は起動・`draw`・`run` のみ。一覧は `docs/dev-workflow.md`「モジュール分割（cli / core / annotate / vision / url / gui / raster / settings）」。

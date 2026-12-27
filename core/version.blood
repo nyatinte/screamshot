@@ -1,0 +1,4 @@
+namespace sanguine
+
+/// Application version reported by `--version` and the CLI help.
+pub const VERSION: str = "1.0.0"

@@ -42,18 +42,17 @@ test "tool registry: all 15 tools have unique indices, shortcuts, hints and colo
     assert tool_color_slot(.Highlight) is .Highlighter
     assert tool_color_slot(.Ruler) is .Ruler
     assert tool_color_slot(.Rect) is .Annotation
-    let s = GuiState {}
-    assert default_op_for(s, .Rect, 0.0, 0.0).kind is .Rect
-    assert default_op_for(s, .Ellipse, 0.0, 0.0).kind is .Ellipse
-    assert default_op_for(s, .Line, 0.0, 0.0).kind is .Line
-    assert default_op_for(s, .Arrow, 0.0, 0.0).kind is .Arrow
-    assert default_op_for(s, .Text, 0.0, 0.0).kind is .Text
-    assert default_op_for(s, .Highlight, 0.0, 0.0).kind is .Highlight
-    assert default_op_for(s, .Freehand, 0.0, 0.0).kind is .Freehand
-    assert default_op_for(s, .Spotlight, 0.0, 0.0).kind is .Spotlight
-    assert default_op_for(s, .Blur, 0.0, 0.0).kind is .Blur
-    assert default_op_for(s, .Pixelate, 0.0, 0.0).kind is .Pixelate
-    assert default_op_for(s, .Ruler, 0.0, 0.0).kind is .Ruler
-    assert default_op_for(s, .Select, 0.0, 0.0).kind is .Rect
-    assert default_op_for(s, .Crop, 0.0, 0.0).kind is .Rect
+    assert default_op_for(ToolStyle {}, .Rect, 0.0, 0.0).kind is .Rect
+    assert default_op_for(ToolStyle {}, .Ellipse, 0.0, 0.0).kind is .Ellipse
+    assert default_op_for(ToolStyle {}, .Line, 0.0, 0.0).kind is .Line
+    assert default_op_for(ToolStyle {}, .Arrow, 0.0, 0.0).kind is .Arrow
+    assert default_op_for(ToolStyle {}, .Text, 0.0, 0.0).kind is .Text
+    assert default_op_for(ToolStyle {}, .Highlight, 0.0, 0.0).kind is .Highlight
+    assert default_op_for(ToolStyle {}, .Freehand, 0.0, 0.0).kind is .Freehand
+    assert default_op_for(ToolStyle {}, .Spotlight, 0.0, 0.0).kind is .Spotlight
+    assert default_op_for(ToolStyle {}, .Blur, 0.0, 0.0).kind is .Blur
+    assert default_op_for(ToolStyle {}, .Pixelate, 0.0, 0.0).kind is .Pixelate
+    assert default_op_for(ToolStyle {}, .Ruler, 0.0, 0.0).kind is .Ruler
+    assert default_op_for(ToolStyle {}, .Select, 0.0, 0.0).kind is .Rect
+    assert default_op_for(ToolStyle {}, .Crop, 0.0, 0.0).kind is .Rect
 }

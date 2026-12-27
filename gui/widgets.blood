@@ -21,9 +21,9 @@ fn current_color_hex(s: GuiState) -> str {
         } else if op.color.len() > 0u64 {
             op.color.clone()
         } else {
-            tool_default_color(s)
+            tool_default_color(tool_style(s), s.tool)
         },
-        .None => tool_default_color(s),
+        .None => tool_default_color(tool_style(s), s.tool),
     }
 }
 

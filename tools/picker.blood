@@ -14,6 +14,6 @@ pub fn picker_spec() -> ToolSpec {
     }
 }
 
-pub fn picker_default_op(s: GuiState, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn picker_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
     sanguine.AnnOp { kind: .Rect, x, y }
 }

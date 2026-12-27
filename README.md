@@ -275,7 +275,9 @@ sanguine/
 │   ├── ocr_cmd.blood          # OCR CLI
 │   └── config_cmd.blood       # config CLI
 ├── core/                      # 実行基盤・キャプチャ・スクロール（namespace sanguine）
-│   ├── core.blood             # FFI 境界、ScreenCaptureKit、エンコード、クリップボード、最終範囲
+│   ├── core.blood             # FFI 境界、ScreenCaptureKit、エンコード、クリップボード、最終範囲、画像 crop
+│   ├── format.blood           # 保存形式名・拡張子からの形式推論
+│   ├── version.blood          # VERSION 定数（CLI とヘルプで共有）
 │   ├── worker.blood           # GUI キャプチャワーカー（__capture-worker）
 │   ├── scroll.blood           # スクロール合成（重なり探索・結合・テスト）
 │   └── viewport.blood         # プレビューの fit/zoom/pan/crop 数学
@@ -302,6 +304,7 @@ sanguine/
 │   ├── widgets.blood          # ボタン・色スウォッチ・ラベル
 │   ├── theme.blood            # セマンティック Palette（UI 色はここだけ）
 │   ├── tooltip.blood          # ホバーツールチップ
+│   ├── toolbar.blood          # 40pt のツール/アクションボタン描画
 │   ├── editor.blood           # エディタ本体
 │   ├── checker.blood          # 透過プレビューの市松模様
 │   ├── render.blood           # refresh / render_full
@@ -319,13 +322,13 @@ sanguine/
 │   ├── core.blood             # Config スキーマ・ホットキー・テンプレート・パス
 │   ├── values.blood           # キー値の get/set・検証
 │   ├── io.blood               # TOML parse/render・load/save
-│   └── tests.blood            # 設定テスト
+│   ├── tests.blood            # 設定・値・パスのテスト（894 行）
+│   └── hotkey_tests.blood     # ホットキーのテスト（181 行）
 ├── tools/                     # ツール定義（1 ツール 1 ファイル + レジストリ）
 │   ├── tool.blood             # Tool enum
-│   ├── spec.blood             # all_tools / ToolSpec / shortcut / default_op_for
+│   ├── spec.blood             # all_tools / ToolSpec / ToolStyle / shortcut / default_op_for
 │   ├── <name>.blood           # select, pan, rect, ellipse, line, arrow, text, highlight,
 │   │                          # freehand, spotlight, blur, pixelate, ruler, picker, crop
-│   ├── toolbar.blood          # 40pt のツール/アクションボタン描画
 │   └── registry_tests.blood   # ツール登録の不変条件テスト
 ├── native/
 │   ├── sanguine_mac.m         # ScreenCaptureKit / クリップボード / ワーカー生成
@@ -338,7 +341,7 @@ sanguine/
 │   ├── verify.sh              # check + lint + rules + test + smoke + bench（--fast で bench 省略）
 │   ├── build-app.sh           # dist/Screamshot.app を生成
 │   ├── install-app.sh         # .app をビルドして /Applications 等へインストール
-│   ├── check_rules.py         # コメント規約・色リント・行数警告・アイコン/plist ルール
+│   ├── check_rules.py         # コメント規約・色リント・1000 行上限・モジュール依存境界/非循環・アイコン/plist ルール
 │   ├── make-icon.sh/.swift    # SVG → icon-1024.png / AppIcon.icns（sips + マスク + iconutil）
 │   ├── smoke.sh               # ヘッドレス CLI スモーク（TCC 不要）
 │   ├── ui-smoke.sh            # GUI スモーク（キャプチャ→保存→コピー→ツール→設定→OCR→Pin）

@@ -1,0 +1,181 @@
+namespace sanguine.settings
+
+priv fn hotkey_is(text: str, code: u32, cmd: bool, shift: bool, opt: bool, ctrl: bool) -> bool {
+    match parse_hotkey(text) {
+        .Some(h) => {
+            h.key_code == code && h.cmd == cmd && h.shift == shift && h.opt == opt && h.ctrl == ctrl
+        },
+        .None => false,
+    }
+}
+
+
+fn hotkey_rejected(text: str) -> bool {
+    parse_hotkey(text) is .None
+}
+
+
+test "parse_hotkey: letters map to Carbon key codes" {
+    assert hotkey_is("a", 0u32, false, false, false, false)
+    assert hotkey_is("s", 1u32, false, false, false, false)
+    assert hotkey_is("d", 2u32, false, false, false, false)
+    assert hotkey_is("f", 3u32, false, false, false, false)
+    assert hotkey_is("h", 4u32, false, false, false, false)
+    assert hotkey_is("g", 5u32, false, false, false, false)
+    assert hotkey_is("z", 6u32, false, false, false, false)
+    assert hotkey_is("x", 7u32, false, false, false, false)
+    assert hotkey_is("c", 8u32, false, false, false, false)
+    assert hotkey_is("v", 9u32, false, false, false, false)
+    assert hotkey_is("b", 11u32, false, false, false, false)
+    assert hotkey_is("q", 12u32, false, false, false, false)
+    assert hotkey_is("w", 13u32, false, false, false, false)
+    assert hotkey_is("e", 14u32, false, false, false, false)
+    assert hotkey_is("r", 15u32, false, false, false, false)
+    assert hotkey_is("y", 16u32, false, false, false, false)
+    assert hotkey_is("t", 17u32, false, false, false, false)
+    assert hotkey_is("o", 31u32, false, false, false, false)
+    assert hotkey_is("u", 32u32, false, false, false, false)
+    assert hotkey_is("i", 34u32, false, false, false, false)
+    assert hotkey_is("p", 35u32, false, false, false, false)
+    assert hotkey_is("l", 37u32, false, false, false, false)
+    assert hotkey_is("j", 38u32, false, false, false, false)
+    assert hotkey_is("k", 40u32, false, false, false, false)
+    assert hotkey_is("n", 45u32, false, false, false, false)
+    assert hotkey_is("m", 46u32, false, false, false, false)
+}
+
+
+test "parse_hotkey: digits, punctuation, specials, arrows and function keys" {
+    assert hotkey_is("1", 18u32, false, false, false, false)
+    assert hotkey_is("2", 19u32, false, false, false, false)
+    assert hotkey_is("3", 20u32, false, false, false, false)
+    assert hotkey_is("4", 21u32, false, false, false, false)
+    assert hotkey_is("5", 23u32, false, false, false, false)
+    assert hotkey_is("6", 22u32, false, false, false, false)
+    assert hotkey_is("7", 26u32, false, false, false, false)
+    assert hotkey_is("8", 28u32, false, false, false, false)
+    assert hotkey_is("9", 25u32, false, false, false, false)
+    assert hotkey_is("0", 29u32, false, false, false, false)
+    assert hotkey_is("-", 27u32, false, false, false, false)
+    assert hotkey_is("=", 24u32, false, false, false, false)
+    assert hotkey_is("[", 33u32, false, false, false, false)
+    assert hotkey_is("]", 30u32, false, false, false, false)
+    assert hotkey_is("\\", 42u32, false, false, false, false)
+    assert hotkey_is(";", 41u32, false, false, false, false)
+    assert hotkey_is("'", 39u32, false, false, false, false)
+    assert hotkey_is(",", 43u32, false, false, false, false)
+    assert hotkey_is(".", 47u32, false, false, false, false)
+    assert hotkey_is("/", 44u32, false, false, false, false)
+    assert hotkey_is("`", 50u32, false, false, false, false)
+    assert hotkey_is("minus", 27u32, false, false, false, false)
+    assert hotkey_is("equal", 24u32, false, false, false, false)
+    assert hotkey_is("leftbracket", 33u32, false, false, false, false)
+    assert hotkey_is("rightbracket", 30u32, false, false, false, false)
+    assert hotkey_is("backslash", 42u32, false, false, false, false)
+    assert hotkey_is("semicolon", 41u32, false, false, false, false)
+    assert hotkey_is("quote", 39u32, false, false, false, false)
+    assert hotkey_is("comma", 43u32, false, false, false, false)
+    assert hotkey_is("period", 47u32, false, false, false, false)
+    assert hotkey_is("slash", 44u32, false, false, false, false)
+    assert hotkey_is("backquote", 50u32, false, false, false, false)
+    assert hotkey_is("return", 36u32, false, false, false, false)
+    assert hotkey_is("enter", 36u32, false, false, false, false)
+    assert hotkey_is("tab", 48u32, false, false, false, false)
+    assert hotkey_is("space", 49u32, false, false, false, false)
+    assert hotkey_is("delete", 51u32, false, false, false, false)
+    assert hotkey_is("backspace", 51u32, false, false, false, false)
+    assert hotkey_is("forwarddelete", 117u32, false, false, false, false)
+    assert hotkey_is("escape", 53u32, false, false, false, false)
+    assert hotkey_is("esc", 53u32, false, false, false, false)
+    assert hotkey_is("left", 123u32, false, false, false, false)
+    assert hotkey_is("right", 124u32, false, false, false, false)
+    assert hotkey_is("down", 125u32, false, false, false, false)
+    assert hotkey_is("up", 126u32, false, false, false, false)
+    assert hotkey_is("leftarrow", 123u32, false, false, false, false)
+    assert hotkey_is("f1", 122u32, false, false, false, false)
+    assert hotkey_is("f2", 120u32, false, false, false, false)
+    assert hotkey_is("f3", 99u32, false, false, false, false)
+    assert hotkey_is("f4", 118u32, false, false, false, false)
+    assert hotkey_is("f5", 96u32, false, false, false, false)
+    assert hotkey_is("f6", 97u32, false, false, false, false)
+    assert hotkey_is("f7", 98u32, false, false, false, false)
+    assert hotkey_is("f8", 100u32, false, false, false, false)
+    assert hotkey_is("f9", 101u32, false, false, false, false)
+    assert hotkey_is("f10", 109u32, false, false, false, false)
+    assert hotkey_is("f11", 103u32, false, false, false, false)
+    assert hotkey_is("f12", 111u32, false, false, false, false)
+}
+
+
+test "parse_hotkey: modifiers, aliases, order, case and whitespace" {
+    assert hotkey_is("cmd+shift+3", 20u32, true, true, false, false)
+    assert hotkey_is("command+shift+3", 20u32, true, true, false, false)
+    assert hotkey_is("shift+cmd+3", 20u32, true, true, false, false)
+    assert hotkey_is("CMD+SHIFT+3", 20u32, true, true, false, false)
+    assert hotkey_is("  Cmd + Shift + 3  ", 20u32, true, true, false, false)
+    assert hotkey_is("opt+a", 0u32, false, false, true, false)
+    assert hotkey_is("option+a", 0u32, false, false, true, false)
+    assert hotkey_is("alt+a", 0u32, false, false, true, false)
+    assert hotkey_is("ctrl+a", 0u32, false, false, false, true)
+    assert hotkey_is("control+a", 0u32, false, false, false, true)
+    assert hotkey_is("cmd+shift+opt+ctrl+n", 45u32, true, true, true, true)
+    assert hotkey_is("ctrl+opt+shift+cmd+n", 45u32, true, true, true, true)
+    assert hotkey_is("command+option+control+shift+space", 49u32, true, true, true, true)
+    assert hotkey_is("cmd+escape", 53u32, true, false, false, false)
+    assert hotkey_is("cmd+shift+f12", 111u32, true, true, false, false)
+    assert hotkey_is("f1", 122u32, false, false, false, false)
+    assert hotkey_is("space", 49u32, false, false, false, false)
+}
+
+
+test "parse_hotkey rejects invalid, duplicate and missing keys" {
+    assert hotkey_rejected("")
+    assert hotkey_rejected("cmd")
+    assert hotkey_rejected("cmd+shift")
+    assert hotkey_rejected("cmd+")
+    assert hotkey_rejected("+a")
+    assert hotkey_rejected("cmd++a")
+    assert hotkey_rejected("cmd + + a")
+    assert hotkey_rejected("cmd+cmd+a")
+    assert hotkey_rejected("cmd+command+a")
+    assert hotkey_rejected("shift+shift+a")
+    assert hotkey_rejected("alt+option+a")
+    assert hotkey_rejected("opt+alt+a")
+    assert hotkey_rejected("ctrl+control+a")
+    assert hotkey_rejected("cmd+a+b")
+    assert hotkey_rejected("cmd+a+a")
+    assert hotkey_rejected("a+b")
+    assert hotkey_rejected("cmd+bogus")
+    assert hotkey_rejected("cmd+ab")
+    assert hotkey_rejected("cmd+F13")
+    assert hotkey_rejected("cmd+shift+3+")
+    assert hotkey_rejected("cmd+3+")
+    assert hotkey_rejected("+")
+    assert hotkey_rejected("cmd+ctrl+cmd+a")
+}
+
+
+test "format_hotkey and normalize_hotkey produce canonical spellings" {
+    let all = [0u32, 1u32, 2u32, 3u32, 4u32, 5u32, 6u32, 7u32, 8u32, 9u32, 11u32, 12u32, 13u32, 14u32, 15u32, 16u32, 17u32, 18u32, 19u32, 20u32, 21u32, 22u32, 23u32, 24u32, 25u32, 26u32, 27u32, 28u32, 29u32, 30u32, 31u32, 32u32, 33u32, 34u32, 35u32, 36u32, 37u32, 38u32, 39u32, 40u32, 41u32, 42u32, 43u32, 44u32, 45u32, 46u32, 47u32, 48u32, 49u32, 50u32, 51u32, 53u32, 96u32, 97u32, 98u32, 99u32, 100u32, 101u32, 103u32, 109u32, 111u32, 117u32, 118u32, 120u32, 122u32, 123u32, 124u32, 125u32, 126u32]
+    let i = 0u64
+    while i < all.len() {
+        let hk = Hotkey { key_code: all[i], cmd: true, shift: true, opt: true, ctrl: true }
+        let text = format_hotkey(hk)
+        assert text.starts_with("cmd+shift+opt+ctrl+")
+        match parse_hotkey(text) {
+            .Some(back) => assert back == hk,
+            .None => assert false,
+        }
+        i += 1u64
+    }
+    assert all.len() == 69u64
+    assert format_hotkey(Hotkey { key_code: 20u32, cmd: true, shift: true, opt: false, ctrl: false }) == "cmd+shift+3"
+    assert format_hotkey(Hotkey { key_code: 0u32, cmd: false, shift: false, opt: true, ctrl: false }) == "opt+a"
+    assert format_hotkey(Hotkey { key_code: 49u32, cmd: false, shift: false, opt: false, ctrl: true }) == "ctrl+space"
+    assert (normalize_hotkey("shift+cmd+3") ?? "") == "cmd+shift+3"
+    assert (normalize_hotkey("alt+control+command+a") ?? "") == "cmd+opt+ctrl+a"
+    assert (normalize_hotkey("option+shift+f12") ?? "") == "shift+opt+f12"
+    assert normalize_hotkey("cmd+cmd+a") is .None
+    assert normalize_hotkey("bogus") is .None
+    assert normalize_hotkey("") is .None
+}

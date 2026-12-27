@@ -85,6 +85,11 @@ pub struct GuiState {
 }
 
 
+pub fn tool_style(s: GuiState) -> ToolStyle {
+    ToolStyle { ann: s.cfg.annotation.clone(), text_label: s.text_label }
+}
+
+
 fn format_from_cfg(cfg: sanguine.settings.Config) -> sanguine.OutputFormat {
     let low = std.text.ascii_lower_str(cfg.save.format)
     if low == "jpeg" { .Jpeg } else if low == "webp" { .Webp } else { .Png }
