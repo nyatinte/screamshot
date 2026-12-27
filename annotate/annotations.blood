@@ -141,54 +141,9 @@ struct RawDoc {
 }
 
 
-fn hex_digit(b: u8) -> Option<u32> {
-    if b >= '0' && b <= '9' {
-        return .Some((b - '0').to_u32())
-    }
-    if b >= 'a' && b <= 'f' {
-        return .Some((b - 'a' + 10u8).to_u32())
-    }
-    if b >= 'A' && b <= 'F' {
-        return .Some((b - 'A' + 10u8).to_u32())
-    }
-    .None
-}
-
-fn byte_at(s: str, i: u64) -> u8 {
-    std.text.byte(s, i)
-}
-
-/// Parses `#rgb`, `#rrggbb` or `#rrggbbaa` into 0xRRGGBBAA.
+/// Parses CSS/SVG hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) into 0xRRGGBBAA.
 pub fn parse_color(text: str) -> Option<u32> {
-    if text.len() == 0u64 || byte_at(text, 0u64) != '#' {
-        return .None
-    }
-    let n = text.len() - 1u64
-    if n == 3u64 {
-        let r = hex_digit(byte_at(text, 1u64)) ?? return .None
-        let g = hex_digit(byte_at(text, 2u64)) ?? return .None
-        let b = hex_digit(byte_at(text, 3u64)) ?? return .None
-        return .Some(((r * 17u32) << 24u32) | ((g * 17u32) << 16u32) | ((b * 17u32) << 8u32) | 0xffu32)
-    }
-    if n == 6u64 || n == 8u64 {
-        let r1 = hex_digit(byte_at(text, 1u64)) ?? return .None
-        let r2 = hex_digit(byte_at(text, 2u64)) ?? return .None
-        let g1 = hex_digit(byte_at(text, 3u64)) ?? return .None
-        let g2 = hex_digit(byte_at(text, 4u64)) ?? return .None
-        let b1 = hex_digit(byte_at(text, 5u64)) ?? return .None
-        let b2 = hex_digit(byte_at(text, 6u64)) ?? return .None
-        let a: u32 = 255u32
-        if n == 8u64 {
-            let a1 = hex_digit(byte_at(text, 7u64)) ?? return .None
-            let a2 = hex_digit(byte_at(text, 8u64)) ?? return .None
-            a = (a1 << 4u32) | a2
-        }
-        let rv = (r1 << 4u32) | r2
-        let gv = (g1 << 4u32) | g2
-        let bv = (b1 << 4u32) | b2
-        return .Some((rv << 24u32) | (gv << 16u32) | (bv << 8u32) | a)
-    }
-    .None
+    color.parse_hex(std.bytes.of_str(text))
 }
 
 /// Formats 0xRRGGBBAA as `#rrggbb` (or `#rrggbbaa` when `with_alpha`).

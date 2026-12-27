@@ -28,6 +28,7 @@ test "colours parse and format" {
     assert parse_color("#f00") == Option.Some(0xff0000ffu32)
     assert parse_color("#112233") == Option.Some(0x112233ffu32)
     assert parse_color("#11223380") == Option.Some(0x11223380u32)
+    assert parse_color("#abcd") == Option.Some(0xaabbccddu32)
     assert parse_color("112233") is .None
     assert parse_color("#12") is .None
     assert parse_color("#gggggg") is .None

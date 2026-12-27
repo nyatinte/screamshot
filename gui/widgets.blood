@@ -44,8 +44,9 @@ fn color_preset_name(idx: u64) -> str {
 
 fn swatch_check_color(hex: str) -> ui.Color {
     let th = dark_palette()
-    let low = std.text.ascii_lower_str(hex)
-    if low == "#ff9500" || low == "#ffd60a" || low == "#34c759" || low == "#ffffff" {
+    let (r, g, b, _) = sanguine.color_channels(sanguine.parse_color(hex) ?? 0xff3b30ffu32)
+    let lum = color.Rgb.relative_luminance(color.Rgb.from_srgb_u8(r, g, b))
+    if lum > 0.4 {
         th.bg
     } else {
         th.white
