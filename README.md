@@ -65,6 +65,8 @@
 
 ![ステッカー（カスタム枠色 #bf5af2）](docs/ui/sticker-color.jpg)
 
+![ステッカー + Backdrop（切り抜きに背景・影）](docs/ui/sticker-backdrop.jpg)
+
 ※ 画面は日本語 UI。CLI は英語のまま。
 
 - **ツールの分割:** ツールは `tools/` に 1 ツール 1 ファイルで定義し、`tools/spec.blood` のレジストリ（`all_tools` / `tool_spec` / ショートカット / 既定注釈 / 色スロット）を介して
@@ -331,7 +333,7 @@ sanguine/
 │   ├── features.md            # 機能インベントリ（Shottr 比較・実装状況）
 │   ├── mutation-testing.md    # ミューテーションテスト
 │   ├── measurements/2026-12-27-spot.md
-│   └── ui/                    # launcher / editor / settings / tooltip / cutout / sticker / sticker-color
+│   └── ui/                    # launcher / editor / settings / tooltip / cutout / sticker / sticker-color / sticker-backdrop
 ├── .agents/skills/            # pstack スキル
 └── AGENTS.md
 ```

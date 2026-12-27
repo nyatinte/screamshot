@@ -217,7 +217,7 @@ fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32) {
 }
 
 
-fn shadow_rect(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64, alpha: f64) {
+fn shadow_rect(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64, alpha: f64, ex0: f64, ey0: f64, ex1: f64, ey1: f64, ex_radius: f64) {
     let ix0 = (x0 - 1.0f64).floor().to_i64()
     let iy0 = (y0 - 1.0f64).floor().to_i64()
     let ix1 = (x1 + 1.0f64).ceil().to_i64()
@@ -226,7 +226,9 @@ fn shadow_rect(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius:
     while y < iy1 {
         let x = ix0
         while x < ix1 {
-            if inside_rounded(x.to_f64() + 0.5f64, y.to_f64() + 0.5f64, x0, y0, x1, y1, radius) {
+            let cx = x.to_f64() + 0.5f64
+            let cy = y.to_f64() + 0.5f64
+            if inside_rounded(cx, cy, x0, y0, x1, y1, radius) && !inside_rounded(cx, cy, ex0, ey0, ex1, ey1, ex_radius) {
                 blend_px(mut out, x, y, 0x000000ffu32, alpha)
             }
             x += 1i64
@@ -251,10 +253,14 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
         return
     }
     let radius = bd.radius.to_i64().to_f64()
+    let ex0 = ox.to_f64()
+    let ey0 = oy.to_f64()
+    let ex1 = ex0 + bw.to_f64()
+    let ey1 = ey0 + bh.to_f64()
     if bd.shadow {
         let sh = min_i(max_i(margin.to_i64() / 2i64, 4i64), 16i64).to_f64()
-        shadow_rect(mut out, ox.to_f64() - sh * 0.25f64, oy.to_f64() + sh, ox.to_f64() + bw.to_f64() + sh * 0.25f64, oy.to_f64() + bh.to_f64() + sh, radius + sh, 0.12f64)
-        shadow_rect(mut out, ox.to_f64(), oy.to_f64() + sh * 0.5f64, ox.to_f64() + bw.to_f64(), oy.to_f64() + bh.to_f64() + sh * 0.5f64, radius + sh * 0.3f64, 0.18f64)
+        shadow_rect(mut out, ex0 - sh * 0.25f64, ey0 + sh, ex1 + sh * 0.25f64, ey1 + sh, radius + sh, 0.12f64, ex0, ey0, ex1, ey1, radius)
+        shadow_rect(mut out, ex0, ey0 + sh * 0.5f64, ex1, ey1 + sh * 0.5f64, radius + sh * 0.3f64, 0.18f64, ex0, ey0, ex1, ey1, radius)
     }
     let y: i64 = 0i64
     while y < bh {
@@ -262,13 +268,13 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
         while x < bw {
             let px = ox + x
             let py = oy + y
-            if inside_rounded(px.to_f64() + 0.5f64, py.to_f64() + 0.5f64, ox.to_f64(), oy.to_f64(), ox.to_f64() + bw.to_f64(), oy.to_f64() + bh.to_f64(), radius) {
+            if inside_rounded(px.to_f64() + 0.5f64, py.to_f64() + 0.5f64, ex0, ey0, ex1, ey1, radius) {
                 let si = (y.to_u64() * base.w.to_u64() + x.to_u64()) * 4u64
-                let di = (py.to_u64() * out.w.to_u64() + px.to_u64()) * 4u64
-                out.pixels[di] = base.pixels[si]
-                out.pixels[di + 1u64] = base.pixels[si + 1u64]
-                out.pixels[di + 2u64] = base.pixels[si + 2u64]
-                out.pixels[di + 3u64] = base.pixels[si + 3u64]
+                let sa = base.pixels[si + 3u64].to_u32()
+                if sa > 0u32 {
+                    let packed = (base.pixels[si].to_u32() << 24u32) | (base.pixels[si + 1u64].to_u32() << 16u32) | (base.pixels[si + 2u64].to_u32() << 8u32) | sa
+                    blend_px(mut out, px, py, packed, 1.0f64)
+                }
             }
             x += 1i64
         }

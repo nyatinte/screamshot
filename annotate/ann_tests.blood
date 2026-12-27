@@ -166,6 +166,42 @@ test "rasterizer text, ruler, blur, pixelate, spotlight, magnifier, overlay and 
     }
 }
 
+test "backdrop composites transparent base over background" {
+    provide { SanguineOs } {
+        let base = image.Image { w: 3u32, h: 1u32, pixels: Vec.zeroed_u8(12u64) }
+        base.pixels[0u64] = 10u8
+        base.pixels[1u64] = 20u8
+        base.pixels[2u64] = 30u8
+        base.pixels[3u64] = 255u8
+        base.pixels[4u64] = 255u8
+        base.pixels[5u64] = 0u8
+        base.pixels[6u64] = 0u8
+        base.pixels[7u64] = 128u8
+        let bd = Backdrop { enabled: true, margin: 2u32, radius: 0u32, shadow: false, mode: .Solid, color: "#123456", color2: "#123456" }
+        let doc = Doc { backdrop: bd }
+        let out = render_doc(doc, base, new_assets())
+        assert out.w == 7u32 && out.h == 5u32
+        assert test_px(out, 0u64, 0u64) == (18u8, 52u8, 86u8, 255u8)
+        assert test_px(out, 2u64, 2u64) == (10u8, 20u8, 30u8, 255u8)
+        assert test_px(out, 3u64, 2u64) == (137u8, 26u8, 43u8, 255u8)
+        assert test_px(out, 4u64, 2u64) == (18u8, 52u8, 86u8, 255u8)
+    }
+}
+
+test "backdrop shadow stays outside the base shape" {
+    provide { SanguineOs } {
+        let base = image.Image { w: 4u32, h: 4u32, pixels: Vec.zeroed_u8(64u64) }
+        let bd = Backdrop { enabled: true, margin: 4u32, radius: 0u32, shadow: true, mode: .Solid, color: "#ffffff", color2: "#ffffff" }
+        let out = render_doc(Doc { backdrop: bd }, base, new_assets())
+        assert out.w == 12u32 && out.h == 12u32
+        assert test_px(out, 2u64, 2u64) == (255u8, 255u8, 255u8, 255u8)
+        assert test_px(out, 6u64, 5u64) == (255u8, 255u8, 255u8, 255u8)
+        let shadowed = test_px(out, 6u64, 10u64)
+        assert shadowed.3 == 255u8
+        assert shadowed.0 < 255u8
+    }
+}
+
 test "canvas ops: crop, rotate, resize transform base and annotations" {
     provide { SanguineOs } {
         let base = test_rgba(40u32, 30u32)
