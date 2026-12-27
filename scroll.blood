@@ -66,15 +66,15 @@ priv fn find_overlap_exact(
     result: [u8],
     result_rows: u32,
     hashes: [u64],
-    frame: ScrollFrame,
+    frame_pixels: [u8],
+    frame_h: u32,
     row_bytes: u64,
     min_overlap: u32,
 ) -> Option<u32> {
-    let max_k = if result_rows < frame.h { result_rows } else { frame.h }
+    let max_k = if result_rows < frame_h { result_rows } else { frame_h }
     if max_k < min_overlap {
         return .None
     }
-    let frame_pixels: [u8] = frame.pixels.view_of()
     let top_hash = row_hash(frame_pixels, 0u64, row_bytes)
     let span = max_k - min_overlap
     let off = 0u32
@@ -111,34 +111,35 @@ priv fn byte_diff(a: u8, b: u8) -> u64 {
 
 priv fn rows_similar(a: [u8], a_start: u64, b: [u8], b_start: u64, row_bytes: u64) -> bool {
     let off = 0u64
-    let sum = 0u64
+    let sum_sq = 0u64
     let n = 0u64
     while off + 4u64 <= row_bytes {
-        sum += byte_diff(a[a_start + off], b[b_start + off])
-        sum += byte_diff(a[a_start + off + 1u64], b[b_start + off + 1u64])
-        sum += byte_diff(a[a_start + off + 2u64], b[b_start + off + 2u64])
+        let dr = byte_diff(a[a_start + off], b[b_start + off])
+        let dg = byte_diff(a[a_start + off + 1u64], b[b_start + off + 1u64])
+        let db = byte_diff(a[a_start + off + 2u64], b[b_start + off + 2u64])
+        sum_sq += dr * dr + dg * dg + db * db
         n += 3u64
         off += 4u64
     }
     if n == 0u64 { return true }
-    sum <= n * ROW_AA_TOLERANCE
+    sum_sq <= n * ROW_AA_TOLERANCE * ROW_AA_TOLERANCE
 }
 
 priv fn find_overlap_tolerant(
     result: [u8],
     result_rows: u32,
     hashes: [u64],
-    frame: ScrollFrame,
+    frame_pixels: [u8],
+    frame_h: u32,
     row_bytes: u64,
     min_overlap: u32,
 ) -> Option<u32> {
-    let max_k = if result_rows < frame.h { result_rows } else { frame.h }
+    let max_k = if result_rows < frame_h { result_rows } else { frame_h }
     if max_k < min_overlap {
         return .None
     }
-    let frame_pixels: [u8] = frame.pixels.view_of()
-    let frame_hashes = Vec.with_capacity<u64>(frame.h.to_u64())
-    for y in 0..frame.h {
+    let frame_hashes = Vec.with_capacity<u64>(frame_h.to_u64())
+    for y in 0..frame_h {
         frame_hashes.push(row_hash(frame_pixels, y.to_u64() * row_bytes, row_bytes))
     }
     let span = max_k - min_overlap
@@ -185,14 +186,74 @@ priv fn find_overlap(
     result: [u8],
     result_rows: u32,
     hashes: [u64],
-    frame: ScrollFrame,
+    frame_pixels: [u8],
+    frame_h: u32,
     row_bytes: u64,
     min_overlap: u32,
 ) -> Option<u32> {
-    match find_overlap_exact(result, result_rows, hashes, frame, row_bytes, min_overlap) {
+    match find_overlap_exact(result, result_rows, hashes, frame_pixels, frame_h, row_bytes, min_overlap) {
         .Some(k) => .Some(k),
-        .None => find_overlap_tolerant(result, result_rows, hashes, frame, row_bytes, min_overlap),
+        .None => find_overlap_tolerant(result, result_rows, hashes, frame_pixels, frame_h, row_bytes, min_overlap),
     }
+}
+
+/// True when the bottom of `upper` overlaps the top of `lower` by at least `min_overlap`
+/// rows using the same exact/tolerant row matching as `stitch_vertical`. Used while
+/// scrolling upward so a bad frame is rejected before it reaches the stitched result.
+pub fn frames_overlap_above(upper: view ScrollFrame, lower: view ScrollFrame, min_overlap: u32) -> bool {
+    if upper.w == 0u32 || upper.h == 0u32 || lower.w == 0u32 || lower.h == 0u32 || min_overlap == 0u32 || upper.w != lower.w {
+        return false
+    }
+    let row_bytes = upper.w.to_u64() * 4u64
+    let upper_rows = upper.w.to_u64() * upper.h.to_u64()
+    if upper_rows > std.u64.MAX / 4u64 || upper.pixels.len() != upper_rows * 4u64 {
+        return false
+    }
+    let lower_rows = lower.w.to_u64() * lower.h.to_u64()
+    if lower_rows > std.u64.MAX / 4u64 || lower.pixels.len() != lower_rows * 4u64 {
+        return false
+    }
+    let max_k = if upper.h < lower.h { upper.h } else { lower.h }
+    if max_k < min_overlap {
+        return false
+    }
+    let upper_pixels: [u8] = upper.pixels
+    let lower_pixels: [u8] = lower.pixels
+    let hashes = Vec.with_capacity<u64>(upper.h.to_u64())
+    for y in 0..upper.h {
+        hashes.push(row_hash(upper_pixels, y.to_u64() * row_bytes, row_bytes))
+    }
+    match find_overlap(upper_pixels, upper.h, hashes, lower_pixels, lower.h, row_bytes, min_overlap) {
+        .Some(_) => true,
+        .None => false,
+    }
+}
+
+/// Stitches an upward capture (`up_frames`, nearest-first: the frame just above the
+/// base first, the topmost frame last) above a downward capture (`down_frames`,
+/// top-to-bottom starting at the initial viewport). The resulting frame is ordered
+/// top-to-bottom and passed through `stitch_vertical`.
+pub fn stitch_bidirectional(mut up_frames: Vec<ScrollFrame>, mut down_frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<ScrollFrame, ScrollError> {
+    let rev: Vec<ScrollFrame> = []
+    while down_frames.len() > 0u64 {
+        let f = down_frames.pop() catch { _ => return .Err(.NoFrames) }
+        rev.push(f)
+    }
+    let up_ordered: Vec<ScrollFrame> = []
+    while up_frames.len() > 0u64 {
+        let f = up_frames.pop() catch { _ => return .Err(.NoFrames) }
+        up_ordered.push(f)
+    }
+    while up_ordered.len() > 0u64 {
+        let f = up_ordered.pop() catch { _ => return .Err(.NoFrames) }
+        rev.push(f)
+    }
+    let final_frames: Vec<ScrollFrame> = []
+    while rev.len() > 0u64 {
+        let f = rev.pop() catch { _ => return .Err(.NoFrames) }
+        final_frames.push(f)
+    }
+    stitch_vertical(final_frames, opts)
 }
 
 /// Stitches `frames` top to bottom into one tall RGBA8 frame.
@@ -271,11 +332,11 @@ pub fn stitch_vertical(frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<
     let i = 1u64
     while i < frames.len() && height < opts.max_height {
         let frame = frames[i]
-        let overlap = match find_overlap(out.view_of(), height, hashes, frame, row_bytes, opts.min_overlap) {
+        let frame_pixels: [u8] = frame.pixels.view_of()
+        let overlap = match find_overlap(out.view_of(), height, hashes, frame_pixels, frame.h, row_bytes, opts.min_overlap) {
             .Some(k) => k,
             .None => return .Err(.NoOverlap),
         }
-        let frame_pixels: [u8] = frame.pixels.view_of()
         let remaining = opts.max_height - height
         let available = frame.h - overlap
         let append_rows = if available < remaining { available } else { remaining }
@@ -410,6 +471,40 @@ priv fn expect_error(res: Result<ScrollFrame, ScrollError>) -> ScrollError {
     }
 }
 
+
+test "scroll stitch: upward frames from capture order land above the base and reproduce the page" {
+    let w = 24u32
+    let tall = test_tall(w, 80u32)
+    let strip_h = 16u32
+    let down: Vec<ScrollFrame> = [
+        test_strip(tall, w, 30u32, strip_h),
+        test_strip(tall, w, 40u32, strip_h),
+        test_strip(tall, w, 50u32, strip_h),
+    ]
+    let up: Vec<ScrollFrame> = [
+        test_strip(tall, w, 20u32, strip_h),
+        test_strip(tall, w, 10u32, strip_h),
+        test_strip(tall, w, 0u32, strip_h),
+    ]
+    let out = expect_frame(stitch_bidirectional(mut up, mut down, ScrollOptions { max_height: 1000u32, min_overlap: 4u32 }))
+    assert out.w == w
+    assert out.h == 66u32
+    let row_bytes = w.to_u64() * 4u64
+    let expected = tall[0..66u64 * row_bytes].to_vec()
+    assert out.pixels == expected
+}
+
+test "scroll stitch: upward overlap check accepts overlaps and rejects gaps" {
+    let w = 24u32
+    let tall = test_tall(w, 80u32)
+    let upper = test_strip(tall, w, 20u32, 16u32)
+    let lower = test_strip(tall, w, 30u32, 16u32)
+    assert frames_overlap_above(upper, lower, 4u32)
+    assert !frames_overlap_above(upper, lower, 8u32)
+    let gap = test_strip(tall, w, 40u32, 16u32)
+    assert !frames_overlap_above(gap, lower, 4u32)
+    assert !frames_overlap_above(upper, lower, 0u32)
+}
 
 test "scroll stitch: overlapping strips reproduce the tall image" {
     let w = 24u32
@@ -570,6 +665,22 @@ test "scroll stitch: single frame round-trips unchanged" {
     assert out.pixels == want_pixels
 }
 
+test "scroll stitch: sparse text on a wide background is not mistaken for antialiasing noise" {
+    let w = 1000u32
+    let h = 10u32
+    let row_bytes = w.to_u64() * 4u64
+    let upper_px = Vec.zeroed_u8(h.to_u64() * row_bytes)
+    let last = 9u64 * row_bytes
+    let i = 0u64
+    while i < 30u64 * 4u64 {
+        upper_px[last + i] = 255u8
+        i += 1u64
+    }
+    let upper = ScrollFrame { w, h, pixels: upper_px }
+    let lower = ScrollFrame { w, h, pixels: Vec.zeroed_u8(h.to_u64() * row_bytes) }
+    assert !frames_overlap_above(upper, lower, 4u32)
+}
+
 test "scroll stitch: exact overlap wins over self-similar rows with a tail-only mismatch" {
     let w = 3u32
     let rb = 12u64
@@ -598,7 +709,7 @@ test "scroll stitch: overlap exactly min_overlap is accepted when max_k equals i
     assert out.pixels == test_gray_pixels(w, [10u8, 20u8, 30u8, 40u8])
 }
 
-test "scroll stitch: tolerant match accepts mean difference at the tolerance boundary" {
+test "scroll stitch: tolerant match accepts RMS difference at the tolerance boundary" {
     let w = 3u32
     let a = ScrollFrame { w, h: 5u32, pixels: test_gray_pixels(w, [0u8, 10u8, 20u8, 30u8, 40u8]) }
     let b = ScrollFrame { w, h: 5u32, pixels: test_gray_pixels(w, [10u8, 20u8, 40u8, 50u8, 60u8]) }
