@@ -6,6 +6,11 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
             .Space => append_char(mut s, " "),
             .Enter => append_char(mut s, "\n"),
             .Backspace => backspace_text(mut s),
+            .Delete => delete_forward_text(mut s),
+            .Left => move_text_caret(mut s, false),
+            .Right => move_text_caret(mut s, true),
+            .Home => home_text_caret(mut s),
+            .End => end_text_caret(mut s),
             .Escape => {
                 s.editing_text = false
                 s.status = "テキストを確定しました（Enter で改行）。"

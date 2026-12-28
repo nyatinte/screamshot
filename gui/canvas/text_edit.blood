@@ -1,0 +1,204 @@
+namespace sanguine.gui
+
+fn clamp_caret(text: str, caret: u64) -> u64 {
+    let n = text.len()
+    let c = if caret > n { n } else { caret }
+    std.text.floor_char_boundary(text, c)
+}
+
+
+fn prev_char_boundary(text: str, caret: u64) -> u64 {
+    if caret == 0u64 {
+        return 0u64
+    }
+    let j = caret - 1u64
+    while j > 0u64 && (text.byte(j) & 0xc0u8) == 0x80u8 {
+        j -= 1u64
+    }
+    j
+}
+
+
+fn next_char_boundary(text: str, caret: u64) -> u64 {
+    let n = text.len()
+    if caret >= n {
+        return n
+    }
+    let i = caret + 1u64
+    while i < n && (text.byte(i) & 0xc0u8) == 0x80u8 {
+        i += 1u64
+    }
+    i
+}
+
+
+fn move_caret_left(text: str, caret: u64) -> u64 {
+    prev_char_boundary(text, clamp_caret(text, caret))
+}
+
+
+fn move_caret_right(text: str, caret: u64) -> u64 {
+    next_char_boundary(text, clamp_caret(text, caret))
+}
+
+
+fn insert_text_at(text: str, caret: u64, insert: str) -> (str, u64) {
+    let c = clamp_caret(text, caret)
+    let before = text[0u64..c].clone()
+    let after = text[c..].clone()
+    let out = "${before}${insert}${after}"
+    (out, c + insert.len())
+}
+
+
+fn backspace_at(text: str, caret: u64) -> (str, u64) {
+    let c = clamp_caret(text, caret)
+    if c == 0u64 {
+        return (text.clone(), 0u64)
+    }
+    let p = prev_char_boundary(text, c)
+    let before = text[0u64..p].clone()
+    let after = text[c..].clone()
+    ("${before}${after}", p)
+}
+
+
+fn delete_at(text: str, caret: u64) -> (str, u64) {
+    let c = clamp_caret(text, caret)
+    if c >= text.len() {
+        return (text.clone(), c)
+    }
+    let nx = next_char_boundary(text, c)
+    let before = text[0u64..c].clone()
+    let after = text[nx..].clone()
+    ("${before}${after}", c)
+}
+
+
+fn text_pad_x(op: sanguine.AnnOp) -> f64 {
+    if op.fill.len() > 0u64 { sanguine.TEXT_BG_PAD_X } else { 0.0f64 }
+}
+
+
+fn text_pad_y(op: sanguine.AnnOp) -> f64 {
+    if op.fill.len() > 0u64 { sanguine.TEXT_BG_PAD_Y } else { 0.0f64 }
+}
+
+
+/// Nearest character boundary for a click at base-image coordinates `(bx, by)` inside `op`.
+pub fn text_caret_for_click(op: sanguine.AnnOp, bx: f64, by: f64) -> u64 needs { sanguine.SanguineOs } {
+    let pad_x = text_pad_x(op)
+    let pad_y = text_pad_y(op)
+    let line_h = op.font_size * 1.25f64
+    let lines = op.text.split("\n")
+    let line_count = lines.len()
+    if line_count == 0u64 || line_h <= 0.0f64 {
+        return 0u64
+    }
+    let local_y = by - (op.y + pad_y)
+    let line_idx = if local_y <= 0.0f64 { 0u64 } else { (local_y / line_h).floor().to_u64() }
+    let target = if line_idx >= line_count { line_count - 1u64 } else { line_idx }
+    let line_start = 0u64
+    let line = ""
+    let idx = 0u64
+    for l in lines {
+        if idx == target {
+            line = l.clone()
+        } else if idx < target {
+            line_start += l.len() + 1u64
+        }
+        idx += 1u64
+    }
+    let target_x = (bx - (op.x + pad_x)).max(0.0f64)
+    let best = 0u64
+    let best_d = 1.0e30f64
+    let b = 0u64
+    while b <= line.len() {
+        let prefix = if b == 0u64 {
+            ""
+        } else if b == line.len() {
+            line.clone()
+        } else {
+            line[0u64..b].clone()
+        }
+        let w = sanguine.measure_text(prefix, op.font_size).0
+        let d = (w - target_x).abs()
+        if d < best_d {
+            best_d = d
+            best = b
+        }
+        if b == line.len() {
+            break
+        }
+        b = next_char_boundary(line, b)
+    }
+    line_start + best
+}
+
+
+/// Caret geometry (base-image x, y, height) for a byte offset in a text annotation.
+pub fn text_caret_point(op: sanguine.AnnOp, caret: u64) -> (f64, f64, f64) needs { sanguine.SanguineOs } {
+    let c = clamp_caret(op.text, caret)
+    let line_h = if op.font_size > 0.0f64 { op.font_size * 1.25f64 } else { 0.0f64 }
+    let prefix = if c == 0u64 { "" } else { op.text[0u64..c].clone() }
+    let lines = prefix.split("\n")
+    let line_idx = if lines.len() > 0u64 { lines.len() - 1u64 } else { 0u64 }
+    let line = ""
+    let idx = 0u64
+    for l in lines {
+        if idx + 1u64 == lines.len() {
+            line = l.clone()
+        }
+        idx += 1u64
+    }
+    let w = if line.len() > 0u64 {
+        sanguine.measure_text(line, op.font_size).0
+    } else {
+        0.0f64
+    }
+    (op.x + text_pad_x(op) + w, op.y + text_pad_y(op) + line_h * line_idx.to_f64(), line_h)
+}
+
+
+test "text edit helpers insert and delete at UTF-8 boundaries" {
+    let (t1, c1) = insert_text_at("あいう", 6u64, "X")
+    assert t1 == "あいXう" && c1 == 7u64
+    let (t2, c2) = backspace_at(t1, c1)
+    assert t2 == "あいう" && c2 == 6u64
+    let (t3, c3) = delete_at("あいう", 6u64)
+    assert t3 == "あい" && c3 == 6u64
+    assert move_caret_left("あいう", 6u64) == 3u64
+    assert move_caret_right("あいう", 0u64) == 3u64
+    assert move_caret_right("あいう", 3u64) == 6u64
+    let (t4, c4) = insert_text_at("あいう", 7u64, "X")
+    assert t4 == "あいXう" && c4 == 7u64
+    let (t5, c5) = insert_text_at("", 0u64, "あ")
+    assert t5 == "あ" && c5 == 3u64
+}
+
+
+test "text caret for click resolves the nearest character boundary" {
+    provide { sanguine.SanguineOs } {
+        let op = sanguine.AnnOp { kind: .Text, x: 10.0, y: 20.0, font_size: 40.0, color: "#ffffff", text: "あいうえお" }
+        let w0 = sanguine.measure_text("あ", 40.0).0
+        let w1 = sanguine.measure_text("あい", 40.0).0
+        let w2 = sanguine.measure_text("あいう", 40.0).0
+        let left_side_u = op.x + w1 + (w2 - w1) * 0.25f64
+        let right_side_u = op.x + w1 + (w2 - w1) * 0.75f64
+        assert text_caret_for_click(op, left_side_u, op.y + 5.0) == 6u64
+        assert text_caret_for_click(op, right_side_u, op.y + 5.0) == 9u64
+        assert text_caret_for_click(op, op.x - 100.0, op.y + 5.0) == 0u64
+        assert text_caret_for_click(op, op.x + w0 * 10.0, op.y + 5.0) == 15u64
+        let multi = sanguine.AnnOp { kind: .Text, x: 5.0, y: 7.0, font_size: 40.0, color: "#ffffff", text: "あい\nうえ" }
+        let y2 = multi.y + 40.0 * 1.25f64 + 5.0f64
+        let m2 = text_caret_for_click(multi, multi.x + 1.0f64, y2)
+        assert m2 == 7u64
+        assert text_caret_for_click(multi, multi.x + sanguine.measure_text("う", 40.0).0 + 1.0f64, y2) == 10u64
+        let padded = sanguine.AnnOp { kind: .Text, x: 10.0, y: 20.0, font_size: 40.0, color: "#ffffff", fill: "#ff3b30", text: "あいう" }
+        assert text_caret_for_click(padded, padded.x + sanguine.TEXT_BG_PAD_X + 1.0f64, padded.y + sanguine.TEXT_BG_PAD_Y + 5.0f64) == 0u64
+        let (cx, cy, ch) = text_caret_point(op, 6u64)
+        assert (cx - (op.x + w1)).abs() < 0.001f64 && (cy - op.y).abs() < 0.001f64 && ch == 50.0f64
+        let (mx, my, mh) = text_caret_point(multi, 7u64)
+        assert (mx - multi.x).abs() < 0.001f64 && (my - (multi.y + 50.0f64)).abs() < 0.001f64 && mh == 50.0f64
+    }
+}

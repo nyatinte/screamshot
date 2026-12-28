@@ -60,6 +60,23 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
     s.out_w = out_w
     s.out_h = out_h
     s.margin = margin
+    let caret_x = 0.0f64
+    let caret_y = 0.0f64
+    let caret_h = 0.0f64
+    let editing = s.editing_text
+    if editing {
+        match selected_index(s) {
+            .Some(i) => {
+                if i < s.ops.len() && s.ops[i].kind is .Text {
+                    let (cx, cy, ch) = text_caret_point(s.ops[i], s.text_caret)
+                    caret_x = cx
+                    caret_y = cy
+                    caret_h = ch
+                }
+            },
+            .None => (),
+        }
+    }
     let ov = sanguine.PreviewOverlay {
         selected: selected_op(s),
         crop_active: s.tool is .Crop && s.crop_pending,
@@ -70,6 +87,10 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
         picker_active: s.tool is .Picker && s.cursor_inside,
         cursor_x: s.cursor_x.to_f64(),
         cursor_y: s.cursor_y.to_f64(),
+        editing_text: editing,
+        caret_x,
+        caret_y,
+        caret_h,
     }
     let (src, up_w, up_h) = sanguine.render_cache_build_preview(mut s.render_cache, s.base, vm, ov)
     s.zoom = vm.scale / vm.fit

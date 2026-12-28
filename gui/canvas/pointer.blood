@@ -53,8 +53,9 @@ fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, sanguine.Sangu
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
     }
-    let old = s.ops[idx].text.clone()
-    s.ops[idx].text = "${old}${text}"
+    let (next_text, next_caret) = insert_text_at(s.ops[idx].text.clone(), s.text_caret, text)
+    s.ops[idx].text = next_text
+    s.text_caret = next_caret
     update_text_bounds(mut s.ops[idx])
     refresh(mut s)
 }
@@ -65,14 +66,58 @@ fn backspace_text(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } 
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
     }
-    let old = s.ops[idx].text.clone()
-    if old.len() == 0u64 {
-        return
-    }
-    let cut = std.text.floor_char_boundary(old, old.len() - 1u64)
-    s.ops[idx].text = old[0u64..cut].clone()
+    let (next_text, next_caret) = backspace_at(s.ops[idx].text.clone(), s.text_caret)
+    s.ops[idx].text = next_text
+    s.text_caret = next_caret
     update_text_bounds(mut s.ops[idx])
     refresh(mut s)
+}
+
+
+fn delete_forward_text(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
+        return
+    }
+    let (next_text, next_caret) = delete_at(s.ops[idx].text.clone(), s.text_caret)
+    s.ops[idx].text = next_text
+    s.text_caret = next_caret
+    update_text_bounds(mut s.ops[idx])
+    refresh(mut s)
+}
+
+
+fn move_text_caret(mut s: GuiState, forward: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
+        return
+    }
+    s.text_caret = if forward {
+        move_caret_right(s.ops[idx].text, s.text_caret)
+    } else {
+        move_caret_left(s.ops[idx].text, s.text_caret)
+    }
+    refresh_overlay(mut s)
+}
+
+
+fn home_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
+        return
+    }
+    s.text_caret = 0u64
+    refresh_overlay(mut s)
+}
+
+
+fn end_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
+        return
+    }
+    s.text_caret = s.ops[idx].text.len()
+    refresh_overlay(mut s)
 }
 
 
@@ -259,8 +304,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 s.drag_start_y = by
                 s.editing_text = false
                 refresh_overlay(mut s)
-                s.status = "テキスト注釈を選択しました（ドラッグで移動）。"
-                std.sys.Stdio.eprintln("screamshot[gui]: select ok=1 index=${hit} tool=text")
+                s.status = "テキスト: クリックで編集、ドラッグで移動。"
                 return
             }
             begin_undo(mut s)
@@ -269,10 +313,11 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             let idx = s.ops.len() - 1u64
             s.selected = idx.to_i64()
             s.editing_text = true
+            s.text_caret = s.ops[idx].text.len()
             update_text_bounds(mut s.ops[idx])
             s.drag_kind = 0u8
             refresh(mut s)
-            s.status = "テキスト: 入力してください（Enter で改行、Esc で確定）。"
+            s.status = "入力してください（Enter で改行、Esc で確定）。"
             return
         }
         begin_undo(mut s)
@@ -370,7 +415,9 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             let dx = bx - s.drag_start_x
             let dy = by - s.drag_start_y
             if !s.drag_undo_started {
-                if dx.abs() + dy.abs() < 0.5f64 { return }
+                let text_click = s.tool is .Text && s.ops[idx].kind is .Text
+                let threshold = if text_click { 3.0f64 } else { 0.5f64 }
+                if dx.abs() + dy.abs() < threshold { return }
                 begin_undo(mut s)
                 s.drag_undo_started = true
             }
@@ -459,6 +506,14 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             let idx = s.drag_index
             s.drag_kind = 0u8
             s.drag_undo_started = false
+            if !moved && s.tool is .Text && idx < s.ops.len() && s.ops[idx].kind is .Text {
+                s.text_caret = text_caret_for_click(s.ops[idx], bx, by)
+                s.editing_text = true
+                refresh_overlay(mut s)
+                s.status = "クリックした文字の位置から入力。←→で移動、Esc で確定。"
+                std.sys.Stdio.eprintln("screamshot[gui]: text_edit ok=1 index=${idx} caret=${s.text_caret}")
+                return
+            }
             s.status = if moved { "注釈を移動しました。" } else { "注釈を選択しました（ドラッグで移動、右下ハンドルでリサイズ）。" }
             if moved && idx < s.ops.len() {
                 std.sys.Stdio.eprintln("screamshot[gui]: pointer ok=1 action=move index=${idx} x=${s.ops[idx].x.round().to_i64()} y=${s.ops[idx].y.round().to_i64()}")

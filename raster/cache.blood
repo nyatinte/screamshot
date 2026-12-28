@@ -19,6 +19,10 @@ pub struct PreviewOverlay {
     pub picker_active: bool = false
     pub cursor_x: f64 = 0.0
     pub cursor_y: f64 = 0.0
+    pub editing_text: bool = false
+    pub caret_x: f64 = 0.0
+    pub caret_y: f64 = 0.0
+    pub caret_h: f64 = 0.0
 }
 
 /// Multi-stage render cache for interactive editing.
@@ -389,7 +393,7 @@ pub fn render_cache_build_preview(
         return (.Preview, 0u32, 0u32)
     }
     let full = vm.crop_x == 0u32 && vm.crop_y == 0u32 && cw == c.flat_out_w && ch == c.flat_out_h
-    let no_overlay = !c.flat_has_alpha && ov.selected is .None && !ov.crop_active && !ov.picker_active
+    let no_overlay = !c.flat_has_alpha && ov.selected is .None && !ov.crop_active && !ov.picker_active && !ov.editing_text
     let should_downsample = !ov.picker_active && cw >= 1400u32 && ch >= 900u32 && (vm.scale <= 0.25f64 || cw.to_u64() * ch.to_u64() > 12_000_000u64)
     if full && no_overlay {
         if should_downsample {
@@ -410,7 +414,7 @@ pub fn render_cache_build_preview(
     } else {
         crop_image_into(c.flat_img, vm.crop_x, vm.crop_y, cw, ch, mut c.preview_buf)
     }
-    let has_any_overlay = c.flat_has_alpha || !(ov.selected is .None) || ov.crop_active || (ov.picker_active && vm.scale > 0.0f64)
+    let has_any_overlay = c.flat_has_alpha || !(ov.selected is .None) || ov.crop_active || ov.editing_text || (ov.picker_active && vm.scale > 0.0f64)
     if has_any_overlay {
         let tmp = image.Image { w: cw, h: ch, pixels: move c.preview_buf }
         if c.flat_has_alpha {
@@ -426,6 +430,12 @@ pub fn render_cache_build_preview(
         }
         if ov.crop_active {
             draw_crop_overlay_offset(mut tmp, margin_f, ox, oy, ov.crop_x, ov.crop_y, ov.crop_w, ov.crop_h)
+        }
+        if ov.editing_text && ov.caret_h > 0.0f64 {
+            let cx = margin_f + ov.caret_x - ox
+            let cy = margin_f + ov.caret_y - oy
+            fill_box(mut tmp, cx - 2.0, cy - 1.0, cx + 2.0, cy + ov.caret_h + 1.0, 0x08080aff, 0.85f64)
+            fill_box(mut tmp, cx - 0.75, cy, cx + 1.75, cy + ov.caret_h, 0xffffffffu32, 1.0f64)
         }
         if ov.picker_active && vm.scale > 0.0f64 {
             let bx = vm.crop_x.to_f64() + ov.cursor_x / vm.scale - margin_f
