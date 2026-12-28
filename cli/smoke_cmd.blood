@@ -1,0 +1,840 @@
+namespace sanguine.cli
+
+
+pub struct SmokeOptions {
+    pub bin: Option<str> = .None
+}
+
+pub enum SmokeArgs {
+    Help
+    Run(SmokeOptions)
+    Error(str)
+}
+
+pub fn smoke_help() -> str {
+    "screamshot smoke - self-check the CLI end to end\n\nUSAGE:\n    screamshot smoke [--bin <path>]\n\nOPTIONS:\n    --bin <path>    Binary to test (default: the running screamshot executable)\n    --help, -h      Show this help\n\nCHECKS:\n    version/help output, annotate with 10 ops + gradient backdrop, overlay,\n    canvas crop/rotate/resize, 4 error paths, and config set/get/list/errors\n    with 43 keys. Runs in an isolated HOME/config under a temporary directory\n    that is removed on exit.\n\nEXIT CODES:\n    0  all checks passed\n    1  a check failed\n    2  usage error, or the binary is missing / not executable\n"
+}
+
+pub fn parse_smoke_args(args: [str]) -> SmokeArgs {
+    if has_arg(args, "--help") || has_arg(args, "-h") {
+        return .Help
+    }
+    let opts = SmokeOptions {}
+    let i = 0u64
+    while i < args.len() {
+        let arg = args[i]
+        if arg == "--bin" {
+            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
+                return .Error("missing value for --bin <path>")
+            }
+            let value = args[i + 1u64].clone()
+            if value.len() == 0u64 {
+                return .Error("--bin requires a non-empty path")
+            }
+            opts.bin = .Some(value)
+            i += 2u64
+            continue
+        }
+        if arg.starts_with("--bin=") {
+            let value = arg[6u64..].clone()
+            if value.len() == 0u64 {
+                return .Error("--bin requires a non-empty path")
+            }
+            opts.bin = .Some(value)
+            i += 1u64
+            continue
+        }
+        if arg.starts_with("-") {
+            return .Error("unknown option '${arg}'")
+        }
+        return .Error("unexpected argument '${arg}'")
+    }
+    .Run(opts)
+}
+
+
+struct SmokeEnv {
+    bin: str
+    work: str
+    home: str
+    config: str
+}
+
+struct RunResult {
+    code: i32
+    stdout: str
+    stderr: str
+}
+
+struct SmokeFail {
+    message: str
+}
+
+fn problem(message: str) -> SmokeFail {
+    SmokeFail { message: message.clone() }
+}
+
+@derive(std.Json, Copy)
+struct SmokeAnnTimings {
+    total: f64
+}
+
+@derive(std.Json)
+struct SmokeAnnResult {
+    ok: bool
+    format: str
+    width: u32
+    height: u32
+    bytes: u64
+    ops: u64
+    timings_ms: SmokeAnnTimings
+}
+
+@derive(std.Json)
+struct SmokeSetResult {
+    ok: bool
+    path: str
+    key: str
+    value: str
+}
+
+@derive(std.Json)
+struct SmokeConfigEntry {
+    key: str
+    value: str
+}
+
+@derive(std.Json)
+struct SmokeListResult {
+    ok: bool
+    entries: Vec<SmokeConfigEntry>
+}
+
+@derive(std.Json)
+struct SmokeErrorBody {
+    code: str
+}
+
+@derive(std.Json)
+struct SmokeErrorResult {
+    ok: bool
+    error: SmokeErrorBody
+}
+
+
+fn report_missing_bin(bin: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("smoke: binary not found: ${bin} (run 'blood build --release -o /tmp/screamshot-bin' first)")
+}
+
+fn default_bin() -> str needs { std.sys.Env, std.sys.Fs } {
+    let raw = match std.os.argv0_bytes() {
+        .Some(b) => std.text.from_utf8(std.bytes.Bytes.into_vec(b)) catch { std.Malformed => return "" },
+        .None => return "",
+    }
+    if raw.len() == 0u64 || raw.contains("/") {
+        return raw
+    }
+    let path = std.sys.Env.var("PATH") ?? ""
+    for dir in path.split(":") {
+        let base = if dir.len() == 0u64 { "." } else { dir }
+        let candidate = "${base}/${raw}"
+        let exists = std.sys.Fs.exists(candidate) catch { std.sys.IoError => false }
+        if exists {
+            return candidate
+        }
+    }
+    raw
+}
+
+fn exit_code(status: std.sys.Exit) -> i32 {
+    match status {
+        .Code { code } => code.to_i32(),
+        .Signal { number } => 0 - number.to_i32(),
+        .Unknown => -1,
+    }
+}
+
+fn exec(e: SmokeEnv, args: [str]) -> Result<RunResult, SmokeFail> needs { std.sys.Process } {
+    let cmd = std.sys.command("/usr/bin/env")
+    std.sys.arg(mut cmd, "HOME=${e.home}")
+    std.sys.arg(mut cmd, "SCREAMSHOT_CONFIG=${e.config}")
+    std.sys.arg(mut cmd, e.bin)
+    for a in args {
+        std.sys.arg(mut cmd, a)
+    }
+    let out = std.sys.Process.run_status(cmd) catch { std.sys.IoError => return .Err(problem("failed to run ${e.bin}")) }
+    .Ok(RunResult { code: exit_code(out.status), stdout: out.stdout.clone(), stderr: out.stderr.clone() })
+}
+
+fn failure(what: str, r: RunResult) -> str {
+    let detail = r.stderr.trim()
+    if detail.len() > 0u64 {
+        return "${what} (exit ${r.code}): ${detail}"
+    }
+    "${what} (exit ${r.code})"
+}
+
+fn has_exact_line(text: str, line: str) -> bool {
+    for row in text.lines() {
+        if row.trim() == line {
+            return true
+        }
+    }
+    false
+}
+
+
+fn ppm_header(w: u32, h: u32) -> str {
+    "P6\n${w} ${h}\n255\n"
+}
+
+fn gradient_ppm(width: u32, height: u32) -> Vec<u8> {
+    let w = width.to_u64()
+    let h = height.to_u64()
+    let out = std.bytes.Bytes.new()
+    out.push_str(ppm_header(width, height))
+    let row = std.bytes.Bytes.new()
+    for x in 0..w {
+        let r = ((x * 255u64) / w).to_u8()
+        let b = (200u64 - (x * 200u64) / w).to_u8()
+        row.push_byte(r)
+        row.push_byte(80u8)
+        row.push_byte(b)
+    }
+    for _ in 0..h {
+        out.push_bytes(row.view_of())
+    }
+    std.bytes.Bytes.into_vec(out)
+}
+
+fn overlay_ppm(width: u32, height: u32) -> Vec<u8> {
+    let w = width.to_u64()
+    let h = height.to_u64()
+    let out = std.bytes.Bytes.new()
+    out.push_str(ppm_header(width, height))
+    let row = std.bytes.Bytes.new()
+    for x in 0..w {
+        let g = ((x * 255u64) / w).to_u8()
+        row.push_byte(255u8)
+        row.push_byte(g)
+        row.push_byte(40u8)
+    }
+    for _ in 0..h {
+        out.push_bytes(row.view_of())
+    }
+    std.bytes.Bytes.into_vec(out)
+}
+
+fn is_png(data: [u8]) -> bool {
+    if data.len() < 8u64 {
+        return false
+    }
+    data[0u64] == 0x89u8 && data[1u64] == 0x50u8 && data[2u64] == 0x4eu8 && data[3u64] == 0x47u8 && data[4u64] == 0x0du8 && data[5u64] == 0x0au8 && data[6u64] == 0x1au8 && data[7u64] == 0x0au8
+}
+
+fn png_dims(data: [u8]) -> Option<(u32, u32)> {
+    if data.len() < 24u64 || !is_png(data) {
+        return .None
+    }
+    let w = (data[16u64].to_u32() << 24) | (data[17u64].to_u32() << 16) | (data[18u64].to_u32() << 8) | data[19u64].to_u32()
+    let h = (data[20u64].to_u32() << 24) | (data[21u64].to_u32() << 16) | (data[22u64].to_u32() << 8) | data[23u64].to_u32()
+    .Some((w, h))
+}
+
+fn is_jpeg(data: [u8]) -> bool {
+    data.len() >= 2u64 && data[0u64] == 0xffu8 && data[1u64] == 0xd8u8
+}
+
+fn expect_png_dims(data: [u8], w: u32, h: u32, what: str) -> Result<(), SmokeFail> {
+    match png_dims(data) {
+        .Some(dims) => {
+            if dims.0 != w || dims.1 != h {
+                return .Err(problem("${what}: PNG dimensions ${dims.0}x${dims.1} != ${w}x${h}"))
+            }
+        },
+        .None => return .Err(problem("${what}: missing PNG signature or truncated header")),
+    }
+    .Ok(())
+}
+
+
+fn fixture_ops_json() -> str {
+    let b = std.text.Builder.new()
+    b.push_str("{\"backdrop\":{\"enabled\":true,\"mode\":\"gradient\",\"color\":\"#0b1220\",\"color2\":\"#334155\",\"margin\":10,\"radius\":6,\"shadow\":true},\"ops\":[")
+    b.push_str("{\"op\":\"rect\",\"x\":10,\"y\":10,\"w\":40,\"h\":25,\"color\":\"#ff3b30\",\"fill\":\"#ff3b3080\",\"width\":4},")
+    b.push_str("{\"op\":\"ellipse\",\"x\":60,\"y\":10,\"w\":40,\"h\":25,\"color\":\"#34c759\",\"fill\":\"#34c75940\"},")
+    b.push_str("{\"op\":\"line\",\"x1\":10,\"y1\":50,\"x2\":45,\"y2\":65,\"color\":\"#0a84ff\"},")
+    b.push_str("{\"op\":\"arrow\",\"x1\":55,\"y1\":50,\"x2\":95,\"y2\":70,\"color\":\"#ffd60a\"},")
+    b.push_str("{\"op\":\"text\",\"x\":110,\"y\":15,\"text\":\"SMOKE 123\",\"color\":\"#ffffff\",\"size\":14},")
+    b.push_str("{\"op\":\"highlight\",\"x\":105,\"y\":40,\"w\":70,\"h\":10,\"color\":\"#ffeb3b\",\"opacity\":0.4},")
+    b.push_str("{\"op\":\"freehand\",\"points\":[[10,85],[30,78],[50,92],[70,80]],\"color\":\"#ff375f\",\"width\":3},")
+    b.push_str("{\"op\":\"spotlight\",\"x\":100,\"y\":60,\"w\":50,\"h\":30,\"opacity\":0.5},")
+    b.push_str("{\"op\":\"blur\",\"x\":160,\"y\":60,\"w\":25,\"h\":25,\"radius\":4},")
+    b.push_str("{\"op\":\"pixelate\",\"x\":160,\"y\":90,\"w\":25,\"h\":22,\"block\":5}")
+    b.push_str("]}")
+    b.finish()
+}
+
+fn overlay_ops_json(overlay_path: str) -> str {
+    let b = std.text.Builder.new()
+    b.push_str("{\"ops\":[{\"op\":\"rect\",\"x\":10,\"y\":10,\"w\":20,\"h\":12,\"color\":\"#ff3b30\",\"fill\":\"#ff3b3080\",\"width\":2},")
+    b.push_str("{\"op\":\"overlay\",\"x\":50,\"y\":20,\"w\":30,\"h\":20,\"src\":")
+    b.push_str(std.json.encode(overlay_path.clone()))
+    b.push_str(",\"opacity\":0.9}]}")
+    b.finish()
+}
+
+fn canvas_ops_json() -> str {
+    "{\"canvas\":{\"crop\":[20,10,100,60],\"rotate\":90,\"resize\":[120,80]},\"ops\":[{\"op\":\"rect\",\"x\":5,\"y\":6,\"w\":10,\"h\":8,\"color\":\"#0a84ff\"}]}"
+}
+
+fn bad_ops_json() -> str {
+    "{\"ops\":[{\"op\":\"bogus\"}]}"
+}
+
+fn bad_overlay_ops_json(missing_path: str) -> str {
+    let b = std.text.Builder.new()
+    b.push_str("{\"ops\":[{\"op\":\"overlay\",\"src\":")
+    b.push_str(std.json.encode(missing_path.clone()))
+    b.push_str(",\"x\":0,\"y\":0,\"w\":10,\"h\":10}]}")
+    b.finish()
+}
+
+priv fn count_occurrences(text: str, needle: str) -> u64 {
+    if needle.len() == 0u64 {
+        return 0u64
+    }
+    let count = 0u64
+    let from = 0u64
+    while from < text.len() {
+        let at = text.find_from(needle, from) catch { NotFound => return count }
+        count += 1u64
+        from = at + needle.len()
+    }
+    count
+}
+
+
+fn decode_ann(text: str) -> Result<SmokeAnnResult, SmokeFail> {
+    let r = std.json.decode<SmokeAnnResult>(text) catch { _ => return .Err(problem("annotate JSON did not parse: ${text.trim()}")) }
+    .Ok(r)
+}
+
+fn decode_set(text: str) -> Result<SmokeSetResult, SmokeFail> {
+    let r = std.json.decode<SmokeSetResult>(text) catch { _ => return .Err(problem("config set JSON did not parse: ${text.trim()}")) }
+    .Ok(r)
+}
+
+fn decode_list(text: str) -> Result<SmokeListResult, SmokeFail> {
+    let r = std.json.decode<SmokeListResult>(text) catch { _ => return .Err(problem("config list JSON did not parse: ${text.trim()}")) }
+    .Ok(r)
+}
+
+fn decode_error(text: str) -> Result<SmokeErrorResult, SmokeFail> {
+    let r = std.json.decode<SmokeErrorResult>(text) catch { _ => return .Err(problem("error JSON did not parse: ${text.trim()}")) }
+    .Ok(r)
+}
+
+fn check_error_json(text: str, want_code: str, what: str) -> Result<(), SmokeFail> {
+    let r = decode_error(text)?
+    if r.ok {
+        return .Err(problem("${what}: ok is not false"))
+    }
+    if r.error.code != want_code {
+        return .Err(problem("${what}: error.code '${r.error.code}' != '${want_code}'"))
+    }
+    .Ok(())
+}
+
+fn check_ann(r: SmokeAnnResult, format: str, width: u32, height: u32, ops: u64, what: str) -> Result<(), SmokeFail> {
+    if !r.ok {
+        return .Err(problem("${what}: ok is not true"))
+    }
+    if r.format != format {
+        return .Err(problem("${what}: format '${r.format}' != '${format}'"))
+    }
+    if r.width != width || r.height != height {
+        return .Err(problem("${what}: dimensions ${r.width}x${r.height} != ${width}x${height}"))
+    }
+    if r.ops != ops {
+        return .Err(problem("${what}: ops ${r.ops} != ${ops}"))
+    }
+    .Ok(())
+}
+
+fn entry_value(entries: [SmokeConfigEntry], key: str) -> Option<str> {
+    for entry in entries {
+        if entry.key == key {
+            return .Some(entry.value.clone())
+        }
+    }
+    .None
+}
+
+fn check_set(r: SmokeSetResult, key: str, value: str, what: str) -> Result<(), SmokeFail> {
+    if !r.ok {
+        return .Err(problem("${what}: ok is not true"))
+    }
+    if r.key != key {
+        return .Err(problem("${what}: key '${r.key}' != '${key}'"))
+    }
+    if r.value != value {
+        return .Err(problem("${what}: value '${r.value}' != '${value}'"))
+    }
+    .Ok(())
+}
+
+fn write_fixture_text(path: str, text: str) -> Result<(), SmokeFail> needs { std.sys.Fs } {
+    std.sys.write_text(path, text) catch { std.sys.IoError => return .Err(problem("failed to write ${path}")) }
+    .Ok(())
+}
+
+fn write_fixture_bytes(path: str, bytes: Vec<u8>) -> Result<(), SmokeFail> needs { std.sys.Fs } {
+    std.sys.Fs.write(path, bytes) catch { std.sys.IoError => return .Err(problem("failed to write ${path}")) }
+    .Ok(())
+}
+
+fn read_fixture(path: str) -> Result<Vec<u8>, SmokeFail> needs { std.sys.Fs } {
+    let data = std.sys.Fs.read(path) catch { std.sys.IoError => return .Err(problem("failed to read ${path}")) }
+    .Ok(data)
+}
+
+
+fn expect_help(e: SmokeEnv, args: [str], needle: str, what: str) -> Result<(), SmokeFail> needs { std.sys.Process } {
+    let r = exec(e, args)?
+    if r.code != 0 {
+        return .Err(problem(failure("${what} command exited non-zero", r)))
+    }
+    if !r.stdout.contains(needle) {
+        return .Err(problem(what))
+    }
+    .Ok(())
+}
+
+fn annotate_ok(e: SmokeEnv, args: [str], what: str) -> Result<SmokeAnnResult, SmokeFail> needs { std.sys.Process } {
+    let r = exec(e, args)?
+    if r.code != 0 {
+        return .Err(problem(failure(what, r)))
+    }
+    decode_ann(r.stdout)
+}
+
+fn config_get(e: SmokeEnv, key: str, what: str) -> Result<str, SmokeFail> needs { std.sys.Process } {
+    let r = exec(e, ["config", "get", key.clone()])?
+    if r.code != 0 {
+        return .Err(problem(failure(what, r)))
+    }
+    .Ok(r.stdout.trim().clone())
+}
+
+fn config_set(e: SmokeEnv, key: str, value: str, what: str) -> Result<SmokeSetResult, SmokeFail> needs { std.sys.Process } {
+    let r = exec(e, ["config", "set", key.clone(), value.clone(), "--json"])?
+    if r.code != 0 {
+        return .Err(problem(failure(what, r)))
+    }
+    decode_set(r.stdout)
+}
+
+fn run_error_case(e: SmokeEnv, args: [str], want_rc: i32, want_code: str, what: str) -> Result<(), SmokeFail> needs { std.sys.Process } {
+    let r = exec(e, args)?
+    if r.code != want_rc {
+        return .Err(problem("${what}: expected exit ${want_rc}, got ${r.code}"))
+    }
+    check_error_json(r.stdout, want_code, what)
+}
+
+
+fn smoke_body(e: SmokeEnv) -> Result<(), SmokeFail> needs { std.sys.Fs, std.sys.Process } {
+    expect_help(e, ["--help"], "screamshot annotate", "--help missing annotate")?
+    expect_help(e, ["annotate", "--help"], "--ops", "annotate --help missing --ops")?
+    expect_help(e, ["capture", "--help"], "--area", "capture --help missing --area")?
+    expect_help(e, ["ocr", "--help"], "--strip-newlines", "ocr --help missing --strip-newlines")?
+    expect_help(e, ["config", "--help"], "config set", "config --help missing set")?
+
+    let in_ppm = "${e.work}/in.ppm"
+    let ops_json = "${e.work}/ops.json"
+    let out_png = "${e.work}/out.png"
+    let out_jpg = "${e.work}/out.jpg"
+
+    write_fixture_bytes(in_ppm, gradient_ppm(200u32, 120u32))?
+    write_fixture_text(ops_json, fixture_ops_json())?
+
+    let ann = annotate_ok(e, [
+        "annotate", "--in", in_ppm.clone(), "--ops", ops_json.clone(), "--out", out_png.clone(), "--json",
+    ], "annotate PNG exited non-zero")?
+    check_ann(ann, "png", 220u32, 140u32, 10u64, "annotate PNG")?
+    if !(ann.bytes > 1000u64) {
+        return .Err(problem("annotate PNG: bytes ${ann.bytes} <= 1000"))
+    }
+    if !(ann.timings_ms.total >= 0.0f64) {
+        return .Err(problem("annotate PNG: timings_ms.total ${ann.timings_ms.total} < 0"))
+    }
+    let out_png_bytes = read_fixture(out_png)?
+    expect_png_dims(out_png_bytes, 220u32, 140u32, "out.png")?
+
+    let jpg = annotate_ok(e, [
+        "annotate", "--in", in_ppm.clone(), "--ops", ops_json.clone(), "--out", out_jpg.clone(), "--format", "jpeg", "--quality", "80", "--json",
+    ], "annotate JPEG exited non-zero")?
+    if !jpg.ok || jpg.format != "jpeg" || jpg.ops != 10u64 {
+        return .Err(problem("annotate JPEG: ok=${jpg.ok} format=${jpg.format} ops=${jpg.ops}"))
+    }
+    let out_jpg_bytes = read_fixture(out_jpg)?
+    if !is_jpeg(out_jpg_bytes) {
+        return .Err(problem("out.jpg is not a JPEG (missing magic)"))
+    }
+
+    let set = config_set(e, "save.format", "jpeg", "config set failed")?
+    if !set.ok || set.path != e.config || set.key != "save.format" || set.value != "jpeg" {
+        return .Err(problem("config set save.format JSON mismatch: ok=${set.ok} path=${set.path} key=${set.key} value=${set.value}"))
+    }
+    let got_format = config_get(e, "save.format", "config get failed")?
+    if got_format != "jpeg" {
+        return .Err(problem("config get mismatch: '${got_format}' != 'jpeg'"))
+    }
+    let set_bg = config_set(e, "general.window_background", "TRANSPARENT", "config set window_background failed")?
+    check_set(set_bg, "general.window_background", "transparent", "config set window_background")?
+    let set_bgc = config_set(e, "general.window_background_color", "#A1B2C3", "config set window_background_color failed")?
+    check_set(set_bgc, "general.window_background_color", "#a1b2c3", "config set window_background_color")?
+    let set_bgp = config_set(e, "general.window_background_preset", "MIDNIGHT", "config set window_background_preset failed")?
+    check_set(set_bgp, "general.window_background_preset", "midnight", "config set window_background_preset")?
+    let got_bg = config_get(e, "general.window_background", "config get window_background failed")?
+    if got_bg != "transparent" {
+        return .Err(problem("config get window_background mismatch: '${got_bg}' != 'transparent'"))
+    }
+    let got_bgc = config_get(e, "general.window_background_color", "config get window_background_color failed")?
+    if got_bgc != "#a1b2c3" {
+        return .Err(problem("config get window_background_color mismatch: '${got_bgc}' != '#a1b2c3'"))
+    }
+    let got_bgp = config_get(e, "general.window_background_preset", "config get window_background_preset failed")?
+    if got_bgp != "midnight" {
+        return .Err(problem("config get window_background_preset mismatch: '${got_bgp}' != 'midnight'"))
+    }
+
+    let list_run = exec(e, ["config", "list", "--json"])?
+    if list_run.code != 0 {
+        return .Err(problem(failure("config list failed", list_run)))
+    }
+    let listed = decode_list(list_run.stdout)?
+    if !listed.ok {
+        return .Err(problem("config list: ok is not true"))
+    }
+    if listed.entries.len() != expected_config_key_count() {
+        return .Err(problem("config list: ${listed.entries.len()} entries != ${expected_config_key_count()}"))
+    }
+    if entry_value(listed.entries, "scroll.max_height") is .None {
+        return .Err(problem("config list missing scroll.max_height"))
+    }
+    if entry_value(listed.entries, "hotkeys.area") is .None {
+        return .Err(problem("config list missing hotkeys.area"))
+    }
+    match entry_value(listed.entries, "general.window_background") {
+        .Some(v) => if v != "transparent" { return .Err(problem("config list general.window_background = '${v}' != 'transparent'")) },
+        .None => return .Err(problem("config list missing general.window_background")),
+    }
+    match entry_value(listed.entries, "general.window_background_color") {
+        .Some(v) => if v != "#a1b2c3" { return .Err(problem("config list general.window_background_color = '${v}' != '#a1b2c3'")) },
+        .None => return .Err(problem("config list missing general.window_background_color")),
+    }
+    match entry_value(listed.entries, "general.window_background_preset") {
+        .Some(v) => if v != "midnight" { return .Err(problem("config list general.window_background_preset = '${v}' != 'midnight'")) },
+        .None => return .Err(problem("config list missing general.window_background_preset")),
+    }
+
+    let bad_set = exec(e, ["config", "set", "save.format", "gif", "--json"])?
+    if bad_set.code != 2 {
+        return .Err(problem("invalid config set should exit 2 (got ${bad_set.code})"))
+    }
+    check_error_json(bad_set.stdout, "usage", "invalid config set")?
+    write_fixture_text(e.config, "save.format = \"gif\"\n")?
+    let corrupt = exec(e, ["config", "get", "save.format", "--json"])?
+    if corrupt.code != 1 {
+        return .Err(problem("corrupt config should exit 1 (got ${corrupt.code})"))
+    }
+    check_error_json(corrupt.stdout, "config_failed", "corrupt config")?
+
+    let ov_ppm = "${e.work}/ov.ppm"
+    let ops_overlay = "${e.work}/ops-overlay.json"
+    let ops_canvas = "${e.work}/ops-canvas.json"
+    let ops_bad = "${e.work}/ops-bad.json"
+    let ops_bad_overlay = "${e.work}/ops-bad-overlay.json"
+    let not_image = "${e.work}/not-an-image.txt"
+    let overlay_png = "${e.work}/overlay.png"
+    let canvas_png = "${e.work}/canvas.png"
+
+    write_fixture_bytes(ov_ppm, overlay_ppm(40u32, 30u32))?
+    write_fixture_text(ops_overlay, overlay_ops_json(ov_ppm))?
+    write_fixture_text(ops_canvas, canvas_ops_json())?
+    write_fixture_text(ops_bad, bad_ops_json())?
+    write_fixture_text(ops_bad_overlay, bad_overlay_ops_json("${e.work}/missing.ppm"))?
+    write_fixture_text(not_image, "this is not an image")?
+
+    let overlay = annotate_ok(e, [
+        "annotate", "--in", in_ppm.clone(), "--ops", ops_overlay.clone(), "--out", overlay_png.clone(), "--json",
+    ], "overlay annotate failed")?
+    check_ann(overlay, "png", 200u32, 120u32, 2u64, "overlay annotate")?
+    let overlay_bytes = read_fixture(overlay_png)?
+    expect_png_dims(overlay_bytes.clone(), 200u32, 120u32, "overlay.png")?
+    if std.bytes.eq(overlay_bytes, out_png_bytes) {
+        return .Err(problem("overlay.png is byte-identical to out.png"))
+    }
+
+    let canvas = annotate_ok(e, [
+        "annotate", "--in", in_ppm.clone(), "--ops", ops_canvas.clone(), "--out", canvas_png.clone(), "--json",
+    ], "canvas annotate failed")?
+    check_ann(canvas, "png", 120u32, 80u32, 1u64, "canvas annotate")?
+    let canvas_bytes = read_fixture(canvas_png)?
+    expect_png_dims(canvas_bytes, 120u32, 80u32, "canvas.png")?
+
+    let err_out = "${e.work}/e.png"
+    run_error_case(e, [
+        "annotate", "--in", in_ppm.clone(), "--ops", ops_bad.clone(), "--out", "${e.work}/e-badop.png", "--json",
+    ], 2, "usage", "bad op")?
+    run_error_case(e, [
+        "annotate", "--in", "${e.work}/nope.ppm", "--ops", ops_json.clone(), "--out", err_out.clone(), "--json",
+    ], 1, "io_failed", "missing input")?
+    run_error_case(e, [
+        "annotate", "--in", not_image.clone(), "--ops", ops_json.clone(), "--out", err_out.clone(), "--json",
+    ], 1, "decode_failed", "not-an-image")?
+    run_error_case(e, [
+        "annotate", "--in", in_ppm.clone(), "--ops", ops_bad_overlay.clone(), "--out", err_out.clone(), "--json",
+    ], 1, "io_failed", "missing overlay")?
+    .Ok(())
+}
+
+fn expected_config_key_count() -> u64 {
+    43u64
+}
+
+
+fn execute_smoke(opts: SmokeOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let bin = match opts.bin {
+        .Some(value) => value,
+        .None => default_bin(),
+    }
+    if bin.len() == 0u64 {
+        report_missing_bin(bin)
+        return EXIT_USAGE
+    }
+    let exists = std.sys.Fs.exists(bin) catch { std.sys.IoError => false }
+    if !exists {
+        report_missing_bin(bin)
+        return EXIT_USAGE
+    }
+    let tmp = std.test.TempDir.with_prefix("screamshot-smoke") catch { _ => {
+        std.sys.Stdio.eprintln("smoke: FAIL: failed to create temp dir")
+        return EXIT_FAILURE
+    } }
+    defer tmp.close_quiet()
+    let work = tmp.path()
+    let home = "${work}/home"
+    std.sys.Fs.make_dir_all(home) catch { _ => {
+        std.sys.Stdio.eprintln("smoke: FAIL: failed to create isolated HOME under ${work}")
+        return EXIT_FAILURE
+    } }
+    let env = SmokeEnv { bin: bin.clone(), work: work.clone(), home: home.clone(), config: "${home}/.config/screamshot/config.toml" }
+    let pre = match exec(env, ["--version"]) {
+        .Ok(r) => r,
+        .Err(failed) => {
+            std.sys.Stdio.eprintln("smoke: FAIL: ${failed.message}")
+            return EXIT_FAILURE
+        },
+    }
+    if pre.code == 126 || pre.code == 127 {
+        report_missing_bin(bin)
+        return EXIT_USAGE
+    }
+    if !has_exact_line(pre.stdout, "screamshot 1.0.0") {
+        std.sys.Stdio.eprintln("smoke: FAIL: --version mismatch")
+        return EXIT_FAILURE
+    }
+    match smoke_body(env) {
+        .Ok(_) => {
+            write_out("smoke: OK (help/version, annotate 10 ops + overlay + canvas + 4 error paths, config 43 keys + errors)\n")
+            EXIT_OK
+        },
+        .Err(failed) => {
+            std.sys.Stdio.eprintln("smoke: FAIL: ${failed.message}")
+            EXIT_FAILURE
+        },
+    }
+}
+
+pub fn run_smoke(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Process } {
+    match parse_smoke_args(args) {
+        .Help => {
+            write_out(smoke_help())
+            EXIT_OK
+        },
+        .Error(message) => {
+            std.sys.Stdio.eprintln("smoke: ${message}")
+            EXIT_USAGE
+        },
+        .Run(opts) => execute_smoke(opts),
+    }
+}
+
+
+priv fn expect_smoke_run(args: [str]) -> SmokeOptions {
+    match parse_smoke_args(args) {
+        .Run(opts) => opts,
+        .Help => {
+            assert false
+            SmokeOptions {}
+        },
+        .Error(_) => {
+            assert false
+            SmokeOptions {}
+        },
+    }
+}
+
+priv fn expect_smoke_error(args: [str]) -> str {
+    match parse_smoke_args(args) {
+        .Error(message) => message,
+        _ => "",
+    }
+}
+
+priv fn fake_png(width: u32, height: u32) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    for b in [0x89u8, 0x50u8, 0x4eu8, 0x47u8, 0x0du8, 0x0au8, 0x1au8, 0x0au8] {
+        out.push_byte(b)
+    }
+    out.push_u32_be(13u32)
+    for b in [0x49u8, 0x48u8, 0x44u8, 0x52u8] {
+        out.push_byte(b)
+    }
+    out.push_u32_be(width)
+    out.push_u32_be(height)
+    std.bytes.Bytes.into_vec(out)
+}
+
+test "smoke args: --bin forms, help and usage errors" {
+    let o = expect_smoke_run(["--bin", "/tmp/screamshot-smoke-bin"])
+    match o.bin {
+        .Some(p) => assert p == "/tmp/screamshot-smoke-bin",
+        .None => assert false,
+    }
+    let o2 = expect_smoke_run(["--bin=/tmp/other-bin"])
+    match o2.bin {
+        .Some(p) => assert p == "/tmp/other-bin",
+        .None => assert false,
+    }
+    let o3 = expect_smoke_run([])
+    assert o3.bin is .None
+    assert parse_smoke_args(["--help"]) is .Help
+    assert parse_smoke_args(["-h"]) is .Help
+    assert parse_smoke_args(["--bin", "/tmp/x", "--help"]) is .Help
+    assert expect_smoke_error(["--bin"]).contains("missing value")
+    assert expect_smoke_error(["--bin", "--json"]).contains("missing value")
+    assert expect_smoke_error(["--bin="]).contains("non-empty")
+    assert expect_smoke_error(["--bogus"]).contains("unknown option")
+    assert expect_smoke_error(["extra"]).contains("unexpected argument")
+}
+
+test "ppm fixtures: headers, gradient row bytes and repeated rows" {
+    assert ppm_header(200u32, 120u32) == "P6\n200 120\n255\n"
+    assert ppm_header(40u32, 30u32) == "P6\n40 30\n255\n"
+
+    let g = gradient_ppm(200u32, 120u32)
+    assert g.len() == 15u64 + 200u64 * 3u64 * 120u64
+    let hb = std.bytes.of_str("P6\n200 120\n255\n")
+    for i in 0..15u64 {
+        assert g[i] == hb[i]
+    }
+    assert g[15u64] == 0u8 && g[16u64] == 80u8 && g[17u64] == 200u8
+    assert g[18u64] == 1u8 && g[19u64] == 80u8 && g[20u64] == 199u8
+    assert g[15u64 + 199u64 * 3u64] == 253u8 && g[15u64 + 199u64 * 3u64 + 1u64] == 80u8 && g[15u64 + 199u64 * 3u64 + 2u64] == 1u8
+    assert g[15u64 + 600u64] == g[15u64]
+
+    let ov = overlay_ppm(40u32, 30u32)
+    assert ov.len() == 13u64 + 40u64 * 3u64 * 30u64
+    assert ov[13u64] == 255u8 && ov[14u64] == 0u8 && ov[15u64] == 40u8
+    assert ov[13u64 + 39u64 * 3u64] == 255u8 && ov[13u64 + 39u64 * 3u64 + 1u64] == 248u8
+}
+
+test "fixtures: 10 ops with gradient backdrop, encoded paths and overlay/canvas documents" {
+    let ops = fixture_ops_json()
+    assert count_occurrences(ops, "\"op\":") == 10u64
+    assert ops.contains("\"backdrop\":{\"enabled\":true,\"mode\":\"gradient\"")
+    assert ops.contains("\"color\":\"#0b1220\"") && ops.contains("\"color2\":\"#334155\"")
+    for kind in ["rect", "ellipse", "line", "arrow", "text", "highlight", "freehand", "spotlight", "blur", "pixelate"] {
+        assert ops.contains("\"op\":\"${kind}\"")
+    }
+    let overlay = overlay_ops_json("/tmp/ov.ppm")
+    assert overlay.contains("\"src\":\"/tmp/ov.ppm\"") && overlay.contains("\"opacity\":0.9")
+    assert count_occurrences(overlay, "\"op\":") == 2u64
+    let bad_overlay = bad_overlay_ops_json("/tmp/missing.ppm")
+    assert bad_overlay.contains("\"src\":\"/tmp/missing.ppm\"")
+    let canvas = canvas_ops_json()
+    assert canvas.contains("\"crop\":[20,10,100,60]") && canvas.contains("\"rotate\":90") && canvas.contains("\"resize\":[120,80]")
+    assert bad_ops_json() == "{\"ops\":[{\"op\":\"bogus\"}]}"
+}
+
+test "png and jpeg helpers: signature, big-endian dimensions and truncation" {
+    match png_dims(fake_png(220u32, 140u32)) {
+        .Some(dims) => assert dims.0 == 220u32 && dims.1 == 140u32,
+        .None => assert false,
+    }
+    match png_dims(fake_png(120u32, 80u32)) {
+        .Some(dims) => assert dims.0 == 120u32 && dims.1 == 80u32,
+        .None => assert false,
+    }
+    let bad_sig = fake_png(220u32, 140u32)
+    bad_sig[0u64] = 0u8
+    assert png_dims(bad_sig) is .None
+    let short: Vec<u8> = []
+    assert png_dims(short) is .None
+
+    let jpg: Vec<u8> = []
+    jpg.push(0xffu8)
+    jpg.push(0xd8u8)
+    jpg.push(0xffu8)
+    assert is_jpeg(jpg)
+    let not_jpg: Vec<u8> = []
+    not_jpg.push(0xffu8)
+    not_jpg.push(0x00u8)
+    assert !is_jpeg(not_jpg)
+    assert expect_png_dims(fake_png(220u32, 140u32), 220u32, 140u32, "t").is_ok()
+    assert expect_png_dims(fake_png(220u32, 140u32), 200u32, 120u32, "t").is_err()
+}
+
+test "json helpers: exact version line, error codes, config entries and 43 keys" {
+    assert has_exact_line("screamshot 1.0.0\n", "screamshot 1.0.0")
+    assert has_exact_line("first\nscreamshot 1.0.0\n", "screamshot 1.0.0")
+    assert !has_exact_line("xscreamshot 1.0.0\n", "screamshot 1.0.0")
+    assert !has_exact_line("screamshot 1.0.0 extra\n", "screamshot 1.0.0")
+
+    let err = "{\"ok\":false,\"error\":{\"code\":\"usage\",\"message\":\"bad\",\"hint\":\"h\"}}"
+    assert check_error_json(err, "usage", "t") is .Ok(_)
+    assert check_error_json(err, "config_failed", "t") is .Err(_)
+    assert check_error_json("{\"ok\":true}", "usage", "t") is .Err(_)
+
+    let list = "{\"ok\":true,\"path\":\"/x/config.toml\",\"entries\":[{\"key\":\"a\",\"value\":\"1\"},{\"key\":\"b\",\"value\":\"2\"}]}"
+    let decoded = decode_list(list) catch { _ => {
+        assert false
+        SmokeListResult { ok: false, entries: [] }
+    } }
+    assert decoded.ok && decoded.entries.len() == 2u64
+    match entry_value(decoded.entries, "a") {
+        .Some(v) => assert v == "1",
+        .None => assert false,
+    }
+    match entry_value(decoded.entries, "b") {
+        .Some(v) => assert v == "2",
+        .None => assert false,
+    }
+    assert entry_value(decoded.entries, "c") is .None
+    assert expected_config_key_count() == 43u64
+
+    let ann_text = "{\"ok\":true,\"path\":\"/p\",\"format\":\"png\",\"width\":220,\"height\":140,\"bytes\":1234,\"ops\":10,\"timings_ms\":{\"decode\":1.0,\"annotate\":2.0,\"encode\":3.0,\"total\":6.0}}"
+    let ann = decode_ann(ann_text) catch { _ => {
+        assert false
+        SmokeAnnResult { ok: false, format: "", width: 0u32, height: 0u32, bytes: 0u64, ops: 0u64, timings_ms: SmokeAnnTimings { total: 0.0 } }
+    } }
+    assert check_ann(ann, "png", 220u32, 140u32, 10u64, "t") is .Ok(_)
+    assert ann.bytes == 1234u64 && ann.timings_ms.total == 6.0f64
+    assert check_ann(ann, "jpeg", 220u32, 140u32, 10u64, "t") is .Err(_)
+    assert check_ann(ann, "png", 200u32, 120u32, 10u64, "t") is .Err(_)
+    assert check_ann(ann, "png", 220u32, 140u32, 9u64, "t") is .Err(_)
+}

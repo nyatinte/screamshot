@@ -6,6 +6,10 @@ namespace sanguine
 /// helpers expose it, and every `Ref` stays inside this file.
 pub struct Ref { priv raw: u64 = 0 }
 
+@derive(Copy)
+@repr(C)
+struct CGPoint { x: f64, y: f64 }
+
 /// Direct Objective-C calls for the pasteboard, following the bloodcast pattern (`@objc_class`
 /// and `@objc` selectors declared in Blood instead of an Objective-C wrapper). Kept to the
 /// pasteboard because the remaining AppKit work (windows, menus, panels, picker overlay,
@@ -74,6 +78,13 @@ pub extern service Mac {
     fn key_event(source: Ref, keycode: u16, down: bool) -> Option<Ref> = "CGEventCreateKeyboardEvent";
     fn set_flags(event: Ref, flags: u64) = "CGEventSetFlags";
     fn post_event(tap: u32, event: Ref) = "CGEventPost";
+    fn post_event_to_pid(pid: i32, event: Ref) = "CGEventPostToPid";
+    fn mouse_event(source: Ref, kind: u32, move at: CGPoint, button: u32) -> Option<Ref> = "CGEventCreateMouseEvent";
+    fn scroll_event(source: Ref, units: u32, count: u32, wheel1: i32, wheel2: i32, wheel3: i32) -> Option<Ref> = "CGEventCreateScrollWheelEvent2";
+    fn set_unicode(event: Ref, length: u64, @ptr chars: [u16]) = "CGEventKeyboardSetUnicodeString";
+    @objc_class("NSRunningApplication") fn running_apps() -> Ref
+    @objc("runningApplicationWithProcessIdentifier:") fn running_app(class: Ref, pid: i32) -> Option<Ref>
+    @objc("activateWithOptions:") fn activate_with(app: Ref, options: u64) -> bool
     fn release(obj: Ref) = "CFRelease";
     fn window_info(option: u32, relative: u32) -> Option<Ref> = "CGWindowListCopyWindowInfo";
     @objc_class("NSScreen") fn screens() -> Ref
@@ -354,6 +365,102 @@ pub fn post_key_event(keycode: u16, flags: u64, down: bool) needs { Mac } {
             .None => (),
         }
         Mac.release(src)
+    })
+}
+
+
+/// Posts one synthetic keyboard event for `keycode` (with `CGEventFlags` bits) to a single process.
+pub fn post_key_event_to_pid(pid: i32, keycode: u16, flags: u64, down: bool) needs { Mac } {
+    briefly(|| {
+        let src = match Mac.event_source(1u32) {
+            .Some(found) => found,
+            .None => return,
+        }
+        match Mac.key_event(src, keycode, down) {
+            .Some(ev) => {
+                Mac.set_flags(ev, flags)
+                Mac.post_event_to_pid(pid, ev)
+                Mac.release(ev)
+            },
+            .None => (),
+        }
+        Mac.release(src)
+    })
+}
+
+
+/// Posts one synthetic left-button mouse event to the HID tap. `kind` is a `CGEventType`:
+/// 1 = left down, 2 = left up, 5 = moved, 6 = left dragged. Coordinates are screen points.
+pub fn post_mouse_event(kind: u32, x: f64, y: f64) needs { Mac } {
+    briefly(|| {
+        let src = match Mac.event_source(1u32) {
+            .Some(found) => found,
+            .None => return,
+        }
+        match Mac.mouse_event(src, kind, CGPoint { x, y }, 0u32) {
+            .Some(ev) => {
+                Mac.set_flags(ev, 0u64)
+                Mac.post_event(0u32, ev)
+                Mac.release(ev)
+            },
+            .None => (),
+        }
+        Mac.release(src)
+    })
+}
+
+
+/// Posts one pixel-unit scroll wheel event to the HID tap; positive `pixels` scrolls down.
+pub fn post_scroll_event(pixels: i32, flags: u64) needs { Mac } {
+    briefly(|| {
+        let src = match Mac.event_source(1u32) {
+            .Some(found) => found,
+            .None => return,
+        }
+        match Mac.scroll_event(src, 0u32, 1u32, -pixels, 0i32, 0i32) {
+            .Some(ev) => {
+                Mac.set_flags(ev, flags)
+                Mac.post_event(0u32, ev)
+                Mac.release(ev)
+            },
+            .None => (),
+        }
+        Mac.release(src)
+    })
+}
+
+
+/// Posts one synthetic key event (keycode 0) carrying UTF-16 `units` to `pid`, or to the HID
+/// event tap when `pid` is `.None`.
+pub fn post_text_event(pid: Option<i32>, units: [u16], down: bool) needs { Mac } {
+    briefly(|| {
+        let src = match Mac.event_source(1u32) {
+            .Some(found) => found,
+            .None => return,
+        }
+        match Mac.key_event(src, 0u16, down) {
+            .Some(ev) => {
+                Mac.set_unicode(ev, units.len(), units)
+                match pid {
+                    .Some(target) => Mac.post_event_to_pid(target, ev),
+                    .None => Mac.post_event(0u32, ev),
+                }
+                Mac.release(ev)
+            },
+            .None => (),
+        }
+        Mac.release(src)
+    })
+}
+
+
+/// Activates the application owning `pid` through `NSRunningApplication` (all windows,
+/// ignoring other apps). Best-effort: an unknown pid does nothing.
+pub fn activate_app(pid: i32) needs { Mac } {
+    briefly(|| {
+        if Mac.running_app(Mac.running_apps(), pid) is .Some(app) {
+            let _ = Mac.activate_with(app, 3u64)
+        }
     })
 }
 

@@ -15,10 +15,10 @@ case "${1:-}" in
 esac
 "$BLOOD" check
 "$BLOOD" lint
-python3 scripts/check_rules.py
-"$BLOOD" test
 "$BLOOD" build --release -o "$BIN"
-scripts/smoke.sh "$BIN"
+"$BIN" check-rules
+"$BLOOD" test
+"$BIN" smoke --bin "$BIN"
 if [ "$FAST" = "0" ]; then
   "$BLOOD" bench --samples 5
 fi

@@ -1,6 +1,6 @@
 namespace sanguine
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
     provide { ui.WindowHost, SanguineOs, SanguineVision, Mac } {
         let args = std.os.args()
         if args.len() == 0u64 {
@@ -34,6 +34,22 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
         if cmd == "measure-show" {
             let tail = args.slice(1u64, args.len())
             return cli.run_measure_show(tail)
+        }
+        if cmd == "smoke" {
+            let tail = args.slice(1u64, args.len())
+            return cli.run_smoke(tail)
+        }
+        if cmd == "check-rules" {
+            let tail = args.slice(1u64, args.len())
+            return cli.run_check_rules(tail)
+        }
+        if cmd == "probe" {
+            let tail = args.slice(1u64, args.len())
+            return cli.run_probe(tail)
+        }
+        if cmd == "ui-smoke" {
+            let tail = args.slice(1u64, args.len())
+            return cli.run_ui_smoke(tail)
         }
         if cmd == "__capture-worker" {
             let tail = args.slice(1u64, args.len())
