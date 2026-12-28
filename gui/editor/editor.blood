@@ -78,18 +78,8 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
 
     if s.has_base {
         v.row("stylebar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
-            v.text("style_label", "スタイル", section_st)
-            vsep(mut v, "sep_style_label", border)
-            pill_btn(mut v, "wminus", "線-", false, .WidthDown)
-            pill_btn(mut v, "wplus", "線+", false, .WidthUp)
-            pill_btn(mut v, "fill", "塗り", fill_active(s), .FillToggle)
-            pill_btn(mut v, "opminus", "不透明-", false, .OpacityDown)
-            pill_btn(mut v, "opplus", "不透明+", false, .OpacityUp)
-            pill_btn(mut v, "szminus", "サイズ-", false, .SizeDown)
-            pill_btn(mut v, "szplus", "サイズ+", false, .SizeUp)
-            vsep(mut v, "sep_style", border)
             v.text("bg_label", "背景", section_st)
-            pill_btn(mut v, "bg", "背景", bg_active(s), .BgToggle)
+            pill_btn(mut v, "bg", if bg_active(s) { "あり" } else { "なし" }, bg_active(s), .BgToggle)
             pill_btn(mut v, "bgmode", "モード", false, .BgMode)
             pill_btn(mut v, "mminus", "余白-", false, .MarginDown)
             pill_btn(mut v, "mplus", "余白+", false, .MarginUp)

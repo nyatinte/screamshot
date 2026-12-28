@@ -50,7 +50,7 @@ fn inspector_visible(s: GuiState) -> bool {
         return false
     }
     match inspector_kind(s) {
-        .Some(kind) => op_accepts_width(kind) || op_accepts_font(kind) || op_accepts_strength(kind),
+        .Some(kind) => op_accepts_color(kind) || op_accepts_width(kind) || op_accepts_font(kind) || op_accepts_strength(kind) || op_accepts_opacity(kind) || op_accepts_fill(kind),
         .None => false,
     }
 }
@@ -92,6 +92,55 @@ fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, sangu
             s.cfg_dirty = true
             s.status = "新しい図形の太さを ${v.to_u32()} px にしました（保存するには設定の「適用して保存」）。"
             std.sys.Stdio.eprintln("screamshot[gui]: inspector width=${v.to_u32()} selected=0")
+        },
+    }
+}
+
+
+fn inspector_opacity_value(s: GuiState) -> f32 {
+    match selected_index(s) {
+        .Some(idx) => if idx < s.ops.len() { s.ops[idx].opacity.to_f32() } else { 1.0f32 },
+        .None => match inspector_kind(s) {
+            .Some(kind) => match kind {
+                .Highlight => s.cfg.annotation.highlighter_opacity.to_f32(),
+                .Spotlight => s.cfg.annotation.spotlight_opacity.to_f32(),
+                _ => s.cfg.annotation.opacity.to_f32(),
+            },
+            .None => 1.0f32,
+        },
+    }
+}
+
+
+fn set_inspector_opacity(mut s: GuiState, value: f32) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    let kind = match inspector_kind(s) {
+        .Some(k) => k,
+        .None => return,
+    }
+    if !op_accepts_opacity(kind) {
+        s.status = "選択中の注釈は不透明度の変更に対応していません。"
+        return
+    }
+    let v = clamp_f(value.to_f64(), 0.0f64, 1.0f64)
+    let pct = (v * 100.0f64).round().to_u32()
+    match selected_index(s) {
+        .Some(idx) => {
+            if idx >= s.ops.len() { return }
+            begin_undo(mut s)
+            s.ops[idx].opacity = v
+            refresh(mut s)
+            s.status = "不透明度を ${pct}% にしました。"
+            std.sys.Stdio.eprintln("screamshot[gui]: inspector opacity=${pct} selected=1")
+        },
+        .None => {
+            match kind {
+                .Highlight => s.cfg.annotation.highlighter_opacity = v,
+                .Spotlight => s.cfg.annotation.spotlight_opacity = v,
+                _ => s.cfg.annotation.opacity = v,
+            }
+            s.cfg_dirty = true
+            s.status = "新しい${inspector_title(kind)}の不透明度を ${pct}% にしました（保存するには設定の「適用して保存」）。"
+            std.sys.Stdio.eprintln("screamshot[gui]: inspector opacity=${pct} selected=0")
         },
     }
 }
@@ -243,16 +292,24 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
                     }
                     ui.kit.slider(mut v, "insp_width", "太さ", wv, ui.kit.SliderSpec { min: 2.0, max: 24.0, step: 1.0, width: 170.0 }, .Dark, |value| GuiMsg.SetInspectorWidth { value })
                 }
-                if kind is .Text {
-                    let has_bg = match selected_index(s) {
-                        .Some(idx) => idx < s.ops.len() && s.ops[idx].fill.len() > 0u64,
-                        .None => s.text_label,
+                if kind is .Text || op_accepts_fill(kind) {
+                    let fill_on = fill_active(s)
+                    let fill_label = if kind is .Text { "背景" } else { "塗り" }
+                    let fill_off = if kind is .Text { "透明" } else { "なし" }
+                    v.row("insp_fill_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        v.text("insp_fill_label", fill_label, label_st)
+                        v.spacer("insp_fill_gap", .Fill, .Fill)
+                        pill_btn(mut v, "insp_fill_btn", if fill_on { "あり" } else { fill_off }, fill_on, .FillToggle)
                     }
-                    v.row("insp_textbg_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                        v.text("insp_textbg_label", "背景", label_st)
-                        v.spacer("insp_textbg_gap", .Fill, .Fill)
-                        pill_btn(mut v, "insp_textbg_btn", if has_bg { "あり" } else { "透明" }, has_bg, .FillToggle)
+                }
+                if op_accepts_opacity(kind) {
+                    let ov = inspector_opacity_value(s)
+                    v.row("insp_opacity_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        v.text("insp_opacity_label", "不透明度", label_st)
+                        v.spacer("insp_opacity_gap", .Fill, .Fill)
+                        v.text("insp_opacity_value", "${(ov * 100.0f32).round().to_u32()}%", value_st)
                     }
+                    ui.kit.slider(mut v, "insp_opacity", "不透明度", ov, ui.kit.SliderSpec { min: 0.0, max: 1.0, step: 0.05, width: 170.0 }, .Dark, |value| GuiMsg.SetInspectorOpacity { value })
                 }
                 if op_accepts_strength(kind) {
                     let sv = inspector_strength_value(s)

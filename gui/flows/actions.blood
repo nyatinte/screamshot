@@ -262,6 +262,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .SetInspectorWidth { value } => set_inspector_width(mut s, value),
         .SetInspectorFontSize { value } => set_inspector_font_size(mut s, value),
         .SetInspectorStrength { value } => set_inspector_strength(mut s, value),
+        .SetInspectorOpacity { value } => set_inspector_opacity(mut s, value),
         .Wheel { dx, dy, zoom, x, y } => wheel_event(mut s, dx, dy, zoom, x, y),
         .BgToggle => {
             backdrop_toggle(mut s)
