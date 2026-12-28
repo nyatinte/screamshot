@@ -102,26 +102,46 @@ Dock のアイコンをクリックするとランチャーが開きます。キ
 
 ## CLI と URL
 
-アプリの実行ファイルが、そのまま CLI になります。
+コーディングエージェントは、**JSON 1 個のリクエスト**でスクリーンショット・画像加工・OCR を呼び出せます。標準出力は常に JSON 1 個です。
 
 ```sh
 alias screamshot=/Applications/Screamshot.app/Contents/MacOS/screamshot
 
-screamshot capture --area 200,120,960,600 --out shot.png --json
-screamshot ocr shot.png --json
-open 'screamshot://grab/area?then=copy,save'
+# 画面全体を撮る（--request - で stdin の JSON を読む）
+screamshot --request - <<'JSON'
+{"source":{"kind":"screen"},"output":{"path":"/tmp/shot.png"}}
+JSON
+
+# 特定ウィンドウを背景付きで撮る（最前面の一致ウィンドウ）
+screamshot --request - <<'JSON'
+{"source":{"kind":"window","selector":{"app":"TextEdit"},"background":{"mode":"gradient","preset":"ocean"}},"output":{"path":"/tmp/framed.png"}}
+JSON
+
+# 画像に注釈を付けて保存し、OCR で文字を取る
+screamshot --request - <<'JSON'
+{"source":{"kind":"file","path":"/tmp/shot.png"},"op":{"kind":"annotate","ops":[{"op":"rect","x":10,"y":10,"w":120,"h":60,"color":"#ff3b30"}]},"output":{"path":"/tmp/shared.png"}}
+JSON
+screamshot --request - <<'JSON'
+{"source":{"kind":"file","path":"/tmp/shared.png"},"op":{"kind":"ocr"}}
+JSON
 ```
 
-`--json` を付けると結果を JSON で返し、失敗の種類は終了コードで分かります。
+- `source`: `screen` / `window` / `area` / `clipboard` / `file`。撮影の指定はこの 1 か所だけです。
+- `op`（省略可）: `annotate`（GUI の注釈を全種類、インライン `ops`） / `cutout`（背景透明化） / `sticker`（縁・影） / `ocr`（text / QR）。1 回 1 操作で、出力パスを次の `source` に渡します。
+- `screamshot --help` に全フィールドと例、設定ファイル（`~/.config/screamshot/config.toml` など）の実パスを表示します。設定は **TOML を直接編集**します（`config` コマンドはありません）。
+- `screamshot capture` / `annotate` / `ocr` / `config` の旧サブコマンドと `--json` は廃止しました。
+- 詳細な仕様は [docs/agent-cli-proposal.md](docs/agent-cli-proposal.md)、設計の経緯は [docs/agent-cli-audit.html](docs/agent-cli-audit.html) を参照。
+- GUI は従来どおり `screamshot`（引数なし）または URL スキーム（`screamshot://grab/area?then=copy,save` など）で操作できます。
+- 開発・検証用の `smoke` / `ui-smoke` / `probe` / `check-rules` / `measure-show` は製品 CLI から分離し、`screamshot-dev` に移しました。
 
 ## ドキュメント
 
 | 読むもの | 内容 |
 |---|---|
 | [詳細仕様と検証状況](docs/details.md) | 細かい動作、確認済みの範囲、既知の制約、フォルダ構成 |
-| [CLI とエージェント連携](docs/cli-and-agent.md) | コマンド、JSON、終了コード |
+| [CLI とエージェント連携](docs/agent-cli-proposal.md) | JSON リクエスト/レスポンス、終了コード、レシピ |
 | [設定と URL](docs/config-and-url.md) | 設定ファイルの全キー、`screamshot://` の一覧 |
-| [注釈](docs/annotations.md) | `annotate` コマンドに渡す JSON |
+| [注釈](docs/annotations.md) | `op: annotate` の `ops` スキーマ |
 | [計測](docs/measurements/2026-12-27-spot.md) | 撮影、書き出し、合成の速さ |
 | [開発の進め方](docs/dev-workflow.md) | ビルド、テスト、コードの決まり |
 
