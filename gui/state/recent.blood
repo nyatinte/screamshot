@@ -1,0 +1,281 @@
+namespace sanguine.gui
+
+/// Maximum number of recent captures persisted across launches.
+pub const HISTORY_LIMIT: u64 = 8u64
+
+const HISTORY_VERSION: u32 = 1u32
+
+
+@derive(std.Json)
+struct StoredEntry {
+    name: str = ""
+    w: u32 = 0u32
+    h: u32 = 0u32
+    slot: u32 = 0u32
+    doc: str = ""
+}
+
+
+@derive(std.Json)
+struct StoredManifest {
+    version: u32 = 0u32
+    entries: Vec<StoredEntry> = []
+}
+
+
+fn mkdir_quiet(path: str) -> bool needs { std.sys.Fs } {
+    let ok = true
+    std.sys.Fs.create_dir(path) catch { std.sys.IoError => { ok = false } }
+    ok
+}
+
+
+/// Resolves the per-user recent-capture store directory; `None` without `HOME`.
+pub fn recent_store_dir() -> Option<str> needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty("HOME") {
+        .Some(home) => .Some(std.path.join(home, "Library/Application Support/Screamshot/history")),
+        .None => .None,
+    }
+}
+
+
+/// Creates the recent-capture store directory when possible.
+pub fn prepare_recent_dir() -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    match std.sys.Env.var_non_empty("HOME") {
+        .Some(home) => {
+            let library = std.path.join(home, "Library")
+            let support = std.path.join(library, "Application Support")
+            let app = std.path.join(support, "Screamshot")
+            let dir = std.path.join(app, "history")
+            let _ = mkdir_quiet(library)
+            let _ = mkdir_quiet(support)
+            let _ = mkdir_quiet(app)
+            let _ = mkdir_quiet(dir)
+            .Some(dir)
+        },
+        .None => .None,
+    }
+}
+
+
+fn encode_snapshot(snap: view sanguine.ImageSnapshot) -> Vec<u8> {
+    let b = std.bytes.Bytes.with_capacity(9u64 + snap.data.len())
+    b.push_u32_le(snap.w)
+    b.push_u32_le(snap.h)
+    b.push_byte(if snap.compressed { 1u8 } else { 0u8 })
+    b.push_bytes(snap.data)
+    b.into_vec()
+}
+
+
+fn decode_snapshot(bytes: [u8]) -> Option<sanguine.ImageSnapshot> {
+    if bytes.len() < 9u64 {
+        return .None
+    }
+    let w = std.bytes.load_u32_le(bytes, 0u64)
+    let h = std.bytes.load_u32_le(bytes, 4u64)
+    let flag = bytes[8u64]
+    if w == 0u32 || h == 0u32 || (flag != 0u8 && flag != 1u8) {
+        return .None
+    }
+    let data: Vec<u8> = []
+    let i = 9u64
+    while i < bytes.len() {
+        data.push(bytes[i])
+        i += 1u64
+    }
+    if data.len() == 0u64 {
+        return .None
+    }
+    .Some(sanguine.ImageSnapshot { w, h, compressed: flag == 1u8, data })
+}
+
+
+/// Writes up to the newest 8 history entries to `dir`; fixed snapshot slots keep disk use bounded.
+pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.sys.Fs } {
+    if dir.len() == 0u64 {
+        return false
+    }
+    let _ = mkdir_quiet(dir)
+    let total = history.len()
+    let start = if total > HISTORY_LIMIT { total - HISTORY_LIMIT } else { 0u64 }
+    let entries: Vec<StoredEntry> = []
+    let slot = 0u64
+    let i = start
+    while i < total {
+        let e = history[i]
+        if !sanguine.snapshot_is_empty(e.snap) {
+            let snap_path = std.path.join(dir, "snapshot-${slot}.bin")
+            let bytes = encode_snapshot(e.snap)
+            std.sys.Fs.write_atomic(snap_path, bytes) catch { std.sys.IoError => return false }
+            let doc = sanguine.encode_doc(e.ops, e.backdrop)
+            entries.push(StoredEntry { name: e.name.clone(), w: e.w, h: e.h, slot: slot.to_u32(), doc })
+            slot += 1u64
+        }
+        i += 1u64
+    }
+    let manifest = StoredManifest { version: HISTORY_VERSION, entries }
+    let text = std.json.encode(manifest)
+    let manifest_path = std.path.join(dir, "manifest.json")
+    std.sys.Fs.write_atomic(manifest_path, std.bytes.of_str(text)) catch { std.sys.IoError => return false }
+    true
+}
+
+
+/// Loads valid history entries in order; missing/corrupt snapshots or docs are skipped.
+pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
+    let out: Vec<HistEntry> = []
+    if dir.len() == 0u64 {
+        return out
+    }
+    let manifest_path = std.path.join(dir, "manifest.json")
+    let raw = std.sys.Fs.read(manifest_path) catch { std.sys.IoError => return out }
+    let text = std.text.from_utf8(raw) catch { std.Malformed => return out }
+    let manifest = std.json.decode<StoredManifest>(text) catch { std.json.Bad => return out }
+    if manifest.version != HISTORY_VERSION {
+        return out
+    }
+    let total = manifest.entries.len()
+    let start = if total > HISTORY_LIMIT { total - HISTORY_LIMIT } else { 0u64 }
+    let i = start
+    while i < total && out.len() < HISTORY_LIMIT {
+        let se = manifest.entries[i]
+        i += 1u64
+        if se.slot.to_u64() >= HISTORY_LIMIT || se.w == 0u32 || se.h == 0u32 {
+            continue
+        }
+        let snap_path = std.path.join(dir, "snapshot-${se.slot.to_u64()}.bin")
+        let raw_snap = std.sys.Fs.read(snap_path) catch { std.sys.IoError => continue }
+        let snap = match decode_snapshot(raw_snap) {
+            .Some(s) => s,
+            .None => continue,
+        }
+        if snap.w != se.w || snap.h != se.h {
+            continue
+        }
+        let img = sanguine.snapshot_decode(snap)
+        if img.w != se.w || img.h != se.h || img.pixels.len() == 0u64 {
+            continue
+        }
+        let doc = match sanguine.parse_doc(se.doc) {
+            .Ok(d) => d,
+            .Err(_) => continue,
+        }
+        out.push(HistEntry {
+            name: se.name.clone(),
+            w: se.w,
+            h: se.h,
+            base_gen: 0u64,
+            snap,
+            ops: doc.ops,
+            backdrop: doc.backdrop,
+        })
+    }
+    out
+}
+
+
+/// Persists the current history to the directory configured in `GuiState`.
+pub fn persist_history(s: GuiState) -> bool needs { std.sys.Fs } {
+    if s.history_dir.len() == 0u64 {
+        return false
+    }
+    save_history(s.history_dir, s.history)
+}
+
+
+fn test_image(w: u32, h: u32, r: u8) -> image.Image {
+    let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    let y = 0u64
+    while y < h.to_u64() {
+        let x = 0u64
+        while x < w.to_u64() {
+            let off = (y * w.to_u64() + x) * 4u64
+            px[off] = r
+            px[off + 1u64] = (x * 8u64).to_u8()
+            px[off + 2u64] = (y * 8u64).to_u8()
+            px[off + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    image.Image { w, h, pixels: px }
+}
+
+
+fn test_entry(name: str, r: u8, with_ops: bool) -> HistEntry {
+    let img = test_image(24u32, 16u32, r)
+    let ops: Vec<sanguine.AnnOp> = []
+    if with_ops {
+        ops.push(sanguine.AnnOp { kind: .Rect, x: 2.0, y: 3.0, w: 10.0, h: 5.0, color: "#ff3b30", width: 2.0 })
+        ops.push(sanguine.AnnOp { kind: .Text, x: 4.0, y: 6.0, text: "最近の撮影", color: "#ffffff", fill: "#00000080", font_size: 12.0 })
+    }
+    HistEntry {
+        name: name.clone(),
+        w: 24u32,
+        h: 16u32,
+        base_gen: 0u64,
+        snap: sanguine.snapshot_encode(img),
+        ops,
+        backdrop: sanguine.Backdrop { enabled: true, mode: .Solid, color: "#101820", color2: "#202830", margin: 7u32, radius: 4u32, shadow: false },
+    }
+}
+
+
+test "recent history round-trips images, ops and backdrop" {
+    provide { std.sys.MemFs } {
+        let root = "/recent-test-1"
+        let entries: Vec<HistEntry> = []
+        entries.push(test_entry("最初の撮影", 200u8, true))
+        entries.push(test_entry("二番目", 100u8, false))
+        entries.push(test_entry("最後の撮影", 50u8, true))
+        assert save_history(root, entries)
+        let loaded = load_history(root)
+        assert loaded.len() == 3u64
+        assert loaded[0u64].name == "最初の撮影" && loaded[1u64].name == "二番目" && loaded[2u64].name == "最後の撮影"
+        assert loaded[2u64].w == 24u32 && loaded[2u64].h == 16u32
+        assert loaded[0u64].ops.len() == 2u64 && loaded[0u64].ops[1u64].text == "最近の撮影"
+        assert loaded[0u64].backdrop.enabled && loaded[0u64].backdrop.mode == .Solid && loaded[0u64].backdrop.color == "#101820" && loaded[0u64].backdrop.margin == 7u32
+        assert loaded[1u64].ops.len() == 0u64
+        let decoded = sanguine.snapshot_decode(loaded[2u64].snap)
+        assert decoded.w == 24u32 && decoded.h == 16u32
+        let img = sanguine.snapshot_decode(entries[2u64].snap)
+        assert decoded.pixels[0u64] == img.pixels[0u64] && decoded.pixels[decoded.pixels.len() - 1u64] == img.pixels[img.pixels.len() - 1u64]
+    }
+}
+
+
+test "recent history skips missing and corrupt entries and rejects a corrupt manifest" {
+    provide { std.sys.MemFs } {
+        let root = "/recent-test-2"
+        let entries: Vec<HistEntry> = []
+        entries.push(test_entry("壊れた画像", 210u8, false))
+        entries.push(test_entry("消えた画像", 180u8, false))
+        entries.push(test_entry("残る画像", 90u8, true))
+        assert save_history(root, entries)
+        std.sys.Fs.write_atomic(std.path.join(root, "snapshot-0.bin"), std.bytes.of_str("garbage")) catch { std.sys.IoError => assert false }
+        std.sys.Fs.remove(std.path.join(root, "snapshot-1.bin")) catch { std.sys.IoError => assert false }
+        let loaded = load_history(root)
+        assert loaded.len() == 1u64 && loaded[0u64].name == "残る画像" && loaded[0u64].ops.len() == 2u64
+        std.sys.Fs.write_atomic(std.path.join(root, "manifest.json"), std.bytes.of_str("{not json")) catch { std.sys.IoError => assert false }
+        let none = load_history(root)
+        assert none.len() == 0u64
+    }
+}
+
+
+test "recent history keeps only the newest 8 entries" {
+    provide { std.sys.MemFs } {
+        let root = "/recent-test-3"
+        let entries: Vec<HistEntry> = []
+        let i = 0u64
+        while i < 9u64 {
+            entries.push(test_entry("e${i}", (i * 20u64 + 10u64).to_u8(), false))
+            i += 1u64
+        }
+        assert save_history(root, entries)
+        let loaded = load_history(root)
+        assert loaded.len() == 8u64
+        assert loaded[0u64].name == "e1" && loaded[7u64].name == "e8"
+    }
+}

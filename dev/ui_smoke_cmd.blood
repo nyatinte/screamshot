@@ -12,6 +12,22 @@ struct UiSmokeOptions {
 }
 
 
+@derive(std.Json)
+struct UiSmokeManifestEntry {
+    name: str = ""
+    w: u32 = 0u32
+    h: u32 = 0u32
+    slot: u32 = 0u32
+}
+
+
+@derive(std.Json)
+struct UiSmokeManifest {
+    version: u32 = 0u32
+    entries: Vec<UiSmokeManifestEntry> = []
+}
+
+
 enum UiSmokeParse {
     Help
     Run(UiSmokeOptions)
@@ -120,6 +136,15 @@ fn ui_smoke_tail_lines(text: str, count: u64) -> str {
         i += 1u64
     }
     out
+}
+
+
+fn ui_smoke_history_count(home: str) -> Option<u64> needs { std.sys.Fs } {
+    let path = std.path.join(home, "Library/Application Support/Screamshot/history/manifest.json")
+    let raw = std.sys.Fs.read(path) catch { std.sys.IoError => return .None }
+    let text = std.text.from_utf8(raw) catch { std.Malformed => return .None }
+    let manifest = std.json.decode<UiSmokeManifest>(text) catch { std.json.Bad => return .None }
+    .Some(manifest.entries.len())
 }
 
 
@@ -643,13 +668,66 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     let zoom_final = ui_smoke_last_line_containing(log, "screamshot[gui]: zoom ok=1")
 
     child.abort()
-    write_out("ui-smoke: OK (save.retina_1x=${if retina { "1" } else { "0" }}, saved ${save_w}x${save_h})\n")
+    let history_count = match ui_smoke_history_count(home) {
+        .Some(n) => n,
+        .None => {
+            std.sys.Stdio.eprintln("ui-smoke: FAIL: persisted recent history manifest is missing or unreadable")
+            return EXIT_FAILURE
+        },
+    }
+    if history_count == 0u64 || history_count > 8u64 {
+        std.sys.Stdio.eprintln("ui-smoke: FAIL: persisted history count is ${history_count} (expected 1..8)")
+        return EXIT_FAILURE
+    }
+    let splash_cfg_path = "${work}/config-splash.toml"
+    let splash_cfg = "save.dir = \"${out_dir}\"\nsave.format = \"png\"\nsave.jpeg_quality = 90\n"
+    if retina {
+        splash_cfg.push("save.retina_1x = true\n")
+    }
+    splash_cfg.push("general.show_splash = true\n")
+    std.sys.write_text(splash_cfg_path, splash_cfg) catch { std.sys.IoError { .. } => {
+        std.sys.Stdio.eprintln("ui-smoke: FAIL: could not write restart config: ${splash_cfg_path}")
+        return EXIT_FAILURE
+    } }
+    let gui2_cmd = std.sys.command("/usr/bin/env")
+    std.sys.arg(mut gui2_cmd, "HOME=${home}")
+    std.sys.arg(mut gui2_cmd, "SCREAMSHOT_CONFIG=${splash_cfg_path}")
+    std.sys.arg(mut gui2_cmd, bin)
+    let child2 = std.sys.spawn_io(gui2_cmd, std.sys.SpawnOptions.piped()) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("ui-smoke: FAIL: could not restart GUI process for persistence check")
+            return EXIT_FAILURE
+        },
+    }
+    let log2 = ""
+    let pid2 = child2.pid().to_i32()
+    if !ui_smoke_wait_for(mut child2, mut log2, "window_open", 10000u64) {
+        return ui_smoke_fail(move child2, log2, "restart: GUI window did not open")
+    }
+    if !ui_smoke_wait_for(mut child2, mut log2, "history load ok=1 count=${history_count}", 5000u64) {
+        return ui_smoke_fail(move child2, log2, "restart: persisted history count ${history_count} was not loaded")
+    }
+    if !ui_smoke_wait_for(mut child2, mut log2, "launcher open=1", 5000u64) {
+        return ui_smoke_fail(move child2, log2, "restart: launcher did not open (show_splash)")
+    }
+    std.time.sleep(std.time.millis(250i64))
+    let _ = probe_keyto(pid2, "1", "")
+    let want_index = history_count - 1u64
+    if !ui_smoke_wait_for(mut child2, mut log2, "launcher restore ok=1 index=${want_index}", 5000u64) {
+        return ui_smoke_fail(move child2, log2, "restart: launcher key 1 did not restore latest persisted capture (index ${want_index})")
+    }
+    let history_line = ui_smoke_last_line_containing(log2, "history load ok=1")
+    let restore_line = ui_smoke_last_line_containing(log2, "launcher restore ok=1")
+    child2.abort()
+    write_out("ui-smoke: OK (save.retina_1x=${if retina { "1" } else { "0" }}, saved ${save_w}x${save_h}, restart restore index=${want_index})\n")
     write_out("  ${cap_line}\n")
     write_out("  ${save_line}\n")
     write_out("  ${copy_line}\n")
     write_out("  ${zoom_final}\n")
     write_out("  ${pin_line}\n")
     write_out("  ${ocr_line}\n")
+    write_out("  ${history_line}\n")
+    write_out("  ${restore_line}\n")
     if ui_smoke_session_locked() {
         write_out("  NOTE: the session is locked; captured frames are the lock screen. Functional checks ran; visual/clean-capture checks need an unlocked session.\n")
     }

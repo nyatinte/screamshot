@@ -67,6 +67,7 @@ pub struct GuiState {
     pub drag_pan_x: f64 = 0.0f64
     pub drag_pan_y: f64 = 0.0f64
     pub history: Vec<HistEntry> = []
+    pub history_dir: str = ""
     pub hist_index: u64 = 0u64
     pub screen: u8 = 0u8
     pub prefs_tab: u8 = 0u8

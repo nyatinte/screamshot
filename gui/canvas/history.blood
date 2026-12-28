@@ -131,7 +131,7 @@ fn sync_history_current(mut s: GuiState) {
 }
 
 
-fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs } {
+fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs, std.sys.Fs } {
     if s.history.len() > 0u64 && s.hist_index + 1u64 < s.history.len() {
         s.history = s.history.slice(0u64, s.hist_index + 1u64)
     }
@@ -149,6 +149,8 @@ fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs } {
     }
     s.hist_index = s.history.len() - 1u64
     sync_menu_state(s)
+    sync_history_current(mut s)
+    let _ = persist_history(s)
 }
 
 

@@ -535,6 +535,57 @@ fn parse_canvas(raw: Option<RawCanvas>) -> Result<CanvasSpec, OpsError> {
     .Ok(cs)
 }
 
+/// Encodes editor ops and a backdrop as an ops JSON document accepted by `parse_doc`.
+pub fn encode_doc(ops: view Vec<AnnOp>, backdrop: view Backdrop) -> str {
+    let raw_ops: Vec<RawOp> = []
+    for op in ops {
+        let ro = RawOp {}
+        ro.op = kind_name(op.kind)
+        ro.x = .Some(op.x)
+        ro.y = .Some(op.y)
+        ro.w = .Some(op.w)
+        ro.h = .Some(op.h)
+        ro.x1 = .Some(op.x)
+        ro.y1 = .Some(op.y)
+        ro.x2 = .Some(op.x + op.w)
+        ro.y2 = .Some(op.y + op.h)
+        ro.color = .Some(op.color.clone())
+        ro.fill = .Some(op.fill.clone())
+        ro.width = .Some(op.width)
+        ro.opacity = .Some(op.opacity)
+        ro.text = .Some(op.text.clone())
+        ro.size = .Some(op.font_size)
+        if op.points.len() > 0u64 {
+            let pts: Vec<Vec<f64>> = []
+            for pt in op.points {
+                let pair: Vec<f64> = []
+                pair.push(pt.x)
+                pair.push(pt.y)
+                pts.push(pair)
+            }
+            ro.points = .Some(pts)
+        }
+        ro.radius = .Some(op.radius)
+        ro.block = .Some(op.block)
+        ro.zoom = .Some(op.zoom)
+        ro.src = .Some(op.src.clone())
+        ro.src_x = .Some(op.src_x)
+        ro.src_y = .Some(op.src_y)
+        raw_ops.push(ro)
+    }
+    let rb = RawBackdrop {}
+    rb.enabled = .Some(backdrop.enabled)
+    rb.mode = .Some(if backdrop.mode is .Gradient { "gradient" } else { "solid" })
+    rb.color = .Some(backdrop.color.clone())
+    rb.color2 = .Some(backdrop.color2.clone())
+    rb.margin = .Some(backdrop.margin)
+    rb.radius = .Some(backdrop.radius)
+    rb.shadow = .Some(backdrop.shadow)
+    let raw = RawDoc { ops: raw_ops, backdrop: .Some(rb), canvas: .None }
+    std.json.encode(raw)
+}
+
+
 /// Parses an ops JSON document. Unknown `op` names and invalid fields are errors (the
 /// CLI maps them to exit 2 / error.code "usage").
 pub fn parse_doc(json: str) -> Result<Doc, OpsError> {

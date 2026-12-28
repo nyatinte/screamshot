@@ -250,7 +250,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 }
 
 
-fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, ui.WindowHost } {
+fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, ui.WindowHost, std.sys.Fs } {
     if !s.has_base {
         s.status = "背景を透明化: エディタに画像がありません。"
         return false
@@ -278,6 +278,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     } else {
         sanguine.translate_ops(s.ops, -(cx.to_f64()), -(cy.to_f64()))
     }
+    sync_history_current(mut s)
     set_base_image(mut s, move img)
     s.ops = ops2
     s.backdrop.enabled = false

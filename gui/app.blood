@@ -87,6 +87,17 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     let (worker, worker_warn) = prepare_startup_worker()
     let status = startup_status(cfg_warn, worker_warn)
     let state = GuiState { host, worker, cfg, cfg_path, status }
+    let history_dir = match prepare_recent_dir() {
+        .Some(d) => d,
+        .None => "",
+    }
+    let loaded_history = if history_dir.len() > 0u64 { load_history(history_dir) } else { [] }
+    if loaded_history.len() > 0u64 {
+        state.history = loaded_history
+        state.hist_index = state.history.len() - 1u64
+    }
+    state.history_dir = history_dir
+    std.sys.Stdio.eprintln("screamshot[gui]: history load ok=1 count=${state.history.len()}")
     if logo_font_ok {
         state.logo_face = ui.FACE_USER
     }
@@ -122,6 +133,9 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
         handle_msg(mut s, move msg)
         move cmds
     })
+    sync_history_current(mut state)
+    let history_saved = persist_history(state)
+    std.sys.Stdio.eprintln("screamshot[gui]: history save ok=${if history_saved { "1" } else { "0" }} count=${state.history.len()}")
     std.sys.Stdio.eprintln("screamshot[gui]: window_closed")
     0u8
 }

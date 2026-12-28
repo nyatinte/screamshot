@@ -326,7 +326,7 @@ fn do_add_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, 
 }
 
 
-fn load_clipboard_image(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio } {
+fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs,  ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio } {
     let bytes = sanguine.clipboard_read_png()
     if bytes.len() == 0u64 {
         s.status = "クリップボードからの読み込みに失敗しました: PNG/TIFF 画像がありません。"
@@ -348,7 +348,7 @@ fn load_clipboard_image(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine
 }
 
 
-fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio } {
+fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Fs } {
     let _ = load_clipboard_image(mut s)
     s.screen = 0u8
     s.tool = .Select
