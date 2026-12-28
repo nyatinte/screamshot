@@ -102,14 +102,20 @@ fn crop_shot(move frozen: sanguine.Shot, x: u32, y: u32, w: u32, h: u32) -> sang
 }
 
 
-fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32, i32)> needs { sanguine.SanguineOs } {
-    let meta: [u8; 20] = [0u8; 20]
+fn decode_pick_meta(meta: [u8; 24]) -> (u32, u32, u32, u32, i32, u32) {
+    let picked_mode = std.bytes.load_u32_le(meta, 16).to_i32()
+    let window_id = std.bytes.load_u32_le(meta, 20)
+    (std.bytes.load_u32_le(meta, 0), std.bytes.load_u32_le(meta, 4), std.bytes.load_u32_le(meta, 8), std.bytes.load_u32_le(meta, 12), picked_mode, window_id)
+}
+
+
+fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32, i32, u32)> needs { sanguine.SanguineOs } {
+    let meta: [u8; 24] = [0u8; 24]
     let rc = sanguine.SanguineOs.pick_region(frozen.rgba, frozen.width, frozen.height, mode, mut meta)
     if rc != 0i32 {
         return .None
     }
-    let picked_mode = std.bytes.load_u32_le(meta, 16).to_i32()
-    .Some((std.bytes.load_u32_le(meta, 0), std.bytes.load_u32_le(meta, 4), std.bytes.load_u32_le(meta, 8), std.bytes.load_u32_le(meta, 12), picked_mode))
+    .Some(decode_pick_meta(meta))
 }
 
 
@@ -138,98 +144,115 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
         .Some(r) => {
             let fw = frozen.width
             let fh = frozen.height
-            if r.0 + r.2 > fw || r.1 + r.3 > fh || r.2 == 0u32 || r.3 == 0u32 {
+            let chosen_mode = r.4
+            let window_id = r.5
+            let target_window = chosen_mode == 1i32
+            if target_window && window_id == 0u32 {
+                set_main_visible(true)
+                let _ = sanguine.SanguineOs.activate_app()
+                s.status = "撮影に失敗しました: ウィンドウを特定できませんでした。"
+                std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=0 mode=1 reason=no_window_id")
+                return false
+            }
+            if r.2 == 0u32 || r.3 == 0u32 || (!target_window && (r.0 + r.2 > fw || r.1 + r.3 > fh)) {
                 set_main_visible(true)
                 let _ = sanguine.SanguineOs.activate_app()
                 s.status = "撮影に失敗しました: 選択範囲が不正です。"
                 std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=0 mode=${mode} reason=invalid_rect")
                 false
             } else {
-            let chosen_mode = r.4
-            if mode == 0i32 && chosen_mode == 0i32 {
-                let _ = sanguine.save_last_area(r.0, r.1, r.2, r.3)
-            }
-            let win_bg = if chosen_mode == 1i32 { sanguine.normalize_window_background(s.cfg.general.window_background) } else { "trim" }
-            let preset = if chosen_mode == 1i32 { sanguine.normalize_gradient_preset(s.cfg.general.window_background_preset) } else { "sunset" }
-            let wallpaper_img: Option<image.Image> = if chosen_mode == 1i32 && win_bg == "wallpaper" {
-                match sanguine.desktop_wallpaper_png() {
-                    .Some(bytes) => match sanguine.decode_image(bytes) {
-                        .Ok(wp) => .Some(wp),
-                        .Err(_) => .None,
-                    },
-                    .None => .None,
+                if mode == 0i32 && chosen_mode == 0i32 {
+                    let _ = sanguine.save_last_area(r.0, r.1, r.2, r.3)
                 }
-            } else {
-                .None
-            }
-            let wallpaper_ready = wallpaper_img.is_some()
-            let wallpaper_fill: Option<u32> = if chosen_mode == 1i32 && win_bg == "wallpaper" && !wallpaper_ready {
-                sanguine.desktop_fill_color_rgba()
-            } else {
-                .None
-            }
-            let wallpaper_fill_ready = wallpaper_fill.is_some()
-            let wallpaper_frozen = win_bg == "wallpaper" && !wallpaper_ready && !wallpaper_fill_ready
-            let (cx, cy, cw, ch) = if wallpaper_frozen {
-                sanguine.expand_window_rect(r.0, r.1, r.2, r.3, fw, fh, sanguine.WINDOW_FRAME_MARGIN)
-            } else {
-                (r.0, r.1, r.2, r.3)
-            }
-            let shot = crop_shot(frozen, cx, cy, cw, ch)
-            switch_to_editor_after_load(mut s)
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
-            let shot_img = sanguine.shot_to_image(move shot)
-            let img = if chosen_mode == 1i32 {
-                if win_bg == "wallpaper" {
-                    if wallpaper_ready {
-                        match wallpaper_img {
-                            .Some(wp) => sanguine.compose_wallpaper_frame(shot_img, wp),
-                            .None => shot_img,
-                        }
-                    } else if wallpaper_fill_ready {
-                        let fill_rgba = wallpaper_fill ?? 0xffffffffu32
-                        sanguine.compose_window_frame(shot_img, .Solid, fill_rgba, preset)
-                    } else {
-                        shot_img
+                let win_bg = if chosen_mode == 1i32 { sanguine.normalize_window_background(s.cfg.general.window_background) } else { "trim" }
+                let preset = if chosen_mode == 1i32 { sanguine.normalize_gradient_preset(s.cfg.general.window_background_preset) } else { "sunset" }
+                let wallpaper_img: Option<image.Image> = if chosen_mode == 1i32 && win_bg == "wallpaper" {
+                    match sanguine.desktop_wallpaper_png() {
+                        .Some(bytes) => match sanguine.decode_image(bytes) {
+                            .Ok(wp) => .Some(wp),
+                            .Err(_) => .None,
+                        },
+                        .None => .None,
                     }
                 } else {
-                    let bg_color = sanguine.parse_color(s.cfg.general.window_background_color) ?? 0xffffffffu32
-                    sanguine.apply_window_background(shot_img, win_bg, bg_color, preset)
+                    .None
                 }
-            } else {
-                shot_img
-            }
-            load_new_document(mut s, img, name, false)
-            s.tool = .Crop
-            if chosen_mode == 1i32 {
-                if win_bg == "wallpaper" && wallpaper_ready {
-                    s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: wallpaper / 画像）。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
-                } else if win_bg == "wallpaper" && wallpaper_fill_ready {
-                    s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: wallpaper / デスクトップ色）。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
-                } else if win_bg == "wallpaper" {
-                    s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: wallpaper / 画面フォールバック）。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
-                } else if win_bg == "gradient" {
-                    s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: gradient / ${preset}）。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
+                let wallpaper_ready = wallpaper_img.is_some()
+                let wallpaper_fill: Option<u32> = if chosen_mode == 1i32 && win_bg == "wallpaper" && !wallpaper_ready {
+                    sanguine.desktop_fill_color_rgba()
                 } else {
-                    s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: ${win_bg}）。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
+                    .None
                 }
-            } else {
-                s.status = "画面から ${s.base.w}x${s.base.h} px を撮影しました。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
-            }
-            std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=1 mode=${chosen_mode} width=${s.base.w} height=${s.base.h} px=${r.0},${r.1}")
-            if chosen_mode == 1i32 {
-                if win_bg == "wallpaper" {
-                    let wp_source = if wallpaper_ready { "image" } else if wallpaper_fill_ready { "fill" } else { "frozen" }
-                    std.sys.Stdio.eprintln("screamshot[gui]: window_bg mode=wallpaper fallback=${wp_source} width=${s.base.w} height=${s.base.h}")
-                } else if win_bg == "gradient" {
-                    std.sys.Stdio.eprintln("screamshot[gui]: window_bg mode=gradient preset=${preset} width=${s.base.w} height=${s.base.h}")
+                let wallpaper_fill_ready = wallpaper_fill.is_some()
+                let shot_img = if target_window {
+                    let shot = match sanguine.capture_window(window_id) {
+                        .Ok(sh) => sh,
+                        .Err(e) => {
+                            set_main_visible(true)
+                            let _ = sanguine.SanguineOs.activate_app()
+                            capture_failed_status(mut s, e, "ウィンドウ")
+                            std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=0 mode=1 window_id=${window_id} reason=capture")
+                            return false
+                        },
+                    }
+                    sanguine.shot_to_image(move shot)
                 } else {
-                    std.sys.Stdio.eprintln("screamshot[gui]: window_bg mode=${win_bg} width=${s.base.w} height=${s.base.h}")
+                    let shot = crop_shot(frozen, r.0, r.1, r.2, r.3)
+                    sanguine.shot_to_image(move shot)
                 }
-            }
-            queue_capture_sound()
-            true
+                switch_to_editor_after_load(mut s)
+                set_main_visible(true)
+                let _ = sanguine.SanguineOs.activate_app()
+                let wp_source = if wallpaper_ready { "image" } else if wallpaper_fill_ready { "fill" } else { "transparent" }
+                let img = if chosen_mode == 1i32 {
+                    if win_bg == "wallpaper" {
+                        if wallpaper_ready {
+                            match wallpaper_img {
+                                .Some(wp) => sanguine.compose_wallpaper_frame(shot_img, wp),
+                                .None => shot_img,
+                            }
+                        } else if wallpaper_fill_ready {
+                            let fill_rgba = wallpaper_fill ?? 0xffffffffu32
+                            sanguine.compose_window_frame(shot_img, .Solid, fill_rgba, preset)
+                        } else {
+                            sanguine.compose_window_frame(shot_img, .Transparent, 0, preset)
+                        }
+                    } else {
+                        let bg_color = sanguine.parse_color(s.cfg.general.window_background_color) ?? 0xffffffffu32
+                        sanguine.apply_window_background(shot_img, win_bg, bg_color, preset)
+                    }
+                } else {
+                    shot_img
+                }
+                load_new_document(mut s, img, name, false)
+                s.tool = .Crop
+                if chosen_mode == 1i32 {
+                    if win_bg == "wallpaper" && wp_source == "image" {
+                        s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: wallpaper / 画像）。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
+                    } else if win_bg == "wallpaper" && wp_source == "fill" {
+                        s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: wallpaper / デスクトップ色）。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
+                    } else if win_bg == "wallpaper" {
+                        s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: wallpaper / 透過フォールバック）。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
+                    } else if win_bg == "gradient" {
+                        s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: gradient / ${preset}）。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
+                    } else {
+                        s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: ${win_bg}）。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
+                    }
+                } else {
+                    s.status = "画面から ${s.base.w}x${s.base.h} px を撮影しました。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
+                }
+                std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=1 mode=${chosen_mode} width=${s.base.w} height=${s.base.h} px=${r.0},${r.1}${if target_window { " window_id=${window_id}" } else { "" }}")
+                if chosen_mode == 1i32 {
+                    if win_bg == "wallpaper" {
+                        std.sys.Stdio.eprintln("screamshot[gui]: window_bg mode=wallpaper fallback=${wp_source} width=${s.base.w} height=${s.base.h}")
+                    } else if win_bg == "gradient" {
+                        std.sys.Stdio.eprintln("screamshot[gui]: window_bg mode=gradient preset=${preset} width=${s.base.w} height=${s.base.h}")
+                    } else {
+                        std.sys.Stdio.eprintln("screamshot[gui]: window_bg mode=${win_bg} width=${s.base.w} height=${s.base.h}")
+                    }
+                }
+                queue_capture_sound()
+                true
             }
         },
     }
@@ -597,4 +620,15 @@ fn scroll_error_text(e: sanguine.ScrollError) -> str {
         .WidthMismatch => "幅が一致しない"
         .NoOverlap => "フレーム間の重なりなし"
     }
+}
+
+
+test "pick meta carries mode and window id" {
+    let meta: [u8; 24] = [182u8, 0u8, 0u8, 0u8, 83u8, 0u8, 0u8, 0u8, 144u8, 2u8, 0u8, 0u8, 166u8, 1u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 121u8, 130u8, 0u8, 0u8]
+    let picked = decode_pick_meta(meta)
+    assert picked.0 == 182u32 && picked.1 == 83u32 && picked.2 == 656u32 && picked.3 == 422u32
+    assert picked.4 == 1i32 && picked.5 == 33401u32
+    let range: [u8; 24] = [0u8; 24]
+    let empty = decode_pick_meta(range)
+    assert empty.0 == 0u32 && empty.5 == 0u32 && empty.4 == 0i32
 }

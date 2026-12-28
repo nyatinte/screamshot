@@ -717,6 +717,7 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
 @property (nonatomic) BOOL hasSelection;
 @property (nonatomic) BOOL confirmed;
 @property (nonatomic) BOOL cancelled;
+@property (nonatomic) uint32_t selWindowID;
 @property (nonatomic) double selX;
 @property (nonatomic) double selY;
 @property (nonatomic) double selW;
@@ -740,7 +741,8 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     return NSMakePoint(x, y);
 }
 
-- (BOOL)windowRectUnderCursor:(NSRect *)rect {
+- (BOOL)windowRectUnderCursor:(NSRect *)rect windowID:(uint32_t *)windowID {
+    if (windowID != NULL) *windowID = 0u;
     CGPoint p = sg_cursor_point();
     CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
     if (list == NULL) return NO;
@@ -767,6 +769,10 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         if (y1 > _imgH) y1 = _imgH;
         if (x1 - x0 < 2.0 || y1 - y0 < 2.0) continue;
         *rect = NSMakeRect(x0, y0, x1 - x0, y1 - y0);
+        if (windowID != NULL) {
+            NSNumber *num = info[(id)kCGWindowNumber];
+            *windowID = (uint32_t)num.unsignedIntValue;
+        }
         found = YES;
         break;
     }
@@ -778,8 +784,10 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
     if (_mode == 1) {
         NSRect r;
-        if ([self windowRectUnderCursor:&r]) {
+        uint32_t wid = 0u;
+        if ([self windowRectUnderCursor:&r windowID:&wid]) {
             _selX = r.origin.x; _selY = r.origin.y; _selW = r.size.width; _selH = r.size.height;
+            _selWindowID = wid;
             _hasSelection = YES;
             _confirmed = YES;
             [NSApp stopModal];
@@ -833,16 +841,20 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
 
 - (void)refreshWindowHover {
     if (_mode != 1 || _confirmed) {
+        _selWindowID = 0u;
         _hasSelection = NO;
         [self setNeedsDisplay:YES];
         return;
     }
     NSRect r;
-    BOOL found = [self windowRectUnderCursor:&r];
+    uint32_t wid = 0u;
+    BOOL found = [self windowRectUnderCursor:&r windowID:&wid];
     if (found) {
         _selX = r.origin.x; _selY = r.origin.y; _selW = r.size.width; _selH = r.size.height;
+        _selWindowID = wid;
         _hasSelection = YES;
     } else {
+        _selWindowID = 0u;
         _hasSelection = NO;
     }
     [self setNeedsDisplay:YES];
@@ -865,8 +877,11 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         _selY = 0.0;
         _selW = _imgW;
         _selH = _imgH;
+        _mode = 0;
+        _selWindowID = 0u;
         _hasSelection = YES;
         _confirmed = YES;
+        [self.window invalidateCursorRectsForView:self];
         [NSApp stopModal];
         return;
     }
@@ -874,6 +889,7 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         NSEventModifierFlags mods = [NSEvent modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption);
         if (mods == 0u) {
             _mode = _mode == 1 ? 0 : 1;
+            _selWindowID = 0u;
             _dragging = NO;
             _hasSelection = NO;
             _confirmed = NO;
@@ -884,6 +900,8 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         }
     }
     if (_hasSelection && _selW > 0.0 && _selH > 0.0 && (kc == 123u || kc == 124u || kc == 125u || kc == 126u)) {
+        if (_mode == 1) return;
+        _selWindowID = 0u;
         NSEventModifierFlags flags = [NSEvent modifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagCommand);
         double step = (flags & NSEventModifierFlagShift) != 0 ? 10.0 : 1.0;
         BOOL resize = (flags & NSEventModifierFlagCommand) != 0;
@@ -1067,6 +1085,10 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
                 if (out_len >= 20u) {
                     int32_t picked_mode = view.mode;
                     memcpy(out + 16u, &picked_mode, 4u);
+                }
+                if (out_len >= 24u) {
+                    uint32_t picked_window = view.selWindowID;
+                    memcpy(out + 20u, &picked_window, 4u);
                 }
                 rc = 0;
             }
