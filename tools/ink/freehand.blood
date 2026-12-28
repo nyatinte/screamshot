@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn freehand_spec() -> ToolSpec {
     ToolSpec {
-        index: 8u8
+        index: 7u8
         tool: .Freehand
         name: "フリーハンド"
         symbol: "pencil.tip"

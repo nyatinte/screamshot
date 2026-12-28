@@ -62,6 +62,11 @@ fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     if s.tool is .Crop && s.crop_pending {
         sanguine.draw_crop_overlay(mut rendered, margin, s.crop_x, s.crop_y, s.crop_w, s.crop_h)
     }
+    if s.tool is .Picker && s.cursor_inside && vm.scale > 0.0f64 {
+        let bx = margin.to_f64() + vm.crop_x.to_f64() + s.cursor_x.to_f64() / vm.scale
+        let by = margin.to_f64() + vm.crop_y.to_f64() + s.cursor_y.to_f64() / vm.scale
+        sanguine.draw_picker_loupe(mut rendered, s.base, bx, by, s.cursor_x.to_f64(), s.cursor_y.to_f64())
+    }
     s.zoom = vm.scale / vm.fit
     s.pan_x = vm.pan_x
     s.pan_y = vm.pan_y

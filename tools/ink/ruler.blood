@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn ruler_spec() -> ToolSpec {
     ToolSpec {
-        index: 12u8
+        index: 11u8
         tool: .Ruler
         name: "定規"
         symbol: "ruler"

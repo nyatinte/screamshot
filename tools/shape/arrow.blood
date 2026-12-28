@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn arrow_spec() -> ToolSpec {
     ToolSpec {
-        index: 5u8
+        index: 4u8
         tool: .Arrow
         name: "矢印"
         symbol: "arrow.up.right"

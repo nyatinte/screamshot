@@ -22,6 +22,10 @@ test "property applicability rejects no-op kinds" {
     assert op_accepts_fill(.Ellipse)
     assert !op_accepts_fill(.Line)
     assert !op_accepts_fill(.Highlight)
+    assert op_accepts_strength(.Blur)
+    assert op_accepts_strength(.Pixelate)
+    assert !op_accepts_strength(.Rect)
+    assert !op_accepts_strength(.Text)
 }
 
 test "text label defaults to filled red with white text and transparent option" {

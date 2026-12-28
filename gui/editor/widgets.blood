@@ -64,12 +64,12 @@ fn color_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool) {
     let hex = color_preset(idx)
     let name = "色: ${color_preset_name(idx)}"
     let key = "color_${idx}"
-    v.stack(key, ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 } }) { mut v =>
+    v.stack(key, ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 } }) { mut v =>
         let action_id = v.scope_id().child("action")
         let st = v.style(ui.Style {
             font: ui.Font.sized(0.0, 0u8)
             bg: .Some(ui_color_of(hex.clone()))
-            radius: 10.0
+            radius: 8.0
             border_w: 1.0
             border: .Some(dark_palette().border_strong)
             focus_for: action_id
@@ -79,18 +79,10 @@ fn color_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool) {
             let overlay_st = v.style(ui.Style { pad: ui.Insets.all(1.0) })
             v.col("check", ui.Box { style: overlay_st, w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 v.decorative()
-                v.system_symbol("icon", "checkmark", 16.0, 10.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: swatch_check_color(hex.clone()) })
+                v.system_symbol("icon", "checkmark", 12.0, 8.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: swatch_check_color(hex.clone()) })
             }
         }
     }
-    v.on_input(|move ev| -> ui.Reply<GuiMsg> {
-        let action = 20u8 + idx.to_u8()
-        match move ev.kind {
-            .Move => .Send(GuiMsg.HoverAction { action }),
-            .Leave => .Send(GuiMsg.HoverActionEnd { action }),
-            _ => .Pass,
-        }
-    })
 }
 
 

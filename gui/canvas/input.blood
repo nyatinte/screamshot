@@ -128,6 +128,14 @@ fn op_accepts_fill(kind: sanguine.OpKind) -> bool {
 }
 
 
+fn op_accepts_strength(kind: sanguine.OpKind) -> bool {
+    match kind {
+        .Blur | .Pixelate => true,
+        _ => false,
+    }
+}
+
+
 fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sanguine.SanguineOs } {
     match selected_index(s) {
         .Some(idx) => {
@@ -421,7 +429,6 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Char { ch: '4' }, ui.Mods {}, .RestoreRecentLatest { offset: 3u8 })
     v.key(ui.KeyIn.Char { ch: '5' }, ui.Mods {}, .RestoreRecentLatest { offset: 4u8 })
     v.key(ui.KeyIn.Char { ch: 'v' }, ui.Mods {}, .ShortcutTool { tool: .Select })
-    v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods {}, .ShortcutTool { tool: .Pan })
     v.key(ui.KeyIn.Char { ch: 'r' }, ui.Mods {}, .ShortcutTool { tool: .Rect })
     v.key(ui.KeyIn.Char { ch: 'e' }, ui.Mods {}, .ShortcutTool { tool: .Ellipse })
     v.key(ui.KeyIn.Char { ch: 'l' }, ui.Mods {}, .ShortcutTool { tool: .Line })

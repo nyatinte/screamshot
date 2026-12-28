@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn text_spec() -> ToolSpec {
     ToolSpec {
-        index: 6u8
+        index: 5u8
         tool: .Text
         name: "テキスト"
         symbol: "textformat"

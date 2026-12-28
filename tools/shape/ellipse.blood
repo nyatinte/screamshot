@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn ellipse_spec() -> ToolSpec {
     ToolSpec {
-        index: 3u8
+        index: 2u8
         tool: .Ellipse
         name: "楕円"
         symbol: "circle"

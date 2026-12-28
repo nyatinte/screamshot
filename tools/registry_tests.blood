@@ -1,9 +1,9 @@
 namespace sanguine.gui
 
-test "tool registry: all 15 tools have unique indices, shortcuts, hints and color slots" {
+test "tool registry: all 14 tools have unique indices, shortcuts, hints and color slots" {
     let tools = all_tools()
-    assert tools.len() == 15u64
-    for i in 0..15u64 {
+    assert tools.len() == 14u64
+    for i in 0..14u64 {
         let t = tools[i]
         assert tool_index(t) == i.to_i64()
         assert tool_from_index(i.to_i64()) == t

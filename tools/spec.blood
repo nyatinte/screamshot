@@ -25,14 +25,13 @@ pub struct ToolSpec {
     pub color: ColorSlot
 }
 
-pub fn all_tools() -> [Tool; 15] {
-    [.Select, .Pan, .Rect, .Ellipse, .Line, .Arrow, .Text, .Highlight, .Freehand, .Spotlight, .Blur, .Pixelate, .Ruler, .Picker, .Crop]
+pub fn all_tools() -> [Tool; 14] {
+    [.Select, .Rect, .Ellipse, .Line, .Arrow, .Text, .Highlight, .Freehand, .Spotlight, .Blur, .Pixelate, .Ruler, .Picker, .Crop]
 }
 
 pub fn tool_spec(t: Tool) -> ToolSpec {
     match t {
         .Select => select_spec()
-        .Pan => pan_spec()
         .Rect => rect_spec()
         .Ellipse => ellipse_spec()
         .Line => line_spec()
@@ -115,7 +114,6 @@ pub fn tool_default_color(style: ToolStyle, tool: Tool) -> str {
 pub fn default_op_for(style: ToolStyle, tool: Tool, x: f64, y: f64) -> sanguine.AnnOp {
     match tool {
         .Select => select_default_op(style, x, y)
-        .Pan => pan_default_op(style, x, y)
         .Rect => rect_default_op(style, x, y)
         .Ellipse => ellipse_default_op(style, x, y)
         .Line => line_default_op(style, x, y)

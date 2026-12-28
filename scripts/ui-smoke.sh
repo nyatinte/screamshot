@@ -133,9 +133,9 @@ for key in v p r e l a t h f s b m u i c; do
   "$PROBE" keyto "$PID" "$key"
   sleep 0.12
 done
-wait_count 'screamshot\[gui\]: tool ok=1' $((TOOL_LOG_COUNT + 15)) 8 "$LOG" || fail "tool shortcuts did not all trigger"
-TOOL_SEQ=$(grep 'screamshot\[gui\]: tool ok=1' "$LOG" | tail -15 | sed -E 's/.* key=([^ ]+).*/\1/' | tr '\n' ' ')
-[ "$TOOL_SEQ" = "V P R E L A T H F S B M U I C " ] || fail "unexpected tool shortcut sequence: $TOOL_SEQ"
+wait_count 'screamshot\[gui\]: tool ok=1' $((TOOL_LOG_COUNT + 14)) 8 "$LOG" || fail "tool shortcuts did not all trigger"
+TOOL_SEQ=$(grep 'screamshot\[gui\]: tool ok=1' "$LOG" | tail -14 | sed -E 's/.* key=([^ ]+).*/\1/' | tr '\n' ' ')
+[ "$TOOL_SEQ" = "V R E L A T H F S B M U I C " ] || fail "unexpected tool shortcut sequence: $TOOL_SEQ"
 "$PROBE" keyto "$PID" v
 sleep 0.2
 

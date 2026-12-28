@@ -38,7 +38,7 @@
     <td width="50%"><img src="docs/readme/scroll.jpg" alt="長いページを1枚につなぐ"><br><b>スクロールして撮る</b><br>画面に収まらない長いページも、つないで1枚にします。</td>
   </tr>
   <tr>
-    <td><img src="docs/readme/annotate.jpg" alt="矩形、矢印、文字、ハイライトを描き込む"><br><b>描く</b><br>矢印、文字、ハイライトなど15のツール。描いたものは、あとから何度でも直せます。</td>
+    <td><img src="docs/readme/annotate.jpg" alt="矩形、矢印、文字、ハイライトを描き込む"><br><b>描く</b><br>矢印、文字、ハイライトなど14のツール。描いたものは、あとから何度でも直せます。</td>
     <td><img src="docs/readme/hide.jpg" alt="個人情報をモザイクとぼかしで隠す"><br><b>隠す</b><br>名前やメールアドレスを、モザイクやぼかしでひと塗り。</td>
   </tr>
   <tr>

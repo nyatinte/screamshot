@@ -33,6 +33,190 @@ fn draw_spotlight(mut img: image.Image, op: AnnOp, margin: f64) {
 }
 
 
+pub fn draw_spotlights_union(mut img: image.Image, ops: view Vec<AnnOp>, margin: f64) {
+    let col = 0x000000ffu32
+    let opac = 0.0f64
+    let oi = 0u64
+    while oi < ops.len() {
+        let op = ops[oi]
+        if op.kind is .Spotlight && op.opacity > opac {
+            opac = op.opacity
+            col = parse_color(op.color) ?? 0x000000ffu32
+        }
+        oi += 1u64
+    }
+    if opac <= 0.0f64 {
+        return
+    }
+    let cw = img.w.to_u64()
+    let ch = img.h.to_u64()
+    let y = 0u64
+    while y < ch {
+        let py = y.to_f64() + 0.5f64
+        let x = 0u64
+        while x < cw {
+            let px = x.to_f64() + 0.5f64
+            let covered = {
+                let hit = false
+                let ci = 0u64
+                while ci < ops.len() {
+                    let op = ops[ci]
+                    if op.kind is .Spotlight {
+                        let cx = margin + op.x + op.w * 0.5f64
+                        let cy = margin + op.y + op.h * 0.5f64
+                        let a = op.w * 0.5f64
+                        let b = op.h * 0.5f64
+                        let nx = if a > 0.0f64 { (px - cx) / a } else { 0.0f64 }
+                        let ny = if b > 0.0f64 { (py - cy) / b } else { 0.0f64 }
+                        if nx * nx + ny * ny <= 1.0f64 {
+                            hit = true
+                        }
+                    }
+                    ci += 1u64
+                }
+                hit
+            }
+            if !covered {
+                blend_px(mut img, x.to_i64(), y.to_i64(), col, opac)
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+}
+
+
+pub fn draw_picker_loupe(mut canvas: image.Image, base: view image.Image, bx: f64, by: f64, vx: f64, vy: f64) {
+    if base.w == 0u32 || base.h == 0u32 || canvas.w < 160u32 || canvas.h < 160u32 {
+        return
+    }
+    let cells = 24i64
+    let cell = 4i64
+    let size = cells * cell
+    let pad = 4i64
+    let ox = vx.round().to_i64() + 22i64
+    let oy = vy.round().to_i64() + 22i64
+    if ox + size + pad > canvas.w.to_i64() {
+        ox = vx.round().to_i64() - 22i64 - size
+    }
+    if oy + size + pad > canvas.h.to_i64() {
+        oy = vy.round().to_i64() - 22i64 - size
+    }
+    if ox < pad { ox = pad }
+    if oy < pad { oy = pad }
+    if ox + size + pad > canvas.w.to_i64() || oy + size + pad > canvas.h.to_i64() {
+        return
+    }
+    let x0 = ox - pad
+    let y0 = oy - pad
+    let x1 = ox + size + pad
+    let y1 = oy + size + pad
+    let py = y0
+    while py < y1 {
+        let px = x0
+        while px < x1 {
+            if px < canvas.w.to_i64() && py < canvas.h.to_i64() {
+                let i = (py.to_u64() * canvas.w.to_u64() + px.to_u64()) * 4u64
+                canvas.pixels[i] = 0u8
+                canvas.pixels[i + 1u64] = 0u8
+                canvas.pixels[i + 2u64] = 0u8
+                canvas.pixels[i + 3u64] = 0u8
+            }
+            px += 1i64
+        }
+        py += 1i64
+    }
+    let cx = bx.round().to_i64()
+    let cy = by.round().to_i64()
+    let half = cells / 2i64
+    let gy = 0i64
+    while gy < cells {
+        let gx = 0i64
+        while gx < cells {
+            let sx = cx + gx - half
+            let sy = cy + gy - half
+            let rgba = if sx >= 0i64 && sy >= 0i64 && sx < base.w.to_i64() && sy < base.h.to_i64() {
+                let si = (sy.to_u64() * base.w.to_u64() + sx.to_u64()) * 4u64
+                (base.pixels[si].to_u32() << 24u32) | (base.pixels[si + 1u64].to_u32() << 16u32) | (base.pixels[si + 2u64].to_u32() << 8u32) | base.pixels[si + 3u64].to_u32()
+            } else {
+                0x111827ffu32
+            }
+            let r = ((rgba >> 24u32) & 0xffu32).to_u8()
+            let g = ((rgba >> 16u32) & 0xffu32).to_u8()
+            let b = ((rgba >> 8u32) & 0xffu32).to_u8()
+            let dyi = 0i64
+            while dyi < cell {
+                let dxi = 0i64
+                while dxi < cell {
+                    let dx = ox + gx * cell + dxi
+                    let dy = oy + gy * cell + dyi
+                    let i = (dy.to_u64() * canvas.w.to_u64() + dx.to_u64()) * 4u64
+                    canvas.pixels[i] = r
+                    canvas.pixels[i + 1u64] = g
+                    canvas.pixels[i + 2u64] = b
+                    canvas.pixels[i + 3u64] = 255u8
+                    dxi += 1i64
+                }
+                dyi += 1i64
+            }
+            gx += 1i64
+        }
+        gy += 1i64
+    }
+    let center_x = ox + half * cell
+    let center_y = oy + half * cell
+    let bx0 = center_x - 1i64
+    let by0 = center_y - 1i64
+    let bx1 = center_x + cell + 1i64
+    let by1 = center_y + cell + 1i64
+    let ry = by0
+    while ry < by1 {
+        let rx = bx0
+        while rx < bx1 {
+            if rx >= 0i64 && ry >= 0i64 && rx < canvas.w.to_i64() && ry < canvas.h.to_i64() {
+                let edge = rx == bx0 || rx == bx1 - 1i64 || ry == by0 || ry == by1 - 1i64
+                if edge {
+                    let i = (ry.to_u64() * canvas.w.to_u64() + rx.to_u64()) * 4u64
+                    canvas.pixels[i] = 255u8
+                    canvas.pixels[i + 1u64] = 255u8
+                    canvas.pixels[i + 2u64] = 255u8
+                    canvas.pixels[i + 3u64] = 255u8
+                }
+            }
+            rx += 1i64
+        }
+        ry += 1i64
+    }
+    let mx = center_x + cell / 2i64
+    let my = center_y + cell / 2i64
+    let arm = 9i64
+    let t = -arm
+    while t <= arm {
+        if t < 0i64 || t > 0i64 {
+            let px = mx + t
+            let py = my
+            if px >= 0i64 && py >= 0i64 && px < canvas.w.to_i64() && py < canvas.h.to_i64() {
+                let i = (py.to_u64() * canvas.w.to_u64() + px.to_u64()) * 4u64
+                canvas.pixels[i] = 255u8
+                canvas.pixels[i + 1u64] = 255u8
+                canvas.pixels[i + 2u64] = 255u8
+                canvas.pixels[i + 3u64] = 255u8
+            }
+            let px2 = mx
+            let py2 = my + t
+            if px2 >= 0i64 && py2 >= 0i64 && px2 < canvas.w.to_i64() && py2 < canvas.h.to_i64() {
+                let i = (py2.to_u64() * canvas.w.to_u64() + px2.to_u64()) * 4u64
+                canvas.pixels[i] = 255u8
+                canvas.pixels[i + 1u64] = 255u8
+                canvas.pixels[i + 2u64] = 255u8
+                canvas.pixels[i + 3u64] = 255u8
+            }
+        }
+        t += 1i64
+    }
+}
+
+
 fn draw_blur(mut img: image.Image, op: AnnOp, margin: f64) {
     let x0 = clamp_i((margin + op.x).floor().to_i64(), 0i64, img.w.to_i64())
     let y0 = clamp_i((margin + op.y).floor().to_i64(), 0i64, img.h.to_i64())

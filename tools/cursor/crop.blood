@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn crop_spec() -> ToolSpec {
     ToolSpec {
-        index: 14u8
+        index: 13u8
         tool: .Crop
         name: "切り抜き"
         symbol: "crop"

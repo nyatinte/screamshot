@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn line_spec() -> ToolSpec {
     ToolSpec {
-        index: 4u8
+        index: 3u8
         tool: .Line
         name: "直線"
         symbol: "line.diagonal"

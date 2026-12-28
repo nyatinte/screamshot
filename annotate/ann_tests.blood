@@ -113,6 +113,22 @@ test "rasterizer draws shapes and reports changed pixels" {
     }
 }
 
+test "overlapping spotlights share one dim mask and keep both holes bright" {
+    provide { SanguineOs } {
+        let base = test_rgba(100u32, 40u32)
+        let ops: Vec<AnnOp> = [
+            AnnOp { kind: .Spotlight, x: 10.0, y: 10.0, w: 30.0, h: 20.0, opacity: 0.8 },
+            AnnOp { kind: .Spotlight, x: 25.0, y: 10.0, w: 30.0, h: 20.0, opacity: 0.8 },
+        ]
+        let out = render_doc(Doc { ops }, base, new_assets())
+        assert test_px(out, 25u64, 20u64) == test_px(base, 25u64, 20u64)
+        assert test_px(out, 40u64, 20u64) == test_px(base, 40u64, 20u64)
+        assert test_px(out, 32u64, 20u64) == test_px(base, 32u64, 20u64)
+        assert test_px(out, 5u64, 20u64) != test_px(base, 5u64, 20u64)
+        assert test_px(out, 90u64, 20u64) != test_px(base, 90u64, 20u64)
+    }
+}
+
 test "rasterizer text, ruler, blur, pixelate, spotlight, magnifier, overlay and backdrop" {
     provide { SanguineOs } {
         let base = test_rgba(160u32, 120u32)

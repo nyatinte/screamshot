@@ -66,6 +66,7 @@ pub enum GuiMsg {
     SizeUp
     SetInspectorWidth { value: f32 }
     SetInspectorFontSize { value: f32 }
+    SetInspectorStrength { value: f32 }
     BgToggle
     BgMode
     MarginDown
@@ -78,6 +79,7 @@ pub enum GuiMsg {
     ZoomFit
     Zoom100
     Pointer { phase: u8, x: f32, y: f32, shift: bool }
+    Wheel { dx: f32, dy: f32, zoom: bool, x: f32, y: f32 }
     TextInput { text: str }
     KeyInput { key: ui.KeyIn, shift: bool, opt: bool, ctrl: bool }
     Url

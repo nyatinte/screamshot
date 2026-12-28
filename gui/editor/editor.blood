@@ -5,14 +5,12 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let surface = th.surface
     let chip_bg = th.chip_bg
     let border = th.border
-    let text = th.text
     let muted = th.muted
     let dim = th.dim
     let accent = th.accent
 
     let dock_st = v.style(ui.Style { bg: .Some(surface), radius: 12.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(4.0, 2.0) })
     let chip_st = v.style(ui.Style { bg: .Some(chip_bg), radius: 12.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(9.0, 5.0) })
-    let meta_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(text) })
     let muted_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(muted) })
     let dim_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(dim) })
     let section_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(dim) })
@@ -63,11 +61,8 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             })
         }
         v.row("meta", ui.Box { w: .Hug, gap: 5.0, align: .Center, style: chip_st }) { mut v =>
-            v.system_symbol("swatch", "circle.fill", 14.0, 12.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: ui_color_of(current_color_hex(s)) })
-            v.text("meta_color", current_color_hex(s), meta_st)
-            v.text("meta_dot1", "·", dim_st)
             v.text("meta_size", size_label(s), muted_st)
-            v.text("meta_dot2", "·", dim_st)
+            v.text("meta_dot", "·", dim_st)
             v.text("meta_zoom", zoom_label(s), muted_st)
         }
     }
@@ -85,17 +80,6 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         v.row("stylebar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
             v.text("style_label", "スタイル", section_st)
             vsep(mut v, "sep_style_label", border)
-            v.text("color_label", "色", section_st)
-            v.row("color_presets", ui.Box { gap: 4.0, align: .Center, w: .Hug, h: .Hug }) { mut v =>
-                let active_hex = current_color_hex(s)
-                let idx = 0u64
-                while idx < color_preset_count() {
-                    color_swatch_btn(mut v, idx, same_hex(color_preset(idx), active_hex))
-                    idx += 1u64
-                }
-            }
-            pill_btn(mut v, "color_panel", "カラー…", false, .PickColor { target: 0u8 })
-            vsep(mut v, "sep_color", border)
             pill_btn(mut v, "wminus", "線-", false, .WidthDown)
             pill_btn(mut v, "wplus", "線+", false, .WidthUp)
             pill_btn(mut v, "fill", "塗り", fill_active(s), .FillToggle)
@@ -169,6 +153,8 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                                 .Send(GuiMsg.KeyInput { key: move key, shift: mods.shift, opt: mods.opt, ctrl: mods.ctrl })
                             }
                         },
+                        .Wheel { dx, dy, .. } => .Send(GuiMsg.Wheel { dx, dy, zoom: mods.cmd, x, y }),
+                        .Leave => .Send(GuiMsg.Pointer { phase: 4u8, x: 0.0, y: 0.0, shift: false }),
                         _ => .Pass,
                     }
                 })

@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn rect_spec() -> ToolSpec {
     ToolSpec {
-        index: 2u8
+        index: 1u8
         tool: .Rect
         name: "矩形"
         symbol: "rectangle"

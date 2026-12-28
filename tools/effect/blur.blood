@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn blur_spec() -> ToolSpec {
     ToolSpec {
-        index: 10u8
+        index: 9u8
         tool: .Blur
         name: "ぼかし"
         symbol: "aqi.medium"

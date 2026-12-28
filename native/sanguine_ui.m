@@ -76,7 +76,25 @@ int32_t sg_request_screen_recording(void) {
     }
 }
 
-void sg_set_ui_host(uint64_t host) { g_ui_host = host; }
+static id g_magnify_monitor = nil;
+
+static void sg_install_magnify_monitor(void) {
+    if (g_magnify_monitor != nil) return;
+    g_magnify_monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMagnify handler:^NSEvent *(NSEvent *event) {
+        if (g_ui_host == 0u) return event;
+        double m = event.magnification;
+        if (m == 0.0) return nil;
+        int64_t b = (int64_t)llround(-m * 1600.0);
+        if (b == 0) b = m > 0.0 ? -1 : 1;
+        (void)blood_ui_post_event(g_ui_host, 6u, 1u, 0, b);
+        return nil;
+    }];
+}
+
+void sg_set_ui_host(uint64_t host) {
+    g_ui_host = host;
+    sg_install_magnify_monitor();
+}
 
 void sg_resize_window(uint32_t w_pt, uint32_t h_pt) {
     if (g_ui_host != 0u) {

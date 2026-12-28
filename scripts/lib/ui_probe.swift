@@ -130,7 +130,7 @@ case "hotkey":
 case "scroll":
     let amount = Int32(requireDouble(2, "pixels"))
     if let ev = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: -amount, wheel2: 0, wheel3: 0) {
-        ev.flags = []
+        ev.flags = flags(args.count > 3 ? args[3] : nil)
         ev.post(tap: .cghidEventTap)
     }
     usleep(120_000)

@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn highlight_spec() -> ToolSpec {
     ToolSpec {
-        index: 7u8
+        index: 6u8
         tool: .Highlight
         name: "ハイライト"
         symbol: "highlighter"

@@ -3,7 +3,6 @@ namespace sanguine.gui
 @derive(Copy, Eq, Show)
 pub enum Tool {
     Select
-    Pan
     Rect
     Ellipse
     Line

@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn picker_spec() -> ToolSpec {
     ToolSpec {
-        index: 13u8
+        index: 12u8
         tool: .Picker
         name: "スポイト"
         symbol: "eyedropper"

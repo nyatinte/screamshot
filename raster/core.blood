@@ -200,7 +200,7 @@ fn draw_op(mut canvas: image.Image, op: AnnOp, base: view image.Image, assets: v
         .Text => draw_text_op(mut canvas, op, margin),
         .Highlight => draw_highlight(mut canvas, op, margin),
         .Freehand => draw_freehand(mut canvas, op, margin),
-        .Spotlight => draw_spotlight(mut canvas, op, margin),
+        .Spotlight => (),
         .Blur => draw_blur(mut canvas, op, margin),
         .Pixelate => draw_pixelate(mut canvas, op, margin),
         .Magnifier => draw_magnifier(mut canvas, op, margin),
@@ -317,6 +317,7 @@ pub fn render_doc(doc: view Doc, base: view image.Image, assets: view Assets) ->
         for op in doc.ops {
             draw_op(mut out, op, base, assets, 0.0f64)
         }
+        draw_spotlights_union(mut out, doc.ops, 0.0f64)
         return out
     }
     let out = image.Image { w: out_w, h: out_h, pixels: Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64) }
@@ -325,6 +326,7 @@ pub fn render_doc(doc: view Doc, base: view image.Image, assets: view Assets) ->
     for op in doc.ops {
         draw_op(mut out, op, base, assets, margin.to_f64())
     }
+    draw_spotlights_union(mut out, doc.ops, margin.to_f64())
     out
 }
 
@@ -337,7 +339,7 @@ fn draw_op_shapes(mut canvas: image.Image, op: AnnOp, base: view image.Image, as
         .Arrow => draw_line_shape(mut canvas, op, margin, true),
         .Highlight => draw_highlight(mut canvas, op, margin),
         .Freehand => draw_freehand(mut canvas, op, margin),
-        .Spotlight => draw_spotlight(mut canvas, op, margin),
+        .Spotlight => (),
         .Blur => draw_blur(mut canvas, op, margin),
         .Pixelate => draw_pixelate(mut canvas, op, margin),
         .Magnifier => draw_magnifier(mut canvas, op, margin),
@@ -361,6 +363,7 @@ pub fn render_doc_shapes(doc: view Doc, base: view image.Image, assets: view Ass
         for op in doc.ops {
             draw_op_shapes(mut out, op, base, assets, 0.0f64)
         }
+        draw_spotlights_union(mut out, doc.ops, 0.0f64)
         return out
     }
     let out = image.Image { w: out_w, h: out_h, pixels: Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64) }
@@ -369,6 +372,7 @@ pub fn render_doc_shapes(doc: view Doc, base: view image.Image, assets: view Ass
     for op in doc.ops {
         draw_op_shapes(mut out, op, base, assets, margin.to_f64())
     }
+    draw_spotlights_union(mut out, doc.ops, margin.to_f64())
     out
 }
 

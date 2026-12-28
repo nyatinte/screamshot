@@ -122,6 +122,16 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
     if !s.has_base {
         return
     }
+    if phase == 4u8 {
+        s.cursor_inside = false
+        if s.tool is .Picker {
+            refresh(mut s)
+        }
+        return
+    }
+    s.cursor_x = x
+    s.cursor_y = y
+    s.cursor_inside = x >= 0.0f32 && y >= 0.0f32 && x <= s.view_w && y <= s.view_h
     if phase == 3u8 {
         if s.drag_kind == 5u8 {
             s.pan_x = s.drag_pan_x
@@ -158,17 +168,6 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
     if phase == 0u8 {
         if s.editing_text {
             s.editing_text = false
-        }
-        if s.tool is .Pan {
-            s.selected = -1i64
-            s.editing_text = false
-            s.drag_kind = 5u8
-            s.drag_start_x = x.to_f64()
-            s.drag_start_y = y.to_f64()
-            s.drag_pan_x = s.pan_x
-            s.drag_pan_y = s.pan_y
-            s.status = "パン: ドラッグで拡大表示を移動します。"
-            return
         }
         if s.selected >= 0i64 {
             let idx = s.selected.to_u64()
@@ -208,9 +207,13 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             } else {
                 s.selected = -1i64
                 s.editing_text = false
-                s.drag_kind = 0u8
+                s.drag_kind = 5u8
+                s.drag_start_x = x.to_f64()
+                s.drag_start_y = y.to_f64()
+                s.drag_pan_x = s.pan_x
+                s.drag_pan_y = s.pan_y
                 refresh(mut s)
-                s.status = "ツール: 選択。"
+                s.status = "選択: ドラッグで表示を移動（2本指スクロール / ピンチでズーム）。"
                 std.sys.Stdio.eprintln("screamshot[gui]: select ok=1 index=-1")
             }
             return
@@ -243,6 +246,23 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             return
         }
         if s.tool is .Text {
+            let hit = hit_test(s, bx, by)
+            if hit >= 0i64 && s.ops[hit.to_u64()].kind is .Text {
+                let idx = hit.to_u64()
+                s.selected = hit
+                s.drag_kind = 2u8
+                s.drag_index = idx
+                s.drag_start_op = s.ops[idx].clone()
+                s.drag_undo_ops = s.ops.clone()
+                s.drag_undo_started = false
+                s.drag_start_x = bx
+                s.drag_start_y = by
+                s.editing_text = false
+                refresh(mut s)
+                s.status = "テキスト注釈を選択しました（ドラッグで移動）。"
+                std.sys.Stdio.eprintln("screamshot[gui]: select ok=1 index=${hit} tool=text")
+                return
+            }
             begin_undo(mut s)
             let op = default_op_for(tool_style(s), .Text, bx, by)
             s.ops.push(op)
@@ -271,6 +291,21 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         return
     }
     if phase == 1u8 {
+        if s.tool is .Picker && s.drag_kind == 0u8 {
+            let bi_x = bx.round().to_i64()
+            let bi_y = by.round().to_i64()
+            if bi_x >= 0i64 && bi_y >= 0i64 && bi_x < s.base.w.to_i64() && bi_y < s.base.h.to_i64() {
+                let i = (bi_y.to_u64() * s.base.w.to_u64() + bi_x.to_u64()) * 4u64
+                let rgba = (s.base.pixels[i].to_u32() << 24u32) | (s.base.pixels[i + 1u64].to_u32() << 16u32) | (s.base.pixels[i + 2u64].to_u32() << 8u32) | s.base.pixels[i + 3u64].to_u32()
+                let hex = sanguine.format_color(rgba, false)
+                s.status = "スポイト: ${hex}（クリックで取得）"
+                refresh(mut s)
+            } else {
+                s.status = "スポイト: 画像内をクリックしてください。"
+                refresh(mut s)
+            }
+            return
+        }
         if s.drag_kind == 5u8 {
             let dx = x.to_f64() - s.drag_start_x
             let dy = y.to_f64() - s.drag_start_y
@@ -484,7 +519,49 @@ fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHos
     let fit = sanguine.fit_scale(s.out_w, s.out_h)
     let pct = (s.zoom * fit * 100.0f64).round().to_u64()
     let fit_pct = (fit * 100.0f64).round().to_u64()
-    s.status = "ズーム: ${pct}%（全体表示 = ${fit_pct}%、100% = 1:1）。拡大時はパンツールで移動できます。"
+    s.status = "ズーム: ${pct}%（全体表示 = ${fit_pct}%、100% = 1:1）。ドラッグ / 2本指スクロールで移動できます。"
+}
+
+
+fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    if !s.has_base {
+        return
+    }
+    let old = sanguine.compute_view(s.out_w, s.out_h, s.zoom, s.pan_x, s.pan_y)
+    if old.scale <= 0.0f64 {
+        return
+    }
+    let ax = clamp_f(anchor_x, 0.0f64, old.view_w)
+    let ay = clamp_f(anchor_y, 0.0f64, old.view_h)
+    let cx = old.crop_x.to_f64() + ax / old.scale
+    let cy = old.crop_y.to_f64() + ay / old.scale
+    let z = sanguine.clamp_zoom(new_zoom)
+    let fit = sanguine.fit_scale(s.out_w, s.out_h)
+    let scale = fit * z
+    s.zoom = z
+    s.pan_x = cx * scale - ax
+    s.pan_y = cy * scale - ay
+    refresh(mut s)
+    let pct = (s.zoom * fit * 100.0f64).round().to_u64()
+    s.status = "ズーム: ${pct}%（ピンチ / ⌘+スクロール）。"
+    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=zoom zoom_pct=${pct} anchor=${ax.to_u64()},${ay.to_u64()}")
+}
+
+
+fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    if !s.has_base {
+        return
+    }
+    if zoom {
+        let factor = clamp_f(1.0f64 + dy.to_f64() * 0.004f64, 0.5f64, 2.0f64)
+        zoom_at(mut s, s.zoom * factor, x.to_f64(), y.to_f64())
+        return
+    }
+    s.pan_x = s.pan_x - dx.to_f64()
+    s.pan_y = s.pan_y - dy.to_f64()
+    refresh(mut s)
+    s.status = "表示を移動しました（2本指スクロール）。"
+    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=pan dx=${dx.round().to_i64()} dy=${dy.round().to_i64()} pan=${s.pan_x.round().to_i64()},${s.pan_y.round().to_i64()}")
 }
 
 

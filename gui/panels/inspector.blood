@@ -50,7 +50,7 @@ fn inspector_visible(s: GuiState) -> bool {
         return false
     }
     match inspector_kind(s) {
-        .Some(kind) => op_accepts_width(kind) || op_accepts_font(kind),
+        .Some(kind) => op_accepts_width(kind) || op_accepts_font(kind) || op_accepts_strength(kind),
         .None => false,
     }
 }
@@ -92,6 +92,61 @@ fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, sangu
             s.cfg_dirty = true
             s.status = "新しい図形の太さを ${v.to_u32()} px にしました（保存するには設定の「適用して保存」）。"
             std.sys.Stdio.eprintln("screamshot[gui]: inspector width=${v.to_u32()} selected=0")
+        },
+    }
+}
+
+
+fn inspector_strength_value(s: GuiState) -> f32 {
+    match selected_index(s) {
+        .Some(idx) => if idx < s.ops.len() {
+            match s.ops[idx].kind {
+                .Blur => s.ops[idx].radius.to_f32(),
+                .Pixelate => s.ops[idx].block.to_f32(),
+                _ => 12.0f32,
+            }
+        } else { 12.0f32 },
+        .None => match s.tool {
+            .Blur => s.cfg.annotation.blur_radius.to_f32(),
+            .Pixelate => s.cfg.annotation.pixelate_block.to_f32(),
+            _ => 12.0f32,
+        },
+    }
+}
+
+
+fn set_inspector_strength(mut s: GuiState, value: f32) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    let kind = match inspector_kind(s) {
+        .Some(k) => k,
+        .None => return,
+    }
+    if !op_accepts_strength(kind) {
+        s.status = "選択中の注釈は強さの変更に対応していません。"
+        return
+    }
+    let v = clamp_f(value.to_f64(), 2.0f64, 48.0f64)
+    match selected_index(s) {
+        .Some(idx) => {
+            if idx >= s.ops.len() { return }
+            begin_undo(mut s)
+            match kind {
+                .Blur => s.ops[idx].radius = v,
+                .Pixelate => s.ops[idx].block = v,
+                _ => (),
+            }
+            refresh(mut s)
+            s.status = "強さを ${v.to_u32()} px にしました。"
+            std.sys.Stdio.eprintln("screamshot[gui]: inspector strength=${v.to_u32()} selected=1")
+        },
+        .None => {
+            match kind {
+                .Blur => s.cfg.annotation.blur_radius = v.to_u32(),
+                .Pixelate => s.cfg.annotation.pixelate_block = v.to_u32(),
+                _ => (),
+            }
+            s.cfg_dirty = true
+            s.status = "新しい${inspector_title(kind)}の強さを ${v.to_u32()} px にしました（保存するには設定の「適用して保存」）。"
+            std.sys.Stdio.eprintln("screamshot[gui]: inspector strength=${v.to_u32()} selected=0")
         },
     }
 }
@@ -153,7 +208,6 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
     let label_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_MEDIUM), color: .Some(th.muted) })
     let value_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
     let hint_st = v.style(ui.Style { font: ui.Font.sized(9.5, ui.FACE_REGULAR), color: .Some(th.dim) })
-    let hex_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_MEDIUM), color: .Some(th.muted) })
     v.col("inspector_layer", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
         v.spacer("insp_top", .Fill, .Fixed { pt: top })
         v.row("insp_row", ui.Box { w: .Fill, h: .Hug }) { mut v =>
@@ -165,11 +219,20 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
                     v.spacer("insp_head_gap", .Fill, .Fill)
                     v.text("insp_scope", if s.selected >= 0i64 { "選択中" } else { "新規" }, hint_st)
                 }
-                v.row("insp_color_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                    v.system_symbol("insp_swatch", "circle.fill", 20.0, 20.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: ui_color_of(current_color_hex(s)) })
-                    v.text("insp_hex", current_color_hex(s), hex_st)
-                    v.spacer("insp_color_gap", .Fill, .Fill)
-                    pill_btn(mut v, "insp_color_btn", "カラー…", false, .PickColor { target: 0u8 })
+                if op_accepts_color(kind) {
+                    v.row("insp_color_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        v.text("insp_color_label", "色", label_st)
+                        v.spacer("insp_color_gap", .Fill, .Fill)
+                        pill_btn(mut v, "insp_color_btn", "カラー…", false, .PickColor { target: 0u8 })
+                    }
+                    v.row("insp_colors", ui.Box { w: .Fill, gap: 3.0, align: .Center, h: .Hug }) { mut v =>
+                        let active_hex = current_color_hex(s)
+                        let ci = 0u64
+                        while ci < color_preset_count() {
+                            color_swatch_btn(mut v, ci, same_hex(color_preset(ci), active_hex))
+                            ci += 1u64
+                        }
+                    }
                 }
                 if op_accepts_width(kind) {
                     let wv = inspector_width_value(s)
@@ -190,6 +253,15 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
                         v.spacer("insp_textbg_gap", .Fill, .Fill)
                         pill_btn(mut v, "insp_textbg_btn", if has_bg { "あり" } else { "透明" }, has_bg, .FillToggle)
                     }
+                }
+                if op_accepts_strength(kind) {
+                    let sv = inspector_strength_value(s)
+                    v.row("insp_strength_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        v.text("insp_strength_label", "強さ", label_st)
+                        v.spacer("insp_strength_gap", .Fill, .Fill)
+                        v.text("insp_strength_value", "${sv.to_u32()} px", value_st)
+                    }
+                    ui.kit.slider(mut v, "insp_strength", "強さ", sv, ui.kit.SliderSpec { min: 2.0, max: 48.0, step: 1.0, width: 170.0 }, .Dark, |value| GuiMsg.SetInspectorStrength { value })
                 }
                 if op_accepts_font(kind) {
                     let fv = inspector_font_value(s)

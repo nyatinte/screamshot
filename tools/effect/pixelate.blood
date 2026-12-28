@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn pixelate_spec() -> ToolSpec {
     ToolSpec {
-        index: 11u8
+        index: 10u8
         tool: .Pixelate
         name: "モザイク"
         symbol: "square.grid.3x3.fill"

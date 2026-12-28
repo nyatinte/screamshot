@@ -3,7 +3,7 @@ namespace sanguine.gui
 
 pub fn spotlight_spec() -> ToolSpec {
     ToolSpec {
-        index: 9u8
+        index: 8u8
         tool: .Spotlight
         name: "スポットライト"
         symbol: "sun.max"
