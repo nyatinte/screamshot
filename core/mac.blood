@@ -61,6 +61,21 @@ pub extern service Mac {
     @objc("array") fn array(class: Ref) -> Ref
     @objc("addObject:") fn add(array: Ref, item: Ref)
     @objc("containsObject:") fn contains(array: Ref, item: Ref) -> bool
+    @objc_class("NSArray") fn lists() -> Ref
+    @objc("count") fn count(list: Ref) -> u64
+    @objc("objectAtIndex:") fn at(list: Ref, index: u64) -> Ref
+    @objc_class("NSDictionary") fn dicts() -> Ref
+    @objc("objectForKey:") fn value(dict: Ref, key: Ref) -> Option<Ref>
+    @objc_class("NSNumber") fn numbers() -> Ref
+    @objc("intValue") fn int(num: Ref) -> i32
+    @objc("unsignedIntValue") fn uint(num: Ref) -> u32
+    @objc("doubleValue") fn double(num: Ref) -> f64
+    fn event_source(state: u32) -> Option<Ref> = "CGEventSourceCreate";
+    fn key_event(source: Ref, keycode: u16, down: bool) -> Option<Ref> = "CGEventCreateKeyboardEvent";
+    fn set_flags(event: Ref, flags: u64) = "CGEventSetFlags";
+    fn post_event(tap: u32, event: Ref) = "CGEventPost";
+    fn release(obj: Ref) = "CFRelease";
+    fn window_info(option: u32, relative: u32) -> Option<Ref> = "CGWindowListCopyWindowInfo";
 }
 
 priv const PASTEBOARD_PNG: str = "public.png"
@@ -245,5 +260,86 @@ pub fn save_panel(default_name: str) -> Option<str> needs { Mac } {
             .Some(p) => .Some(text_of(.Some(p))),
             .None => .None,
         }
+    })
+}
+
+
+/// A layer-0 on-screen window owned by one process, in screen points.
+@derive(Copy)
+pub struct WindowRect {
+    pub id: u32
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+
+/// On-screen layer-0 windows owned by `pid`, top to bottom, as reported by `CGWindowListCopyWindowInfo`.
+pub fn onscreen_windows(pid: i32) -> Vec<WindowRect> needs { Mac } {
+    briefly(|| -> Vec<WindowRect> {
+        let out: Vec<WindowRect> = []
+        let list = match Mac.window_info(17u32, 0u32) {
+            .Some(found) => found,
+            .None => return out,
+        }
+        let n = Mac.count(list)
+        let k_pid = ns_string("kCGWindowOwnerPID")
+        let k_layer = ns_string("kCGWindowLayer")
+        let k_num = ns_string("kCGWindowNumber")
+        let k_bounds = ns_string("kCGWindowBounds")
+        let k_x = ns_string("X")
+        let k_y = ns_string("Y")
+        let k_w = ns_string("Width")
+        let k_h = ns_string("Height")
+        let i = 0u64
+        while i < n {
+            let dict = Mac.at(list, i)
+            let owner = match Mac.value(dict, k_pid) {
+                .Some(v) => Mac.int(v),
+                .None => 0i32,
+            }
+            if owner == pid {
+                let layer = match Mac.value(dict, k_layer) {
+                    .Some(v) => Mac.int(v),
+                    .None => -1i32,
+                }
+                if layer == 0i32 {
+                    let bounds = match Mac.value(dict, k_bounds) {
+                        .Some(v) => v,
+                        .None => Mac.dicts(),
+                    }
+                    let x = match Mac.value(bounds, k_x) { .Some(v) => Mac.double(v), .None => 0.0f64 }
+                    let y = match Mac.value(bounds, k_y) { .Some(v) => Mac.double(v), .None => 0.0f64 }
+                    let w = match Mac.value(bounds, k_w) { .Some(v) => Mac.double(v), .None => 0.0f64 }
+                    let h = match Mac.value(bounds, k_h) { .Some(v) => Mac.double(v), .None => 0.0f64 }
+                    let id = match Mac.value(dict, k_num) { .Some(v) => Mac.uint(v), .None => 0u32 }
+                    out.push(WindowRect { id, x, y, w, h })
+                }
+            }
+            i += 1u64
+        }
+        Mac.release(list)
+        out
+    })
+}
+
+
+/// Posts one synthetic keyboard event to the HID event tap. `flags` is a `CGEventFlags` bitmask.
+pub fn post_key_event(keycode: u16, flags: u64, down: bool) needs { Mac } {
+    briefly(|| {
+        let src = match Mac.event_source(1u32) {
+            .Some(found) => found,
+            .None => return,
+        }
+        match Mac.key_event(src, keycode, down) {
+            .Some(ev) => {
+                Mac.set_flags(ev, flags)
+                Mac.post_event(0u32, ev)
+                Mac.release(ev)
+            },
+            .None => (),
+        }
+        Mac.release(src)
     })
 }

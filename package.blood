@@ -20,7 +20,12 @@ Package {
             "NSSavePanel", "savePanel", "setCanCreateDirectories:", "setNameFieldStringValue:",
             "setAllowedContentTypes:", "runModal", "URL", "path",
             "UTType", "typeWithFilenameExtension:", "NSMutableArray", "array", "addObject:", "containsObject:",
-            "dataUsingEncoding:"]
+            "dataUsingEncoding:",
+            "NSArray", "count", "objectAtIndex:",
+            "NSDictionary", "objectForKey:",
+            "NSNumber", "intValue", "unsignedIntValue", "doubleValue",
+            "CGEventSourceCreate", "CGEventCreateKeyboardEvent", "CGEventSetFlags", "CGEventPost",
+            "CFRelease", "CGWindowListCopyWindowInfo"]
         macos: Link {
             c_sources: ["native/sanguine_mac.m", "native/sanguine_vision.m", "native/sanguine_text.m", "native/sanguine_ui.m"]
             include_dirs: ["native"]

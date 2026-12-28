@@ -31,6 +31,10 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
             let tail = args.slice(1u64, args.len())
             return cli.run_config(tail)
         }
+        if cmd == "measure-show" {
+            let tail = args.slice(1u64, args.len())
+            return cli.run_measure_show(tail)
+        }
         if cmd == "__capture-worker" {
             let tail = args.slice(1u64, args.len())
             return run_worker_command(tail)
