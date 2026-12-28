@@ -13,7 +13,9 @@ namespace sanguine
 /// -1 invalid arguments, -2 image decode failed, -3 Vision/JSON failed.
 pub extern service SanguineVision {
     fn ocr_image(data: [u8], mut out: [u8]) -> i64 = "sg_ocr_image"
+    fn ocr_rgba(pixels: [u8], w: u32, h: u32, mut out: [u8]) -> i64 = "sg_ocr_rgba"
     fn subject_cutout(data: [u8], mut out: [u8]) -> i64 = "sg_subject_cutout"
+    fn subject_cutout_rgba(pixels: [u8], w: u32, h: u32, mut out: [u8]) -> i64 = "sg_subject_cutout_rgba"
 }
 
 /// OCR text and QR payloads for one image. `text` is `lines` joined by "\n".
@@ -47,22 +49,29 @@ fn helper_error(code: i64) -> OcrError {
     }
 }
 
+fn decode_ocr_json(bytes: [u8]) -> Result<OcrResult, OcrError> {
+    let raw = std.json.decode_bytes<RawOcr>(bytes) catch { _ => return .Err(.VisionFailed) }
+    .Ok(OcrResult { text: raw.text, lines: raw.lines, qr: raw.qr })
+}
+
 /// Recognizes Japanese + English text and QR codes in encoded image bytes.
-/// Two-pass buffer sizing: the first call asks the helper for the required
-/// JSON size, the second writes into an exactly sized buffer. Empty input is
-/// rejected as `ImageDecode` without calling the helper.
+/// Uses a 64 KiB initial buffer so typical pages finish in a single Vision pass,
+/// falling back to a second pass only when the JSON output exceeds 64 KiB.
 pub fn recognize(bytes: [u8]) -> Result<OcrResult, OcrError> needs { SanguineVision } {
     if bytes.len() == 0u64 {
         return .Err(.ImageDecode)
     }
-    let probe: [u8; 0] = []
-    let needed = SanguineVision.ocr_image(bytes, mut probe)
+    let buf = Vec.zeroed_u8(65536u64)
+    let needed = SanguineVision.ocr_image(bytes, mut buf)
     if needed < 0i64 {
         return .Err(helper_error(needed))
     }
     let size = needed.to_u64()
     if size == 0u64 {
         return .Err(.VisionFailed)
+    }
+    if size <= buf.len() {
+        return decode_ocr_json(buf[0..size])
     }
     let out = Vec.zeroed_u8(size)
     let written = SanguineVision.ocr_image(bytes, mut out)
@@ -72,8 +81,36 @@ pub fn recognize(bytes: [u8]) -> Result<OcrResult, OcrError> needs { SanguineVis
     if written.to_u64() != size {
         return .Err(.VisionFailed)
     }
-    let raw = std.json.decode_bytes<RawOcr>(out[0..size]) catch { _ => return .Err(.VisionFailed) }
-    .Ok(OcrResult { text: raw.text, lines: raw.lines, qr: raw.qr })
+    decode_ocr_json(out[0..size])
+}
+
+/// Recognizes Japanese + English text and QR codes directly from straight RGBA8 pixels
+/// in a single pass without PNG encode/decode overhead.
+pub fn recognize_rgba(img: view image.Image) -> Result<OcrResult, OcrError> needs { SanguineVision } {
+    if img.w == 0u32 || img.h == 0u32 {
+        return .Err(.ImageDecode)
+    }
+    let buf = Vec.zeroed_u8(65536u64)
+    let needed = SanguineVision.ocr_rgba(img.pixels, img.w, img.h, mut buf)
+    if needed < 0i64 {
+        return .Err(helper_error(needed))
+    }
+    let size = needed.to_u64()
+    if size == 0u64 {
+        return .Err(.VisionFailed)
+    }
+    if size <= buf.len() {
+        return decode_ocr_json(buf[0..size])
+    }
+    let out = Vec.zeroed_u8(size)
+    let written = SanguineVision.ocr_rgba(img.pixels, img.w, img.h, mut out)
+    if written < 0i64 {
+        return .Err(helper_error(written))
+    }
+    if written.to_u64() != size {
+        return .Err(.VisionFailed)
+    }
+    decode_ocr_json(out[0..size])
 }
 
 /// Cleans up recognized text before it is shown or copied.

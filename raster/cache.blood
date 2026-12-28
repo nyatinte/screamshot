@@ -1,0 +1,484 @@
+namespace sanguine
+
+/// Sticker configuration passed into `RenderCache` Stage 0.
+pub struct StickerSpec {
+    pub active: bool = false
+    pub color: str = "#ffffff"
+    pub width: u32 = 12u32
+    pub shadow: bool = false
+}
+
+/// Interactive preview overlays drawn onto the Stage 3 viewport crop (never into exported images).
+pub struct PreviewOverlay {
+    pub selected: Option<AnnOp> = .None
+    pub crop_active: bool = false
+    pub crop_x: f64 = 0.0
+    pub crop_y: f64 = 0.0
+    pub crop_w: f64 = 0.0
+    pub crop_h: f64 = 0.0
+    pub picker_active: bool = false
+    pub cursor_x: f64 = 0.0
+    pub cursor_y: f64 = 0.0
+}
+
+/// Multi-stage render cache for interactive editing.
+/// - Stage 0 caches the sticker outline image so op edits and pan/zoom never re-run EDT.
+/// - Stage 1 caches base + sticker + backdrop so op drags skip backdrop/shadow rendering.
+/// - Stage 2 caches the flattened document and transparency flag so pan/zoom/select/crop/picker
+///   hit cache in 0 ms and exports borrow the already-flattened pixels directly.
+/// - Stage 3 reuses `preview_buf` / `downsample_buf` for viewport-first cropping and in-place
+///   checkerboard + overlays, eliminating 30 MB per-frame allocations and full-frame copies.
+pub struct RenderCache {
+    pub sticker_valid: bool = false
+    pub sticker_base_gen: u64 = 0u64
+    pub sticker_active: bool = false
+    pub sticker_color: str = ""
+    pub sticker_width: u32 = 0u32
+    pub sticker_shadow: bool = false
+    pub sticker_pad: u32 = 0u32
+    pub sticker_img: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
+
+    pub stage1_valid: bool = false
+    pub stage1_base_gen: u64 = 0u64
+    pub stage1_sticker_active: bool = false
+    pub stage1_sticker_color: str = ""
+    pub stage1_sticker_width: u32 = 0u32
+    pub stage1_sticker_shadow: bool = false
+    pub stage1_backdrop: Backdrop = Backdrop {}
+    pub stage1_img: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
+
+    pub flat_valid: bool = false
+    pub flat_uses_base: bool = false
+    pub flat_base_gen: u64 = 0u64
+    pub flat_ops_gen: u64 = 0u64
+    pub flat_sticker_active: bool = false
+    pub flat_sticker_color: str = ""
+    pub flat_sticker_width: u32 = 0u32
+    pub flat_sticker_shadow: bool = false
+    pub flat_backdrop: Backdrop = Backdrop {}
+    pub flat_has_alpha: bool = false
+    pub flat_margin: u32 = 0u32
+    pub flat_out_w: u32 = 0u32
+    pub flat_out_h: u32 = 0u32
+    pub flat_img: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
+
+    pub preview_buf: Vec<u8> = []
+    pub downsample_buf: Vec<u8> = []
+}
+
+/// Drops all cached buffers to release memory when idle or hidden to the launcher.
+pub fn render_cache_clear(mut c: RenderCache) {
+    c.sticker_valid = false
+    c.sticker_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    c.stage1_valid = false
+    c.stage1_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    c.flat_valid = false
+    c.flat_uses_base = false
+    c.flat_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    c.preview_buf = []
+    c.downsample_buf = []
+}
+
+priv fn backdrop_eq(a: view Backdrop, b: view Backdrop) -> bool {
+    if a.enabled != b.enabled {
+        return false
+    }
+    if !a.enabled {
+        return true
+    }
+    a.mode == b.mode
+        && a.color == b.color
+        && a.color2 == b.color2
+        && a.margin == b.margin
+        && a.radius == b.radius
+        && a.shadow == b.shadow
+}
+
+priv fn backdrop_copy(b: view Backdrop) -> Backdrop {
+    Backdrop {
+        enabled: b.enabled,
+        mode: b.mode,
+        color: b.color.clone(),
+        color2: b.color2.clone(),
+        margin: b.margin,
+        radius: b.radius,
+        shadow: b.shadow,
+    }
+}
+
+priv fn sticker_key_matches(c: view RenderCache, base_gen: u64, st: view StickerSpec) -> bool {
+    if !c.sticker_valid || c.sticker_base_gen != base_gen || c.sticker_active != st.active {
+        return false
+    }
+    if !st.active {
+        return true
+    }
+    c.sticker_color == st.color && c.sticker_width == st.width && c.sticker_shadow == st.shadow
+}
+
+priv fn stage1_key_matches(c: view RenderCache, base_gen: u64, st: view StickerSpec, bd: view Backdrop) -> bool {
+    if !c.stage1_valid || c.stage1_base_gen != base_gen || c.stage1_sticker_active != st.active {
+        return false
+    }
+    if st.active && (c.stage1_sticker_color != st.color || c.stage1_sticker_width != st.width || c.stage1_sticker_shadow != st.shadow) {
+        return false
+    }
+    backdrop_eq(c.stage1_backdrop, bd)
+}
+
+priv fn flat_key_matches(c: view RenderCache, base_gen: u64, ops_fp: u64, st: view StickerSpec, bd: view Backdrop) -> bool {
+    if !c.flat_valid || c.flat_base_gen != base_gen || c.flat_ops_gen != ops_fp || c.flat_sticker_active != st.active {
+        return false
+    }
+    if st.active && (c.flat_sticker_color != st.color || c.flat_sticker_width != st.width || c.flat_sticker_shadow != st.shadow) {
+        return false
+    }
+    backdrop_eq(c.flat_backdrop, bd)
+}
+
+priv fn ensure_stage0(mut c: RenderCache, base: view image.Image, base_gen: u64, st: view StickerSpec) {
+    if sticker_key_matches(c, base_gen, st) {
+        return
+    }
+    if st.active {
+        let opts = StickerOptions { color: st.color.clone(), width: st.width, shadow: st.shadow }
+        c.sticker_pad = sticker_padding(opts)
+        c.sticker_img = apply_sticker(base, opts)
+    } else {
+        c.sticker_pad = 0u32
+        c.sticker_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    }
+    c.sticker_valid = true
+    c.sticker_base_gen = base_gen
+    c.sticker_active = st.active
+    c.sticker_color = st.color.clone()
+    c.sticker_width = st.width
+    c.sticker_shadow = st.shadow
+    c.stage1_valid = false
+    c.flat_valid = false
+}
+
+priv fn ensure_stage1(mut c: RenderCache, base: view image.Image, base_gen: u64, st: view StickerSpec, bd: view Backdrop) {
+    if !bd.enabled {
+        c.stage1_valid = false
+        c.stage1_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
+        return
+    }
+    if stage1_key_matches(c, base_gen, st, bd) {
+        return
+    }
+    let buf = move c.stage1_img.pixels
+    let bd_owned = backdrop_copy(bd)
+    let (ow, oh) = if st.active {
+        render_stage_base_into(c.sticker_img, bd_owned, mut buf)
+    } else {
+        render_stage_base_into(base, bd_owned, mut buf)
+    }
+    c.stage1_img = image.Image { w: ow, h: oh, pixels: move buf }
+    c.stage1_valid = true
+    c.stage1_base_gen = base_gen
+    c.stage1_sticker_active = st.active
+    c.stage1_sticker_color = st.color.clone()
+    c.stage1_sticker_width = st.width
+    c.stage1_sticker_shadow = st.shadow
+    c.stage1_backdrop = backdrop_copy(bd)
+    c.flat_valid = false
+}
+
+priv fn prepare_flat_target(mut c: RenderCache, base: view image.Image, active: bool, bd: view Backdrop) -> (u32, u32) {
+    let (sw, sh, src_len) = if bd.enabled {
+        (c.stage1_img.w, c.stage1_img.h, c.stage1_img.pixels.len())
+    } else if active {
+        (c.sticker_img.w, c.sticker_img.h, c.sticker_img.pixels.len())
+    } else {
+        (base.w, base.h, base.pixels.len())
+    }
+    if c.flat_img.pixels.len() != src_len {
+        c.flat_img.pixels = Vec.zeroed_u8(src_len)
+    }
+    if bd.enabled {
+        std.Vec.copy_from_slice(mut c.flat_img.pixels, 0u64, c.stage1_img.pixels, 0u64, src_len)
+    } else if active {
+        std.Vec.copy_from_slice(mut c.flat_img.pixels, 0u64, c.sticker_img.pixels, 0u64, src_len)
+    } else {
+        std.Vec.copy_from_slice(mut c.flat_img.pixels, 0u64, base.pixels, 0u64, src_len)
+    }
+    c.flat_img.w = sw
+    c.flat_img.h = sh
+    (sw, sh)
+}
+
+priv fn stamp_flat_meta(mut c: RenderCache, base_gen: u64, ops_fp: u64, st: view StickerSpec, bd: view Backdrop, margin: u32, ow: u32, oh: u32, uses_base: bool, has_alpha: bool) {
+    c.flat_valid = true
+    c.flat_uses_base = uses_base
+    c.flat_base_gen = base_gen
+    c.flat_ops_gen = ops_fp
+    c.flat_sticker_active = st.active
+    c.flat_sticker_color = st.color.clone()
+    c.flat_sticker_width = st.width
+    c.flat_sticker_shadow = st.shadow
+    c.flat_backdrop = backdrop_copy(bd)
+    c.flat_margin = margin
+    c.flat_out_w = ow
+    c.flat_out_h = oh
+    c.flat_has_alpha = has_alpha
+}
+
+@overflow(wrap)
+priv fn mix_u64(h: u64, v: u64) -> u64 {
+    let x = (h ^ v).wrapping_mul(0x9e3779b97f4a7c15u64)
+    x ^ (x >> 27u64)
+}
+
+priv fn mix_str(h: u64, s: str) -> u64 {
+    let b = std.bytes.of_str(s)
+    mix_u64(mix_u64(h, b.len()), std.hash.xxh64(b, 0x517cc1b727220a95u64))
+}
+
+priv fn op_kind_tag(k: OpKind) -> u64 {
+    match k {
+        .Rect => 1u64,
+        .Ellipse => 2u64,
+        .Line => 3u64,
+        .Arrow => 4u64,
+        .Text => 5u64,
+        .Highlight => 6u64,
+        .Freehand => 7u64,
+        .Spotlight => 8u64,
+        .Blur => 9u64,
+        .Pixelate => 10u64,
+        .Magnifier => 11u64,
+        .Ruler => 12u64,
+        .Overlay => 13u64,
+        .Picker => 14u64,
+    }
+}
+
+priv fn ops_fingerprint(ops: view Vec<AnnOp>) -> u64 {
+    let h = mix_u64(0xcbf29ce484222325u64, ops.len())
+    for op in ops {
+        h = mix_u64(h, op_kind_tag(op.kind))
+        h = mix_u64(h, std.f64.to_bits(op.x))
+        h = mix_u64(h, std.f64.to_bits(op.y))
+        h = mix_u64(h, std.f64.to_bits(op.w))
+        h = mix_u64(h, std.f64.to_bits(op.h))
+        h = mix_str(h, op.color)
+        h = mix_str(h, op.fill)
+        h = mix_u64(h, std.f64.to_bits(op.width))
+        h = mix_u64(h, std.f64.to_bits(op.opacity))
+        h = mix_str(h, op.text)
+        h = mix_u64(h, std.f64.to_bits(op.font_size))
+        h = mix_u64(h, op.points.len())
+        for pt in op.points {
+            h = mix_u64(h, std.f64.to_bits(pt.x))
+            h = mix_u64(h, std.f64.to_bits(pt.y))
+        }
+        h = mix_u64(h, std.f64.to_bits(op.radius))
+        h = mix_u64(h, std.f64.to_bits(op.block))
+        h = mix_u64(h, std.f64.to_bits(op.zoom))
+        h = mix_str(h, op.src)
+        h = mix_u64(h, std.f64.to_bits(op.src_x))
+        h = mix_u64(h, std.f64.to_bits(op.src_y))
+    }
+    h
+}
+
+priv fn ops_need_text_service(ops: view Vec<AnnOp>) -> bool {
+    for op in ops {
+        if op.kind is .Text || op.kind is .Ruler {
+            return true
+        }
+    }
+    false
+}
+
+/// Ensures Stage 2 flattened image is up to date using full CoreText rendering (`SanguineOs`).
+/// Delegates directly to `render_cache_ensure_flat_shapes` when no text/ruler ops are present.
+pub fn render_cache_ensure_flat(
+    mut c: RenderCache,
+    base: view image.Image,
+    base_gen: u64,
+    ops: view Vec<AnnOp>,
+    bd: view Backdrop,
+    st: view StickerSpec,
+) needs { SanguineOs } {
+    if !ops_need_text_service(ops) {
+        render_cache_ensure_flat_shapes(mut c, base, base_gen, ops, bd, st)
+        return
+    }
+    let ops_fp = ops_fingerprint(ops)
+    if flat_key_matches(c, base_gen, ops_fp, st, bd) {
+        return
+    }
+    ensure_stage0(mut c, base, base_gen, st)
+    ensure_stage1(mut c, base, base_gen, st, bd)
+    let (ow, oh) = prepare_flat_target(mut c, base, st.active, bd)
+    let bd_margin = if bd.enabled { bd.margin } else { 0u32 }
+    let margin = bd_margin + c.sticker_pad
+    let assets = Assets {}
+    if st.active {
+        let shifted = translate_ops(ops, c.sticker_pad.to_f64(), c.sticker_pad.to_f64())
+        render_ops_onto(mut c.flat_img, shifted, c.sticker_img, assets, bd_margin.to_f64())
+    } else {
+        render_ops_onto(mut c.flat_img, ops, base, assets, bd_margin.to_f64())
+    }
+    let alpha = has_transparency(c.flat_img)
+    stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margin, ow, oh, false, alpha)
+}
+
+/// Service-free Stage 2 flattening for benchmarks and tests without `SanguineOs`.
+pub fn render_cache_ensure_flat_shapes(
+    mut c: RenderCache,
+    base: view image.Image,
+    base_gen: u64,
+    ops: view Vec<AnnOp>,
+    bd: view Backdrop,
+    st: view StickerSpec,
+) {
+    let ops_fp = ops_fingerprint(ops)
+    if flat_key_matches(c, base_gen, ops_fp, st, bd) {
+        return
+    }
+    ensure_stage0(mut c, base, base_gen, st)
+    if !st.active && !bd.enabled && ops.is_empty() {
+        c.stage1_valid = false
+        c.stage1_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
+        c.flat_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
+        let alpha = has_transparency(base)
+        stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, 0u32, base.w, base.h, true, alpha)
+        return
+    }
+    ensure_stage1(mut c, base, base_gen, st, bd)
+    let (ow, oh) = prepare_flat_target(mut c, base, st.active, bd)
+    let bd_margin = if bd.enabled { bd.margin } else { 0u32 }
+    let margin = bd_margin + c.sticker_pad
+    if !ops.is_empty() {
+        let assets = Assets {}
+        if st.active {
+            let shifted = translate_ops(ops, c.sticker_pad.to_f64(), c.sticker_pad.to_f64())
+            render_ops_shapes_onto(mut c.flat_img, shifted, c.sticker_img, assets, bd_margin.to_f64())
+        } else {
+            render_ops_shapes_onto(mut c.flat_img, ops, base, assets, bd_margin.to_f64())
+        }
+    }
+    let alpha = has_transparency(c.flat_img)
+    stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margin, ow, oh, false, alpha)
+}
+
+/// Selects which pixel buffer backs the uploaded preview texture (zero-copy when full + no overlay).
+@derive(Copy, Eq)
+pub enum PreviewSource {
+    Base
+    Flat
+    Preview
+    Downsample
+}
+
+/// Builds the viewport-cropped Stage 3 preview buffer in place (zero per-frame heap allocation)
+/// with offset checkerboard and overlays. Returns `(source, out_w, out_h)` indicating which
+/// pixel buffer should be uploaded to the GPU without redundant copies.
+pub fn render_cache_build_preview(
+    mut c: RenderCache,
+    base: view image.Image,
+    vm: ViewMetrics,
+    ov: PreviewOverlay,
+) -> (PreviewSource, u32, u32) {
+    let cw = vm.crop_w
+    let ch = vm.crop_h
+    if cw == 0u32 || ch == 0u32 {
+        return (.Preview, 0u32, 0u32)
+    }
+    let full = vm.crop_x == 0u32 && vm.crop_y == 0u32 && cw == c.flat_out_w && ch == c.flat_out_h
+    let no_overlay = !c.flat_has_alpha && ov.selected is .None && !ov.crop_active && !ov.picker_active
+    let should_downsample = !ov.picker_active && cw >= 1400u32 && ch >= 900u32 && (vm.scale <= 0.25f64 || cw.to_u64() * ch.to_u64() > 12_000_000u64)
+    if full && no_overlay {
+        if should_downsample {
+            let (dw, dh) = if c.flat_uses_base {
+                downsample_half_fast_into(base, mut c.downsample_buf)
+            } else {
+                downsample_half_fast_into(c.flat_img, mut c.downsample_buf)
+            }
+            return (.Downsample, dw, dh)
+        }
+        if c.flat_uses_base {
+            return (.Base, cw, ch)
+        }
+        return (.Flat, cw, ch)
+    }
+    if c.flat_uses_base {
+        crop_image_into(base, vm.crop_x, vm.crop_y, cw, ch, mut c.preview_buf)
+    } else {
+        crop_image_into(c.flat_img, vm.crop_x, vm.crop_y, cw, ch, mut c.preview_buf)
+    }
+    let has_any_overlay = c.flat_has_alpha || !(ov.selected is .None) || ov.crop_active || (ov.picker_active && vm.scale > 0.0f64)
+    if has_any_overlay {
+        let tmp = image.Image { w: cw, h: ch, pixels: move c.preview_buf }
+        if c.flat_has_alpha {
+            let tile = checker_tile_for_scale(vm.scale)
+            composite_checkerboard_offset_in_place(mut tmp, tile, vm.crop_x, vm.crop_y)
+        }
+        let margin_f = c.flat_margin.to_f64()
+        let ox = vm.crop_x.to_f64()
+        let oy = vm.crop_y.to_f64()
+        match ov.selected {
+            .Some(op) => draw_selection_overlay_offset(mut tmp, margin_f, ox, oy, op),
+            .None => (),
+        }
+        if ov.crop_active {
+            draw_crop_overlay_offset(mut tmp, margin_f, ox, oy, ov.crop_x, ov.crop_y, ov.crop_w, ov.crop_h)
+        }
+        if ov.picker_active && vm.scale > 0.0f64 {
+            let bx = vm.crop_x.to_f64() + ov.cursor_x / vm.scale - margin_f
+            let by = vm.crop_y.to_f64() + ov.cursor_y / vm.scale - margin_f
+            let vx = ov.cursor_x / vm.scale
+            let vy = ov.cursor_y / vm.scale
+            draw_picker_loupe(mut tmp, base, bx, by, vx, vy)
+        }
+        c.preview_buf = move tmp.pixels
+    }
+    if should_downsample {
+        let tmp = image.Image { w: cw, h: ch, pixels: move c.preview_buf }
+        let (dw, dh) = downsample_half_fast_into(tmp, mut c.downsample_buf)
+        c.preview_buf = move tmp.pixels
+        return (.Downsample, dw, dh)
+    }
+    (.Preview, cw, ch)
+}
+
+test "RenderCache reuses Stage 2 across viewport pan/zoom and isolates overlays" {
+    let w = 160u32
+    let h = 120u32
+    let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    let i = 0u64
+    while i < px.len() {
+        px[i] = 40u8
+        px[i + 1u64] = 80u8
+        px[i + 2u64] = 120u8
+        px[i + 3u64] = 255u8
+        i += 4u64
+    }
+    let base = image.Image { w, h, pixels: move px }
+    let bd = Backdrop { enabled: true, mode: .Solid, color: "#111111", margin: 16u32, radius: 0u32, shadow: false }
+    let ops: Vec<AnnOp> = [AnnOp { kind: .Rect, x: 20.0, y: 20.0, w: 40.0, h: 30.0, color: "#ff0000", width: 4.0 }]
+    let cache = RenderCache {}
+    let st = StickerSpec {}
+    render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st)
+    assert cache.flat_valid
+    assert !cache.flat_uses_base
+    assert cache.flat_out_w == w + 32u32
+    assert cache.flat_out_h == h + 32u32
+    let vm = compute_view(cache.flat_out_w, cache.flat_out_h, 2.0f64, 10.0f64, 10.0f64)
+    let ov = PreviewOverlay { selected: .Some(ops[0u64].clone()) }
+    let (src, pw, ph) = render_cache_build_preview(mut cache, base, vm, ov)
+    assert src == .Preview
+    assert pw == vm.crop_w && ph == vm.crop_h
+    assert cache.preview_buf.len() >= pw.to_u64() * ph.to_u64() * 4u64
+    let cap_before = cache.preview_buf.len()
+    let vm2 = compute_view(cache.flat_out_w, cache.flat_out_h, 3.0f64, 15.0f64, 15.0f64)
+    let (src2, pw2, ph2) = render_cache_build_preview(mut cache, base, vm2, PreviewOverlay {})
+    assert src2 == .Preview
+    assert pw2 == vm2.crop_w && ph2 == vm2.crop_h
+    assert cache.preview_buf.len() == cap_before
+    render_cache_clear(mut cache)
+    assert !cache.flat_valid && cache.preview_buf.is_empty()
+}

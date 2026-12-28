@@ -52,138 +52,147 @@ pub fn text_bitmap(text: str, font_size: f64, rgba: u32) -> Option<TextBitmap> n
 }
 
 
+@inline(always)
 fn clamp_i(v: i64, lo: i64, hi: i64) -> i64 {
     if v < lo { lo } else if v > hi { hi } else { v }
 }
 
 
+@inline(always)
 fn min_i(a: i64, b: i64) -> i64 {
     if a < b { a } else { b }
 }
 
 
+@inline(always)
 fn max_i(a: i64, b: i64) -> i64 {
     if a > b { a } else { b }
 }
 
 
+@inline(always)
 fn clamp01(v: f64) -> f64 {
     if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
 }
 
 
+@overflow(wrap)
 fn blend_px(mut img: image.Image, x: i64, y: i64, rgba: u32, scale: f64) {
     let cw = img.w.to_i64()
     let ch = img.h.to_i64()
     if x < 0i64 || y < 0i64 || x >= cw || y >= ch {
         return
     }
-    let (r, g, b, a) = color_channels(rgba)
-    let alpha = (a.to_f64() * scale).round()
-    if alpha <= 0.0 {
-        return
-    }
-    let sa = if alpha > 255.0 { 255u32 } else { alpha.to_u32() }
+    let sa = effective_alpha(rgba, scale)
     if sa == 0u32 {
         return
     }
-    let i = (y.to_u64() * img.w.to_u64() + x.to_u64()) * 4u64
-    if sa == 255u32 {
-        img.pixels[i] = r
-        img.pixels[i + 1u64] = g
-        img.pixels[i + 2u64] = b
-        img.pixels[i + 3u64] = 255u8
-        return
-    }
-    let inv = 255u32 - sa
-    let dr = img.pixels[i].to_u32()
-    let dg = img.pixels[i + 1u64].to_u32()
-    let db = img.pixels[i + 2u64].to_u32()
-    let da = img.pixels[i + 3u64].to_u32()
-    img.pixels[i] = ((r.to_u32() * sa + dr * inv + 127u32) / 255u32).to_u8()
-    img.pixels[i + 1u64] = ((g.to_u32() * sa + dg * inv + 127u32) / 255u32).to_u8()
-    img.pixels[i + 2u64] = ((b.to_u32() * sa + db * inv + 127u32) / 255u32).to_u8()
-    img.pixels[i + 3u64] = ((255u32 * sa + da * inv + 127u32) / 255u32).to_u8()
+    let (r, g, b, _) = color_channels(rgba)
+    let off = (y.to_u64() * img.w.to_u64() + x.to_u64()) * 4u64
+    let dst: [u8] = img.pixels.view_of_mut()
+    blend_px_unchecked(mut dst, off, r.to_u32(), g.to_u32(), b.to_u32(), sa)
 }
 
 
+@overflow(wrap)
 fn blend_premul(mut img: image.Image, x: i64, y: i64, sr: u8, sg: u8, sb: u8, sa: u8) {
     let cw = img.w.to_i64()
     let ch = img.h.to_i64()
     if x < 0i64 || y < 0i64 || x >= cw || y >= ch || sa == 0u8 {
         return
     }
-    let i = (y.to_u64() * img.w.to_u64() + x.to_u64()) * 4u64
-    let inv = 255u32 - sa.to_u32()
-    let dr = img.pixels[i].to_u32()
-    let dg = img.pixels[i + 1u64].to_u32()
-    let db = img.pixels[i + 2u64].to_u32()
-    let da = img.pixels[i + 3u64].to_u32()
-    img.pixels[i] = (sr.to_u32() + (dr * inv + 127u32) / 255u32).to_u8()
-    img.pixels[i + 1u64] = (sg.to_u32() + (dg * inv + 127u32) / 255u32).to_u8()
-    img.pixels[i + 2u64] = (sb.to_u32() + (db * inv + 127u32) / 255u32).to_u8()
-    img.pixels[i + 3u64] = (sa.to_u32() + (da * inv + 127u32) / 255u32).to_u8()
+    let off = (y.to_u64() * img.w.to_u64() + x.to_u64()) * 4u64
+    let dst: [u8] = img.pixels.view_of_mut()
+    blend_premul_unchecked(mut dst, off, sr.to_u32(), sg.to_u32(), sb.to_u32(), sa.to_u32())
 }
 
 
+@overflow(wrap)
 fn fill_box(mut img: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, rgba: u32, opacity: f64) {
     if x1 <= x0 || y1 <= y0 || opacity <= 0.0 {
         return
     }
-    let ix0 = x0.round().to_i64()
-    let iy0 = y0.round().to_i64()
-    let ix1 = x1.round().to_i64()
-    let iy1 = y1.round().to_i64()
+    let sa = effective_alpha(rgba, opacity)
+    if sa == 0u32 {
+        return
+    }
     let cw = img.w.to_i64()
     let ch = img.h.to_i64()
-    let sx0 = clamp_i(ix0, 0i64, cw)
-    let sy0 = clamp_i(iy0, 0i64, ch)
-    let sx1 = clamp_i(ix1, 0i64, cw)
-    let sy1 = clamp_i(iy1, 0i64, ch)
+    let sx0 = clamp_i(x0.round().to_i64(), 0i64, cw)
+    let sy0 = clamp_i(y0.round().to_i64(), 0i64, ch)
+    let sx1 = clamp_i(x1.round().to_i64(), 0i64, cw)
+    let sy1 = clamp_i(y1.round().to_i64(), 0i64, ch)
+    if sx1 <= sx0 || sy1 <= sy0 {
+        return
+    }
+    let (r, g, b, _) = color_channels(rgba)
+    let count = (sx1 - sx0).to_u64()
+    let stride = img.w.to_u64() * 4u64
+    let x_byte = sx0.to_u64() * 4u64
+    let dst: [u8] = img.pixels.view_of_mut()
     let y = sy0
     while y < sy1 {
-        let x = sx0
-        while x < sx1 {
-            blend_px(mut img, x, y, rgba, opacity)
-            x += 1i64
-        }
+        fill_span_blend(mut dst, y.to_u64() * stride + x_byte, count, r, g, b, sa)
         y += 1i64
     }
 }
 
 
-fn inside_rounded(px: f64, py: f64, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64) -> bool {
-    if px < x0 || px >= x1 || py < y0 || py >= y1 {
-        return false
+fn rounded_row_span(py: f64, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64) -> (f64, f64) {
+    if py < y0 || py >= y1 {
+        return (1.0f64, 0.0f64)
     }
-    let r = if radius < 0.0 { 0.0 } else if radius > (x1 - x0) * 0.5f64 { (x1 - x0) * 0.5f64 } else { radius }
-    if r <= 0.0 {
-        return true
+    let half_w = (x1 - x0) * 0.5f64
+    let r = if radius < 0.0f64 { 0.0f64 } else if radius > half_w { half_w } else { radius }
+    if r <= 0.0f64 {
+        return (x0, x1)
     }
-    let cx = if px < x0 + r { x0 + r } else if px > x1 - r { x1 - r } else { px }
-    let cy = if py < y0 + r { y0 + r } else if py > y1 - r { y1 - r } else { py }
-    let dx = px - cx
-    let dy = py - cy
-    dx * dx + dy * dy <= r * r
+    let dy = if py < y0 + r {
+        (y0 + r) - py
+    } else if py > y1 - r {
+        py - (y1 - r)
+    } else {
+        return (x0, x1)
+    }
+    let rem = r * r - dy * dy
+    if rem < 0.0f64 {
+        return (1.0f64, 0.0f64)
+    }
+    let dx = rem.sqrt()
+    let lx = (x0 + r) - dx
+    let rx = (x1 - r) + dx
+    (if lx < x0 { x0 } else { lx }, if rx > x1 { x1 } else { rx })
 }
 
 
+@overflow(wrap)
 fn fill_rounded_box(mut img: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, rgba: u32, opacity: f64, radius: f64) {
     if x1 <= x0 || y1 <= y0 || opacity <= 0.0 {
         return
     }
-    let ix0 = x0.floor().to_i64()
-    let iy0 = y0.floor().to_i64()
-    let ix1 = x1.ceil().to_i64()
-    let iy1 = y1.ceil().to_i64()
+    let sa = effective_alpha(rgba, opacity)
+    if sa == 0u32 {
+        return
+    }
+    let cw = img.w.to_i64()
+    let ch = img.h.to_i64()
+    let iy0 = clamp_i(y0.floor().to_i64(), 0i64, ch)
+    let iy1 = clamp_i(y1.ceil().to_i64(), 0i64, ch)
+    if iy1 <= iy0 {
+        return
+    }
+    let (r, g, b, _) = color_channels(rgba)
+    let stride = img.w.to_u64() * 4u64
+    let dst: [u8] = img.pixels.view_of_mut()
     let py = iy0
     while py < iy1 {
-        let px = ix0
-        while px < ix1 {
-            if inside_rounded(px.to_f64() + 0.5f64, py.to_f64() + 0.5f64, x0, y0, x1, y1, radius) {
-                blend_px(mut img, px, py, rgba, opacity)
+        let (lx, rx) = rounded_row_span(py.to_f64() + 0.5f64, x0, y0, x1, y1, radius)
+        if lx < rx {
+            let sx0 = clamp_i((lx - 0.5f64).ceil().to_i64(), 0i64, cw)
+            let sx1 = clamp_i((rx - 0.5f64).floor().to_i64() + 1i64, 0i64, cw)
+            if sx1 > sx0 {
+                fill_span_blend(mut dst, py.to_u64() * stride + sx0.to_u64() * 4u64, (sx1 - sx0).to_u64(), r, g, b, sa)
             }
-            px += 1i64
         }
         py += 1i64
     }
@@ -210,68 +219,122 @@ fn draw_op(mut canvas: image.Image, op: AnnOp, base: view image.Image, assets: v
 }
 
 
-fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32) {
+@overflow(wrap)
+fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32, opaque_base: bool) {
     let c1 = parse_color(bd.color) ?? 0x111827ffu32
     let c2 = parse_color(bd.color2) ?? c1
     let (r1, g1, b1, a1) = color_channels(c1)
     let (r2, g2, b2, a2) = color_channels(c2)
     let h = out.h.to_u64()
     let w = out.w.to_u64()
+    if w == 0u64 || h == 0u64 {
+        return
+    }
+    let m = margin.to_u64()
+    let r = bd.radius.to_u64()
+    let skip_y0 = m + r + 1u64
+    let skip_y1 = if h > m + r + 1u64 { h - m - r - 1u64 } else { 0u64 }
+    let can_skip = opaque_base && m > 0u64 && w > m * 2u64 && skip_y1 > skip_y0
+    let right_x = w - m
     let gradient = bd.mode is .Gradient
-    let y: u64 = 0u64
+    let aa = if gradient { a2 } else { a1 }
+    let dst: [u8] = out.pixels.view_of_mut()
+    let stride = w * 4u64
+    if !gradient || (r1 == r2 && g1 == g2 && b1 == b2) {
+        let packed = pack_rgba_le(r1, g1, b1, aa)
+        if !can_skip {
+            fill_span_opaque(mut dst, 0u64, w * h, packed)
+            return
+        }
+        fill_span_opaque(mut dst, 0u64, w * skip_y0, packed)
+        let y = skip_y0
+        while y < skip_y1 {
+            let row = y * stride
+            fill_span_opaque(mut dst, row, m, packed)
+            fill_span_opaque(mut dst, row + right_x * 4u64, m, packed)
+            y += 1u64
+        }
+        fill_span_opaque(mut dst, skip_y1 * stride, w * (h - skip_y1), packed)
+        return
+    }
+    let denom = if h > 1u64 { (h - 1u64).to_f64() } else { 1.0f64 }
+    let dr = r2.to_f64() - r1.to_f64()
+    let dg = g2.to_f64() - g1.to_f64()
+    let db = b2.to_f64() - b1.to_f64()
+    let r1f = r1.to_f64()
+    let g1f = g1.to_f64()
+    let b1f = b1.to_f64()
+    let y = 0u64
     while y < h {
-        let t = if h > 1u64 { y.to_f64() / (h - 1u64).to_f64() } else { 0.0f64 }
-        let rr = (r1.to_f64() + (r2.to_f64() - r1.to_f64()) * t).round().to_u8()
-        let gg = (g1.to_f64() + (g2.to_f64() - g1.to_f64()) * t).round().to_u8()
-        let bb = (b1.to_f64() + (b2.to_f64() - b1.to_f64()) * t).round().to_u8()
-        let aa = if gradient { a2 } else { a1 }
-        let x: u64 = 0u64
-        while x < w {
-            let i = (y * w + x) * 4u64
-            out.pixels[i] = rr
-            out.pixels[i + 1u64] = gg
-            out.pixels[i + 2u64] = bb
-            out.pixels[i + 3u64] = aa
-            x += 1u64
+        let t = if h > 1u64 { y.to_f64() / denom } else { 0.0f64 }
+        let rr = (r1f + dr * t).round().to_u8()
+        let gg = (g1f + dg * t).round().to_u8()
+        let bb = (b1f + db * t).round().to_u8()
+        let packed = pack_rgba_le(rr, gg, bb, aa)
+        let row = y * stride
+        if can_skip && y >= skip_y0 && y < skip_y1 {
+            fill_span_opaque(mut dst, row, m, packed)
+            fill_span_opaque(mut dst, row + right_x * 4u64, m, packed)
+        } else {
+            fill_span_opaque(mut dst, row, w, packed)
         }
         y += 1u64
     }
 }
 
 
+@overflow(wrap)
 fn shadow_rect(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64, alpha: f64, ex0: f64, ey0: f64, ex1: f64, ey1: f64, ex_radius: f64) {
-    let ix0 = (x0 - 1.0f64).floor().to_i64()
-    let iy0 = (y0 - 1.0f64).floor().to_i64()
-    let ix1 = (x1 + 1.0f64).ceil().to_i64()
-    let iy1 = (y1 + 1.0f64).ceil().to_i64()
+    let sa = effective_alpha(0x000000ffu32, alpha)
+    if sa == 0u32 {
+        return
+    }
+    let cw = out.w.to_i64()
+    let ch = out.h.to_i64()
+    let iy0 = clamp_i((y0 - 1.0f64).floor().to_i64(), 0i64, ch)
+    let iy1 = clamp_i((y1 + 1.0f64).ceil().to_i64(), 0i64, ch)
+    if iy1 <= iy0 {
+        return
+    }
+    let stride = out.w.to_u64() * 4u64
+    let dst: [u8] = out.pixels.view_of_mut()
     let y = iy0
     while y < iy1 {
-        let x = ix0
-        while x < ix1 {
-            let cx = x.to_f64() + 0.5f64
-            let cy = y.to_f64() + 0.5f64
-            if inside_rounded(cx, cy, x0, y0, x1, y1, radius) && !inside_rounded(cx, cy, ex0, ey0, ex1, ey1, ex_radius) {
-                blend_px(mut out, x, y, 0x000000ffu32, alpha)
+        let cy = y.to_f64() + 0.5f64
+        let (sl, sr) = rounded_row_span(cy, x0, y0, x1, y1, radius)
+        if sl < sr {
+            let sx0 = clamp_i((sl - 0.5f64).ceil().to_i64(), 0i64, cw)
+            let sx1 = clamp_i((sr - 0.5f64).floor().to_i64() + 1i64, 0i64, cw)
+            if sx1 > sx0 {
+                let (el, er) = rounded_row_span(cy, ex0, ey0, ex1, ey1, ex_radius)
+                if el >= er {
+                    fill_span_blend(mut dst, y.to_u64() * stride + sx0.to_u64() * 4u64, (sx1 - sx0).to_u64(), 0u8, 0u8, 0u8, sa)
+                } else {
+                    let ex_s0 = clamp_i((el - 0.5f64).ceil().to_i64(), sx0, sx1)
+                    let ex_s1 = clamp_i((er - 0.5f64).floor().to_i64() + 1i64, sx0, sx1)
+                    if ex_s0 > sx0 {
+                        fill_span_blend(mut dst, y.to_u64() * stride + sx0.to_u64() * 4u64, (ex_s0 - sx0).to_u64(), 0u8, 0u8, 0u8, sa)
+                    }
+                    if sx1 > ex_s1 {
+                        fill_span_blend(mut dst, y.to_u64() * stride + ex_s1.to_u64() * 4u64, (sx1 - ex_s1).to_u64(), 0u8, 0u8, 0u8, sa)
+                    }
+                }
             }
-            x += 1i64
         }
         y += 1i64
     }
 }
 
 
-fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, margin: u32) {
+@overflow(wrap)
+fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, margin: u32, opaque_base: bool) {
     let bw = base.w.to_i64()
     let bh = base.h.to_i64()
     let ox = margin.to_i64()
     let oy = margin.to_i64()
     if !bd.enabled {
-        let i: u64 = 0u64
-        let n = base.pixels.len()
-        while i < n {
-            out.pixels[i] = base.pixels[i]
-            i += 1u64
-        }
+        let src: [u8] = base.pixels.view_of()
+        std.Vec.copy_from_slice(mut out.pixels, 0u64, src, 0u64, src.len())
         return
     }
     let radius = bd.radius.to_i64().to_f64()
@@ -284,24 +347,87 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
         shadow_rect(mut out, ex0 - sh * 0.25f64, ey0 + sh, ex1 + sh * 0.25f64, ey1 + sh, radius + sh, 0.12f64, ex0, ey0, ex1, ey1, radius)
         shadow_rect(mut out, ex0, ey0 + sh * 0.5f64, ex1, ey1 + sh * 0.5f64, radius + sh * 0.3f64, 0.18f64, ex0, ey0, ex1, ey1, radius)
     }
-    let y: i64 = 0i64
+    let src: [u8] = base.pixels.view_of()
+    let b_stride = base.w.to_u64() * 4u64
+    let o_stride = out.w.to_u64() * 4u64
+    let oxu = ox.to_u64()
+    let oyu = oy.to_u64()
+    let y = 0i64
     while y < bh {
-        let x: i64 = 0i64
-        while x < bw {
-            let px = ox + x
-            let py = oy + y
-            if inside_rounded(px.to_f64() + 0.5f64, py.to_f64() + 0.5f64, ex0, ey0, ex1, ey1, radius) {
-                let si = (y.to_u64() * base.w.to_u64() + x.to_u64()) * 4u64
-                let sa = base.pixels[si + 3u64].to_u32()
-                if sa > 0u32 {
-                    let packed = (base.pixels[si].to_u32() << 24u32) | (base.pixels[si + 1u64].to_u32() << 16u32) | (base.pixels[si + 2u64].to_u32() << 8u32) | sa
-                    blend_px(mut out, px, py, packed, 1.0f64)
+        let py = oy + y
+        let (lx, rx) = rounded_row_span(py.to_f64() + 0.5f64, ex0, ey0, ex1, ey1, radius)
+        if lx < rx {
+            let sx0 = clamp_i((lx - 0.5f64).ceil().to_i64() - ox, 0i64, bw)
+            let sx1 = clamp_i((rx - 0.5f64).floor().to_i64() + 1i64 - ox, 0i64, bw)
+            if sx1 > sx0 {
+                let s_off = y.to_u64() * b_stride + sx0.to_u64() * 4u64
+                let d_off = (oyu + y.to_u64()) * o_stride + (oxu + sx0.to_u64()) * 4u64
+                let n_px = (sx1 - sx0).to_u64()
+                if opaque_base {
+                    std.Vec.copy_from_slice(mut out.pixels, d_off, src, s_off, n_px * 4u64)
+                } else {
+                    let dst: [u8] = out.pixels.view_of_mut()
+                    let k = 0u64
+                    while k < n_px {
+                        let si = s_off + k * 4u64
+                        let sa = src[si + 3u64].to_u32()
+                        if sa == 255u32 {
+                            let di = d_off + k * 4u64
+                            dst[di] = src[si]
+                            dst[di + 1u64] = src[si + 1u64]
+                            dst[di + 2u64] = src[si + 2u64]
+                            dst[di + 3u64] = 255u8
+                        } else if sa > 0u32 {
+                            blend_px_unchecked(mut dst, d_off + k * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa)
+                        }
+                        k += 1u64
+                    }
                 }
             }
-            x += 1i64
         }
         y += 1i64
     }
+}
+
+
+/// Renders only the base image and optional backdrop into a reusable buffer (Stage 1 cache).
+pub fn render_stage_base_into(base: view image.Image, bd: Backdrop, mut out_pixels: Vec<u8>) -> (u32, u32) {
+    let margin: u32 = if bd.enabled { bd.margin } else { 0u32 }
+    let out_w = base.w + margin * 2u32
+    let out_h = base.h + margin * 2u32
+    let need = out_w.to_u64() * out_h.to_u64() * 4u64
+    if out_pixels.len() != need {
+        out_pixels = Vec.zeroed_u8(need)
+    }
+    if !bd.enabled {
+        let src: [u8] = base.pixels.view_of()
+        std.Vec.copy_from_slice(mut out_pixels, 0u64, src, 0u64, need)
+        return (out_w, out_h)
+    }
+    let opaque_base = !has_transparency(base)
+    let tmp = image.Image { w: out_w, h: out_h, pixels: move out_pixels }
+    fill_background(mut tmp, bd, margin, opaque_base)
+    composite_base(mut tmp, base, bd, margin, opaque_base)
+    out_pixels = move tmp.pixels
+    (out_w, out_h)
+}
+
+
+/// Renders all annotation ops onto an already-prepared canvas image (with backdrop applied).
+pub fn render_ops_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view image.Image, assets: view Assets, margin: f64) needs { SanguineOs } {
+    for op in ops {
+        draw_op(mut canvas, op, base, assets, margin)
+    }
+    draw_spotlights_union(mut canvas, ops, margin)
+}
+
+
+/// Service-free rendering of non-text ops onto an already-prepared canvas image.
+pub fn render_ops_shapes_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view image.Image, assets: view Assets, margin: f64) {
+    for op in ops {
+        draw_op_shapes(mut canvas, op, base, assets, margin)
+    }
+    draw_spotlights_union(mut canvas, ops, margin)
 }
 
 
@@ -314,19 +440,15 @@ pub fn render_doc(doc: view Doc, base: view image.Image, assets: view Assets) ->
     let out_h = base.h + margin * 2u32
     if !bd.enabled {
         let out = image.Image { w: base.w, h: base.h, pixels: base.pixels.clone() }
-        for op in doc.ops {
-            draw_op(mut out, op, base, assets, 0.0f64)
-        }
-        draw_spotlights_union(mut out, doc.ops, 0.0f64)
+        render_ops_onto(mut out, doc.ops, base, assets, 0.0f64)
         return out
     }
-    let out = image.Image { w: out_w, h: out_h, pixels: Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64) }
-    fill_background(mut out, bd, margin)
-    composite_base(mut out, base, bd, margin)
-    for op in doc.ops {
-        draw_op(mut out, op, base, assets, margin.to_f64())
-    }
-    draw_spotlights_union(mut out, doc.ops, margin.to_f64())
+    let opaque_base = !has_transparency(base)
+    let buf = Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64)
+    let out = image.Image { w: out_w, h: out_h, pixels: move buf }
+    fill_background(mut out, bd, margin, opaque_base)
+    composite_base(mut out, base, bd, margin, opaque_base)
+    render_ops_onto(mut out, doc.ops, base, assets, margin.to_f64())
     out
 }
 
@@ -360,69 +482,92 @@ pub fn render_doc_shapes(doc: view Doc, base: view image.Image, assets: view Ass
     let out_h = base.h + margin * 2u32
     if !bd.enabled {
         let out = image.Image { w: base.w, h: base.h, pixels: base.pixels.clone() }
-        for op in doc.ops {
-            draw_op_shapes(mut out, op, base, assets, 0.0f64)
-        }
-        draw_spotlights_union(mut out, doc.ops, 0.0f64)
+        render_ops_shapes_onto(mut out, doc.ops, base, assets, 0.0f64)
         return out
     }
-    let out = image.Image { w: out_w, h: out_h, pixels: Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64) }
-    fill_background(mut out, bd, margin)
-    composite_base(mut out, base, bd, margin)
-    for op in doc.ops {
-        draw_op_shapes(mut out, op, base, assets, margin.to_f64())
-    }
-    draw_spotlights_union(mut out, doc.ops, margin.to_f64())
+    let opaque_base = !has_transparency(base)
+    let buf = Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64)
+    let out = image.Image { w: out_w, h: out_h, pixels: move buf }
+    fill_background(mut out, bd, margin, opaque_base)
+    composite_base(mut out, base, bd, margin, opaque_base)
+    render_ops_shapes_onto(mut out, doc.ops, base, assets, margin.to_f64())
     out
 }
 
 
-
+@overflow(wrap)
 pub fn rotate_image_cw(base: view image.Image) -> image.Image {
+    let bw = base.w.to_u64()
+    let bh = base.h.to_u64()
     let nw = base.h
     let nh = base.w
-    let out = image.Image { w: nw, h: nh, pixels: Vec.zeroed_u8(nw.to_u64() * nh.to_u64() * 4u64) }
-    let y: u64 = 0u64
-    while y < base.h.to_u64() {
-        let x: u64 = 0u64
-        while x < base.w.to_u64() {
-            let si = (y * base.w.to_u64() + x) * 4u64
-            let dx = base.h.to_u64() - 1u64 - y
-            let dy = x
-            let di = (dy * nw.to_u64() + dx) * 4u64
-            out.pixels[di] = base.pixels[si]
-            out.pixels[di + 1u64] = base.pixels[si + 1u64]
-            out.pixels[di + 2u64] = base.pixels[si + 2u64]
-            out.pixels[di + 3u64] = base.pixels[si + 3u64]
-            x += 1u64
+    let nwu = nw.to_u64()
+    let pixels = Vec.zeroed_u8(nwu * nh.to_u64() * 4u64)
+    let src: [u8] = base.pixels.view_of()
+    let dst: [u8] = pixels.view_of_mut()
+    let tile = 32u64
+    let ty = 0u64
+    while ty < bh {
+        let y_end = if ty + tile < bh { ty + tile } else { bh }
+        let tx = 0u64
+        while tx < bw {
+            let x_end = if tx + tile < bw { tx + tile } else { bw }
+            let y = ty
+            while y < y_end {
+                let s_row = y * bw * 4u64
+                let dx = bh - 1u64 - y
+                let d_col = dx * 4u64
+                let x = tx
+                while x < x_end {
+                    let px = std.bytes.load_u32_le(src, s_row + x * 4u64)
+                    std.bytes.store_u32_le_slice(mut dst, x * nwu * 4u64 + d_col, px)
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            tx += tile
         }
-        y += 1u64
+        ty += tile
     }
-    out
+    image.Image { w: nw, h: nh, pixels: move pixels }
 }
 
 
+@overflow(wrap)
 pub fn rotate_image_ccw(base: view image.Image) -> image.Image {
+    let bw = base.w.to_u64()
+    let bh = base.h.to_u64()
     let nw = base.h
     let nh = base.w
-    let out = image.Image { w: nw, h: nh, pixels: Vec.zeroed_u8(nw.to_u64() * nh.to_u64() * 4u64) }
-    let y: u64 = 0u64
-    while y < base.h.to_u64() {
-        let x: u64 = 0u64
-        while x < base.w.to_u64() {
-            let si = (y * base.w.to_u64() + x) * 4u64
-            let dx = y
-            let dy = base.w.to_u64() - 1u64 - x
-            let di = (dy * nw.to_u64() + dx) * 4u64
-            out.pixels[di] = base.pixels[si]
-            out.pixels[di + 1u64] = base.pixels[si + 1u64]
-            out.pixels[di + 2u64] = base.pixels[si + 2u64]
-            out.pixels[di + 3u64] = base.pixels[si + 3u64]
-            x += 1u64
+    let nwu = nw.to_u64()
+    let pixels = Vec.zeroed_u8(nwu * nh.to_u64() * 4u64)
+    let src: [u8] = base.pixels.view_of()
+    let dst: [u8] = pixels.view_of_mut()
+    let tile = 32u64
+    let ty = 0u64
+    while ty < bh {
+        let y_end = if ty + tile < bh { ty + tile } else { bh }
+        let tx = 0u64
+        while tx < bw {
+            let x_end = if tx + tile < bw { tx + tile } else { bw }
+            let y = ty
+            while y < y_end {
+                let s_row = y * bw * 4u64
+                let d_col = y * 4u64
+                let x = tx
+                while x < x_end {
+                    let px = std.bytes.load_u32_le(src, s_row + x * 4u64)
+                    let dy = bw - 1u64 - x
+                    std.bytes.store_u32_le_slice(mut dst, dy * nwu * 4u64 + d_col, px)
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            tx += tile
         }
-        y += 1u64
+        ty += tile
     }
-    out
+    image.Image { w: nw, h: nh, pixels: move pixels }
 }
 
 
@@ -500,20 +645,25 @@ pub fn load_assets(doc: view Doc) -> Result<Assets, OpsError> needs { std.sys.Fs
 }
 
 
-/// Measures the rendered text box (widest line, total line height) in source pixels.
+/// Measures the rendered text box (widest line, total line height) in source pixels
+/// without allocating or rasterizing glyph bitmaps.
 pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { SanguineOs } {
     if text.len() == 0u64 || font_size <= 0.0f64 {
         return (0.0f64, 0.0f64)
     }
     let lines = text.split("\n")
     let max_w: f64 = 0.0f64
+    let empty: [u8; 0] = []
     let i: u64 = 0u64
     for line in lines {
         if line.len() > 0u64 {
-            let white = 0xffffffffu32
-            if text_bitmap(line, font_size, white) is .Some(tb) {
-                if tb.w.to_f64() > max_w {
-                    max_w = tb.w.to_f64()
+            let bytes = std.bytes.of_str(line)
+            let meta: [u8; 8] = [0u8; 8]
+            let need = SanguineOs.text_render(bytes, font_size, 0xffffffffu32, mut empty, mut meta)
+            if need > 0i64 {
+                let w = std.bytes.load_u32_le(meta, 0).to_f64()
+                if w > max_w {
+                    max_w = w
                 }
             }
         }
@@ -527,12 +677,18 @@ pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { SanguineOs 
 /// Dims everything outside a pending crop rectangle (base pixels + backdrop margin) and
 /// outlines the region with the same cyan/white handle language as selection. Preview-only.
 pub fn draw_crop_overlay(mut img: image.Image, margin: u32, x: f64, y: f64, w: f64, h: f64) {
+    draw_crop_overlay_offset(mut img, margin.to_f64(), 0.0f64, 0.0f64, x, y, w, h)
+}
+
+
+/// Draws the pending crop overlay onto a viewport-cropped buffer at `(ox, oy)` output offset.
+pub fn draw_crop_overlay_offset(mut img: image.Image, margin: f64, ox: f64, oy: f64, x: f64, y: f64, w: f64, h: f64) {
     let iw = img.w.to_f64()
     let ih = img.h.to_f64()
-    let x0 = (margin.to_f64() + x).min(iw).max(0.0f64)
-    let y0 = (margin.to_f64() + y).min(ih).max(0.0f64)
-    let x1 = (margin.to_f64() + x + w).min(iw).max(0.0f64)
-    let y1 = (margin.to_f64() + y + h).min(ih).max(0.0f64)
+    let x0 = (margin + x - ox).min(iw).max(0.0f64)
+    let y0 = (margin + y - oy).min(ih).max(0.0f64)
+    let x1 = (margin + x + w - ox).min(iw).max(0.0f64)
+    let y1 = (margin + y + h - oy).min(ih).max(0.0f64)
     if x1 - x0 < 2.0f64 || y1 - y0 < 2.0f64 {
         return
     }
@@ -557,9 +713,15 @@ pub fn draw_crop_overlay(mut img: image.Image, margin: u32, x: f64, y: f64, w: f
 
 
 pub fn draw_selection_overlay(mut img: image.Image, margin: u32, op: AnnOp) {
+    draw_selection_overlay_offset(mut img, margin.to_f64(), 0.0f64, 0.0f64, op)
+}
+
+
+/// Draws the selection overlay onto a viewport-cropped buffer at `(ox, oy)` output offset.
+pub fn draw_selection_overlay_offset(mut img: image.Image, margin: f64, ox: f64, oy: f64, op: AnnOp) {
     let b = bounds(op)
-    let x = margin.to_f64() + b.0
-    let y = margin.to_f64() + b.1
+    let x = margin + b.0 - ox
+    let y = margin + b.1 - oy
     let w = b.2
     let h = b.3
     if op.kind is .Text && op.text.len() == 0u64 && op.fill.len() > 0u64 {

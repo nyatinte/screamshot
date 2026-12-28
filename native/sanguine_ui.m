@@ -508,39 +508,72 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
+static int64_t sg_pin_nsimage(NSImage *img) {
+    if (img == nil || img.size.width <= 0.0 || img.size.height <= 0.0) return -1;
+    if (g_pins == nil) g_pins = [[NSMutableArray alloc] init];
+    CGFloat iw = img.size.width, ih = img.size.height;
+    CGFloat maxSide = 520.0;
+    CGFloat scale = 1.0;
+    if (iw > maxSide || ih > maxSide) scale = maxSide / (iw > ih ? iw : ih);
+    CGFloat w = iw * scale, h = ih * scale;
+    NSScreen *screen = [NSScreen mainScreen];
+    NSRect vf = screen != nil ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+    NSUInteger n = g_pins.count;
+    CGFloat ox = vf.origin.x + 80.0 + 26.0 * (CGFloat)n;
+    CGFloat oy = vf.origin.y + vf.size.height - h - 80.0 - 26.0 * (CGFloat)n;
+    SgPinWindow *win = [[SgPinWindow alloc] initWithContentRect:NSMakeRect(ox, oy, w, h)
+                                                      styleMask:NSWindowStyleMaskBorderless
+                                                        backing:NSBackingStoreBuffered
+                                                          defer:NO];
+    win.opaque = NO;
+    win.backgroundColor = [NSColor clearColor];
+    win.hasShadow = YES;
+    win.level = NSStatusWindowLevel;
+    win.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+    win.releasedWhenClosed = NO;
+    SgPinView *view = [[SgPinView alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
+    view.pinImage = img;
+    win.contentView = view;
+    [win makeKeyAndOrderFront:nil];
+    [g_pins addObject:win];
+    return (int64_t)g_pins.count;
+}
+
 int64_t sg_pin_png(const uint8_t *png, size_t png_len) {
     @autoreleasepool {
         if (png == NULL || png_len == 0u) return -1;
         NSData *data = [NSData dataWithBytes:png length:png_len];
         NSImage *img = [[NSImage alloc] initWithData:data];
-        if (img == nil || img.size.width <= 0.0 || img.size.height <= 0.0) return -1;
-        if (g_pins == nil) g_pins = [[NSMutableArray alloc] init];
-        CGFloat iw = img.size.width, ih = img.size.height;
-        CGFloat maxSide = 520.0;
-        CGFloat scale = 1.0;
-        if (iw > maxSide || ih > maxSide) scale = maxSide / (iw > ih ? iw : ih);
-        CGFloat w = iw * scale, h = ih * scale;
-        NSScreen *screen = [NSScreen mainScreen];
-        NSRect vf = screen != nil ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
-        NSUInteger n = g_pins.count;
-        CGFloat ox = vf.origin.x + 80.0 + 26.0 * (CGFloat)n;
-        CGFloat oy = vf.origin.y + vf.size.height - h - 80.0 - 26.0 * (CGFloat)n;
-        SgPinWindow *win = [[SgPinWindow alloc] initWithContentRect:NSMakeRect(ox, oy, w, h)
-                                                          styleMask:NSWindowStyleMaskBorderless
-                                                            backing:NSBackingStoreBuffered
-                                                              defer:NO];
-        win.opaque = NO;
-        win.backgroundColor = [NSColor clearColor];
-        win.hasShadow = YES;
-        win.level = NSStatusWindowLevel;
-        win.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
-        win.releasedWhenClosed = NO;
-        SgPinView *view = [[SgPinView alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
-        view.pinImage = img;
-        win.contentView = view;
-        [win makeKeyAndOrderFront:nil];
-        [g_pins addObject:win];
-        return (int64_t)g_pins.count;
+        return sg_pin_nsimage(img);
+    }
+}
+
+/// Pins straight RGBA8 pixels directly in a floating window without PNG encode/decode.
+int64_t sg_pin_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h) {
+    @autoreleasepool {
+        if (pixels == NULL || w == 0u || h == 0u || w > 16384u || h > 16384u) return -1;
+        size_t sw = (size_t)w;
+        size_t sh = (size_t)h;
+        if (sh > SIZE_MAX / 4u / sw) return -1;
+        size_t need = sw * sh * 4u;
+        if (pixels_len < need) return -1;
+        NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
+            initWithBitmapDataPlanes:NULL
+                          pixelsWide:(NSInteger)sw
+                          pixelsHigh:(NSInteger)sh
+                       bitsPerSample:8
+                     samplesPerPixel:4
+                            hasAlpha:YES
+                            isPlanar:NO
+                      colorSpaceName:NSCalibratedRGBColorSpace
+                        bitmapFormat:NSBitmapFormatAlphaNonpremultiplied
+                         bytesPerRow:(NSInteger)(sw * 4u)
+                        bitsPerPixel:32];
+        if (rep == nil || rep.bitmapData == NULL) return -1;
+        memcpy(rep.bitmapData, pixels, need);
+        NSImage *img = [[NSImage alloc] initWithSize:NSMakeSize((CGFloat)sw, (CGFloat)sh)];
+        [img addRepresentation:rep];
+        return sg_pin_nsimage(img);
     }
 }
 

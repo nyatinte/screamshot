@@ -4,7 +4,8 @@ pub struct HistEntry {
     pub name: str
     pub w: u32
     pub h: u32
-    pub base: Vec<u8>
+    pub base_gen: u64
+    pub snap: sanguine.ImageSnapshot
     pub ops: Vec<sanguine.AnnOp>
     pub backdrop: sanguine.Backdrop
 }
@@ -13,7 +14,7 @@ pub struct HistEntry {
 pub enum UndoEntry {
     Ops { ops: Vec<sanguine.AnnOp> }
     Sticker { active: bool, color: str, width: u32, shadow: bool }
-    Image { w: u32, h: u32, pixels: Vec<u8>, ops: Vec<sanguine.AnnOp>, backdrop: sanguine.Backdrop, bar: bool }
+    Image { snap: sanguine.ImageSnapshot, ops: Vec<sanguine.AnnOp>, backdrop: sanguine.Backdrop, bar: bool }
 }
 
 pub struct GuiState {
@@ -25,7 +26,9 @@ pub struct GuiState {
     pub cfg_path: str = ""
     pub cfg_dirty: bool = false
     pub has_base: bool = false
+    pub base_gen: u64 = 0u64
     pub base: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    pub render_cache: sanguine.RenderCache = sanguine.RenderCache {}
     pub ops: Vec<sanguine.AnnOp> = []
     pub backdrop: sanguine.Backdrop = sanguine.Backdrop {}
     pub selected: i64 = -1i64
@@ -226,20 +229,26 @@ fn selected_index(s: GuiState) -> Option<u64> {
 }
 
 
-fn trim_image_undos(mut s: GuiState) {
+fn set_base_image(mut s: GuiState, move img: image.Image) {
+    s.base = img
+    s.has_base = true
+    s.base_gen += 1u64
+}
+
+fn trim_image_stack(mut stack: Vec<UndoEntry>) {
     let count = 0u64
     let i = 0u64
-    while i < s.undo_stack.len() {
-        if s.undo_stack[i] is .Image {
+    while i < stack.len() {
+        if stack[i] is .Image {
             count += 1u64
         }
         i += 1u64
     }
     if count > 8u64 {
         let j = 0u64
-        while j < s.undo_stack.len() {
-            if s.undo_stack[j] is .Image {
-                s.undo_stack.remove(j) catch { NotFound => return }
+        while j < stack.len() {
+            if stack[j] is .Image {
+                stack.remove(j) catch { NotFound => return }
                 return
             }
             j += 1u64
@@ -252,7 +261,15 @@ fn push_undo_capped(mut s: GuiState, move entry: UndoEntry) {
     if s.undo_stack.len() > 64u64 {
         s.undo_stack = s.undo_stack.slice(1u64, s.undo_stack.len())
     }
-    trim_image_undos(mut s)
+    trim_image_stack(mut s.undo_stack)
+}
+
+fn push_redo_capped(mut s: GuiState, move entry: UndoEntry) {
+    s.redo_stack.push(entry)
+    if s.redo_stack.len() > 64u64 {
+        s.redo_stack = s.redo_stack.slice(1u64, s.redo_stack.len())
+    }
+    trim_image_stack(mut s.redo_stack)
 }
 
 fn push_undo_entry(mut s: GuiState, move entry: UndoEntry) {

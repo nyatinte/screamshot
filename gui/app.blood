@@ -24,12 +24,17 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
 
 
 fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs } {
-    let buf = Vec.zeroed_u8(4u64 * 1024u64 * 1024u64)
+    let empty: [u8; 0] = []
+    let need = sanguine.SanguineOs.app_icon_png(mut empty)
+    if need <= 0i64 || need > 16i64 * 1024i64 * 1024i64 {
+        return false
+    }
+    let buf = Vec.zeroed_u8(need.to_u64())
     let n = sanguine.SanguineOs.app_icon_png(mut buf)
     if n <= 0i64 || n.to_u64() > buf.len() {
         return false
     }
-    let img = match sanguine.decode_image(buf.slice(0u64, n.to_u64())) {
+    let img = match sanguine.decode_image(buf[0u64..n.to_u64()]) {
         .Ok(v) => v,
         .Err(_) => return false,
     }

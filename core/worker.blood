@@ -24,8 +24,7 @@ pub fn worker_executable() -> Option<str> needs { SanguineOs } {
     .Some(s2)
 }
 
-/// Captures via `<worker> __capture-worker <mode> <raw-path> <x> <y> <w> <h>`.
-pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs, std.sys.Fs } {
+priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs, std.sys.Fs } {
     let stamp = std.perf.now_ns()
     let out_path = "/tmp/screamshot-capture-${stamp}.raw"
     let worker_b = std.bytes.of_str(worker)
@@ -38,7 +37,7 @@ pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) ->
     if rc != 0i32 {
         return .Err(.Failed)
     }
-    let bytes = std.sys.Fs.read(out_path) catch { _ => return .Err(.Failed) }
+    let bytes = std.sys.Fs.read(out_path) catch { std.sys.IoError => return .Err(.Failed) }
     let _ = SanguineOs.remove_file(out_b)
     if bytes.len() < 16u64 {
         return .Err(.Failed)
@@ -56,6 +55,36 @@ pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) ->
     .Ok(Shot { rgba: move pixels, width: ww, height: hh })
 }
 
+/// Captures via the persistent warm capture daemon over POSIX shared memory (eliminating
+/// per-capture process spawn, dyld startup, and 30 MB /tmp disk I/O), falling back to the
+/// one-shot worker only if shared-memory IPC cannot initialize.
+pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs, std.sys.Fs } {
+    let worker_b = std.bytes.of_str(worker)
+    let mode_b = std.bytes.of_str(mode)
+    let meta: [u8; 16] = [0u8; 16]
+    let rc = SanguineOs.worker_shm_exec(worker_b, mode_b, x, y, w, h, mut meta)
+    if rc == 0i32 {
+        let ww = std.bytes.load_u32_le(meta, 0)
+        let hh = std.bytes.load_u32_le(meta, 4)
+        if ww == 0u32 || hh == 0u32 {
+            return .Err(.Failed)
+        }
+        let need = ww.to_u64() * hh.to_u64() * 4u64
+        let pixels = Vec.zeroed_u8(need)
+        if SanguineOs.worker_shm_read(mut pixels) == 0i32 {
+            return .Ok(Shot { rgba: move pixels, width: ww, height: hh })
+        }
+        return .Err(.Failed)
+    }
+    if rc == 3i32 {
+        return .Err(.PermissionDenied)
+    }
+    if rc == 4i32 {
+        return .Err(.NoLastArea)
+    }
+    worker_capture_file_fallback(worker, mode, x, y, w, h)
+}
+
 fn worker_arg_f(args: [str], i: u64) -> f64 {
     if i >= args.len() {
         return 0.0f64
@@ -66,6 +95,40 @@ fn worker_arg_f(args: [str], i: u64) -> f64 {
 fn worker_fail(code: u8, msg: str) -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("screamshot[worker]: ${msg}")
     code
+}
+
+/// Hidden `__capture-worker-daemon` persistent capture loop. args: req_fd rep_fd shm_name.
+pub fn run_worker_daemon(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, SanguineOs } {
+    if args.len() < 3u64 {
+        return worker_fail(1u8, "usage: __capture-worker-daemon <req_fd> <rep_fd> <shm_name>")
+    }
+    let req_fd = std.num.parse_i64(args[0u64].trim()) catch { std.Malformed => return 1u8, std.Overflow => return 1u8 }
+    let rep_fd = std.num.parse_i64(args[1u64].trim()) catch { std.Malformed => return 1u8, std.Overflow => return 1u8 }
+    let shm_b = std.bytes.of_str(args[2u64])
+    if SanguineOs.daemon_open(req_fd.to_i32(), rep_fd.to_i32(), shm_b) != 0i32 {
+        return worker_fail(1u8, "daemon shm open failed")
+    }
+    let req_buf: [u8; 40] = [0u8; 40]
+    while SanguineOs.daemon_recv(mut req_buf) == 1i32 {
+        let mode_id = std.bytes.load_u32_le(req_buf, 0)
+        let x = std.f64.from_bits(std.bytes.load_u64_le(req_buf, 8))
+        let y = std.f64.from_bits(std.bytes.load_u64_le(req_buf, 16))
+        let w = std.f64.from_bits(std.bytes.load_u64_le(req_buf, 24))
+        let h = std.f64.from_bits(std.bytes.load_u64_le(req_buf, 32))
+        if mode_id == 4u32 {
+            match load_last_area() {
+                .Some(r) => {
+                    let _ = SanguineOs.daemon_capture_reply(mode_id, 0.0, 0.0, 0.0, 0.0, r.0, r.1, r.2, r.3)
+                },
+                .None => {
+                    let _ = SanguineOs.daemon_reply_err(4i32)
+                },
+            }
+        } else {
+            let _ = SanguineOs.daemon_capture_reply(mode_id, x, y, w, h, 0u32, 0u32, 0u32, 0u32)
+        }
+    }
+    0u8
 }
 
 /// Hidden `__capture-worker` entry point. args: mode out_path [x y w h].

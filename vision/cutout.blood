@@ -18,6 +18,43 @@ pub struct SubjectCutout {
 }
 
 
+@overflow(wrap)
+@inline(always)
+fn bit_is_set(bits: [u8], idx: u64) -> bool {
+    (bits[idx >> 3u64] & (1u8 << (idx & 7u64).to_u8())) != 0u8
+}
+
+
+@overflow(wrap)
+@inline(always)
+fn bit_set(mut bits: [u8], idx: u64) {
+    let b = idx >> 3u64
+    bits[b] = bits[b] | (1u8 << (idx & 7u64).to_u8())
+}
+
+
+@overflow(wrap)
+fn scanline_push_neighbors(px: [u8], mut bits: [u8], w: u64, ny: u64, x_start: u64, x_end: u64, mut stack_x: Vec<u32>, mut stack_y: Vec<u32>) {
+    let row_px = ny * w * 4u64
+    let row_id = ny * w
+    let in_span = false
+    let x = x_start
+    while x < x_end {
+        let id = row_id + x
+        let open = px[row_px + x * 4u64 + 3u64] < 128u8 && !bit_is_set(bits, id)
+        if open && !in_span {
+            stack_x.push(x.to_u32())
+            stack_y.push(ny.to_u32())
+            in_span = true
+        } else if !open {
+            in_span = false
+        }
+        x += 1u64
+    }
+}
+
+
+@overflow(wrap)
 fn fill_enclosed_holes(mut img: image.Image) -> u32 {
     let w = img.w.to_u64()
     let h = img.h.to_u64()
@@ -25,83 +62,77 @@ fn fill_enclosed_holes(mut img: image.Image) -> u32 {
         return 0u32
     }
     let n = w * h
-    let visited = Vec.zeroed_u8(n)
-    let queue: Vec<u32> = []
-    let x = 0u64
-    while x < w {
-        let top = x
-        if img.pixels[top * 4u64 + 3u64] < 128u8 && visited[top] == 0u8 {
-            visited[top] = 1u8
-            queue.push(top.to_u32())
-        }
-        let bottom = (h - 1u64) * w + x
-        if img.pixels[bottom * 4u64 + 3u64] < 128u8 && visited[bottom] == 0u8 {
-            visited[bottom] = 1u8
-            queue.push(bottom.to_u32())
-        }
-        x += 1u64
+    let visited = Vec.zeroed_u8((n + 7u64) >> 3u64)
+    let bits: [u8] = visited.view_of_mut()
+    let px: [u8] = img.pixels.view_of_mut()
+    let stack_x = Vec.with_capacity<u32>(256u64)
+    let stack_y = Vec.with_capacity<u32>(256u64)
+    scanline_push_neighbors(px, mut bits, w, 0u64, 0u64, w, mut stack_x, mut stack_y)
+    if h > 1u64 {
+        scanline_push_neighbors(px, mut bits, w, h - 1u64, 0u64, w, mut stack_x, mut stack_y)
     }
-    let y = 1u64
-    while y + 1u64 < h {
-        let left = y * w
-        if img.pixels[left * 4u64 + 3u64] < 128u8 && visited[left] == 0u8 {
-            visited[left] = 1u8
-            queue.push(left.to_u32())
+    let y_edge = 1u64
+    while y_edge + 1u64 < h {
+        let left_o = y_edge * w * 4u64 + 3u64
+        if px[left_o] < 128u8 {
+            stack_x.push(0u32)
+            stack_y.push(y_edge.to_u32())
         }
-        let right = y * w + (w - 1u64)
-        if img.pixels[right * 4u64 + 3u64] < 128u8 && visited[right] == 0u8 {
-            visited[right] = 1u8
-            queue.push(right.to_u32())
+        let right_o = (y_edge * w + w - 1u64) * 4u64 + 3u64
+        if px[right_o] < 128u8 {
+            stack_x.push((w - 1u64).to_u32())
+            stack_y.push(y_edge.to_u32())
         }
-        y += 1u64
+        y_edge += 1u64
     }
-    let head = 0u64
-    while head < queue.len() {
-        let idx = queue[head].to_u64()
-        head += 1u64
-        let cx = idx % w
-        let cy = idx / w
-        if cx > 0u64 {
-            let ni = idx - 1u64
-            if img.pixels[ni * 4u64 + 3u64] < 128u8 && visited[ni] == 0u8 {
-                visited[ni] = 1u8
-                queue.push(ni.to_u32())
-            }
+    while stack_x.len() > 0u64 {
+        let sx = (stack_x.pop() catch { NotFound => break }).to_u64()
+        let sy = (stack_y.pop() catch { NotFound => break }).to_u64()
+        let row_id = sy * w
+        let row_px = row_id * 4u64
+        if px[row_px + sx * 4u64 + 3u64] >= 128u8 || bit_is_set(bits, row_id + sx) {
+            continue
         }
-        if cx + 1u64 < w {
-            let ni = idx + 1u64
-            if img.pixels[ni * 4u64 + 3u64] < 128u8 && visited[ni] == 0u8 {
-                visited[ni] = 1u8
-                queue.push(ni.to_u32())
+        let lx = sx
+        while lx > 0u64 {
+            let nx = lx - 1u64
+            if px[row_px + nx * 4u64 + 3u64] >= 128u8 || bit_is_set(bits, row_id + nx) {
+                break
             }
+            lx = nx
         }
-        if cy > 0u64 {
-            let ni = idx - w
-            if img.pixels[ni * 4u64 + 3u64] < 128u8 && visited[ni] == 0u8 {
-                visited[ni] = 1u8
-                queue.push(ni.to_u32())
+        let rx = sx
+        while rx < w {
+            if px[row_px + rx * 4u64 + 3u64] >= 128u8 || bit_is_set(bits, row_id + rx) {
+                break
             }
+            bit_set(mut bits, row_id + rx)
+            rx += 1u64
         }
-        if cy + 1u64 < h {
-            let ni = idx + w
-            if img.pixels[ni * 4u64 + 3u64] < 128u8 && visited[ni] == 0u8 {
-                visited[ni] = 1u8
-                queue.push(ni.to_u32())
-            }
+        let fx = lx
+        while fx < sx {
+            bit_set(mut bits, row_id + fx)
+            fx += 1u64
+        }
+        if sy > 0u64 {
+            scanline_push_neighbors(px, mut bits, w, sy - 1u64, lx, rx, mut stack_x, mut stack_y)
+        }
+        if sy + 1u64 < h {
+            scanline_push_neighbors(px, mut bits, w, sy + 1u64, lx, rx, mut stack_x, mut stack_y)
         }
     }
     let filled = 0u32
     let i = 0u64
     while i < n {
         let o = i * 4u64
-        if img.pixels[o + 3u64] < 128u8 {
-            if visited[i] == 0u8 {
-                img.pixels[o + 3u64] = 255u8
+        if px[o + 3u64] < 128u8 {
+            if !bit_is_set(bits, i) {
+                px[o + 3u64] = 255u8
                 filled += 1u32
             } else {
-                img.pixels[o] = 0u8
-                img.pixels[o + 1u64] = 0u8
-                img.pixels[o + 2u64] = 0u8
+                px[o] = 0u8
+                px[o + 1u64] = 0u8
+                px[o + 2u64] = 0u8
             }
         }
         i += 1u64
@@ -115,6 +146,41 @@ fn cutout_error(code: i64) -> CutoutError {
     if code == -5i64 { return .Unsupported }
     if code == -1i64 { return .Invalid }
     .VisionFailed
+}
+
+fn decode_cutout_buffer(out: [u8], size: u64, fill_holes: bool) -> Result<SubjectCutout, CutoutError> {
+    if size < 16u64 {
+        return .Err(.VisionFailed)
+    }
+    let w = std.bytes.load_u32_le(out, 0u64)
+    let h = std.bytes.load_u32_le(out, 4u64)
+    let px = std.bytes.load_u32_le(out, 8u64)
+    let py = std.bytes.load_u32_le(out, 12u64)
+    if w == 0u32 || h == 0u32 {
+        return .Err(.VisionFailed)
+    }
+    let payload = w.to_u64() * h.to_u64() * 4u64
+    if size != 16u64 + payload {
+        return .Err(.VisionFailed)
+    }
+    let pixels = Vec.zeroed_u8(payload)
+    std.Vec.copy_from_slice(mut pixels, 0u64, out, 16u64, payload)
+    let img = image.Image { w, h, pixels }
+    let filled = if fill_holes {
+        fill_enclosed_holes(mut img)
+    } else {
+        let i = 0u64
+        while i < img.pixels.len() {
+            if img.pixels[i + 3u64] == 0u8 {
+                img.pixels[i] = 0u8
+                img.pixels[i + 1u64] = 0u8
+                img.pixels[i + 2u64] = 0u8
+            }
+            i += 4u64
+        }
+        0u32
+    }
+    .Ok(SubjectCutout { image: img, x: px, y: py, filled })
 }
 
 /// Detects the main subject(s) in encoded image bytes and returns an RGBA image
@@ -140,32 +206,26 @@ pub fn subject_cutout(bytes: [u8], fill_holes: bool) -> Result<SubjectCutout, Cu
     if written.to_u64() != size {
         return .Err(.VisionFailed)
     }
-    let w = std.bytes.load_u32_le(out, 0u64)
-    let h = std.bytes.load_u32_le(out, 4u64)
-    let px = std.bytes.load_u32_le(out, 8u64)
-    let py = std.bytes.load_u32_le(out, 12u64)
+    decode_cutout_buffer(out, size, fill_holes)
+}
+
+/// Detects the main subject(s) directly from straight RGBA8 pixels in one pass without
+/// PNG encode/decode overhead.
+pub fn subject_cutout_rgba(img: view image.Image, fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { SanguineVision } {
+    let w = img.w
+    let h = img.h
     if w == 0u32 || h == 0u32 {
+        return .Err(.Invalid)
+    }
+    let max_bytes = 16u64 + w.to_u64() * h.to_u64() * 4u64
+    let out = Vec.zeroed_u8(max_bytes)
+    let written = SanguineVision.subject_cutout_rgba(img.pixels, w, h, mut out)
+    if written < 0i64 {
+        return .Err(cutout_error(written))
+    }
+    let size = written.to_u64()
+    if size > max_bytes {
         return .Err(.VisionFailed)
     }
-    let payload = w.to_u64() * h.to_u64() * 4u64
-    if size != 16u64 + payload {
-        return .Err(.VisionFailed)
-    }
-    let pixels = out.slice(16u64, 16u64 + payload)
-    let img = image.Image { w, h, pixels }
-    let filled = if fill_holes {
-        fill_enclosed_holes(mut img)
-    } else {
-        let i = 0u64
-        while i < img.pixels.len() {
-            if img.pixels[i + 3u64] == 0u8 {
-                img.pixels[i] = 0u8
-                img.pixels[i + 1u64] = 0u8
-                img.pixels[i + 2u64] = 0u8
-            }
-            i += 4u64
-        }
-        0u32
-    }
-    .Ok(SubjectCutout { image: img, x: px, y: py, filled })
+    decode_cutout_buffer(out, size, fill_holes)
 }
