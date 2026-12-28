@@ -1,0 +1,43 @@
+namespace sanguine.dev
+
+pub const EXIT_OK: u8 = 0u8
+pub const EXIT_FAILURE: u8 = 1u8
+pub const EXIT_USAGE: u8 = 2u8
+pub const EXIT_PERMISSION: u8 = 3u8
+pub const CODE_USAGE: str = "usage"
+
+
+/// Returns true when any argument equals `flag`.
+pub fn has_arg(args: [str], flag: str) -> bool {
+    for a in args {
+        if a == flag {
+            return true
+        }
+    }
+    false
+}
+
+
+/// Writes text to stdout, ignoring a closed pipe.
+pub fn write_out(s: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(s) catch {
+        _ => std.sys.Stdio.eprintln("screamshot-dev: failed to write to stdout"),
+    }
+}
+
+
+/// Prints a usage-style error to stderr (JSON flag is accepted for compatibility).
+pub fn emit_error(code: str, message: str, hint: str, exit_code: u8, json: bool) -> u8 needs { std.sys.Stdio } {
+    let _ = json
+    std.sys.Stdio.eprintln("screamshot-dev: ${code}: ${message}")
+    if hint.len() > 0u64 {
+        std.sys.Stdio.eprintln("${hint}")
+    }
+    exit_code
+}
+
+
+/// Usage text for the development harness (`screamshot-dev`).
+pub fn dev_help() -> str {
+    "screamshot-dev - development and verification harness for Screamshot\n\nUSAGE:\n    screamshot-dev smoke [--bin <path>]\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n    screamshot-dev check-rules\n    screamshot-dev probe <action> ...\n    screamshot-dev measure-show --pid <pid> --keycode <n> ...\n    screamshot-dev --help | --version\n\nThese commands are not part of the product CLI; the product binary is screamshot.\n"
+}
