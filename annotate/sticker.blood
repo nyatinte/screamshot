@@ -1,10 +1,18 @@
 namespace sanguine
 
+/// Default outline color for stickers (GUI and CLI share this value).
+pub const STICKER_DEFAULT_COLOR: str = "#ffffff"
+/// Default outline width in pixels for stickers (GUI and CLI share this value).
+pub const STICKER_DEFAULT_WIDTH: u32 = 12u32
+/// Default drop-shadow switch for stickers (GUI and CLI share this value).
+pub const STICKER_DEFAULT_SHADOW: bool = false
+
+
 /// Options for turning a transparent cutout into a sticker with an outline.
 pub struct StickerOptions {
-    pub color: str = "#ffffff"
-    pub width: u32 = 12u32
-    pub shadow: bool = false
+    pub color: str = STICKER_DEFAULT_COLOR
+    pub width: u32 = STICKER_DEFAULT_WIDTH
+    pub shadow: bool = STICKER_DEFAULT_SHADOW
 }
 
 const STICKER_SHADOW_EXTRA: u32 = 8u32

@@ -75,10 +75,10 @@ pub struct GuiState {
     pub ocr_text: str = ""
     pub sticker_bar: bool = false
     pub sticker_active: bool = false
-    pub sticker_color: str = "#ffffff"
-    pub sticker_hex_draft: str = "#ffffff"
-    pub sticker_width: u32 = 12u32
-    pub sticker_shadow: bool = false
+    pub sticker_color: str = sanguine.STICKER_DEFAULT_COLOR
+    pub sticker_hex_draft: str = sanguine.STICKER_DEFAULT_COLOR
+    pub sticker_width: u32 = sanguine.STICKER_DEFAULT_WIDTH
+    pub sticker_shadow: bool = sanguine.STICKER_DEFAULT_SHADOW
     pub color_pick_target: u8 = 0u8
     pub logo_face: u8 = 2u8
     pub logo_image: ui.ImageId = ui.ImageId.none()

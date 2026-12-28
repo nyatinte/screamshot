@@ -99,3 +99,11 @@ test "sticker: faint alpha fringe does not push the outline outward" {
     assert sticker_px(out, 5u32, 3u32).3 == 0u8
     assert sticker_px(out, 4u32, 3u32).3 == 255u8
 }
+
+
+test "sticker options default to the shared GUI/CLI values" {
+    let opts = StickerOptions {}
+    assert opts.color == STICKER_DEFAULT_COLOR && opts.color == "#ffffff"
+    assert opts.width == STICKER_DEFAULT_WIDTH && opts.width == 12u32
+    assert opts.shadow == STICKER_DEFAULT_SHADOW && !opts.shadow
+}

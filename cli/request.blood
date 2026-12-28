@@ -50,8 +50,8 @@ pub struct OpSpec {
     pub kind: OpKind = .None
     pub doc: sanguine.Doc = sanguine.Doc {}
     pub color: u32 = 0xffffffffu32
-    pub width: u32 = 12u32
-    pub shadow: bool = false
+    pub width: u32 = sanguine.STICKER_DEFAULT_WIDTH
+    pub shadow: bool = sanguine.STICKER_DEFAULT_SHADOW
 }
 
 pub struct OutputSpec {
@@ -954,5 +954,19 @@ test "annotation value errors are rejected while parsing and point at the op" {
             .Err(e) => assert e.field == field,
             .Ok(_) => assert false,
         }
+    }
+}
+
+
+test "sticker request defaults use the shared sticker constants" {
+    let req = "{\"source\":{\"kind\":\"screen\"},\"op\":{\"kind\":\"sticker\"},\"output\":{\"path\":\"/tmp/sticker.png\"}}"
+    match parse_request(std.bytes.of_str(req)) {
+        .Ok(r) => {
+            assert r.op.kind == .Sticker
+            assert r.op.width == sanguine.STICKER_DEFAULT_WIDTH
+            assert r.op.shadow == sanguine.STICKER_DEFAULT_SHADOW
+            assert sanguine.format_color(r.op.color, false) == sanguine.STICKER_DEFAULT_COLOR
+        },
+        .Err(_) => assert false,
     }
 }
