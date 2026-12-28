@@ -105,16 +105,10 @@ fn optimize_encode_img(src: view image.Image, preset: u8) -> Option<(Vec<u8>, u3
     let (tw, th) = optimize_target_size(src.w, src.h, max_edge)
     let fmt = optimize_preset_format(preset)
     if tw != src.w || th != src.h {
-        let half_w = if src.w > 1u32 { src.w / 2u32 } else { 1u32 }
-        let half_h = if src.h > 1u32 { src.h / 2u32 } else { 1u32 }
-        let resized = if tw == half_w && th == half_h {
-            sanguine.downsample_half_fast(src)
-        } else {
-            image.resize(image.Image { w: src.w, h: src.h, pixels: src.pixels.clone() }, tw, th) catch {
-                image.Error.Malformed => return .None,
-                image.Error.Unsupported => return .None,
-                image.Error.PixelLimit { .. } => return .None,
-            }
+        let resized = image.resize(src.clone(), tw, th) catch {
+            image.Error.Malformed => return .None,
+            image.Error.Unsupported => return .None,
+            image.Error.PixelLimit { .. } => return .None,
         }
         let alpha_lost = fmt is .Jpeg && sanguine.has_transparency(resized)
         let encoded = match sanguine.encode_image(resized, fmt, optimize_preset_quality(preset)) {

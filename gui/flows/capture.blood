@@ -304,7 +304,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
         std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=prepare")
         return false
     }
-    sleep_ms(60u64)
+    sleep_ms(120u64)
     let first_full = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
@@ -343,7 +343,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
             stop_reason = "scroll"
             break
         }
-        sleep_ms((settle + 40u32).to_u64())
+        sleep_ms((settle + 80u32).to_u64())
         let full = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
             .Ok(sh) => sh,
             .Err(_) => {
@@ -400,7 +400,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
                 up_stop = "scroll"
                 break
             }
-            sleep_ms((settle + 40u32).to_u64())
+            sleep_ms((settle + 80u32).to_u64())
             let full = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
                 .Ok(sh) => sh,
                 .Err(_) => {

@@ -817,6 +817,7 @@ static int sg_warm_ensure(const char *worker_path) {
     }
     (void)fcntl(req_p[1], F_SETFD, FD_CLOEXEC);
     (void)fcntl(rep_p[0], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(req_p[1], F_SETNOSIGPIPE, 1);
     char req_fd_s[16], rep_fd_s[16], parent_pid_s[32];
     snprintf(req_fd_s, sizeof(req_fd_s), "%d", req_p[0]);
     snprintf(rep_fd_s, sizeof(rep_fd_s), "%d", rep_p[1]);
@@ -882,6 +883,7 @@ int32_t sg_worker_shm_exec(const uint8_t *worker, size_t worker_len,
     }
     free(c_worker);
     if (!ok) return -1;
+    if (rep.rc != 0 && rep.rc != 4) sg_warm_shutdown();
     if (rep.rc != 0) return rep.rc;
     size_t need = (size_t)rep.w * (size_t)rep.h * 4u;
     if (rep.w == 0u || rep.h == 0u || need > SG_SHM_CAPACITY) return 1;
@@ -947,6 +949,27 @@ int32_t sg_daemon_reply_err(int32_t rc) {
     return sg_daemon_send_reply(rep);
 }
 
+static BOOL sg_pid_has_visible_window(pid_t pid) {
+    NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+    for (NSDictionary *info in windows) {
+        if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] == pid &&
+            [info[(__bridge NSString *)kCGWindowLayer] intValue] == 0 &&
+            [info[(__bridge NSString *)kCGWindowAlpha] doubleValue] > 0.002) return YES;
+    }
+    return NO;
+}
+
+static void sg_wait_for_hidden_parent(void) {
+    @autoreleasepool {
+        const char *env = getenv("SCREAMSHOT_GUI_PID");
+        pid_t parent = env != NULL ? (pid_t)atoi(env) : 0;
+        if (parent <= 0 || !sg_pid_has_visible_window(parent)) return;
+        for (int i = 0; i < 60 && sg_pid_has_visible_window(parent); i++) usleep(5000);
+        usleep(34000);
+    }
+}
+
 /// Captures directly into mapped shared memory and sends the reply header (zero intermediate copy).
 int32_t sg_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, double h,
                                 uint32_t crop_x, uint32_t crop_y, uint32_t crop_w, uint32_t crop_h) {
@@ -955,6 +978,7 @@ int32_t sg_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, 
     memset(meta, 0, sizeof(meta));
     g_worker_keep_hidden = (mode_id == 2u) ? 1 : 0;
     int32_t st = 2;
+    sg_wait_for_hidden_parent();
     if (mode_id == 1u || mode_id == 2u || mode_id == 4u) {
         st = sg_capture_fullscreen(g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
     } else if (mode_id == 3u) {

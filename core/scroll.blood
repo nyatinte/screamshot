@@ -216,7 +216,7 @@ priv fn find_overlap_tolerant_segs(
     let anchor_row = 0u32
     let anchor_score = 0u64
     let y = 0u32
-    while y < frame_h {
+    while y < min_overlap {
         let score = row_variation(frame_pixels, y.to_u64() * row_bytes, row_bytes)
         if score > anchor_score {
             anchor_score = score
@@ -312,7 +312,7 @@ priv fn find_overlap_buf_tolerant(
     let anchor_row = 0u32
     let anchor_score = 0u64
     let y = 0u32
-    while y < frame_h {
+    while y < min_overlap {
         let score = row_variation(frame_pixels, y.to_u64() * row_bytes, row_bytes)
         if score > anchor_score {
             anchor_score = score

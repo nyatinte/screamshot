@@ -274,25 +274,19 @@ fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.S
     let nh = (oh * factor).round().max(8.0f64).min(16384.0f64)
     let target_w = nw.to_u32()
     let target_h = nh.to_u32()
-    let half_w = if s.base.w > 1u32 { s.base.w / 2u32 } else { 1u32 }
-    let half_h = if s.base.h > 1u32 { s.base.h / 2u32 } else { 1u32 }
-    let resized = if target_w == half_w && target_h == half_h {
-        sanguine.downsample_half_fast(s.base)
-    } else {
-        image.resize(s.base.clone(), target_w, target_h) catch {
-            image.Error.Malformed => {
-                s.status = "リサイズに失敗しました。"
-                return
-            },
-            image.Error.Unsupported => {
-                s.status = "リサイズに失敗しました。"
-                return
-            },
-            image.Error.PixelLimit { .. } => {
-                s.status = "リサイズに失敗しました。"
-                return
-            },
-        }
+    let resized = image.resize(s.base.clone(), target_w, target_h) catch {
+        image.Error.Malformed => {
+            s.status = "リサイズに失敗しました。"
+            return
+        },
+        image.Error.Unsupported => {
+            s.status = "リサイズに失敗しました。"
+            return
+        },
+        image.Error.PixelLimit { .. } => {
+            s.status = "リサイズに失敗しました。"
+            return
+        },
     }
     let undo_entry = image_undo_entry(s)
     let ops2 = sanguine.scale_ops(s.ops, nw / ow, nh / oh)

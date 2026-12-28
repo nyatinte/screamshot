@@ -106,6 +106,9 @@ void sg_resize_window(uint32_t w_pt, uint32_t h_pt) {
 int32_t sg_set_main_visible(int32_t visible) {
     @autoreleasepool {
         uint64_t ok = 1u;
+        if (!visible) {
+            for (NSWindow *w in [NSApp windows]) w.animationBehavior = NSWindowAnimationBehaviorNone;
+        }
         if (g_ui_host != 0u) {
             ok = blood_ui_set_visible(g_ui_host, visible ? 1u : 0u);
         }
@@ -551,7 +554,7 @@ int64_t sg_pin_png(const uint8_t *png, size_t png_len) {
 /// Pins straight RGBA8 pixels directly in a floating window without PNG encode/decode.
 int64_t sg_pin_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h) {
     @autoreleasepool {
-        if (pixels == NULL || w == 0u || h == 0u || w > 16384u || h > 16384u) return -1;
+        if (pixels == NULL || w == 0u || h == 0u) return -1;
         size_t sw = (size_t)w;
         size_t sh = (size_t)h;
         if (sh > SIZE_MAX / 4u / sw) return -1;
@@ -571,6 +574,8 @@ int64_t sg_pin_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32
                         bitsPerPixel:32];
         if (rep == nil || rep.bitmapData == NULL) return -1;
         memcpy(rep.bitmapData, pixels, need);
+        rep = [rep bitmapImageRepByRetaggingWithColorSpace:[NSColorSpace sRGBColorSpace]];
+        if (rep == nil) return -1;
         NSImage *img = [[NSImage alloc] initWithSize:NSMakeSize((CGFloat)sw, (CGFloat)sh)];
         [img addRepresentation:rep];
         return sg_pin_nsimage(img);

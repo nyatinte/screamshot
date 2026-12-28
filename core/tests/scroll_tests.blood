@@ -137,6 +137,24 @@ test "scroll stitch: upward frames from capture order land above the base and re
     assert out.pixels == expected
 }
 
+test "scroll stitch: tall lower frame joins when its most varied row is below the overlap" {
+    let w = 24u32
+    let grays: Vec<u8> = []
+    for y in 0..60u32 {
+        grays.push((40u32 + y * 3u32).to_u8())
+    }
+    let tall = test_gray_pixels(w, grays)
+    let row_bytes = w.to_u64() * 4u64
+    let varied = 50u64 * row_bytes
+    tall[varied + 4u64] = 255u8
+    let up: Vec<ScrollFrame> = [test_strip(tall, w, 0u32, 20u32)]
+    let lower = test_strip(tall, w, 10u32, 50u32)
+    lower.pixels[2u64 * row_bytes + 4u64] += 2u8
+    let down: Vec<ScrollFrame> = [move lower]
+    let out = expect_frame(stitch_bidirectional(mut up, mut down, ScrollOptions { max_height: 1000u32, min_overlap: 4u32 }))
+    assert out.h == 60u32
+}
+
 test "scroll stitch: upward overlap check accepts overlaps and rejects gaps" {
     let w = 24u32
     let tall = test_tall(w, 80u32)

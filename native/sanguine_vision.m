@@ -68,7 +68,7 @@ static int64_t sg_blob_cache_try_take(SgVisionBlobCache *c, uint64_t key, uint8_
 }
 
 static CGImageRef sg_cgimage_from_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h) {
-    if (pixels == NULL || w == 0u || h == 0u || w > 16384u || h > 16384u) return NULL;
+    if (pixels == NULL || w == 0u || h == 0u) return NULL;
     size_t sw = (size_t)w;
     size_t sh = (size_t)h;
     if (sh > SIZE_MAX / 4u / sw) return NULL;

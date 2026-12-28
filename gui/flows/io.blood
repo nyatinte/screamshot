@@ -49,10 +49,22 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         return false
     }
     let (saved_w, saved_h, encoded) = if s.cfg.save.retina_1x {
-        let half = if s.render_cache.flat_uses_base {
-            sanguine.downsample_half_fast(s.base)
-        } else {
-            sanguine.downsample_half_fast(s.render_cache.flat_img)
+        let full = if s.render_cache.flat_uses_base { s.base.clone() } else { s.render_cache.flat_img.clone() }
+        let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
+        let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
+        let half = image.resize(full, half_w, half_h) catch {
+            image.Error.Malformed => {
+                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
+                return false
+            },
+            image.Error.Unsupported => {
+                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
+                return false
+            },
+            image.Error.PixelLimit { .. } => {
+                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
+                return false
+            },
         }
         let enc = match sanguine.encode_image(half, fmt, quality) {
             .Ok(b) => b,

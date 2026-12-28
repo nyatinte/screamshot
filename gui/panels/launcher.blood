@@ -42,6 +42,8 @@ fn hide_to_launcher(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs,
     s.base = image.Image { w: 0u32, h: 0u32, pixels: [] }
     s.base_gen += 1u64
     sanguine.render_cache_clear(mut s.render_cache)
+    s.undo_stack.clear()
+    s.redo_stack.clear()
     reset_sticker(mut s)
     s.selected = -1i64
     s.editing_text = false
