@@ -1,9 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-BIN=${1:-/tmp/sanguine-bin}
+BIN=${1:-/tmp/screamshot-bin}
 if [ ! -x "$BIN" ]; then
-  echo "smoke: binary not found: $BIN (run 'blood build --release -o /tmp/sanguine-bin' first)" >&2
+  echo "smoke: binary not found: $BIN (run 'blood build --release -o /tmp/screamshot-bin' first)" >&2
   exit 2
 fi
 BASE=${TMPDIR:-/tmp}

@@ -119,17 +119,18 @@ fn sticker_toggle_shadow(mut s: GuiState) needs { ui.WindowHost, sanguine.Sangui
 
 fn sticker_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool) {
     let hex = color_preset(idx)
+    let rgba = color_preset_rgba(idx)
     let name = "枠色 ${color_preset_name(idx)}"
     let key = "sticker_color_${idx}"
     let th = dark_palette()
     v.stack(key, ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 } }) { mut v =>
         let action_id = v.scope_id().child("action")
-        let st = v.style(ui.Style { font: ui.Font.sized(0.0, 0u8), bg: .Some(ui_color_of(hex.clone())), radius: 10.0, border_w: 1.0, border: .Some(th.border_strong), focus_for: action_id })
+        let st = v.style(ui.Style { font: ui.Font.sized(0.0, 0u8), bg: .Some(ui_color_of_rgba(rgba)), radius: 10.0, border_w: 1.0, border: .Some(th.border_strong), focus_for: action_id })
         v.button_box("action", name, .Fill, .Fill, st, GuiMsg.SetStickerColor { color: hex.clone() })
         if selected {
             v.col("check", ui.Box { style: v.style(ui.Style { pad: ui.Insets.all(1.0) }), w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 v.decorative()
-                v.system_symbol("icon", "checkmark", 16.0, 10.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: swatch_check_color(hex.clone()) })
+                v.system_symbol("icon", "checkmark", 16.0, 10.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: swatch_check_color(rgba) })
             }
         }
     }
@@ -161,9 +162,10 @@ fn sticker_bar(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.text("sticker_label", "ステッカー", label_st)
             v.text("sticker_color_label", "枠色", label_st)
             v.row("sticker_colors", ui.Box { gap: 4.0, align: .Center, w: .Hug, h: .Hug }) { mut v =>
+                let active_low = std.text.ascii_lower_str(s.sticker_color.clone())
                 let idx = 0u64
                 while idx < color_preset_count() {
-                    sticker_swatch_btn(mut v, idx, same_hex(color_preset(idx), s.sticker_color.clone()))
+                    sticker_swatch_btn(mut v, idx, color_preset(idx) == active_low)
                     idx += 1u64
                 }
             }

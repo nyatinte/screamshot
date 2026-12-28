@@ -55,14 +55,14 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
     let tip_muted = th.tooltip_muted
     let tip_accent = th.accent
     let tip_st = v.style(ui.Style {
-        bg: .Some(th.tooltip_bg.with_alpha(0.82))
+        bg: .Some(th.tooltip_bg.with_alpha(0.97))
         radius: 8.0
         border_w: 1.0
-        border: .Some(th.white.with_alpha(0.10))
+        border: .Some(th.white.with_alpha(0.16))
         pad: ui.Insets.xy(10.0, 6.0)
         shadow_blur: 10.0
         shadow_dy: 4.0
-        shadow_alpha: 0.18
+        shadow_alpha: 0.28
     })
     let tip_name_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD), color: .Some(tip_text) })
     let tip_desc_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(tip_muted) })

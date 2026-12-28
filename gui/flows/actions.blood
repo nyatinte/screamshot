@@ -59,7 +59,7 @@ fn log_backdrop(s: GuiState) needs { std.sys.Stdio } {
 }
 
 
-fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     match move msg {
         .Capture => {
             if do_fullscreen(mut s, 0u32, "フルスクリーン撮影") {
@@ -262,6 +262,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .SetInspectorWidth { value } => set_inspector_width(mut s, value),
         .SetInspectorFontSize { value } => set_inspector_font_size(mut s, value),
         .SetInspectorStrength { value } => set_inspector_strength(mut s, value),
+        .SetInspectorOpacity { value } => set_inspector_opacity(mut s, value),
         .Wheel { dx, dy, zoom, x, y } => wheel_event(mut s, dx, dy, zoom, x, y),
         .BgToggle => {
             backdrop_toggle(mut s)

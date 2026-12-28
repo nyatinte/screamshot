@@ -14,7 +14,7 @@ fn take_pending_url() -> Option<str> needs { sanguine.SanguineOs } {
 }
 
 
-fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
     let url = match take_pending_url() {
         .Some(u) => u,
         .None => return,
@@ -111,7 +111,6 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
 }
 
 
-fn copy_text(text: str) -> bool needs { sanguine.SanguineOs } {
-    let b = std.bytes.of_str(text)
-    sanguine.SanguineOs.clipboard_set_text(b) == 0i32
+fn copy_text(text: str) -> bool needs { sanguine.Mac } {
+    sanguine.clipboard_set_text(text)
 }

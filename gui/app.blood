@@ -23,18 +23,12 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
 }
 
 
-fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs } {
-    let empty: [u8; 0] = []
-    let need = sanguine.SanguineOs.app_icon_png(mut empty)
-    if need <= 0i64 || need > 16i64 * 1024i64 * 1024i64 {
+fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Env } {
+    let bytes = sanguine.app_icon_png()
+    if bytes.len() == 0u64 {
         return false
     }
-    let buf = Vec.zeroed_u8(need.to_u64())
-    let n = sanguine.SanguineOs.app_icon_png(mut buf)
-    if n <= 0i64 || n.to_u64() > buf.len() {
-        return false
-    }
-    let img = match sanguine.decode_image(buf[0u64..n.to_u64()]) {
+    let img = match sanguine.decode_image(bytes) {
         .Ok(v) => v,
         .Err(_) => return false,
     }
@@ -79,7 +73,7 @@ fn prepare_startup_worker() -> (str, str) needs { sanguine.SanguineOs } {
 }
 
 
-pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.SanguineVision } {
+pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
     let sh = ui.Window.open(1400.0, 900.0, "Screamshot", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
     if !sh.is_open() {
         std.sys.Stdio.eprintln("screamshot[gui]: failed to open window")

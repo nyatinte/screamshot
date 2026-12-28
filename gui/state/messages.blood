@@ -67,6 +67,7 @@ pub enum GuiMsg {
     SetInspectorWidth { value: f32 }
     SetInspectorFontSize { value: f32 }
     SetInspectorStrength { value: f32 }
+    SetInspectorOpacity { value: f32 }
     BgToggle
     BgMode
     MarginDown

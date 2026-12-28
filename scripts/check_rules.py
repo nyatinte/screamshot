@@ -19,7 +19,10 @@ Rules enforced:
    table, and the resulting module graph must be acyclic. New cross-module edges or cycles fail.
 6. UI colors are semantic: `ui.Color.from_rgb` may appear only in `gui/editor/theme.blood`.
    Everything else (toolbar, editor, tooltip, settings, panes) reads Palette tokens.
-7. The app icon asset and Info.plist pointer exist, and build-app.sh ships it.
+7. The app icon asset and Info.plist pointer exist, build-app.sh ships it, and the bundle
+   names (display name, executable, identifier, URL scheme) use `Screamshot` / `screamshot`.
+8. User-visible legacy names are gone: `/tmp/sanguine-bin` and `dist/Sanguine.app` must not
+   exist anywhere in scripts, docs, or build output.
 """
 import concurrent.futures
 import json
@@ -389,6 +392,28 @@ def check_module_deps():
 
 check_module_deps()
 
+legacy_hits = []
+for p in sorted(ROOT.rglob("*")):
+    if not p.is_file() or any(part in SKIP_DIRS for part in p.parts):
+        continue
+    rel = p.relative_to(ROOT).as_posix()
+    if rel in ("package.blood", "scripts/check_rules.py"):
+        continue
+    if not (rel in ("README.md", "AGENTS.md") or rel.startswith("docs/") or rel.startswith("scripts/") or rel.startswith("packaging/")):
+        continue
+    if p.suffix not in (".md", ".sh", ".py", ".swift", ".plist", ".strings", ".blood", ""):
+        continue
+    try:
+        text = p.read_text(encoding="utf-8")
+    except Exception:
+        continue
+    if "/tmp/sanguine-bin" in text:
+        legacy_hits.append(f"{rel}: references /tmp/sanguine-bin; use /tmp/screamshot-bin")
+for hit in legacy_hits:
+    err(ROOT / "scripts" / "check_rules.py", 0, "legacy user-visible name: " + hit)
+if (ROOT / "dist" / "Sanguine.app").exists():
+    err(ROOT / "dist" / "Sanguine.app", 0, "legacy dist/Sanguine.app exists; remove it (the app is dist/Screamshot.app)")
+
 icon = ROOT / "assets" / "AppIcon.icns"
 if not icon.is_file() or icon.stat().st_size == 0:
     err(icon, 0, "missing app icon asset")
@@ -398,6 +423,24 @@ else:
             info = plistlib.load(f)
         if info.get("CFBundleIconFile") != "AppIcon":
             err(ROOT / "packaging" / "Info.plist", 0, "CFBundleIconFile must be AppIcon")
+        expected = {
+            "CFBundleDisplayName": "Screamshot",
+            "CFBundleName": "Screamshot",
+            "CFBundleExecutable": "screamshot",
+            "CFBundleIdentifier": "dev.screamshot.app",
+        }
+        for key, want in expected.items():
+            if info.get(key) != want:
+                err(ROOT / "packaging" / "Info.plist", 0, f"{key} must be {want!r} (got {info.get(key)!r})")
+        schemes = [
+            scheme
+            for url_type in info.get("CFBundleURLTypes", [])
+            for scheme in url_type.get("CFBundleURLSchemes", [])
+        ]
+        if "screamshot" not in schemes:
+            err(ROOT / "packaging" / "Info.plist", 0, "CFBundleURLSchemes must include screamshot")
+        if any("sanguine" in str(v).lower() for v in [info.get("CFBundleDisplayName"), info.get("CFBundleName"), info.get("CFBundleExecutable"), info.get("CFBundleIdentifier"), schemes]):
+            err(ROOT / "packaging" / "Info.plist", 0, "legacy Sanguine naming in Info.plist")
     except Exception as e:
         err(ROOT / "packaging" / "Info.plist", 0, f"cannot read Info.plist: {e}")
     build = (ROOT / "scripts" / "build-app.sh").read_text(encoding="utf-8")

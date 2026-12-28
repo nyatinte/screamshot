@@ -1,11 +1,11 @@
 namespace sanguine.gui
 
-fn play_capture_sound(s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio } {
+fn play_capture_sound(s: GuiState) needs { sanguine.Mac, std.sys.Stdio } {
     if !s.cfg.general.screenshot_sound {
         std.sys.Stdio.eprintln("screamshot[gui]: sound skipped=1")
         return
     }
-    let rc = sanguine.SanguineOs.play_screenshot_sound()
+    let rc = sanguine.play_screenshot_sound()
     std.sys.Stdio.eprintln("screamshot[gui]: sound ok=${if rc == 0i32 { "1" } else { "0" }} rc=${rc}")
 }
 
@@ -18,7 +18,7 @@ fn switch_to_editor_after_load(mut s: GuiState) needs { sanguine.SanguineOs } {
 }
 
 
-fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     if delay_s > 0u32 {
@@ -51,7 +51,7 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { ui.Wi
 }
 
 
-fn do_repeat(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
+fn do_repeat(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     let shot = match sanguine.worker_capture(s.worker, "repeat", 0.0, 0.0, 0.0, 0.0) {
@@ -95,7 +95,7 @@ fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32, i3
 }
 
 
-fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     let frozen = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
@@ -148,22 +148,11 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { u
 }
 
 
-fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
-    let buf = Vec.zeroed_u8(4096u64)
-    let n = sanguine.SanguineOs.open_panel(mut buf)
-    if n <= 0i64 {
-        if n == 0i64 { s.status = "開くのをキャンセルしました。" } else { s.status = "開くのに失敗しました: パネルエラー。" }
-        std.sys.Stdio.eprintln("screamshot[gui]: open ok=0")
-        return false
-    }
-    if n.to_u64() > buf.len() {
-        s.status = "開くのに失敗しました: パスが長すぎます。"
-        std.sys.Stdio.eprintln("screamshot[gui]: open ok=0 reason=path_too_long")
-        return false
-    }
-    let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch {
-        _ => {
-            s.status = "開くのに失敗しました: パスが不正です。"
+fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Fs, std.sys.Stdio } {
+    let path = match sanguine.open_panel() {
+        .Some(chosen) => chosen,
+        .None => {
+            s.status = "開くのをキャンセルしました。"
             std.sys.Stdio.eprintln("screamshot[gui]: open ok=0")
             return false
         },
@@ -194,7 +183,7 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, 
 }
 
 
-fn do_add_capture(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
+fn do_add_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     let shot = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
@@ -226,28 +215,14 @@ fn do_add_capture(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.Sangu
 }
 
 
-fn load_clipboard_image(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
-    let probe: [u8; 0] = []
-    let need = sanguine.SanguineOs.clipboard_read_png(mut probe)
-    if need <= 0i64 {
+fn load_clipboard_image(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio } {
+    let bytes = sanguine.clipboard_read_png()
+    if bytes.len() == 0u64 {
         s.status = "クリップボードからの読み込みに失敗しました: PNG/TIFF 画像がありません。"
         std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=0")
         return false
     }
-    let size = need.to_u64()
-    if size > 64u64 * 1024u64 * 1024u64 {
-        s.status = "クリップボードからの読み込みに失敗しました: 画像が大きすぎます。"
-        std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=0")
-        return false
-    }
-    let buf = Vec.zeroed_u8(size)
-    let n = sanguine.SanguineOs.clipboard_read_png(mut buf)
-    if n <= 0i64 || n.to_u64() > buf.len() {
-        s.status = "クリップボードからの読み込みに失敗しました: PNG/TIFF 画像がありません。"
-        std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=0")
-        return false
-    }
-    let img = sanguine.decode_image(buf[0u64..n.to_u64()]) catch {
+    let img = sanguine.decode_image(bytes) catch {
         _ => {
             s.status = "クリップボードからの読み込みに失敗しました: 画像をデコードできません。"
             std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=0")
@@ -262,7 +237,7 @@ fn load_clipboard_image(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine
 }
 
 
-fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio } {
     let _ = load_clipboard_image(mut s)
     s.screen = 0u8
     s.tool = .Select
@@ -272,7 +247,13 @@ fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.Sa
 }
 
 
-fn do_scroll_capture(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+fn drop_last_frame(mut frames: Vec<sanguine.ScrollFrame>) -> bool {
+    frames.pop() catch { NotFound => return false }
+    true
+}
+
+
+fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     let frozen = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {

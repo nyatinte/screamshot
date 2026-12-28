@@ -1,0 +1,39 @@
+namespace sanguine
+
+/// The OS boundary that still lives in Objective-C (`native/*.m`). Everything in this service
+/// is an AppKit / ScreenCaptureKit / Vision / CoreText / Carbon / pasteboard call that has to
+/// stay native or is cheaper as a native helper. Blood owns the logic around it: image
+/// encoding, formats, scroll stitching, annotations, settings, URL parsing, capture state,
+/// clipboard and sound policy, app icon loading, and the direct ObjC calls in `core/mac.blood`.
+pub extern service SanguineOs {
+    fn fullscreen_pixel_size() -> u64 = "sg_fullscreen_pixel_size"
+    fn capture_fullscreen(mut pixels: [u8], mut meta: [u8]) -> i32 = "sg_capture_fullscreen"
+    fn text_render(text: [u8], font_size: f64, rgba: u32, mut out: [u8], mut meta: [u8]) -> i64 = "sg_text_render"
+    fn region_pixel_size(x: f64, y: f64, w: f64, h: f64) -> u64 = "sg_region_pixel_size"
+    fn capture_region(x: f64, y: f64, w: f64, h: f64, mut pixels: [u8], mut meta: [u8]) -> i32 = "sg_capture_region"
+    fn prepare_worker(mut out: [u8]) -> i64 = "sg_prepare_worker"
+    fn run_capture_worker(worker: [u8], mode: [u8], x: f64, y: f64, w: f64, h: f64, out_path: [u8]) -> i32 = "sg_run_capture_worker"
+    fn worker_shm_exec(worker: [u8], mode: [u8], x: f64, y: f64, w: f64, h: f64, mut meta: [u8]) -> i32 = "sg_worker_shm_exec"
+    fn worker_shm_read(mut pixels: [u8]) -> i32 = "sg_worker_shm_read"
+    fn daemon_open(req_fd: i32, rep_fd: i32, shm_name: [u8]) -> i32 = "sg_daemon_open"
+    fn daemon_recv(mut req: [u8]) -> i32 = "sg_daemon_recv"
+    fn daemon_reply_err(rc: i32) -> i32 = "sg_daemon_reply_err"
+    fn daemon_capture_reply(mode_id: u32, x: f64, y: f64, w: f64, h: f64, crop_x: u32, crop_y: u32, crop_w: u32, crop_h: u32) -> i32 = "sg_daemon_capture_reply"
+    fn set_ui_host(host: u64) = "sg_set_ui_host"
+    fn resize_window(w: u32, h: u32) = "sg_resize_window"
+    fn set_main_visible(visible: i32) -> i32 = "sg_set_main_visible"
+    fn activate_app() = "sg_activate_app"
+    fn install_app() -> i32 = "sg_install_app"
+    fn register_hotkey(slot: i32, key_code: u32, carbon_mods: u32) -> i32 = "sg_register_hotkey"
+    fn take_url(mut out: [u8]) -> i64 = "sg_take_url"
+    fn pin_png(png: [u8]) -> i64 = "sg_pin_png"
+    fn pin_rgba(pixels: [u8], w: u32, h: u32) -> i64 = "sg_pin_rgba"
+    fn pick_region(frozen: [u8], w: u32, h: u32, mode: i32, mut out: [u8]) -> i32 = "sg_pick_region"
+    fn scroll_prepare_px(px: f64, py: f64, img_w: f64, img_h: f64) -> i32 = "sg_scroll_prepare_px"
+    fn scroll_by_pixels(pixels: i32) -> i32 = "sg_scroll_by_pixels"
+    fn open_color_panel(rgba: u32) -> i32 = "sg_color_panel_open"
+    fn take_picked_color() -> u64 = "sg_take_picked_color"
+    fn set_worker_keep_hidden(keep: i32) -> i32 = "sg_set_worker_keep_hidden"
+    fn update_menu_state(has_image: i32, can_prev: i32, can_next: i32) -> i32 = "sg_update_menu_state"
+    fn request_screen_recording() -> i32 = "sg_request_screen_recording"
+}

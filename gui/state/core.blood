@@ -128,6 +128,13 @@ pub fn color_preset(idx: u64) -> str {
 }
 
 
+/// The same nine presets as packed RGBA, for swatches that only need a UI color.
+pub fn color_preset_rgba(idx: u64) -> u32 {
+    let palette: [u32; 9] = [0xff3b30ffu32, 0xff9500ffu32, 0xffd60affu32, 0x34c759ffu32, 0x0a84ffffu32, 0x5e5ce6ffu32, 0xbf5af2ffu32, 0xffffffffu32, 0x000000ffu32]
+    palette[(idx % 9u64)]
+}
+
+
 fn cycle_color(current: str, backward: bool) -> str {
     let low = std.text.ascii_lower_str(current)
     let i: u64 = 0u64

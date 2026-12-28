@@ -22,27 +22,37 @@ fn ensure_flat_ready(mut s: GuiState) -> bool needs { sanguine.SanguineOs } {
 }
 
 
+fn clear_preview(mut s: GuiState) needs { ui.WindowHost } {
+    if !s.preview_id.is_none() {
+        let _ = ui.WindowHost.release_image(s.host, s.preview_id.raw.to_u64())
+    }
+    s.preview_id = ui.ImageId.none()
+    s.view_w = 0.0
+    s.view_h = 0.0
+    s.out_w = 0u32
+    s.out_h = 0u32
+    s.preview_x0 = 0u32
+    s.preview_y0 = 0u32
+    s.preview_scale = 1.0f64
+}
+
+
 fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    let old = s.preview_id
     s.opt_measured = false
     sync_menu_state(s)
+    refresh_overlay(mut s)
+}
+
+
+fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     if !s.has_base {
-        if !old.is_none() {
-            let _ = ui.WindowHost.release_image(s.host, old.raw.to_u64())
-        }
-        s.preview_id = ui.ImageId.none()
-        s.view_w = 0.0
-        s.view_h = 0.0
-        s.out_w = 0u32
-        s.out_h = 0u32
-        s.preview_x0 = 0u32
-        s.preview_y0 = 0u32
-        s.preview_scale = 1.0f64
+        clear_preview(mut s)
         return
     }
     if !ensure_flat_ready(mut s) {
         return
     }
+    let old = s.preview_id
     let out_w = s.render_cache.flat_out_w
     let out_h = s.render_cache.flat_out_h
     let margin = s.render_cache.flat_margin

@@ -24,7 +24,7 @@ pub fn worker_executable() -> Option<str> needs { SanguineOs } {
     .Some(s2)
 }
 
-priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs, std.sys.Fs } {
+priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs, Mac, std.sys.Fs } {
     let stamp = std.perf.now_ns()
     let out_path = "/tmp/screamshot-capture-${stamp}.raw"
     let worker_b = std.bytes.of_str(worker)
@@ -37,8 +37,8 @@ priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: 
     if rc != 0i32 {
         return .Err(.Failed)
     }
-    let bytes = std.sys.Fs.read(out_path) catch { std.sys.IoError => return .Err(.Failed) }
-    let _ = SanguineOs.remove_file(out_b)
+    let bytes = std.sys.Fs.read(out_path) catch { _ => return .Err(.Failed) }
+    let _ = remove_file(out_path)
     if bytes.len() < 16u64 {
         return .Err(.Failed)
     }
@@ -58,7 +58,7 @@ priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: 
 /// Captures via the persistent warm capture daemon over POSIX shared memory (eliminating
 /// per-capture process spawn, dyld startup, and 30 MB /tmp disk I/O), falling back to the
 /// one-shot worker only if shared-memory IPC cannot initialize.
-pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs, std.sys.Fs } {
+pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs, Mac, std.sys.Fs } {
     let worker_b = std.bytes.of_str(worker)
     let mode_b = std.bytes.of_str(mode)
     let meta: [u8; 16] = [0u8; 16]

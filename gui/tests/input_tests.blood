@@ -43,3 +43,15 @@ test "text label defaults to filled red with white text and transparent option" 
     assert fill_active(GuiState { tool: .Text, text_label: true })
     assert !fill_active(GuiState { tool: .Text, text_label: false })
 }
+
+
+test "inspector opacity follows selection and tool defaults" {
+    let selected = GuiState { ops: [sanguine.AnnOp { kind: .Highlight, opacity: 0.3 }], selected: 0 }
+    assert inspector_opacity_value(selected) == 0.3f32
+    let highlighter = GuiState { tool: .Highlight }
+    assert inspector_opacity_value(highlighter) == 0.4f32
+    let spotlight = GuiState { tool: .Spotlight }
+    assert inspector_opacity_value(spotlight) == 0.55f32
+    let shape = GuiState { tool: .Rect }
+    assert inspector_opacity_value(shape) == 1.0f32
+}
