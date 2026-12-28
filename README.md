@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/macOS-15.2%2B-0B0B0D?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 15.2 以降">
+  <img src="https://img.shields.io/badge/macOS-15.2%2B-7A1020?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 15.2 以降">
   <img src="https://img.shields.io/badge/Apple_Silicon-arm64-3B2A55?style=for-the-badge" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/Blood-0.0.25-C8102E?style=for-the-badge" alt="Blood 0.0.25">
   <img src="https://img.shields.io/badge/version-1.0.0-E8712B?style=for-the-badge" alt="バージョン 1.0.0">
@@ -57,9 +57,18 @@
 
 ![エディタ。上にツールバー、右に太さを変えるパネル](docs/ui/inspector.jpg)
 
-| ランチャー | ステッカー | 設定 |
-|:---:|:---:|:---:|
-| <img src="docs/ui/launcher.jpg" alt="ランチャー"> | <img src="docs/ui/sticker-color.jpg" alt="縁の色を変えたステッカー"> | <img src="docs/ui/settings.jpg" alt="設定"> |
+<table>
+  <tr>
+    <th width="33%">ランチャー</th>
+    <th width="34%">ステッカー</th>
+    <th width="33%">設定</th>
+  </tr>
+  <tr>
+    <td><img src="docs/ui/launcher.jpg" alt="ランチャー。撮影のショートカットが並ぶ"></td>
+    <td><img src="docs/ui/sticker-color.jpg" alt="縁を緑に変えた犬のステッカー"></td>
+    <td><img src="docs/ui/settings.jpg" alt="設定画面"></td>
+  </tr>
+</table>
 
 ## インストール
 
