@@ -23,7 +23,11 @@ fn current_color_hex(s: GuiState) -> str {
         } else {
             tool_default_color(tool_style(s), s.tool)
         },
-        .None => tool_default_color(tool_style(s), s.tool),
+        .None => match tool_color_slot(s.tool) {
+            .Highlighter => s.cfg.annotation.highlighter_color.clone(),
+            .Ruler => s.cfg.annotation.ruler_color.clone(),
+            .Annotation => s.cfg.annotation.color.clone(),
+        },
     }
 }
 
@@ -48,9 +52,9 @@ fn color_preset_name(idx: u64) -> str {
 }
 
 
-fn swatch_check_color(hex: str) -> ui.Color {
+fn swatch_check_color(rgba: u32) -> ui.Color {
     let th = dark_palette()
-    let (r, g, b, _) = sanguine.color_channels(sanguine.parse_color(hex) ?? 0xff3b30ffu32)
+    let (r, g, b, _) = sanguine.color_channels(rgba)
     let lum = color.Rgb.relative_luminance(color.Rgb.from_srgb_u8(r, g, b))
     if lum > 0.4 {
         th.bg
@@ -62,13 +66,14 @@ fn swatch_check_color(hex: str) -> ui.Color {
 
 fn color_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool) {
     let hex = color_preset(idx)
+    let rgba = color_preset_rgba(idx)
     let name = "色: ${color_preset_name(idx)}"
     let key = "color_${idx}"
     v.stack(key, ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 } }) { mut v =>
         let action_id = v.scope_id().child("action")
         let st = v.style(ui.Style {
             font: ui.Font.sized(0.0, 0u8)
-            bg: .Some(ui_color_of(hex.clone()))
+            bg: .Some(ui_color_of_rgba(rgba))
             radius: 8.0
             border_w: 1.0
             border: .Some(dark_palette().border_strong)
@@ -79,15 +84,14 @@ fn color_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool) {
             let overlay_st = v.style(ui.Style { pad: ui.Insets.all(1.0) })
             v.col("check", ui.Box { style: overlay_st, w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 v.decorative()
-                v.system_symbol("icon", "checkmark", 12.0, 8.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: swatch_check_color(hex.clone()) })
+                v.system_symbol("icon", "checkmark", 12.0, 8.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: swatch_check_color(rgba) })
             }
         }
     }
 }
 
 
-fn ui_color_of(hex: str) -> ui.Color {
-    let rgba = sanguine.parse_color(hex) ?? 0xff3b30ffu32
+fn ui_color_of_rgba(rgba: u32) -> ui.Color {
     let (r, g, b, a) = sanguine.color_channels(rgba)
     let _ = a
     ui.Color.srgb(r, g, b, 1.0)

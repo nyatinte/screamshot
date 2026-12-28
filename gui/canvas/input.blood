@@ -383,13 +383,14 @@ fn backdrop_shadow(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
 
 fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.SanguineOs } {
     let had_crop = s.crop_pending
+    let was_picker = s.tool is .Picker
     s.tool = tool
     s.editing_text = false
     s.crop_pending = false
-    if !(tool is .Select) || had_crop {
+    if !(tool is .Select) || had_crop || was_picker {
         s.selected = -1i64
         s.drag_kind = 0u8
-        refresh(mut s)
+        refresh_overlay(mut s)
     }
     s.status = "ツール: ${tool_name(tool)} (${tool_shortcut(tool)})。${tool_hint(tool)}"
 }

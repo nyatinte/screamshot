@@ -33,6 +33,9 @@ pub struct GuiState {
     pub text_label: bool = true
     pub tool: Tool = .Select
     pub preview_id: ui.ImageId = ui.ImageId.none()
+    pub render_cache: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    pub render_valid: bool = false
+    pub preview_cache: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
     pub view_w: f32 = 0.0
     pub view_h: f32 = 0.0
     pub out_w: u32 = 0u32
@@ -122,6 +125,13 @@ pub fn color_preset_count() -> u64 {
 
 pub fn color_preset(idx: u64) -> str {
     color_at(idx)
+}
+
+
+/// The same nine presets as packed RGBA, for swatches that only need a UI color.
+pub fn color_preset_rgba(idx: u64) -> u32 {
+    let palette: [u32; 9] = [0xff3b30ffu32, 0xff9500ffu32, 0xffd60affu32, 0x34c759ffu32, 0x0a84ffffu32, 0x5e5ce6ffu32, 0xbf5af2ffu32, 0xffffffffu32, 0x000000ffu32]
+    palette[(idx % 9u64)]
 }
 
 

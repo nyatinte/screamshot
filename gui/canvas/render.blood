@@ -19,53 +19,64 @@ fn render_with_sticker(s: GuiState) -> Option<(image.Image, u32)> needs { sangui
 }
 
 
-fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
-    let old = s.preview_id
-    s.opt_measured = false
-    sync_menu_state(s)
-    if !s.has_base {
-        if !old.is_none() {
-            let _ = ui.WindowHost.release_image(s.host, old.raw.to_u64())
-        }
-        s.preview_id = ui.ImageId.none()
-        s.view_w = 0.0
-        s.view_h = 0.0
-        s.out_w = 0u32
-        s.out_h = 0u32
-        s.preview_x0 = 0u32
-        s.preview_y0 = 0u32
-        s.preview_scale = 1.0f64
+fn clear_preview(mut s: GuiState) needs { ui.WindowHost } {
+    if !s.preview_id.is_none() {
+        let _ = ui.WindowHost.release_image(s.host, s.preview_id.raw.to_u64())
+    }
+    s.preview_id = ui.ImageId.none()
+    s.render_cache = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    s.preview_cache = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    s.render_valid = false
+    s.view_w = 0.0
+    s.view_h = 0.0
+    s.out_w = 0u32
+    s.out_h = 0u32
+    s.preview_x0 = 0u32
+    s.preview_y0 = 0u32
+    s.preview_scale = 1.0f64
+}
+
+
+fn present_preview(mut s: GuiState) needs { ui.WindowHost } {
+    if !s.has_base || !s.render_valid || s.render_cache.w == 0u32 {
         return
     }
-    let rendered_pair = match render_with_sticker(s) {
-        .Some(v) => v,
-        .None => return,
+    let vm = sanguine.compute_view(s.out_w, s.out_h, s.zoom, s.pan_x, s.pan_y)
+    if vm.scale <= 0.0f64 {
+        return
     }
-    let rendered = rendered_pair.0
-    let sticker_pad = rendered_pair.1
-    let margin = (if s.backdrop.enabled { s.backdrop.margin } else { 0u32 }) + sticker_pad
-    let vm = sanguine.compute_view(rendered.w, rendered.h, s.zoom, s.pan_x, s.pan_y)
-    if sanguine.has_transparency(rendered) {
-        let tile = sanguine.checker_tile_for_scale(vm.scale)
-        rendered = sanguine.composite_checkerboard(rendered, tile)
-    }
-    s.out_w = rendered.w
-    s.out_h = rendered.h
-    s.margin = margin
-    if s.selected >= 0i64 {
-        let idx = s.selected.to_u64()
-        if idx < s.ops.len() {
-            let op = s.ops[idx].clone()
-            sanguine.draw_selection_overlay(mut rendered, margin, op)
+    let old = s.preview_id
+    let full = vm.crop_x == 0u32 && vm.crop_y == 0u32 && vm.crop_w == s.render_cache.w && vm.crop_h == s.render_cache.h
+    let has_overlay = s.selected >= 0i64 || (s.tool is .Crop && s.crop_pending)
+    let preview = if !has_overlay {
+        if full {
+            s.render_cache.clone()
+        } else {
+            sanguine.crop_image(s.render_cache, vm.crop_x, vm.crop_y, vm.crop_w, vm.crop_h)
+        }
+    } else {
+        let working = s.render_cache.clone()
+        if s.selected >= 0i64 {
+            let idx = s.selected.to_u64()
+            if idx < s.ops.len() {
+                let op = s.ops[idx].clone()
+                sanguine.draw_selection_overlay(mut working, s.margin, op)
+            }
+        }
+        if s.tool is .Crop && s.crop_pending {
+            sanguine.draw_crop_overlay(mut working, s.margin, s.crop_x, s.crop_y, s.crop_w, s.crop_h)
+        }
+        if full {
+            working
+        } else {
+            sanguine.crop_image(working, vm.crop_x, vm.crop_y, vm.crop_w, vm.crop_h)
         }
     }
-    if s.tool is .Crop && s.crop_pending {
-        sanguine.draw_crop_overlay(mut rendered, margin, s.crop_x, s.crop_y, s.crop_w, s.crop_h)
-    }
+    s.preview_cache = preview.clone()
     if s.tool is .Picker && s.cursor_inside && vm.scale > 0.0f64 {
-        let bx = margin.to_f64() + vm.crop_x.to_f64() + s.cursor_x.to_f64() / vm.scale
-        let by = margin.to_f64() + vm.crop_y.to_f64() + s.cursor_y.to_f64() / vm.scale
-        sanguine.draw_picker_loupe(mut rendered, s.base, bx, by, s.cursor_x.to_f64(), s.cursor_y.to_f64())
+        let bx = s.margin.to_f64() + vm.crop_x.to_f64() + s.cursor_x.to_f64() / vm.scale
+        let by = s.margin.to_f64() + vm.crop_y.to_f64() + s.cursor_y.to_f64() / vm.scale
+        sanguine.draw_picker_loupe(mut preview, s.base, bx, by, s.cursor_x.to_f64(), s.cursor_y.to_f64())
     }
     s.zoom = vm.scale / vm.fit
     s.pan_x = vm.pan_x
@@ -78,13 +89,71 @@ fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     if !old.is_none() {
         let _ = ui.WindowHost.release_image(s.host, old.raw.to_u64())
     }
-    let full = vm.crop_x == 0u32 && vm.crop_y == 0u32 && vm.crop_w == rendered.w && vm.crop_h == rendered.h
-    let id = if full {
-        ui.WindowHost.image(s.host, 0u64, rendered.pixels, rendered.w.to_u64(), rendered.h.to_u64())
-    } else {
-        let preview = sanguine.crop_image(rendered, vm.crop_x, vm.crop_y, vm.crop_w, vm.crop_h)
-        ui.WindowHost.image(s.host, 0u64, preview.pixels, vm.crop_w.to_u64(), vm.crop_h.to_u64())
+    let id = ui.WindowHost.image(s.host, 0u64, preview.pixels, preview.w.to_u64(), preview.h.to_u64())
+    s.preview_id = ui.ImageId { raw: id.to_u32() }
+}
+
+
+fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    s.opt_measured = false
+    sync_menu_state(s)
+    if !s.has_base {
+        clear_preview(mut s)
+        return
     }
+    let rendered_pair = match render_with_sticker(s) {
+        .Some(v) => v,
+        .None => return,
+    }
+    let rendered = rendered_pair.0
+    let sticker_pad = rendered_pair.1
+    let margin = (if s.backdrop.enabled { s.backdrop.margin } else { 0u32 }) + sticker_pad
+    let vm = sanguine.compute_view(rendered.w, rendered.h, s.zoom, s.pan_x, s.pan_y)
+    if vm.scale > 0.0f64 && sanguine.has_transparency(rendered) {
+        let tile = sanguine.checker_tile_for_scale(vm.scale)
+        rendered = sanguine.composite_checkerboard(rendered, tile)
+    }
+    s.out_w = rendered.w
+    s.out_h = rendered.h
+    s.margin = margin
+    s.render_cache = rendered
+    s.render_valid = true
+    present_preview(mut s)
+}
+
+
+fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base {
+        refresh(mut s)
+        return
+    }
+    if !s.render_valid || s.render_cache.w == 0u32 {
+        refresh(mut s)
+        return
+    }
+    present_preview(mut s)
+}
+
+
+fn refresh_picker_loupe(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base {
+        return
+    }
+    if s.preview_cache.w == 0u32 || s.preview_cache.h == 0u32 {
+        refresh(mut s)
+        return
+    }
+    let old = s.preview_id
+    let preview = s.preview_cache.clone()
+    if s.tool is .Picker && s.cursor_inside && s.preview_scale > 0.0f64 {
+        let bx = s.margin.to_f64() + s.preview_x0.to_f64() + s.cursor_x.to_f64() / s.preview_scale
+        let by = s.margin.to_f64() + s.preview_y0.to_f64() + s.cursor_y.to_f64() / s.preview_scale
+        sanguine.draw_picker_loupe(mut preview, s.base, bx, by, s.cursor_x.to_f64(), s.cursor_y.to_f64())
+    }
+    if !old.is_none() {
+        let _ = ui.WindowHost.release_image(s.host, old.raw.to_u64())
+    }
+    let id = ui.WindowHost.image(s.host, 0u64, preview.pixels, preview.w.to_u64(), preview.h.to_u64())
     s.preview_id = ui.ImageId { raw: id.to_u32() }
 }
 

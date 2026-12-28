@@ -275,10 +275,10 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
                         pill_btn(mut v, "insp_color_btn", "カラー…", false, .PickColor { target: 0u8 })
                     }
                     v.row("insp_colors", ui.Box { w: .Fill, gap: 3.0, align: .Center, h: .Hug }) { mut v =>
-                        let active_hex = current_color_hex(s)
+                        let active_low = std.text.ascii_lower_str(current_color_hex(s))
                         let ci = 0u64
                         while ci < color_preset_count() {
-                            color_swatch_btn(mut v, ci, same_hex(color_preset(ci), active_hex))
+                            color_swatch_btn(mut v, ci, color_preset(ci) == active_low)
                             ci += 1u64
                         }
                     }
