@@ -1,0 +1,238 @@
+namespace sanguine
+
+priv fn string_repeat_ascii(n: u64) -> str {
+    let b = std.text.Builder.new()
+    let i = 0u64
+    while i < n {
+        b.push_str("a")
+        i += 1u64
+    }
+    b.finish()
+}
+
+priv fn string_config_text(dir_len: u64, template_len: u64) -> str {
+    let base = sanguine.settings.render_config(sanguine.settings.Config.default())
+    let dir = "/${string_repeat_ascii(dir_len - 1u64)}"
+    let tpl = "t${string_repeat_ascii(template_len - 1u64)}"
+    let replaced = base.replace("save.dir = \"~/Pictures/Screamshot\"", "save.dir = \"${dir}\"")
+    replaced.replace("save.template = \"screamshot-{date}-{time}\"", "save.template = \"${tpl}\"")
+}
+
+priv fn string_config_with_dir(dir_len: u64) -> sanguine.settings.Config {
+    match sanguine.settings.parse_config(string_config_text(dir_len, 24u64)) {
+        .Ok(cfg) => cfg,
+        .Err(_) => sanguine.settings.Config.default(),
+    }
+}
+
+/// Clones an 8-byte string (well inside the 23-byte inline `str` buffer).
+pub fn bench_string_clone_inline(mut b: std.perf.Bencher) -> u64 {
+    let s = string_repeat_ascii(8u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        let copy = s.clone()
+        acc = acc.wrapping_add(copy.len() ^ copy.byte(0u64).to_u64())
+    }
+    acc
+}
+
+/// Clones a 23-byte string (the largest string that stays inline in `str`).
+pub fn bench_string_clone_inline_max(mut b: std.perf.Bencher) -> u64 {
+    let s = string_repeat_ascii(23u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        let copy = s.clone()
+        acc = acc.wrapping_add(copy.len() ^ copy.byte(0u64).to_u64())
+    }
+    acc
+}
+
+/// Clones a 24-byte string (one byte past the inline boundary; allocates on the heap).
+pub fn bench_string_clone_heap_min(mut b: std.perf.Bencher) -> u64 {
+    let s = string_repeat_ascii(24u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        let copy = s.clone()
+        acc = acc.wrapping_add(copy.len() ^ copy.byte(0u64).to_u64())
+    }
+    acc
+}
+
+/// Clones a 64-byte string (typical path/key/URL length; allocates on the heap).
+pub fn bench_string_clone_long(mut b: std.perf.Bencher) -> u64 {
+    let s = string_repeat_ascii(64u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        let copy = s.clone()
+        acc = acc.wrapping_add(copy.len() ^ copy.byte(0u64).to_u64())
+    }
+    acc
+}
+
+/// Builds a 256-element `Vec<str>` of 8-byte strings (inline) by cloning.
+pub fn bench_string_vec_inline(mut b: std.perf.Bencher) -> u64 {
+    let s = string_repeat_ascii(8u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        let items: Vec<str> = []
+        let i = 0u64
+        while i < 256u64 {
+            items.push(s.clone())
+            i += 1u64
+        }
+        let sum = 0u64
+        for item in items {
+            sum = sum.wrapping_add(item.len() ^ item.byte(0u64).to_u64())
+        }
+        acc = acc.wrapping_add(sum)
+    }
+    acc
+}
+
+/// Builds a 256-element `Vec<str>` of 64-byte strings (heap) by cloning.
+pub fn bench_string_vec_heap(mut b: std.perf.Bencher) -> u64 {
+    let s = string_repeat_ascii(64u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        let items: Vec<str> = []
+        let i = 0u64
+        while i < 256u64 {
+            items.push(s.clone())
+            i += 1u64
+        }
+        let sum = 0u64
+        for item in items {
+            sum = sum.wrapping_add(item.len() ^ item.byte(0u64).to_u64())
+        }
+        acc = acc.wrapping_add(sum)
+    }
+    acc
+}
+
+/// Clones a text `AnnOp` whose label is 8 bytes (inline).
+pub fn bench_string_annotate_text_inline(mut b: std.perf.Bencher) -> u64 {
+    let op = AnnOp { kind: .Text, text: string_repeat_ascii(8u64) }
+    let acc: u64 = 0u64
+    while b.step() {
+        let copy = op.clone()
+        acc = acc.wrapping_add(copy.text.len() ^ copy.text.byte(0u64).to_u64())
+    }
+    acc
+}
+
+/// Clones a text `AnnOp` whose label is 64 bytes (heap).
+pub fn bench_string_annotate_text_heap(mut b: std.perf.Bencher) -> u64 {
+    let op = AnnOp { kind: .Text, text: string_repeat_ascii(64u64) }
+    let acc: u64 = 0u64
+    while b.step() {
+        let copy = op.clone()
+        acc = acc.wrapping_add(copy.text.len() ^ copy.text.byte(0u64).to_u64())
+    }
+    acc
+}
+
+/// Reads `save.dir` (the value is 6 bytes, inline) from a parsed config.
+pub fn bench_string_config_get_inline_value(mut b: std.perf.Bencher) -> u64 {
+    let cfg = string_config_with_dir(6u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        match sanguine.settings.get_value(cfg, "save.dir") {
+            .Some(v) => {
+                acc = acc.wrapping_add(v.len() ^ v.byte(0u64).to_u64())
+            },
+            .None => {
+                acc = acc.wrapping_add(1u64)
+            },
+        }
+    }
+    acc
+}
+
+/// Reads `save.dir` (the value is 80 bytes, heap) from a parsed config.
+pub fn bench_string_config_get_heap_value(mut b: std.perf.Bencher) -> u64 {
+    let cfg = string_config_with_dir(80u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        match sanguine.settings.get_value(cfg, "save.dir") {
+            .Some(v) => {
+                acc = acc.wrapping_add(v.len() ^ v.byte(0u64).to_u64())
+            },
+            .None => {
+                acc = acc.wrapping_add(1u64)
+            },
+        }
+    }
+    acc
+}
+
+/// Parses a full 43-key config whose `save.dir` and `save.template` values are short (inline).
+pub fn bench_string_config_parse_inline_values(mut b: std.perf.Bencher) -> u64 {
+    let text = string_config_text(6u64, 1u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        match sanguine.settings.parse_config(text) {
+            .Ok(cfg) => {
+                acc = acc.wrapping_add(cfg.save.dir.len() ^ cfg.save.template.len())
+            },
+            .Err(_) => {
+                acc = acc.wrapping_add(1u64)
+            },
+        }
+    }
+    acc
+}
+
+/// Parses a full 43-key config whose `save.dir` and `save.template` values are long (heap).
+pub fn bench_string_config_parse_heap_values(mut b: std.perf.Bencher) -> u64 {
+    let text = string_config_text(80u64, 80u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        match sanguine.settings.parse_config(text) {
+            .Ok(cfg) => {
+                acc = acc.wrapping_add(cfg.save.dir.len() ^ cfg.save.template.len())
+            },
+            .Err(_) => {
+                acc = acc.wrapping_add(1u64)
+            },
+        }
+    }
+    acc
+}
+
+/// Builds a log line containing a short path (the line itself is long and heap-allocated).
+pub fn bench_string_log_line_inline_path(mut b: std.perf.Bencher) -> u64 {
+    let path = string_repeat_ascii(8u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        let line = "screamshot[gui]: window_bg mode=gradient preset=ocean width=1268 height=1072 path=${path}"
+        acc = acc.wrapping_add(line.len() ^ line.byte(0u64).to_u64())
+    }
+    acc
+}
+
+/// Builds a log line containing a 64-byte path (the line itself is long and heap-allocated).
+pub fn bench_string_log_line_heap_path(mut b: std.perf.Bencher) -> u64 {
+    let path = string_repeat_ascii(64u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        let line = "screamshot[gui]: window_bg mode=gradient preset=ocean width=1268 height=1072 path=${path}"
+        acc = acc.wrapping_add(line.len() ^ line.byte(0u64).to_u64())
+    }
+    acc
+}
+
+
+test "string bench fixtures cover the inline boundary and parse as config" {
+    assert string_repeat_ascii(0u64).len() == 0u64
+    assert string_repeat_ascii(23u64).len() == 23u64 && string_repeat_ascii(24u64).len() == 24u64
+    let short = string_config_text(6u64, 1u64)
+    let long = string_config_text(80u64, 80u64)
+    match sanguine.settings.parse_config(short) {
+        .Ok(cfg) => assert cfg.save.dir.len() == 6u64 && cfg.save.template.len() == 1u64,
+        .Err(_) => assert false,
+    }
+    match sanguine.settings.parse_config(long) {
+        .Ok(cfg) => assert cfg.save.dir.len() == 80u64 && cfg.save.template.len() == 80u64,
+        .Err(_) => assert false,
+    }
+}
