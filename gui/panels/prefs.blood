@@ -158,6 +158,12 @@ fn cycle_pref(mut s: GuiState, field: u8) {
 }
 
 
+/// Intro status shown when Preferences opens; the config path is rendered once in the footer.
+pub fn settings_intro_status() -> str {
+    "設定画面です。「適用して保存」で反映されます。"
+}
+
+
 fn apply_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, sanguine.SanguineOs } {
     if sanguine.settings.save_config(s.cfg) {
         s.cfg_dirty = false

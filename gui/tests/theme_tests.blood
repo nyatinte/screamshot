@@ -1,0 +1,20 @@
+namespace sanguine.gui
+
+test "dim and muted text meet WCAG AA on every flat surface" {
+    let surfaces: [u32; 5] = [RGB_BG, RGB_SURFACE, RGB_CHIP, RGB_FIELD, RGB_PREVIEW]
+    for bg in surfaces {
+        assert ui.tokens.meets_aa(RGB_TEXT, bg)
+        assert ui.tokens.meets_aa(RGB_MUTED, bg)
+        assert ui.tokens.meets_aa(RGB_DIM, bg)
+    }
+    assert ui.tokens.meets_aa(RGB_DIM, RGB_HOVER)
+    assert ui.tokens.meets_aa(RGB_TEXT, RGB_HOVER)
+}
+
+
+test "primary button text meets WCAG AA at rest, hover and pressed" {
+    assert ui.tokens.meets_aa(0xffffffu32, RGB_ACCENT)
+    assert ui.tokens.meets_aa(0xffffffu32, RGB_ACCENT_HOVER)
+    assert ui.tokens.meets_aa(0xffffffu32, RGB_ACCENT_PRESSED)
+    assert ui.tokens.meets_aa_large(RGB_ACCENT, RGB_BG)
+}

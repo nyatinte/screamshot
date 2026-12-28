@@ -81,3 +81,11 @@ test "cycle_f64s steps, wraps and preserves non-preset values" {
     assert cycle_f64s(0.1f64, vals, 5u64, false) == 1.0f64
     assert (cycle_f64s(0.39f64, vals, 5u64, true) - 0.4f64).abs() < 0.0001f64
 }
+
+
+test "settings intro leaves the config path to the footer" {
+    let intro = settings_intro_status()
+    assert intro.contains("適用して保存")
+    assert !intro.contains("config")
+    assert !intro.contains("/")
+}
