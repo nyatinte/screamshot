@@ -136,6 +136,49 @@ pub fn capture_area(x: f64, y: f64, w: f64, h: f64) -> Result<AreaCapture, Captu
     .Err(.Failed)
 }
 
+/// Captures one window by its `CGWindowNumber` / `SCWindow.windowID`, directly through
+/// ScreenCaptureKit's desktop-independent window filter at the window's pixel resolution.
+/// Only the target window's contents are returned (overlapping windows and the desktop are
+/// not included). Two-pass protocol: the first call uses an empty buffer and expects
+/// status 3 with the dimensions in `meta`, then the buffer is allocated and the capture
+/// retried once. Missing Screen Recording permission maps to `PermissionDenied`; window
+/// not found, capture, buffer and conversion failures map to `Failed`.
+pub fn capture_window(window_id: u32) -> Result<Shot, CaptureError> needs { SanguineOs } {
+    let pixels: Vec<u8> = []
+    let meta: [u8; 16] = [0u8; 16]
+    let attempt = 0u32
+    while attempt < 2u32 {
+        let status = SanguineOs.capture_window(window_id, mut pixels, mut meta)
+        if status == 0 {
+            let got_w = std.bytes.load_u32_le(meta, 0)
+            let got_h = std.bytes.load_u32_le(meta, 4)
+            if got_w == 0u32 || got_h == 0u32 {
+                return .Err(.Failed)
+            }
+            let expected = got_w.to_u64() * got_h.to_u64() * 4u64
+            if expected > pixels.len() {
+                return .Err(.Failed)
+            }
+            return .Ok(Shot { rgba: move pixels, width: got_w, height: got_h })
+        }
+        if status == 1 {
+            return .Err(.PermissionDenied)
+        }
+        if status == 3 && attempt == 0u32 {
+            let got_w = std.bytes.load_u32_le(meta, 0)
+            let got_h = std.bytes.load_u32_le(meta, 4)
+            if got_w == 0u32 || got_h == 0u32 {
+                return .Err(.Failed)
+            }
+            pixels = Vec.zeroed_u8(got_w.to_u64() * got_h.to_u64() * 4u64)
+            attempt += 1u32
+            continue
+        }
+        return .Err(.Failed)
+    }
+    .Err(.Failed)
+}
+
 fn last_area_path() -> Option<str> needs { std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
         .Some(home) => .Some(std.path.join(home, ".config/screamshot/last-area")),

@@ -1,6 +1,5 @@
 namespace sanguine.cli
 
-
 pub const EXIT_OK: u8 = 0u8
 pub const EXIT_FAILURE: u8 = 1u8
 pub const EXIT_USAGE: u8 = 2u8
@@ -9,540 +8,142 @@ pub const EXIT_PERMISSION: u8 = 3u8
 pub const CODE_USAGE: str = "usage"
 pub const CODE_PERMISSION: str = "permission_denied"
 pub const CODE_CAPTURE: str = "capture_failed"
+pub const CODE_DECODE: str = "decode_failed"
 pub const CODE_ENCODE: str = "encode_failed"
 pub const CODE_IO: str = "io_failed"
+pub const CODE_OCR: str = "ocr_failed"
+pub const CODE_WINDOW_NOT_FOUND: str = "window_not_found"
+pub const CODE_NO_SUBJECT: str = "no_subject"
+pub const CODE_CUTOUT: str = "cutout_failed"
+pub const CODE_WALLPAPER: str = "wallpaper_unavailable"
 
 
-pub fn top_help() -> str {
-    "screamshot ${sanguine.VERSION} - macOS screenshot & annotation tool written in Blood\n\nUSAGE:\n    screamshot                              Open the editor window (GUI)\n    screamshot capture (--fullscreen | --area x,y,w,h | --repeat) --out <path> [options]\n    screamshot annotate --in <image> --ops <ops.json> --out <path> [options]\n    screamshot ocr <path> [--strip-newlines | --keep-newlines] [--json]\n    screamshot config <path|show|list|get|set> [options]\n    screamshot --help                       Show this help\n    screamshot --version                    Show the version\n    screamshot capture --help               Capture options (area/delay/repeat/format/JSON)\n    screamshot annotate --help              Annotation ops JSON + options\n    screamshot ocr --help                   OCR/QR options\n    screamshot config --help                Settings file commands\n\nCAPTURE OPTIONS:\n    --fullscreen            Capture the display under the cursor\n    --area x,y,w,h          Capture a region in main-display points (Retina px out)\n    --repeat                Repeat the last --area capture\n    --delay N               Wait N seconds (0-60) before capturing\n    --out <path>            Output file path (required)\n    --format png|jpeg|webp  Output format (default: inferred from --out, else png)\n    --quality 1-100         JPEG quality (default: 90; ignored for png/webp)\n    --json                  Print exactly one JSON object to stdout\n\nCONFIG FILE:\n    ~/.config/screamshot/config.toml (or $$SCREAMSHOT_CONFIG / $$XDG_CONFIG_HOME/screamshot/config.toml)\n    43 keys: save.*, general.*, scroll.*, annotation.*, hotkeys.*. See 'screamshot config list'.\n    Every setting is editable with 'screamshot config set' or the GUI Preferences window.\n\nEXIT CODES:\n    0  success\n    1  runtime failure (capture_failed / encode_failed / io_failed / decode_failed / ocr_failed / config_failed)\n    2  usage error (usage)\n    3  Screen Recording permission denied (permission_denied)\n\nLogs and errors go to stderr. The GUI and CLI share the same capture, annotation and encode core.\n"
-}
-
-pub fn capture_help() -> str {
-    "screamshot capture - capture the screen headlessly\n\nUSAGE:\n    screamshot capture (--fullscreen | --area x,y,w,h | --repeat) --out <path> [--delay N] [--format png|jpeg|webp] [--quality 1-100] [--json]\n\nOPTIONS:\n    --fullscreen            Capture the display under the cursor\n    --area x,y,w,h          Capture a region in main-display points (top-left origin; output is Retina px)\n    --repeat                Repeat the last --area capture (persisted in ~/.config/screamshot/last-area)\n    --delay N               Wait N seconds (0-60) before the capture starts. Not included in timings_ms\n    --out <path>            Output file path (required); --format wins over its extension\n    --format png|jpeg|webp  Output format. Default: inferred from --out (.png/.jpg/.jpeg/.webp), else png\n    --quality 1-100         JPEG quality (default: 90; ignored for png/webp; out of range is a usage error)\n    --json                  Print exactly one JSON object to stdout on success and failure\n\n    --out=<path>, --format=<fmt> and --quality=<n> are also accepted.\n\nSUCCESS JSON:\n    {\"ok\":true,\"path\":\"...\",\"format\":\"png\",\"width\":3420,\"height\":2214,\n     \"bytes\":123456,\"timings_ms\":{\"capture\":15.0,\"encode\":55.0,\"total\":70.0}}\n\nFAILURE JSON (--json):\n    {\"ok\":false,\"error\":{\"code\":\"permission_denied\",\"message\":\"...\",\"hint\":\"...\"}}\n\nEXIT CODES:\n    0  success\n    1  runtime failure (capture_failed / encode_failed / io_failed)\n    2  usage error (usage)\n    3  Screen Recording permission denied (permission_denied)\n\nEXAMPLES:\n    screamshot capture --fullscreen --out /tmp/shot.png --json\n    screamshot capture --fullscreen --out /tmp/shot.jpg --format jpeg --quality 80 --json\n    screamshot capture --fullscreen --out /tmp/shot.webp --format webp --json\n"
-}
-
-
-pub struct CaptureOptions {
-    pub fullscreen: bool = false
-    pub repeat: bool = false
-    pub area: Option<(f64, f64, f64, f64)> = .None
-    pub delay: u32 = 0u32
-    pub out: Option<str> = .None
-    pub format: Option<sanguine.OutputFormat> = .None
-    pub quality: u32 = 90u32
-    pub json: bool = false
-}
-
-pub struct UsageError {
-    pub message: str
-    pub hint: str
-    pub json: bool
-}
-
-pub enum ParseOutcome {
-    Help
-    Run(CaptureOptions)
-    Error(UsageError)
-}
-
-fn has_arg(args: [str], needle: str) -> bool {
-    for arg in args {
-        if arg == needle {
-            return true
-        }
-    }
-    false
-}
-
-fn usage_error(message: str, hint: str, json: bool) -> ParseOutcome {
-    .Error(UsageError { message: message.clone(), hint: hint.clone(), json })
-}
-
-/// Parses the options following `screamshot capture`. Pure: no I/O, no capture.
-pub fn parse_capture_args(args: [str]) -> ParseOutcome {
-    if has_arg(args, "--help") || has_arg(args, "-h") {
-        return .Help
-    }
-    let json_seen = has_arg(args, "--json")
-    let opts = CaptureOptions { json: json_seen }
-    let hint = "Run 'screamshot capture --help' for usage."
-    let i = 0u64
-    while i < args.len() {
-        let arg = args[i]
-        if arg == "--fullscreen" {
-            opts.fullscreen = true
-            i += 1u64
-            continue
-        }
-        if arg == "--repeat" {
-            opts.repeat = true
-            i += 1u64
-            continue
-        }
-        if arg == "--area" {
-            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
-                return usage_error("missing value for --area x,y,w,h", hint, json_seen)
-            }
-            let raw = args[i + 1u64].clone()
-            match parse_area(raw) {
-                .Some(a) => opts.area = .Some(a),
-                .None => return usage_error("--area must be x,y,w,h in main-display points (non-negative x/y, positive w/h)", hint, json_seen),
-            }
-            i += 2u64
-            continue
-        }
-        if arg.starts_with("--area=") {
-            let raw = arg[7u64..]
-            match parse_area(raw) {
-                .Some(a) => opts.area = .Some(a),
-                .None => return usage_error("--area must be x,y,w,h in main-display points (non-negative x/y, positive w/h)", hint, json_seen),
-            }
-            i += 1u64
-            continue
-        }
-        if arg == "--delay" {
-            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
-                return usage_error("missing value for --delay <0-60>", hint, json_seen)
-            }
-            let raw = args[i + 1u64].clone()
-            match parse_delay(raw) {
-                .Some(d) => opts.delay = d,
-                .None => return usage_error("--delay must be an integer between 0 and 60 seconds", hint, json_seen),
-            }
-            i += 2u64
-            continue
-        }
-        if arg.starts_with("--delay=") {
-            let raw = arg[8u64..]
-            match parse_delay(raw) {
-                .Some(d) => opts.delay = d,
-                .None => return usage_error("--delay must be an integer between 0 and 60 seconds", hint, json_seen),
-            }
-            i += 1u64
-            continue
-        }
-        if arg == "--json" {
-            opts.json = true
-            i += 1u64
-            continue
-        }
-        if arg == "--out" {
-            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
-                return usage_error("missing value for --out <path>", hint, json_seen)
-            }
-            let value = args[i + 1u64]
-            if value.len() == 0u64 {
-                return usage_error("--out requires a non-empty path", hint, json_seen)
-            }
-            opts.out = .Some(value.clone())
-            i += 2u64
-            continue
-        }
-        if arg.starts_with("--out=") {
-            let value = arg[6u64..].clone()
-            if value.len() == 0u64 {
-                return usage_error("--out requires a non-empty path", hint, json_seen)
-            }
-            opts.out = .Some(value)
-            i += 1u64
-            continue
-        }
-        if arg == "--format" {
-            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
-                return usage_error("missing value for --format png|jpeg|webp", hint, json_seen)
-            }
-            let raw = args[i + 1u64]
-            let parsed = sanguine.parse_format_value(raw)
-            if parsed is .None {
-                return usage_error("unsupported --format '${raw}' (expected png, jpeg or webp)", hint, json_seen)
-            }
-            opts.format = parsed
-            i += 2u64
-            continue
-        }
-        if arg.starts_with("--format=") {
-            let raw = arg[9u64..]
-            let parsed = sanguine.parse_format_value(raw)
-            if parsed is .None {
-                return usage_error("unsupported --format '${raw}' (expected png, jpeg or webp)", hint, json_seen)
-            }
-            opts.format = parsed
-            i += 1u64
-            continue
-        }
-        if arg == "--quality" {
-            if i + 1u64 >= args.len() || args[i + 1u64].starts_with("--") {
-                return usage_error("missing value for --quality <1-100>", hint, json_seen)
-            }
-            let raw = args[i + 1u64]
-            match parse_quality(raw) {
-                .Some(q) => opts.quality = q,
-                .None => return usage_error("--quality must be an integer between 1 and 100", hint, json_seen),
-            }
-            i += 2u64
-            continue
-        }
-        if arg.starts_with("--quality=") {
-            let raw = arg[10u64..]
-            match parse_quality(raw) {
-                .Some(q) => opts.quality = q,
-                .None => return usage_error("--quality must be an integer between 1 and 100", hint, json_seen),
-            }
-            i += 1u64
-            continue
-        }
-        if arg.starts_with("-") {
-            return usage_error("unknown option '${arg}'", hint, json_seen)
-        }
-        return usage_error("unexpected argument '${arg}'", hint, json_seen)
-    }
-    let modes = (if opts.fullscreen { 1u32 } else { 0u32 }) + (if opts.area is .Some { 1u32 } else { 0u32 }) + (if opts.repeat { 1u32 } else { 0u32 })
-    if modes == 0u32 {
-        return usage_error("missing capture mode: pass --fullscreen, --area x,y,w,h or --repeat", "Run 'screamshot capture --fullscreen --out <path>'. See 'screamshot capture --help'.", json_seen)
-    }
-    if modes > 1u32 {
-        return usage_error("choose exactly one of --fullscreen, --area or --repeat", "See 'screamshot capture --help'.", json_seen)
-    }
-    match opts.out {
-        .None => return usage_error("missing required option --out <path>", "Run 'screamshot capture --fullscreen --out <path>'. See 'screamshot capture --help'.", json_seen)
-        .Some(path) => if path.len() == 0u64 { return usage_error("--out requires a non-empty path", hint, json_seen) },
-    }
-    .Run(opts)
-}
-
-pub fn parse_area(raw: str) -> Option<(f64, f64, f64, f64)> {
-    let parts = raw.split(",")
-    if parts.len() != 4u64 {
-        return .None
-    }
-    let x = std.num.parse_f64(parts[0u64].trim()) catch { std.Malformed => return .None }
-    let y = std.num.parse_f64(parts[1u64].trim()) catch { std.Malformed => return .None }
-    let w = std.num.parse_f64(parts[2u64].trim()) catch { std.Malformed => return .None }
-    let h = std.num.parse_f64(parts[3u64].trim()) catch { std.Malformed => return .None }
-    if !(x >= 0.0f64) || !(y >= 0.0f64) || !(w > 0.0f64) || !(h > 0.0f64) || !(w <= 32768.0f64) || !(h <= 32768.0f64) {
-        return .None
-    }
-    .Some((x, y, w, h))
-}
-
-pub fn parse_delay(raw: str) -> Option<u32> {
-    let v = std.num.parse_u64(raw) catch { std.Malformed => return .None, std.Overflow => return .None }
-    if v > 60u64 {
-        return .None
-    }
-    .Some(v.to_u32())
-}
-
-pub fn parse_quality(raw: str) -> Option<u32> {
-    let q = std.num.parse_u64(raw) catch { std.Malformed => return .None, std.Overflow => return .None }
-    if q < 1u64 || q > 100u64 {
-        return .None
-    }
-    .Some(q.to_u32())
-}
-
-
-@derive(std.Json, Copy)
-struct TimingsMs {
-    capture: f64
-    encode: f64
-    total: f64
-}
-
-@derive(std.Json)
-struct SuccessResponse {
-    ok: bool
-    path: str
-    format: str
-    width: u32
-    height: u32
-    bytes: u64
-    timings_ms: TimingsMs
-}
-
-@derive(std.Json)
-struct ErrorBody {
-    code: str
-    message: str
-    hint: str
-}
-
-@derive(std.Json)
-struct ErrorResponse {
-    ok: bool
-    error: ErrorBody
-}
-
-
+/// Writes text to stdout, ignoring a closed pipe.
 pub fn write_out(s: str) needs { std.sys.Stdio } {
     std.sys.Stdio.write_out(s) catch {
         _ => std.sys.Stdio.eprintln("screamshot: failed to write to stdout"),
     }
 }
 
-fn elapsed_ms(start_ns: u64, end_ns: u64) -> f64 {
-    if end_ns <= start_ns {
-        return 0.0
-    }
-    (end_ns - start_ns).to_f64() / 1_000_000.0
+
+/// Writes a diagnostic line to stderr.
+pub fn write_err(s: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(s)
 }
 
-pub fn emit_error(code: str, message: str, hint: str, exit_code: u8, json: bool) -> u8 needs { std.sys.Stdio } {
-    if json {
-        let resp = ErrorResponse { ok: false, error: ErrorBody { code: code.clone(), message: message.clone(), hint: hint.clone() } }
-        let text = std.json.encode(resp)
-        write_out("${text}\n")
+
+/// JSON string literal for `s` (with quotes and escapes).
+pub fn json_quote(s: str) -> str {
+    std.json.encode(s)
+}
+
+
+/// Resolved path of the GUI/preferences config file shown in help. The CLI itself never reads it.
+pub fn config_path() -> str needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty("SCREAMSHOT_CONFIG") {
+        .Some(p) => return p,
+        .None => (),
     }
-    std.sys.Stdio.eprintln("screamshot: ${message}")
-    if hint.len() > 0u64 {
-        std.sys.Stdio.eprintln("hint: ${hint}")
+    match std.sys.Env.var_non_empty("XDG_CONFIG_HOME") {
+        .Some(x) => return std.path.join(x, "screamshot/config.toml"),
+        .None => (),
     }
+    match std.sys.Env.var_non_empty("HOME") {
+        .Some(h) => std.path.join(h, ".config/screamshot/config.toml"),
+        .None => "~/.config/screamshot/config.toml",
+    }
+}
+
+
+/// Minimal requests shown in `--help` and parsed by the test suite.
+pub fn examples() -> [str; 8] {
+    [
+        "{\"source\":{\"kind\":\"screen\"},\"output\":{\"path\":\"/tmp/shot.png\"}}",
+        "{\"source\":{\"kind\":\"window\",\"selector\":{\"app\":\"TextEdit\"},\"background\":{\"mode\":\"gradient\",\"preset\":\"ocean\"}},\"output\":{\"path\":\"/tmp/raw.png\"}}",
+        "{\"source\":{\"kind\":\"area\",\"rect\":{\"x\":100,\"y\":100,\"w\":800,\"h\":600}},\"output\":{\"path\":\"/tmp/area.png\"}}",
+        "{\"source\":{\"kind\":\"clipboard\"},\"output\":{\"path\":\"/tmp/clip.png\"}}",
+        "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/raw.png\"},\"op\":{\"kind\":\"cutout\"},\"output\":{\"path\":\"/tmp/cutout.png\"}}",
+        "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/cutout.png\"},\"op\":{\"kind\":\"sticker\",\"color\":\"#ffffff\",\"width\":12,\"shadow\":true},\"output\":{\"path\":\"/tmp/sticker.png\"}}",
+        "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/raw.png\"},\"op\":{\"kind\":\"annotate\",\"ops\":[{\"op\":\"rect\",\"x\":10,\"y\":10,\"w\":80,\"h\":40,\"color\":\"#ff3b30\"}]},\"output\":{\"path\":\"/tmp/shared.png\"}}",
+        "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/shot.png\"},\"op\":{\"kind\":\"ocr\"}}",
+    ]
+}
+
+
+/// Product CLI help: one JSON request in, one JSON response out.
+pub fn top_help() -> str needs { std.sys.Env } {
+    let b = std.text.Builder.new()
+    b.push_line("screamshot ${sanguine.VERSION} - macOS screenshot and image editor written in Blood")
+    b.push_line("")
+    b.push_line("USAGE:")
+    b.push_line("    screamshot --request <file|->")
+    b.push_line("    screamshot --help | --version")
+    b.push_line("    screamshot                         Open the GUI (no arguments)")
+    b.push_line("")
+    b.push_line("INPUT: one JSON object from --request <file> or --request - (stdin).")
+    b.push_line("OUTPUT: exactly one JSON object on stdout; human logs on stderr.")
+    b.push_line("        Success: {\"ok\":true,\"result\":{...}}")
+    b.push_line("        Failure: {\"ok\":false,\"error\":{\"code\":\"...\",\"message\":\"...\",\"field\":\"...\",\"hint\":\"...\",\"candidates\":[]}}")
+    b.push_line("One request = one operation. Feed the previous output path to the next source.")
+    b.push_line("")
+    b.push_line("REQUEST FIELDS:")
+    b.push_line("  source (required object):")
+    b.push_line("    kind: screen | window | area | clipboard | file")
+    b.push_line("    file:     path (string)")
+    b.push_line("    area:     rect {x,y,w,h} in main-display points (top-left origin; numbers; w,h > 0)")
+    b.push_line("    window:   selector { app | pid | title_contains } (one or more; AND)")
+    b.push_line("              app matches exactly (case-insensitive); pid is an integer; title_contains is a case-insensitive substring.")
+    b.push_line("              Frontmost matching layer-0 visible window wins (CGWindowList order).")
+    b.push_line("              background (optional, window only): {mode: trim|wallpaper|transparent|solid|gradient,")
+    b.push_line("                color: #rrggbb (solid, default #ffffff), preset: sunset|ocean|aurora|mint|peach|midnight (gradient, default sunset)}")
+    b.push_line("    screen:  display under the cursor; clipboard: current clipboard image")
+    b.push_line("  op (optional object; omit to load/capture and save only):")
+    b.push_line("    kind: annotate | cutout | sticker | ocr")
+    b.push_line("    annotate: ops (array of annotation ops; coordinates in image pixels), optional backdrop, optional canvas")
+    b.push_line("              annotation ops and fields: see docs/annotations.md")
+    b.push_line("              backdrop {enabled,mode,color,color2,margin,radius,shadow}; canvas {crop,rotate,resize}")
+    b.push_line("    cutout:   background transparent; always fills holes; cropped to the subject; output PNG/WebP only")
+    b.push_line("    sticker:  color (#rrggbb, default #ffffff), width (0..64, default 12), shadow (bool, default false)")
+    b.push_line("              adds border and shadow to a transparent image; run cutout first")
+    b.push_line("    ocr:      text and QR; no boxes/confidence; no output field")
+    b.push_line("  output (required except for ocr):")
+    b.push_line("    path (string, required), format (png|jpeg|webp; default from path extension), quality (1..100, default 90)")
+    b.push_line("    cutout and sticker reject jpeg output. Relative paths in responses are resolved to absolute paths.")
+    b.push_line("")
+    b.push_line("ERROR CODES: usage (exit 2), permission_denied (3), source_not_found, window_not_found, no_subject,")
+    b.push_line("             capture_failed, decode_failed, encode_failed, io_failed, ocr_failed, wallpaper_unavailable (1)")
+    b.push_line("")
+    b.push_line("CONFIG: ${config_path()}")
+    b.push_line("  GUI and hotkey settings live in this TOML file; edit it directly. The JSON CLI does not read it.")
+    b.push_line("  References: docs/annotations.md, docs/config-and-url.md")
+    b.push_line("")
+    b.push_line("EXAMPLES:")
+    for ex in examples() {
+        b.push_line("  ${ex}")
+    }
+    b.finish()
+}
+
+
+/// Emits the standard failure envelope for CLI-level (non-request) errors.
+pub fn fail_json(code: str, message: str, field: str, hint: str, exit_code: u8) -> u8 needs { std.sys.Stdio } {
+    let b = std.text.Builder.new()
+    b.push_str("{\"ok\":false,\"error\":{\"code\":")
+    b.push_str(json_quote(code))
+    b.push_str(",\"message\":")
+    b.push_str(json_quote(message))
+    b.push_str(",\"field\":")
+    b.push_str(json_quote(field))
+    b.push_str(",\"hint\":")
+    b.push_str(json_quote(hint))
+    b.push_str(",\"candidates\":[]}}\n")
+    write_out(b.finish())
     exit_code
 }
 
-fn emit_usage(err: UsageError) -> u8 needs { std.sys.Stdio } {
-    emit_error(CODE_USAGE, err.message, err.hint, EXIT_USAGE, err.json)
-}
 
-
-fn execute_capture(opts: CaptureOptions) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
-    let json = opts.json
-    let quality = opts.quality
-    let requested_format = opts.format
-    let path = match opts.out {
-        .Some(path) => path,
-        .None => return emit_error(CODE_USAGE, "missing required option --out <path>", "Run 'screamshot capture --fullscreen --out <path>'.", EXIT_USAGE, json),
-    }
-    let format = match requested_format {
-        .Some(format) => format,
-        .None => sanguine.format_for_path(path),
-    }
-    let fmt_name = sanguine.format_name(format)
-
-    if opts.delay > 0u32 {
-        std.time.sleep(std.time.seconds(opts.delay.to_i64()))
-    }
-    let cap_start = std.perf.now_ns()
-    let shot = sanguine.Shot { rgba: [], width: 0u32, height: 0u32 }
-    if opts.repeat {
-        shot = sanguine.capture_last_area() catch {
-            sanguine.CaptureError.PermissionDenied => {
-                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で Screamshot（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
-            },
-            sanguine.CaptureError.NoLastArea => {
-                return emit_error(CODE_USAGE, "no last area to repeat", "Capture an area first with --area x,y,w,h.", EXIT_USAGE, json)
-            },
-            sanguine.CaptureError.Failed => {
-                return emit_error(CODE_CAPTURE, "repeat capture failed", "Make sure the display is awake and Screen Recording is allowed, then retry.", EXIT_FAILURE, json)
-            },
-        }
-    } else if opts.area is .Some {
-        let area: (f64, f64, f64, f64) = match opts.area { .Some(a) => a, .None => (0.0, 0.0, 1.0, 1.0) }
-        let ca = sanguine.capture_area(area.0, area.1, area.2, area.3) catch {
-            sanguine.CaptureError.PermissionDenied => {
-                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で Screamshot（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
-            },
-            sanguine.CaptureError.NoLastArea => {
-                return emit_error(CODE_CAPTURE, "area capture failed", "Retry the area capture.", EXIT_FAILURE, json)
-            },
-            sanguine.CaptureError.Failed => {
-                return emit_error(CODE_CAPTURE, "area capture failed", "Check that x,y,w,h is inside the main display and retry.", EXIT_FAILURE, json)
-            },
-        }
-        let _ = sanguine.save_last_area(ca.px_x, ca.px_y, ca.shot.width, ca.shot.height)
-        shot = ca.shot
-    } else {
-        shot = sanguine.capture_fullscreen() catch {
-            sanguine.CaptureError.PermissionDenied => {
-                return emit_error(CODE_PERMISSION, "Screen Recording permission is required to capture the screen", "System Settings → Privacy & Security → Screen Recording で Screamshot（または実行元のターミナル）を許可し、再実行してください", EXIT_PERMISSION, json)
-            },
-            sanguine.CaptureError.NoLastArea => {
-                return emit_error(CODE_CAPTURE, "fullscreen capture failed", "Retry the capture.", EXIT_FAILURE, json)
-            },
-            sanguine.CaptureError.Failed => {
-                return emit_error(CODE_CAPTURE, "fullscreen capture failed", "Make sure the display is awake and Screen Recording is allowed, then retry.", EXIT_FAILURE, json)
-            },
-        }
-    }
-    let cap_end = std.perf.now_ns()
-    let capture_ms = elapsed_ms(cap_start, cap_end)
-    let width = shot.width
-    let height = shot.height
-    let encoded = match sanguine.encode_image(sanguine.shot_to_image(shot), format, quality) {
-        .Ok(bytes) => bytes,
-        .Err(_) => return emit_error(CODE_ENCODE, "failed to encode ${fmt_name} output", "Retry with --format png; if the problem persists, report the captured resolution.", EXIT_FAILURE, json),
-    }
-    let byte_count = encoded.len()
-    std.sys.Fs.write(path, encoded) catch { std.sys.IoError =>
-        return emit_error(CODE_IO, "failed to write output file: ${path}", "Check that the parent directory exists and is writable.", EXIT_FAILURE, json)
-    }
-    let enc_end = std.perf.now_ns()
-    let encode_ms = elapsed_ms(cap_end, enc_end)
-    let total_ms = capture_ms + encode_ms
-    if json {
-        let resp = SuccessResponse {
-            ok: true,
-            path: path.clone(),
-            format: fmt_name,
-            width,
-            height,
-            bytes: byte_count,
-            timings_ms: TimingsMs { capture: capture_ms, encode: encode_ms, total: total_ms },
-        }
-        let text = std.json.encode(resp)
-        write_out("${text}\n")
-    } else {
-        write_out("screamshot: captured ${width}x${height} ${std.text.ascii_upper_str(fmt_name)} -> ${path}\n")
-        write_out("screamshot: capture ${capture_ms} ms, encode ${encode_ms} ms, total ${total_ms} ms, ${byte_count} bytes\n")
-    }
-    EXIT_OK
-}
-
-/// `args` is the slice after the `capture` subcommand (does not include the program or
-/// `capture`). Returns the process exit code: 0/1/2/3.
-pub fn run_capture(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
-    match parse_capture_args(args) {
-        .Help => {
-            write_out(capture_help())
-            EXIT_OK
-        },
-        .Error(err) => emit_usage(err),
-        .Run(opts) => execute_capture(opts),
-    }
-}
-
-pub fn usage_error_exit(message: str, hint: str, json: bool) -> u8 needs { std.sys.Stdio } {
-    emit_error(CODE_USAGE, message, hint, EXIT_USAGE, json)
-}
-
-
-priv fn expect_run(args: [str]) -> CaptureOptions {
-    match parse_capture_args(args) {
-        .Run(opts) => opts,
-        .Help => {
-            assert false
-            CaptureOptions {}
-        },
-        .Error(_) => {
-            assert false
-            CaptureOptions {}
-        },
-    }
-}
-
-priv fn expect_error(args: [str]) -> UsageError {
-    match parse_capture_args(args) {
-        .Error(err) => err,
-        _ => {
-            assert false
-            UsageError { message: "", hint: "", json: false }
-        },
-    }
-}
-
-
-test "capture args: minimal run and defaults" {
-    let opts = expect_run(["--fullscreen", "--out", "/tmp/shot.png"])
-    assert opts.fullscreen
-    assert !opts.json
-    assert opts.quality == 90u32
-    assert opts.format is .None
-    match opts.out {
-        .Some(p) => assert p == "/tmp/shot.png",
-        .None => assert false,
-    }
-    assert sanguine.format_for_path("/tmp/shot.png") == sanguine.OutputFormat.Png
-}
-
-test "capture args: explicit format, quality, json and equals forms" {
-    let opts = expect_run(["--out=/tmp/a.bin", "--fullscreen", "--format=jpeg", "--quality=80", "--json"])
-    assert opts.fullscreen && opts.json && opts.quality == 80u32
-    match opts.format {
-        .Some(f) => assert f == sanguine.OutputFormat.Jpeg,
-        .None => assert false,
-    }
-    let opts2 = expect_run(["--fullscreen", "--out", "/tmp/x.webp", "--format", "webp"])
-    match opts2.format {
-        .Some(f) => assert f == sanguine.OutputFormat.Webp,
-        .None => assert false,
-    }
-    assert opts2.quality == 90u32
-}
-
-test "capture args: help wins over validation" {
-    assert parse_capture_args(["--help"]) is .Help
-    assert parse_capture_args(["--fullscreen", "--out", "/tmp/a.png", "-h"]) is .Help
-    assert parse_capture_args(["--bogus", "--help"]) is .Help
-}
-
-test "format inference and accepted --format values" {
-    assert sanguine.format_for_path("/tmp/a.jpg") == sanguine.OutputFormat.Jpeg
-    assert sanguine.format_for_path("/tmp/a.jpeg") == sanguine.OutputFormat.Jpeg
-    assert sanguine.format_for_path("/tmp/a.JPEG") == sanguine.OutputFormat.Jpeg
-    assert sanguine.format_for_path("/tmp/a.webp") == sanguine.OutputFormat.Webp
-    assert sanguine.format_for_path("/tmp/a.WEBP") == sanguine.OutputFormat.Webp
-    assert sanguine.format_for_path("/tmp/a.png") == sanguine.OutputFormat.Png
-    assert sanguine.format_for_path("/tmp/a.gif") == sanguine.OutputFormat.Png
-    assert sanguine.format_for_path("/tmp/a") == sanguine.OutputFormat.Png
-    assert sanguine.format_for_path("/tmp/dir.with.dots/shot") == sanguine.OutputFormat.Png
-    assert sanguine.parse_format_value("png") is .Some
-    assert sanguine.parse_format_value("JPEG") is .Some
-    assert sanguine.parse_format_value("WebP") is .Some
-    assert sanguine.parse_format_value("jpg") is .None
-    assert sanguine.parse_format_value("gif") is .None
-    assert sanguine.parse_format_value("") is .None
-}
-
-test "usage errors: missing required options and unsupported values" {
-    let e1 = expect_error(["--fullscreen", "--json"])
-    assert e1.json && e1.message.contains("--out")
-    let e2 = expect_error(["--out", "/tmp/a.png", "--json"])
-    assert e2.json && e2.message.contains("--fullscreen")
-    let e3 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--format", "gif", "--json"])
-    assert e3.json && e3.message.contains("unsupported --format")
-    let e4 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--format", "jpg"])
-    assert e4.message.contains("unsupported --format")
-    let e5 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--quality", "0", "--json"])
-    assert e5.json && e5.message.contains("--quality")
-    let e6 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--quality", "101"])
-    assert e6.message.contains("--quality")
-    let e7 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--quality", "abc"])
-    assert e7.message.contains("--quality")
-    let e8 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--bogus"])
-    assert e8.message.contains("unknown option")
-    let e9 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "extra"])
-    assert e9.message.contains("unexpected argument")
-    let e10 = expect_error(["--fullscreen", "--out"])
-    assert e10.message.contains("--out")
-    let e11 = expect_error(["--fullscreen", "--out", "/tmp/a.png", "--format"])
-    assert e11.message.contains("--format")
-}
-
-test "JSON contract: success and failure shapes" {
-    let ok = SuccessResponse {
-        ok: true,
-        path: "/tmp/shot.png",
-        format: "png",
-        width: 3420u32,
-        height: 2214u32,
-        bytes: 1234u64,
-        timings_ms: TimingsMs { capture: 1.5, encode: 2.25, total: 3.75 },
-    }
-    let text = std.json.encode(ok)
-    assert text.contains("\"ok\":true")
-    assert text.contains("\"path\":\"/tmp/shot.png\"")
-    assert text.contains("\"format\":\"png\"")
-    assert text.contains("\"width\":3420")
-    assert text.contains("\"height\":2214")
-    assert text.contains("\"bytes\":1234")
-    assert text.contains("\"timings_ms\":{\"capture\":1.5,\"encode\":2.25,\"total\":3.75}")
-    let err = ErrorResponse {
-        ok: false,
-        error: ErrorBody { code: "usage", message: "bad option", hint: "run help" },
-    }
-    let etext = std.json.encode(err)
-    assert etext.contains("\"ok\":false")
-    assert etext.contains("\"code\":\"usage\"")
-    assert etext.contains("\"message\":\"bad option\"")
-    assert etext.contains("\"hint\":\"run help\"")
+test "json_quote emits a valid JSON string" {
+    assert json_quote("a\"b") == "\"a\\\"b\""
+    assert json_quote("x") == "\"x\""
+    assert examples().len() == 8u64
 }

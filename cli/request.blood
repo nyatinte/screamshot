@@ -1,0 +1,935 @@
+namespace sanguine.cli
+
+@derive(Copy, Eq)
+pub enum SourceKind {
+    Screen
+    Window
+    Area
+    Clipboard
+    File
+}
+
+@derive(Copy, Eq)
+pub enum BackgroundMode {
+    Trim
+    Wallpaper
+    Transparent
+    Solid
+    Gradient
+}
+
+pub struct BackgroundSpec {
+    pub mode: BackgroundMode = .Trim
+    pub color: u32 = 0xffffffffu32
+    pub preset: str = "sunset"
+}
+
+pub struct SourceSpec {
+    pub kind: SourceKind = .Screen
+    pub path: str = ""
+    pub app: str = ""
+    pub pid: i32 = 0i32
+    pub title_contains: str = ""
+    pub x: f64 = 0.0f64
+    pub y: f64 = 0.0f64
+    pub w: f64 = 0.0f64
+    pub h: f64 = 0.0f64
+    pub background: BackgroundSpec = BackgroundSpec {}
+}
+
+@derive(Copy, Eq)
+pub enum OpKind {
+    None
+    Annotate
+    Cutout
+    Sticker
+    Ocr
+}
+
+pub struct OpSpec {
+    pub kind: OpKind = .None
+    pub doc_json: str = ""
+    pub color: u32 = 0xffffffffu32
+    pub width: u32 = 12u32
+    pub shadow: bool = false
+}
+
+pub struct OutputSpec {
+    pub path: str
+    pub format: sanguine.OutputFormat
+    pub quality: u32
+}
+
+pub struct RequestSpec {
+    pub source: SourceSpec
+    pub op: OpSpec
+    pub output: Option<OutputSpec>
+}
+
+pub struct RequestError {
+    pub message: str
+    pub field: str
+    pub hint: str
+}
+
+
+fn rerr(message: str, field: str) -> RequestError {
+    RequestError { message: message.clone(), field: field.clone(), hint: "See 'screamshot --help' for the request schema." }
+}
+
+
+fn bad_json(field: str) -> RequestError {
+    RequestError { message: "invalid JSON", field: field.clone(), hint: "Send exactly one JSON object. See 'screamshot --help'." }
+}
+
+
+fn kind_of(c: std.json.Cursor, field: str) -> Result<std.json.Kind, RequestError> {
+    let k = c.kind() catch { std.json.Bad => return .Err(bad_json(field)) }
+    .Ok(k)
+}
+
+
+fn expect_key(f: std.json.Field, field: str) -> Result<str, RequestError> {
+    let k = std.text.from_utf8_slice(f.key_raw) catch { std.Malformed => return .Err(bad_json(field)) }
+    .Ok(k)
+}
+
+
+fn field_key(f: std.json.Field, parent: str) -> Result<str, RequestError> {
+    let k = std.text.from_utf8_slice(f.key_raw) catch { std.Malformed => return .Err(bad_json(parent)) }
+    if parent.len() == 0u64 {
+        return .Ok(k)
+    }
+    .Ok("${parent}.${k}")
+}
+
+
+fn dup_check(seen: Vec<str>, key: str, field: str) -> Result<(), RequestError> {
+    if seen.contains(key) {
+        return .Err(rerr("duplicate key '${key}'", field))
+    }
+    .Ok(())
+}
+
+
+fn expect_str(c: std.json.Cursor, field: str) -> Result<str, RequestError> {
+    match kind_of(c, field)? {
+        .Str => (),
+        _ => return .Err(rerr("expected a string", field)),
+    }
+    let v = c.as_str() catch { std.json.Bad => return .Err(rerr("expected a string", field)) }
+    .Ok(v)
+}
+
+
+fn expect_bool(c: std.json.Cursor, field: str) -> Result<bool, RequestError> {
+    match kind_of(c, field)? {
+        .Bool => (),
+        _ => return .Err(rerr("expected true or false", field)),
+    }
+    let v = c.as_bool() catch { std.json.Bad => return .Err(rerr("expected true or false", field)) }
+    .Ok(v)
+}
+
+
+fn expect_num(c: std.json.Cursor, field: str) -> Result<f64, RequestError> {
+    match kind_of(c, field)? {
+        .Number => (),
+        _ => return .Err(rerr("expected a number", field)),
+    }
+    let v = c.as_f64() catch { std.json.Bad => return .Err(rerr("expected a number", field)) }
+    if !v.is_finite() {
+        return .Err(rerr("expected a finite number", field))
+    }
+    .Ok(v)
+}
+
+
+fn expect_u64(c: std.json.Cursor, field: str) -> Result<u64, RequestError> {
+    match kind_of(c, field)? {
+        .Number => (),
+        _ => return .Err(rerr("expected an integer", field)),
+    }
+    let v = c.as_u64() catch { std.json.Bad => return .Err(rerr("expected a non-negative integer", field)) }
+    .Ok(v)
+}
+
+
+fn expect_i64(c: std.json.Cursor, field: str) -> Result<i64, RequestError> {
+    match kind_of(c, field)? {
+        .Number => (),
+        _ => return .Err(rerr("expected an integer", field)),
+    }
+    let v = c.as_i64() catch { std.json.Bad => return .Err(rerr("expected an integer", field)) }
+    .Ok(v)
+}
+
+
+fn raw_text(c: std.json.Cursor, field: str) -> Result<str, RequestError> {
+    let raw = c.raw() catch { std.json.Bad => return .Err(bad_json(field)) }
+    let s = std.text.from_utf8_slice(raw) catch { std.Malformed => return .Err(bad_json(field)) }
+    .Ok(s)
+}
+
+
+fn parse_selector(c: std.json.Cursor, field: str) -> Result<(str, i32, str), RequestError> {
+    match kind_of(c, field)? {
+        .Object => (),
+        _ => return .Err(rerr("expected an object", field)),
+    }
+    let app = ""
+    let pid = 0i32
+    let title = ""
+    let seen: Vec<str> = []
+    let it = c
+    let more = true
+    while more {
+        let next = it.next_field() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(f) => {
+                let key = expect_key(f, field)?
+                let path = field_key(f, field)?
+                dup_check(seen, key, path)?
+                seen.push(key.clone())
+                if key == "app" {
+                    app = expect_str(f.value, path)?
+                    if app.trim().len() == 0u64 {
+                        return .Err(rerr("app must not be empty", path))
+                    }
+                } else if key == "pid" {
+                    let v = expect_i64(f.value, path)?
+                    if v <= 0i64 || v > 2147483647i64 {
+                        return .Err(rerr("pid must be a positive process id", path))
+                    }
+                    pid = v.to_i32()
+                } else if key == "title_contains" {
+                    title = expect_str(f.value, path)?
+                    if title.trim().len() == 0u64 {
+                        return .Err(rerr("title_contains must not be empty", path))
+                    }
+                } else {
+                    return .Err(rerr("unknown key '${key}'", path))
+                }
+            },
+            .None => more = false,
+        }
+    }
+    if app.len() == 0u64 && pid == 0i32 && title.len() == 0u64 {
+        return .Err(rerr("selector needs at least one of app, pid or title_contains", field))
+    }
+    .Ok((app, pid, title))
+}
+
+
+fn parse_rect(c: std.json.Cursor, field: str) -> Result<(f64, f64, f64, f64), RequestError> {
+    match kind_of(c, field)? {
+        .Object => (),
+        _ => return .Err(rerr("expected an object with x,y,w,h", field)),
+    }
+    let x = 0.0f64
+    let y = 0.0f64
+    let w = 0.0f64
+    let h = 0.0f64
+    let has_x = false
+    let has_y = false
+    let has_w = false
+    let has_h = false
+    let seen: Vec<str> = []
+    let it = c
+    let more = true
+    while more {
+        let next = it.next_field() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(f) => {
+                let key = expect_key(f, field)?
+                let path = field_key(f, field)?
+                dup_check(seen, key, path)?
+                seen.push(key.clone())
+                if key == "x" {
+                    x = expect_num(f.value, path)?
+                    has_x = true
+                } else if key == "y" {
+                    y = expect_num(f.value, path)?
+                    has_y = true
+                } else if key == "w" {
+                    w = expect_num(f.value, path)?
+                    has_w = true
+                } else if key == "h" {
+                    h = expect_num(f.value, path)?
+                    has_h = true
+                } else {
+                    return .Err(rerr("unknown key '${key}'", path))
+                }
+            },
+            .None => more = false,
+        }
+    }
+    if !has_x || !has_y || !has_w || !has_h {
+        return .Err(rerr("rect needs x, y, w and h", field))
+    }
+    if x < 0.0f64 || y < 0.0f64 || w <= 0.0f64 || h <= 0.0f64 {
+        return .Err(rerr("rect needs x,y >= 0 and w,h > 0", field))
+    }
+    .Ok((x, y, w, h))
+}
+
+
+fn parse_background_mode(mode: str, field: str) -> Result<BackgroundMode, RequestError> {
+    let low = std.text.ascii_lower_str(mode.trim())
+    if low == "trim" { return .Ok(.Trim) }
+    if low == "wallpaper" { return .Ok(.Wallpaper) }
+    if low == "transparent" { return .Ok(.Transparent) }
+    if low == "solid" { return .Ok(.Solid) }
+    if low == "gradient" { return .Ok(.Gradient) }
+    .Err(rerr("background.mode must be trim, wallpaper, transparent, solid or gradient", field))
+}
+
+
+fn valid_gradient_preset(name: str) -> bool {
+    let low = std.text.ascii_lower_str(name.trim())
+    low == "sunset" || low == "ocean" || low == "aurora" || low == "mint" || low == "peach" || low == "midnight"
+}
+
+
+fn parse_background(c: std.json.Cursor, field: str) -> Result<BackgroundSpec, RequestError> {
+    match kind_of(c, field)? {
+        .Object => (),
+        _ => return .Err(rerr("expected an object", field)),
+    }
+    let bg = BackgroundSpec {}
+    let has_mode = false
+    let has_color = false
+    let has_preset = false
+    let seen: Vec<str> = []
+    let it = c
+    let more = true
+    while more {
+        let next = it.next_field() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(f) => {
+                let key = expect_key(f, field)?
+                let path = field_key(f, field)?
+                dup_check(seen, key, path)?
+                seen.push(key.clone())
+                if key == "mode" {
+                    let v = expect_str(f.value, path)?
+                    bg.mode = parse_background_mode(v, path)?
+                    has_mode = true
+                } else if key == "color" {
+                    let v = expect_str(f.value, path)?
+                    let rgba = match sanguine.parse_color(v.trim()) {
+                        .Some(x) => x,
+                        .None => return .Err(rerr("color must be #rgb, #rgba, #rrggbb or #rrggbbaa", path)),
+                    }
+                    bg.color = rgba
+                    has_color = true
+                } else if key == "preset" {
+                    let v = expect_str(f.value, path)?
+                    if !valid_gradient_preset(v) {
+                        return .Err(rerr("preset must be sunset, ocean, aurora, mint, peach or midnight", path))
+                    }
+                    bg.preset = std.text.ascii_lower_str(v.trim())
+                    has_preset = true
+                } else {
+                    return .Err(rerr("unknown key '${key}'", path))
+                }
+            },
+            .None => more = false,
+        }
+    }
+    if !has_mode {
+        return .Err(rerr("background.mode is required", field))
+    }
+    if has_color && bg.mode != .Solid {
+        return .Err(rerr("background.color is only valid with mode solid", "${field}.color"))
+    }
+    if has_preset && bg.mode != .Gradient {
+        return .Err(rerr("background.preset is only valid with mode gradient", "${field}.preset"))
+    }
+    .Ok(bg)
+}
+
+
+fn parse_source(c: std.json.Cursor, field: str) -> Result<SourceSpec, RequestError> {
+    match kind_of(c, field)? {
+        .Object => (),
+        _ => return .Err(rerr("source must be an object", field)),
+    }
+    let src = SourceSpec {}
+    let kind_name = ""
+    let has_kind = false
+    let has_path = false
+    let has_selector = false
+    let has_rect = false
+    let has_background = false
+    let seen: Vec<str> = []
+    let it = c
+    let more = true
+    while more {
+        let next = it.next_field() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(f) => {
+                let key = expect_key(f, field)?
+                let path = field_key(f, field)?
+                dup_check(seen, key, path)?
+                seen.push(key.clone())
+                if key == "kind" {
+                    kind_name = expect_str(f.value, path)?
+                    let low = std.text.ascii_lower_str(kind_name.trim())
+                    if low == "screen" { src.kind = .Screen }
+                    else if low == "window" { src.kind = .Window }
+                    else if low == "area" { src.kind = .Area }
+                    else if low == "clipboard" { src.kind = .Clipboard }
+                    else if low == "file" { src.kind = .File }
+                    else { return .Err(rerr("source.kind must be screen, window, area, clipboard or file", path)) }
+                    has_kind = true
+                } else if key == "path" {
+                    src.path = expect_str(f.value, path)?
+                    has_path = true
+                } else if key == "selector" {
+                    let (app, pid, title) = parse_selector(f.value, path)?
+                    src.app = app
+                    src.pid = pid
+                    src.title_contains = title
+                    has_selector = true
+                } else if key == "rect" {
+                    let (x, y, w, h) = parse_rect(f.value, path)?
+                    src.x = x
+                    src.y = y
+                    src.w = w
+                    src.h = h
+                    has_rect = true
+                } else if key == "background" {
+                    src.background = parse_background(f.value, path)?
+                    has_background = true
+                } else {
+                    return .Err(rerr("unknown key '${key}'", path))
+                }
+            },
+            .None => more = false,
+        }
+    }
+    if !has_kind {
+        return .Err(rerr("source.kind is required", field))
+    }
+    if src.kind == .File {
+        if has_selector { return .Err(rerr("selector is only valid with source.kind window", "${field}.selector")) }
+        if has_rect { return .Err(rerr("rect is only valid with source.kind area", "${field}.rect")) }
+        if has_background { return .Err(rerr("background is only valid with source.kind window", "${field}.background")) }
+        if !has_path || src.path.len() == 0u64 {
+            return .Err(rerr("file source needs path", "${field}.path"))
+        }
+    } else if src.kind == .Screen || src.kind == .Clipboard {
+        if has_path { return .Err(rerr("path is only valid with source.kind file", "${field}.path")) }
+        if has_selector { return .Err(rerr("selector is only valid with source.kind window", "${field}.selector")) }
+        if has_rect { return .Err(rerr("rect is only valid with source.kind area", "${field}.rect")) }
+        if has_background { return .Err(rerr("background is only valid with source.kind window", "${field}.background")) }
+    } else if src.kind == .Area {
+        if has_path { return .Err(rerr("path is only valid with source.kind file", "${field}.path")) }
+        if has_selector { return .Err(rerr("selector is only valid with source.kind window", "${field}.selector")) }
+        if has_background { return .Err(rerr("background is only valid with source.kind window", "${field}.background")) }
+        if !has_rect { return .Err(rerr("area source needs rect", "${field}.rect")) }
+    } else {
+        if has_path { return .Err(rerr("path is only valid with source.kind file", "${field}.path")) }
+        if has_rect { return .Err(rerr("rect is only valid with source.kind area", "${field}.rect")) }
+        if !has_selector { return .Err(rerr("window source needs selector", "${field}.selector")) }
+    }
+    .Ok(src)
+}
+
+
+fn validate_number(c: std.json.Cursor, field: str) -> Result<(), RequestError> {
+    let _ = expect_num(c, field)?
+    .Ok(())
+}
+
+
+fn validate_number_array(c: std.json.Cursor, field: str) -> Result<(), RequestError> {
+    match kind_of(c, field)? {
+        .Array => (),
+        _ => return .Err(rerr("expected an array of numbers", field)),
+    }
+    let it = c
+    let idx = 0u64
+    let more = true
+    while more {
+        let next = it.next_elem() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(elem) => {
+                let p = "${field}[${idx}]"
+                validate_number(elem, p)?
+                idx += 1u64
+            },
+            .None => more = false,
+        }
+    }
+    .Ok(())
+}
+
+
+fn validate_points(c: std.json.Cursor, field: str) -> Result<(), RequestError> {
+    match kind_of(c, field)? {
+        .Array => (),
+        _ => return .Err(rerr("expected an array of [x,y] points", field)),
+    }
+    let it = c
+    let idx = 0u64
+    let more = true
+    while more {
+        let next = it.next_elem() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(elem) => {
+                validate_number_array(elem, "${field}[${idx}]")?
+                idx += 1u64
+            },
+            .None => more = false,
+        }
+    }
+    .Ok(())
+}
+
+
+fn validate_op_item(c: std.json.Cursor, field: str) -> Result<(), RequestError> {
+    match kind_of(c, field)? {
+        .Object => (),
+        _ => return .Err(rerr("each op must be an object", field)),
+    }
+    let seen: Vec<str> = []
+    let has_op = false
+    let it = c
+    let more = true
+    while more {
+        let next = it.next_field() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(f) => {
+                let key = expect_key(f, field)?
+                let path = field_key(f, field)?
+                dup_check(seen, key, path)?
+                seen.push(key.clone())
+                if key == "op" {
+                    let name = expect_str(f.value, path)?
+                    let low = std.text.ascii_lower_str(name.trim())
+                    let known = low == "rect" || low == "ellipse" || low == "line" || low == "arrow" || low == "text" || low == "highlight" || low == "highlighter" || low == "freehand" || low == "spotlight" || low == "blur" || low == "pixelate" || low == "ruler" || low == "picker" || low == "magnifier" || low == "overlay" || low == "image"
+                    if !known {
+                        return .Err(rerr("unknown annotation op '${name}'", path))
+                    }
+                    has_op = true
+                } else if key == "color" || key == "fill" || key == "text" || key == "src" {
+                    let _ = expect_str(f.value, path)?
+                } else if key == "points" {
+                    validate_points(f.value, path)?
+                } else if key == "x" || key == "y" || key == "w" || key == "h" || key == "x1" || key == "y1" || key == "x2" || key == "y2" || key == "width" || key == "opacity" || key == "size" || key == "radius" || key == "block" || key == "zoom" || key == "src_x" || key == "src_y" {
+                    validate_number(f.value, path)?
+                } else {
+                    return .Err(rerr("unknown annotation field '${key}'", path))
+                }
+            },
+            .None => more = false,
+        }
+    }
+    if !has_op {
+        return .Err(rerr("annotation op needs op", "${field}.op"))
+    }
+    .Ok(())
+}
+
+
+fn validate_ops(c: std.json.Cursor, field: str) -> Result<str, RequestError> {
+    match kind_of(c, field)? {
+        .Array => (),
+        _ => return .Err(rerr("ops must be an array", field)),
+    }
+    let raw = raw_text(c, field)?
+    let it = c
+    let idx = 0u64
+    let more = true
+    while more {
+        let next = it.next_elem() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(elem) => {
+                validate_op_item(elem, "${field}[${idx}]")?
+                idx += 1u64
+            },
+            .None => more = false,
+        }
+    }
+    if idx > 512u64 {
+        return .Err(rerr("too many ops (max 512)", field))
+    }
+    .Ok(raw)
+}
+
+
+fn validate_backdrop(c: std.json.Cursor, field: str) -> Result<str, RequestError> {
+    match kind_of(c, field)? {
+        .Object => (),
+        _ => return .Err(rerr("backdrop must be an object", field)),
+    }
+    let seen: Vec<str> = []
+    let it = c
+    let more = true
+    while more {
+        let next = it.next_field() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(f) => {
+                let key = expect_key(f, field)?
+                let path = field_key(f, field)?
+                dup_check(seen, key, path)?
+                seen.push(key.clone())
+                if key == "enabled" || key == "shadow" {
+                    let _ = expect_bool(f.value, path)?
+                } else if key == "mode" || key == "color" || key == "color2" {
+                    let _ = expect_str(f.value, path)?
+                } else if key == "margin" || key == "radius" {
+                    let _ = expect_u64(f.value, path)?
+                } else {
+                    return .Err(rerr("unknown backdrop field '${key}'", path))
+                }
+            },
+            .None => more = false,
+        }
+    }
+    .Ok(raw_text(c, field)?)
+}
+
+
+fn validate_canvas(c: std.json.Cursor, field: str) -> Result<str, RequestError> {
+    match kind_of(c, field)? {
+        .Object => (),
+        _ => return .Err(rerr("canvas must be an object", field)),
+    }
+    let seen: Vec<str> = []
+    let it = c
+    let more = true
+    while more {
+        let next = it.next_field() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(f) => {
+                let key = expect_key(f, field)?
+                let path = field_key(f, field)?
+                dup_check(seen, key, path)?
+                seen.push(key.clone())
+                if key == "crop" || key == "resize" {
+                    validate_number_array(f.value, path)?
+                } else if key == "rotate" {
+                    let _ = expect_i64(f.value, path)?
+                } else {
+                    return .Err(rerr("unknown canvas field '${key}'", path))
+                }
+            },
+            .None => more = false,
+        }
+    }
+    .Ok(raw_text(c, field)?)
+}
+
+
+fn parse_op(c: std.json.Cursor, field: str) -> Result<OpSpec, RequestError> {
+    match kind_of(c, field)? {
+        .Object => (),
+        _ => return .Err(rerr("op must be an object", field)),
+    }
+    let op = OpSpec {}
+    let kind_name = ""
+    let has_kind = false
+    let ops_raw = ""
+    let has_ops = false
+    let backdrop_raw = ""
+    let has_backdrop = false
+    let canvas_raw = ""
+    let has_canvas = false
+    let has_color = false
+    let has_width = false
+    let has_shadow = false
+    let seen: Vec<str> = []
+    let it = c
+    let more = true
+    while more {
+        let next = it.next_field() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(f) => {
+                let key = expect_key(f, field)?
+                let path = field_key(f, field)?
+                dup_check(seen, key, path)?
+                seen.push(key.clone())
+                if key == "kind" {
+                    kind_name = expect_str(f.value, path)?
+                    let low = std.text.ascii_lower_str(kind_name.trim())
+                    if low == "annotate" { op.kind = .Annotate }
+                    else if low == "cutout" { op.kind = .Cutout }
+                    else if low == "sticker" { op.kind = .Sticker }
+                    else if low == "ocr" { op.kind = .Ocr }
+                    else { return .Err(rerr("op.kind must be annotate, cutout, sticker or ocr", path)) }
+                    has_kind = true
+                } else if key == "ops" {
+                    ops_raw = validate_ops(f.value, path)?
+                    has_ops = true
+                } else if key == "backdrop" {
+                    backdrop_raw = validate_backdrop(f.value, path)?
+                    has_backdrop = true
+                } else if key == "canvas" {
+                    canvas_raw = validate_canvas(f.value, path)?
+                    has_canvas = true
+                } else if key == "color" {
+                    let c_raw = expect_str(f.value, path)?
+                    op.color = match sanguine.parse_color(c_raw.trim()) {
+                        .Some(x) => x,
+                        .None => return .Err(rerr("color must be #rgb, #rgba, #rrggbb or #rrggbbaa", path)),
+                    }
+                    has_color = true
+                } else if key == "width" {
+                    let v = expect_u64(f.value, path)?
+                    if v > 64u64 {
+                        return .Err(rerr("width must be 0..64", path))
+                    }
+                    op.width = v.to_u32()
+                    has_width = true
+                } else if key == "shadow" {
+                    op.shadow = expect_bool(f.value, path)?
+                    has_shadow = true
+                } else {
+                    return .Err(rerr("unknown op field '${key}'", path))
+                }
+            },
+            .None => more = false,
+        }
+    }
+    if !has_kind {
+        return .Err(rerr("op.kind is required", field))
+    }
+    if op.kind == .Annotate {
+        if has_color { return .Err(rerr("color is only valid for sticker", "${field}.color")) }
+        if has_width { return .Err(rerr("width is only valid for sticker", "${field}.width")) }
+        if has_shadow { return .Err(rerr("shadow is only valid for sticker", "${field}.shadow")) }
+        if !has_ops { return .Err(rerr("annotate needs ops array", "${field}.ops")) }
+        let b = std.text.Builder.new()
+        b.push_str("{\"ops\":")
+        b.push_str(ops_raw)
+        if has_backdrop {
+            b.push_str(",\"backdrop\":")
+            b.push_str(backdrop_raw)
+        }
+        if has_canvas {
+            b.push_str(",\"canvas\":")
+            b.push_str(canvas_raw)
+        }
+        b.push_str("}")
+        op.doc_json = b.finish()
+    } else if op.kind == .Sticker {
+        if has_ops || has_backdrop || has_canvas {
+            return .Err(rerr("ops/backdrop/canvas are only valid for annotate", field))
+        }
+    } else {
+        if has_ops || has_backdrop || has_canvas {
+            return .Err(rerr("ops/backdrop/canvas are only valid for annotate", field))
+        }
+        if has_color || has_width || has_shadow {
+            return .Err(rerr("color/width/shadow are only valid for sticker", field))
+        }
+    }
+    .Ok(op)
+}
+
+
+fn parse_output(c: std.json.Cursor, field: str, op_kind: OpKind) -> Result<OutputSpec, RequestError> {
+    match kind_of(c, field)? {
+        .Object => (),
+        _ => return .Err(rerr("output must be an object", field)),
+    }
+    let path = ""
+    let has_path = false
+    let format = sanguine.OutputFormat.Png
+    let has_format = false
+    let quality = 90u32
+    let seen: Vec<str> = []
+    let it = c
+    let more = true
+    while more {
+        let next = it.next_field() catch { std.json.Bad => return .Err(bad_json(field)) }
+        match next {
+            .Some(f) => {
+                let key = expect_key(f, field)?
+                let p = field_key(f, field)?
+                dup_check(seen, key, p)?
+                seen.push(key.clone())
+                if key == "path" {
+                    path = expect_str(f.value, p)?
+                    if path.len() == 0u64 {
+                        return .Err(rerr("output.path must not be empty", p))
+                    }
+                    has_path = true
+                } else if key == "format" {
+                    let raw = expect_str(f.value, p)?
+                    format = match sanguine.parse_format_value(raw.trim()) {
+                        .Some(x) => x,
+                        .None => return .Err(rerr("format must be png, jpeg or webp", p)),
+                    }
+                    has_format = true
+                } else if key == "quality" {
+                    let v = expect_u64(f.value, p)?
+                    if v < 1u64 || v > 100u64 {
+                        return .Err(rerr("quality must be 1..100", p))
+                    }
+                    quality = v.to_u32()
+                } else {
+                    return .Err(rerr("unknown key '${key}'", p))
+                }
+            },
+            .None => more = false,
+        }
+    }
+    if !has_path {
+        return .Err(rerr("output.path is required", "${field}.path"))
+    }
+    if !has_format {
+        format = sanguine.format_for_path(path)
+    }
+    if (op_kind == .Cutout || op_kind == .Sticker) && format == .Jpeg {
+        return .Err(rerr("cutout and sticker cannot write jpeg (alpha would be lost); use png or webp", "${field}.format"))
+    }
+    .Ok(OutputSpec { path, format, quality })
+}
+
+
+/// Parses and strictly validates one JSON request. Unknown keys and type errors include `field`.
+pub fn parse_request(bytes: [u8]) -> Result<RequestSpec, RequestError> {
+    if bytes.len() == 0u64 {
+        return .Err(RequestError { message: "empty request", field: "", hint: "Send one JSON object. See 'screamshot --help'." })
+    }
+    let cur = std.json.Cursor.new(bytes)
+    match kind_of(cur, "")? {
+        .Object => (),
+        _ => return .Err(RequestError { message: "request must be one JSON object", field: "", hint: "See 'screamshot --help'." }),
+    }
+    let src: Option<SourceSpec> = .None
+    let op: Option<OpSpec> = .None
+    let out: Option<OutputSpec> = .None
+    let out_raw: Option<std.json.Cursor> = .None
+    let seen: Vec<str> = []
+    let it = cur
+    let more = true
+    while more {
+        let next = it.next_field() catch { std.json.Bad => return .Err(bad_json("")) }
+        match next {
+            .Some(f) => {
+                let key = expect_key(f, "")?
+                dup_check(seen, key, key)?
+                seen.push(key.clone())
+                if key == "source" {
+                    let parsed = parse_source(f.value, "source")?
+                    src = .Some(parsed)
+                } else if key == "op" {
+                    let parsed = parse_op(f.value, "op")?
+                    op = .Some(parsed)
+                } else if key == "output" {
+                    out_raw = .Some(f.value)
+                } else {
+                    return .Err(rerr("unknown key '${key}'", key))
+                }
+            },
+            .None => more = false,
+        }
+    }
+    let source = match src {
+        .Some(s) => s,
+        .None => return .Err(rerr("source is required", "source")),
+    }
+    let operation = match op {
+        .Some(o) => o,
+        .None => OpSpec {},
+    }
+    if operation.kind == .Ocr {
+        if out_raw is .Some(_) {
+            return .Err(rerr("output must be omitted for ocr", "output"))
+        }
+    } else {
+        let raw = match out_raw {
+            .Some(c) => c,
+            .None => return .Err(rerr("output is required", "output")),
+        }
+        out = .Some(parse_output(raw, "output", operation.kind)?)
+    }
+    .Ok(RequestSpec { source, op: operation, output: out })
+}
+
+
+test "request examples parse" {
+    for ex in examples() {
+        match parse_request(std.bytes.of_str(ex)) {
+            .Ok(_) => (),
+            .Err(e) => {
+                assert false
+            },
+        }
+    }
+}
+
+
+test "unknown keys and type errors carry a field" {
+    let base = "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/a.png\"},\"op\":{\"kind\":\"annotate\",\"ops\":[{\"op\":\"rect\",\"x\":1,\"y\":2,\"w\":3,\"h\":4,\"colr\":\"#fff\"}]},\"output\":{\"path\":\"/tmp/b.png\"}}"
+    match parse_request(std.bytes.of_str(base)) {
+        .Err(e) => assert e.field == "op.ops[0].colr" && e.message.contains("unknown annotation field"),
+        .Ok(_) => assert false,
+    }
+    let bogus = "{\"source\":{\"kind\":\"screen\"},\"bogus\":1,\"output\":{\"path\":\"/tmp/b.png\"}}"
+    match parse_request(std.bytes.of_str(bogus)) {
+        .Err(e) => assert e.field == "bogus" && e.message.contains("unknown key"),
+        .Ok(_) => assert false,
+    }
+    let backdropp = "{\"source\":{\"kind\":\"screen\"},\"op\":{\"kind\":\"annotate\",\"ops\":[],\"backdropp\":{}},\"output\":{\"path\":\"/tmp/b.png\"}}"
+    match parse_request(std.bytes.of_str(backdropp)) {
+        .Err(e) => assert e.field == "op.backdropp" && e.message.contains("unknown op field"),
+        .Ok(_) => assert false,
+    }
+    let typo = "{\"source\":{\"kind\":\"area\",\"rect\":{\"x\":\"1\",\"y\":2,\"w\":3,\"h\":4}},\"output\":{\"path\":\"/tmp/b.png\"}}"
+    match parse_request(std.bytes.of_str(typo)) {
+        .Err(e) => assert e.field == "source.rect.x" && e.message.contains("expected a number"),
+        .Ok(_) => assert false,
+    }
+}
+
+
+test "window selector, background and output validation" {
+    let ok = "{\"source\":{\"kind\":\"window\",\"selector\":{\"app\":\"TextEdit\",\"title_contains\":\"Untitled\"},\"background\":{\"mode\":\"solid\",\"color\":\"#3366aa\"}},\"output\":{\"path\":\"/tmp/a.png\"}}"
+    match parse_request(std.bytes.of_str(ok)) {
+        .Ok(r) => {
+            assert r.source.kind == .Window && r.source.app == "TextEdit" && r.source.pid == 0i32
+            assert r.source.background.mode == .Solid && r.source.background.color == 0x3366aaffu32
+        },
+        .Err(_) => assert false,
+    }
+    let empty = "{\"source\":{\"kind\":\"window\",\"selector\":{}},\"output\":{\"path\":\"/tmp/a.png\"}}"
+    match parse_request(std.bytes.of_str(empty)) {
+        .Err(e) => assert e.field == "source.selector",
+        .Ok(_) => assert false,
+    }
+    let jpeg = "{\"source\":{\"kind\":\"screen\"},\"op\":{\"kind\":\"cutout\"},\"output\":{\"path\":\"/tmp/a.jpg\"}}"
+    match parse_request(std.bytes.of_str(jpeg)) {
+        .Err(e) => assert e.field == "output.format" && e.message.contains("jpeg"),
+        .Ok(_) => assert false,
+    }
+    let ocr_out = "{\"source\":{\"kind\":\"screen\"},\"op\":{\"kind\":\"ocr\"},\"output\":{\"path\":\"/tmp/a.png\"}}"
+    match parse_request(std.bytes.of_str(ocr_out)) {
+        .Err(e) => assert e.field == "output",
+        .Ok(_) => assert false,
+    }
+}
+
+
+test "background color and preset rules" {
+    let bad = "{\"source\":{\"kind\":\"window\",\"selector\":{\"pid\":5},\"background\":{\"mode\":\"gradient\",\"color\":\"#fff\"}},\"output\":{\"path\":\"/tmp/a.png\"}}"
+    match parse_request(std.bytes.of_str(bad)) {
+        .Err(e) => assert e.field == "source.background.color",
+        .Ok(_) => assert false,
+    }
+    let badp = "{\"source\":{\"kind\":\"window\",\"selector\":{\"pid\":5},\"background\":{\"mode\":\"gradient\",\"preset\":\"nope\"}},\"output\":{\"path\":\"/tmp/a.png\"}}"
+    match parse_request(std.bytes.of_str(badp)) {
+        .Err(e) => assert e.field == "source.background.preset",
+        .Ok(_) => assert false,
+    }
+    let ok = "{\"source\":{\"kind\":\"window\",\"selector\":{\"pid\":5},\"background\":{\"mode\":\"gradient\"}},\"output\":{\"path\":\"/tmp/a.png\"}}"
+    match parse_request(std.bytes.of_str(ok)) {
+        .Ok(r) => assert r.source.background.mode == .Gradient && r.source.background.preset == "sunset",
+        .Err(_) => assert false,
+    }
+}

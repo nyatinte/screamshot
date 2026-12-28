@@ -1,0 +1,363 @@
+namespace sanguine.cli
+
+pub struct Failure {
+    pub code: str
+    pub message: str
+    pub field: str
+    pub hint: str
+    pub candidates: Vec<sanguine.WindowChoice> = []
+}
+
+
+fn failure(code: str, message: str, field: str, hint: str) -> Failure {
+    Failure { code: code.clone(), message: message.clone(), field: field.clone(), hint: hint.clone(), candidates: [] }
+}
+
+
+pub fn abs_path(path: str) -> str needs { std.sys.Env } {
+    if path.starts_with("/") {
+        return path.clone()
+    }
+    let pwd = std.sys.Env.var_non_empty("PWD") ?? "/"
+    std.path.normalize(std.path.join(pwd, path))
+}
+
+
+fn lower(s: str) -> str {
+    std.text.ascii_lower_str(s)
+}
+
+
+fn window_matches(w: sanguine.WindowChoice, app: str, pid: i32, title: str) -> bool {
+    if pid > 0i32 && w.pid != pid {
+        return false
+    }
+    if app.len() > 0u64 && lower(w.app) != lower(app) {
+        return false
+    }
+    if title.len() > 0u64 && !lower(w.title).contains(lower(title)) {
+        return false
+    }
+    true
+}
+
+
+fn window_json(w: sanguine.WindowChoice) -> str {
+    let b = std.text.Builder.new()
+    b.push_str("{\"window_id\":${w.id.to_u64()},\"app\":")
+    b.push_str(json_quote(w.app))
+    b.push_str(",\"pid\":${w.pid.to_i64()},\"title\":")
+    b.push_str(json_quote(w.title))
+    b.push_str("}")
+    b.finish()
+}
+
+
+fn write_failure(f: Failure, exit_code: u8) -> u8 needs { std.sys.Stdio } {
+    let b = std.text.Builder.new()
+    b.push_str("{\"ok\":false,\"error\":{\"code\":")
+    b.push_str(json_quote(f.code))
+    b.push_str(",\"message\":")
+    b.push_str(json_quote(f.message))
+    b.push_str(",\"field\":")
+    b.push_str(json_quote(f.field))
+    b.push_str(",\"hint\":")
+    b.push_str(json_quote(f.hint))
+    b.push_str(",\"candidates\":[")
+    let i = 0u64
+    for c in f.candidates {
+        if i > 0u64 { b.push_str(",") }
+        b.push_str(window_json(c))
+        i += 1u64
+    }
+    b.push_str("]}}\n")
+    write_out(b.finish())
+    exit_code
+}
+
+
+fn window_meta_suffix(w: Option<sanguine.WindowChoice>) -> str {
+    match w {
+        .Some(win) => ",\"window\":${window_json(win)}",
+        .None => "",
+    }
+}
+
+
+fn image_response(path: str, format: sanguine.OutputFormat, w: u32, h: u32, bytes: u64, window: Option<sanguine.WindowChoice>) -> str {
+    let b = std.text.Builder.new()
+    b.push_str("{\"ok\":true,\"result\":{\"image\":{\"path\":")
+    b.push_str(json_quote(path))
+    b.push_str(",\"format\":")
+    b.push_str(json_quote(sanguine.format_name(format)))
+    b.push_str(",\"width\":${w.to_u64()},\"height\":${h.to_u64()},\"bytes\":${bytes}")
+    b.push_str("}")
+    b.push_str(window_meta_suffix(window))
+    b.push_str("}}\n")
+    b.finish()
+}
+
+
+fn str_array(items: Vec<str>) -> str {
+    let b = std.text.Builder.new()
+    b.push_str("[")
+    let i = 0u64
+    for item in items {
+        if i > 0u64 { b.push_str(",") }
+        b.push_str(json_quote(item))
+        i += 1u64
+    }
+    b.push_str("]")
+    b.finish()
+}
+
+
+fn ocr_response(text: str, lines: Vec<str>, qr: Vec<str>, window: Option<sanguine.WindowChoice>) -> str {
+    let b = std.text.Builder.new()
+    b.push_str("{\"ok\":true,\"result\":{\"text\":")
+    b.push_str(json_quote(text))
+    b.push_str(",\"lines\":")
+    b.push_str(str_array(lines))
+    b.push_str(",\"qr\":")
+    b.push_str(str_array(qr))
+    if window is .Some(win) {
+        b.push_str(",\"window\":${window_json(win)}")
+    }
+    b.push_str("}}\n")
+    b.finish()
+}
+
+
+fn capture_error(e: sanguine.CaptureError, field: str) -> Failure {
+    match e {
+        .PermissionDenied => Failure { code: "permission_denied", message: "Screen Recording permission is required to capture the screen", field: field.clone(), hint: "System Settings -> Privacy & Security -> Screen Recording で Screenshot（または実行元のターミナル）を許可し、再実行してください。", candidates: [] },
+        .Failed => Failure { code: "capture_failed", message: "screen capture failed", field: field.clone(), hint: "Ensure the display is awake and unlocked, then retry.", candidates: [] },
+        .NoLastArea => Failure { code: "capture_failed", message: "no last area", field: field.clone(), hint: "Retry with an explicit source.", candidates: [] },
+    }
+}
+
+
+fn pick_window(app: str, pid: i32, title: str) -> Result<sanguine.WindowChoice, Failure> needs { sanguine.Mac } {
+    let wins = sanguine.layer0_windows(64u64)
+    let chosen: Option<sanguine.WindowChoice> = .None
+    for w in wins.clone() {
+        if chosen is .None && window_matches(w, app, pid, title) {
+            chosen = .Some(w.clone())
+        }
+    }
+    match chosen {
+        .Some(w) => .Ok(w),
+        .None => {
+            let cands: Vec<sanguine.WindowChoice> = []
+            let i = 0u64
+            for w in wins {
+                if i < 10u64 {
+                    cands.push(w.clone())
+                }
+                i += 1u64
+            }
+            .Err(Failure { code: "window_not_found", message: "no visible window matches the selector", field: "source.selector", hint: "Pass pid (or check app/title_contains); see candidates for visible windows.", candidates: cands })
+        },
+    }
+}
+
+
+fn decode_failure(path: str) -> Failure {
+    Failure { code: "decode_failed", message: "failed to decode input image: ${path}", field: "source.path", hint: "Use a PNG, JPEG, WebP, GIF, BMP, QOI or PPM image.", candidates: [] }
+}
+
+
+fn load_source(src: SourceSpec, mut window: Option<sanguine.WindowChoice>) -> Result<image.Image, Failure> needs { std.sys.Fs, sanguine.SanguineOs, sanguine.Mac } {
+    if src.kind == .File {
+        let bytes = std.sys.Fs.read(src.path) catch { std.sys.IoError =>
+            return .Err(failure("io_failed", "failed to read input image: ${src.path}", "source.path", "Check that the path exists and is readable."))
+        }
+        return match sanguine.decode_image(bytes) {
+            .Ok(img) => .Ok(img),
+            .Err(_) => .Err(decode_failure(src.path)),
+        }
+    }
+    if src.kind == .Clipboard {
+        let png = sanguine.clipboard_read_png()
+        if png.len() == 0u64 {
+            return .Err(failure("source_not_found", "clipboard has no image", "source", "Copy a PNG/TIFF image to the clipboard, or use a file source."))
+        }
+        return match sanguine.decode_image(png) {
+            .Ok(img) => .Ok(img),
+            .Err(_) => .Err(decode_failure("clipboard")),
+        }
+    }
+    if src.kind == .Screen {
+        let shot = sanguine.capture_fullscreen() catch {
+            e => return .Err(capture_error(e, "source")),
+        }
+        return .Ok(sanguine.shot_to_image(move shot))
+    }
+    if src.kind == .Area {
+        return match sanguine.capture_area(src.x, src.y, src.w, src.h) {
+            .Ok(cap) => .Ok(sanguine.shot_to_image(move cap.shot)),
+            .Err(e) => .Err(capture_error(e, "source.rect")),
+        }
+    }
+    let win = match pick_window(src.app, src.pid, src.title_contains) {
+        .Ok(w) => w,
+        .Err(f) => return .Err(f),
+    }
+    let shot = match sanguine.capture_window(win.id) {
+        .Ok(s) => s,
+        .Err(e) => return .Err(capture_error(e, "source.selector")),
+    }
+    window = .Some(win)
+    let img = sanguine.shot_to_image(move shot)
+    if src.background.mode == .Trim {
+        return .Ok(img)
+    }
+    if src.background.mode == .Wallpaper {
+        match sanguine.desktop_wallpaper_png() {
+            .Some(png) => match sanguine.decode_image(png) {
+                .Ok(wp) => return .Ok(sanguine.compose_wallpaper_frame(img, wp)),
+                .Err(_) => (),
+            },
+            .None => (),
+        }
+        match sanguine.desktop_fill_color_rgba() {
+            .Some(fill) => return .Ok(sanguine.compose_window_frame(img, .Solid, fill, "sunset")),
+            .None => (),
+        }
+        return .Err(failure("wallpaper_unavailable", "desktop wallpaper image and fill color are unavailable", "source.background", "Use mode trim, transparent, solid or gradient."))
+    }
+    let mode_name = match src.background.mode {
+        .Transparent => "transparent",
+        .Solid => "solid",
+        .Gradient => "gradient",
+        _ => "trim",
+    }
+    .Ok(sanguine.apply_window_background(img, mode_name, src.background.color, src.background.preset))
+}
+
+
+fn run_annotate(move img: image.Image, doc_json: str) -> Result<image.Image, Failure> needs { std.sys.Fs, sanguine.SanguineOs } {
+    let doc = match sanguine.parse_doc(doc_json) {
+        .Ok(d) => d,
+        .Err(e) => return .Err(Failure { code: "usage", message: "invalid ops: ${e.message}", field: "op", hint: "See docs/annotations.md for the annotation schema.", candidates: [] }),
+    }
+    let assets = match sanguine.load_assets(doc) {
+        .Ok(a) => a,
+        .Err(e) => return .Err(Failure { code: "io_failed", message: "overlay asset error: ${e.message}", field: "op.ops", hint: "Check overlay src paths and image files.", candidates: [] }),
+    }
+    let backdrop = doc.backdrop.clone()
+    let pair = match sanguine.apply_canvas(doc, move img) {
+        .Ok(p) => p,
+        .Err(e) => return .Err(Failure { code: "usage", message: "invalid canvas ops: ${e.message}", field: "op.canvas", hint: "See docs/annotations.md for canvas crop/rotate/resize.", candidates: [] }),
+    }
+    let rendered = sanguine.render_doc(sanguine.Doc { ops: pair.1, backdrop, canvas: sanguine.CanvasSpec {} }, pair.0, assets)
+    .Ok(rendered)
+}
+
+
+fn run_cutout(img: image.Image) -> Result<image.Image, Failure> needs { sanguine.SanguineVision } {
+    match sanguine.subject_cutout_rgba(img, true) {
+        .Ok(cut) => .Ok(cut.image),
+        .Err(e) => match e {
+            .NoSubject => .Err(Failure { code: "no_subject", message: "no main subject was detected", field: "op", hint: "cutout works on photos and objects; UI screenshots often have no subject. For a window sticker, use source.background.mode transparent, then --sticker.", candidates: [] }),
+            .Unsupported => .Err(Failure { code: "cutout_failed", message: "subject detection is not supported on this macOS", field: "op", hint: "Use annotate or skip cutout.", candidates: [] }),
+            .ImageDecode => .Err(Failure { code: "decode_failed", message: "failed to decode input image for cutout", field: "source", hint: "Use a PNG, JPEG, WebP, GIF, BMP, QOI or PPM image.", candidates: [] }),
+            .Invalid => .Err(Failure { code: "cutout_failed", message: "image is empty or invalid for cutout", field: "op", hint: "Use a non-empty image.", candidates: [] }),
+            .VisionFailed => .Err(Failure { code: "cutout_failed", message: "subject detection failed", field: "op", hint: "Retry with a clearer photo/object image.", candidates: [] }),
+        },
+    }
+}
+
+
+fn run_sticker(img: image.Image, op: OpSpec) -> image.Image {
+    let opts = sanguine.StickerOptions { color: sanguine.format_color(op.color, false), width: op.width, shadow: op.shadow }
+    sanguine.apply_sticker(img, opts)
+}
+
+
+fn write_image_result(out_path: str, format: sanguine.OutputFormat, quality: u32, img: image.Image, window: Option<sanguine.WindowChoice>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+    let encoded = match sanguine.encode_image(img, format, quality) {
+        .Ok(b) => b,
+        .Err(_) => return write_failure(failure("encode_failed", "failed to encode ${sanguine.format_name(format)} output", "output.format", "Try png or another quality."), EXIT_FAILURE),
+    }
+    let bytes = encoded.len()
+    std.sys.Fs.write(out_path, encoded) catch { std.sys.IoError =>
+        return write_failure(failure("io_failed", "failed to write output file: ${out_path}", "output.path", "Check that the parent directory exists and is writable."), EXIT_FAILURE)
+    }
+    let abs = abs_path(out_path)
+    write_out(image_response(abs, format, img.w, img.h, bytes, window))
+    EXIT_OK
+}
+
+
+/// Executes one parsed request and writes one JSON response to stdout.
+pub fn execute_request(req: RequestSpec) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
+    let window: Option<sanguine.WindowChoice> = .None
+    let img = match load_source(req.source, mut window) {
+        .Ok(i) => i,
+        .Err(f) => return write_failure(f, exit_for_code(f.code)),
+    }
+    if req.op.kind == .Ocr {
+        let result = match sanguine.recognize_rgba(img) {
+            .Ok(r) => r,
+            .Err(e) => match e {
+                .ImageDecode => return write_failure(failure("decode_failed", "failed to decode input image for OCR", "source", "Use a PNG, JPEG, WebP, GIF, BMP, QOI or PPM image."), EXIT_FAILURE),
+                .VisionFailed => return write_failure(failure("ocr_failed", "Vision text recognition failed", "op", "Retry with a clearer image or run outside a restricted sandbox."), EXIT_FAILURE),
+            },
+        }
+        let text = sanguine.normalize_text(result.text, false)
+        write_out(ocr_response(text, result.lines, result.qr, window))
+        return EXIT_OK
+    }
+    let output = match req.output {
+        .Some(o) => o,
+        .None => return write_failure(failure("usage", "output is required", "output", "Add output.path."), EXIT_USAGE),
+    }
+    let result_img = if req.op.kind == .Annotate {
+        match run_annotate(img, req.op.doc_json) {
+            .Ok(i) => i,
+            .Err(f) => return write_failure(f, exit_for_code(f.code)),
+        }
+    } else if req.op.kind == .Cutout {
+        match run_cutout(img) {
+            .Ok(i) => i,
+            .Err(f) => return write_failure(f, exit_for_code(f.code)),
+        }
+    } else if req.op.kind == .Sticker {
+        run_sticker(img, req.op)
+    } else {
+        img
+    }
+    write_image_result(output.path, output.format, output.quality, result_img, window)
+}
+
+
+fn exit_for_code(code: str) -> u8 {
+    if code == "usage" {
+        return EXIT_USAGE
+    }
+    if code == "permission_denied" {
+        return EXIT_PERMISSION
+    }
+    EXIT_FAILURE
+}
+
+
+/// Parses and executes one request from raw bytes; all failures become the JSON error envelope.
+pub fn run_request(bytes: [u8]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
+    match parse_request(bytes) {
+        .Ok(req) => execute_request(req),
+        .Err(e) => write_failure(Failure { code: "usage", message: e.message, field: e.field, hint: e.hint, candidates: [] }, EXIT_USAGE),
+    }
+}
+
+
+test "window selector matches app case-insensitively and requires pid equality" {
+    let w = sanguine.WindowChoice { id: 7u32, pid: 42i32, app: "TextEdit", title: "Untitled - Edited" }
+    assert window_matches(w, "textedit", 0i32, "")
+    assert window_matches(w, "", 42i32, "")
+    assert window_matches(w, "", 0i32, "untitled")
+    assert !window_matches(w, "Safari", 0i32, "")
+    assert !window_matches(w, "", 43i32, "")
+    assert !window_matches(w, "", 0i32, "Safari")
+}

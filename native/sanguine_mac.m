@@ -588,6 +588,138 @@ int32_t sg_capture_region(double x, double y, double w, double h,
     }
 }
 
+static CGImageRef sg_acquire_window(uint32_t window_id, NSError **out_error) {
+    if (@available(macOS 15.2, *)) {
+        SgShareBox *share = [[SgShareBox alloc] init];
+        [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *error) {
+            share.content = content;
+            share.error = error;
+            dispatch_semaphore_signal(share.sem);
+        }];
+        long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
+        if (waited != 0 || share.content == nil) {
+            if (out_error != NULL) {
+                *out_error = share.error != nil ? share.error : [NSError errorWithDomain:@"Screamshot" code:1001
+                                                                               userInfo:@{NSLocalizedDescriptionKey: @"shareable content lookup failed"}];
+            }
+            return NULL;
+        }
+        SCWindow *window = nil;
+        for (SCWindow *candidate in share.content.windows) {
+            if (candidate.windowID == window_id) {
+                window = candidate;
+                break;
+            }
+        }
+        if (window == nil) {
+            if (out_error != NULL) {
+                *out_error = [NSError errorWithDomain:@"Screamshot" code:1003
+                                             userInfo:@{NSLocalizedDescriptionKey: @"window not found"}];
+            }
+            return NULL;
+        }
+        CGRect frame = window.frame;
+        CGPoint center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
+        SCDisplay *display = nil;
+        for (SCDisplay *candidate in share.content.displays) {
+            if (CGRectContainsPoint(CGDisplayBounds(candidate.displayID), center)) {
+                display = candidate;
+                break;
+            }
+        }
+        if (display == nil) {
+            for (SCDisplay *candidate in share.content.displays) {
+                if (candidate.displayID == CGMainDisplayID()) {
+                    display = candidate;
+                    break;
+                }
+            }
+        }
+        if (display == nil) display = share.content.displays.firstObject;
+        double scale_x = 1.0;
+        double scale_y = 1.0;
+        if (display != nil) {
+            uint32_t pw = 0u;
+            uint32_t ph = 0u;
+            sg_display_pixel_size(display.displayID, &pw, &ph);
+            CGRect db = CGDisplayBounds(display.displayID);
+            if (db.size.width > 0.0 && pw > 0u) scale_x = (double)pw / (double)db.size.width;
+            if (db.size.height > 0.0 && ph > 0u) scale_y = (double)ph / (double)db.size.height;
+        } else {
+            CGFloat scale = NSScreen.mainScreen != nil ? NSScreen.mainScreen.backingScaleFactor : 1.0;
+            scale_x = scale;
+            scale_y = scale;
+        }
+        double pw = frame.size.width * scale_x;
+        double ph = frame.size.height * scale_y;
+        if (!(pw >= 1.0) || !(ph >= 1.0) || pw > 32768.0 || ph > 32768.0) {
+            if (out_error != NULL) {
+                *out_error = [NSError errorWithDomain:@"Screamshot" code:1002
+                                             userInfo:@{NSLocalizedDescriptionKey: @"window has no capturable size"}];
+            }
+            return NULL;
+        }
+        SCContentFilter *filter = [[SCContentFilter alloc] initWithDesktopIndependentWindow:window];
+        SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
+        config.width = (size_t)llround(pw);
+        config.height = (size_t)llround(ph);
+        config.showsCursor = NO;
+        config.capturesAudio = NO;
+        config.colorSpaceName = kCGColorSpaceSRGB;
+        SgCaptureBox *box = [[SgCaptureBox alloc] init];
+        [SCScreenshotManager captureImageWithFilter:filter
+                                      configuration:config
+                                   completionHandler:^(CGImageRef image, NSError *error) {
+                                       if (image != NULL) box.image = CGImageRetain(image);
+                                       box.error = error;
+                                       dispatch_semaphore_signal(box.sem);
+                                   }];
+        waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
+        if (waited != 0 || box.image == NULL) {
+            if (out_error != NULL) {
+                *out_error = box.error != nil ? box.error : [NSError errorWithDomain:@"Screamshot" code:1001
+                                                                           userInfo:@{NSLocalizedDescriptionKey: @"window capture timed out"}];
+            }
+            return NULL;
+        }
+        return CGImageRetain(box.image);
+    }
+    if (out_error != NULL) {
+        *out_error = [NSError errorWithDomain:@"Screamshot" code:1000
+                                     userInfo:@{NSLocalizedDescriptionKey: @"window capture requires macOS 15.2 or newer"}];
+    }
+    return NULL;
+}
+
+/// Captures one window by its `CGWindowNumber` / `SCWindow.windowID` through a
+/// desktop-independent ScreenCaptureKit filter at the window's pixel size (frame × display
+/// scale). Overlapping windows are not included. Returns 0 on success, 1 when Screen
+/// Recording permission is missing, 2 on capture failure or when the window is not found,
+/// 3 when `pixels` is too small (window dimensions are written to `meta`), and 4 on
+/// conversion/buffer failure. `meta` receives width/height as LE u32s at byte offsets 0/4
+/// on success and return 3.
+int32_t sg_capture_window(uint32_t window_id, uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
+    @autoreleasepool {
+        sg_set_meta(meta, meta_len, 0, 0);
+        if (meta == NULL || meta_len < 8) {
+            return 4;
+        }
+        if (!CGPreflightScreenCaptureAccess()) {
+            return 1;
+        }
+        NSError *error = nil;
+        CGImageRef image = sg_acquire_window(window_id, &error);
+        if (image == NULL) {
+            if (sg_is_permission_error(error)) {
+                return 1;
+            }
+            sg_log_capture_error("window capture", error);
+            return 2;
+        }
+        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u);
+    }
+}
+
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/wait.h>

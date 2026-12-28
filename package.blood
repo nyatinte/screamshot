@@ -31,6 +31,7 @@ Package {
             "CFRelease", "CGWindowListCopyWindowInfo",
             "NSScreen", "mainScreen", "NSWorkspace", "sharedWorkspace", "desktopImageURLForScreen:",
             "NSImage", "initWithContentsOfURL:", "TIFFRepresentation",
+            "CFStringGetCString",
             "desktopImageOptionsForScreen:", "NSColor", "redComponent", "greenComponent", "blueComponent"]
         macos: Link {
             c_sources: ["native/sanguine_mac.m", "native/sanguine_vision.m", "native/sanguine_text.m", "native/sanguine_ui.m"]

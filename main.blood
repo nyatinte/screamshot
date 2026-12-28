@@ -1,6 +1,7 @@
 namespace sanguine
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
+/// Product entry: GUI on no arguments; one JSON request/response on `--request`.
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     provide { ui.WindowHost, SanguineOs, SanguineVision, Mac } {
         let args = std.os.args()
         if args.len() == 0u64 {
@@ -12,44 +13,24 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
             return cli.EXIT_OK
         }
         if cmd == "--version" {
-            cli.write_out("screamshot $VERSION\n")
+            cli.write_out("screamshot ${VERSION}\n")
             return cli.EXIT_OK
         }
-        if cmd == "capture" {
-            let tail = args.slice(1u64, args.len())
-            return cli.run_capture(tail)
-        }
-        if cmd == "annotate" {
-            let tail = args.slice(1u64, args.len())
-            return cli.run_annotate(tail)
-        }
-        if cmd == "ocr" {
-            let tail = args.slice(1u64, args.len())
-            return cli.run_ocr(tail)
-        }
-        if cmd == "config" {
-            let tail = args.slice(1u64, args.len())
-            return cli.run_config(tail)
-        }
-        if cmd == "measure-show" {
-            let tail = args.slice(1u64, args.len())
-            return cli.run_measure_show(tail)
-        }
-        if cmd == "smoke" {
-            let tail = args.slice(1u64, args.len())
-            return cli.run_smoke(tail)
-        }
-        if cmd == "check-rules" {
-            let tail = args.slice(1u64, args.len())
-            return cli.run_check_rules(tail)
-        }
-        if cmd == "probe" {
-            let tail = args.slice(1u64, args.len())
-            return cli.run_probe(tail)
-        }
-        if cmd == "ui-smoke" {
-            let tail = args.slice(1u64, args.len())
-            return cli.run_ui_smoke(tail)
+        if cmd == "--request" {
+            if args.len() != 2u64 {
+                return cli.fail_json("usage", "--request needs exactly one argument: <file|->", "request", "Run 'screamshot --help' for usage.", cli.EXIT_USAGE)
+            }
+            let arg = args[1u64].clone()
+            if arg == "-" {
+                let bytes = std.sys.Stdio.read_all_bytes(std.u64.MAX) catch { std.sys.IoError =>
+                    return cli.fail_json("io_failed", "failed to read the request from stdin", "request", "Pipe one JSON object to 'screamshot --request -'.", cli.EXIT_FAILURE)
+                }
+                return cli.run_request(bytes.view_of())
+            }
+            let bytes = std.sys.Fs.read(arg) catch { std.sys.IoError =>
+                return cli.fail_json("io_failed", "failed to read request file: ${arg}", "request", "Check that the request path exists and is readable.", cli.EXIT_FAILURE)
+            }
+            return cli.run_request(bytes)
         }
         if cmd == "__capture-worker" {
             let tail = args.slice(1u64, args.len())
@@ -59,18 +40,10 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
             let tail = args.slice(1u64, args.len())
             return run_worker_daemon(tail)
         }
-        let json_requested = {
-            let found = false
-            for arg in args {
-                if arg == "--json" {
-                    found = true
-                }
-            }
-            found
-        }
-        cli.usage_error_exit("unknown command '${cmd}'", "Run 'screamshot --help' for usage.", json_requested)
+        cli.fail_json("usage", "unknown command '${cmd}'", "command", "Run 'screamshot --help' for usage.", cli.EXIT_USAGE)
     }
 }
+
 
 test "version constant is 1.0.0" {
     assert VERSION == "1.0.0"

@@ -87,6 +87,7 @@ pub extern service Mac {
     @objc("activateWithOptions:") fn activate_with(app: Ref, options: u64) -> bool
     fn release(obj: Ref) = "CFRelease";
     fn window_info(option: u32, relative: u32) -> Option<Ref> = "CGWindowListCopyWindowInfo";
+    fn cfstring_cstr(s: Ref, mut buf: [u8], max: i64, enc: u32) -> bool = "CFStringGetCString";
     @objc_class("NSScreen") fn screens() -> Ref
     @objc("mainScreen") fn main_screen(class: Ref) -> Option<Ref>
     @objc_class("NSWorkspace") fn workspaces() -> Ref
@@ -525,5 +526,84 @@ pub fn desktop_fill_color_rgba() -> Option<u32> needs { Mac } {
         let g = (Mac.green(raw) * 255.0f64).round().to_u32()
         let b = (Mac.blue(raw) * 255.0f64).round().to_u32()
         .Some((r << 24u32) | (g << 16u32) | (b << 8u32) | 0xffu32)
+    })
+}
+
+
+/// A visible layer-0 window in front-to-back order.
+pub struct WindowChoice {
+    pub id: u32
+    pub pid: i32
+    pub app: str
+    pub title: str
+}
+
+
+fn cfstring_text(obj: Option<Ref>) -> str needs { Mac } {
+    match obj {
+        .Some(s) => {
+            let buf = Vec.filled(1024u64, 0u8)
+            if !Mac.cfstring_cstr(s, mut buf, 1024i64, 0x08000100u32) {
+                return ""
+            }
+            let out: Vec<u8> = []
+            let i = 0u64
+            while i < 1024u64 {
+                if buf[i] == 0u8 { break }
+                out.push(buf[i])
+                i += 1u64
+            }
+            std.text.from_utf8(out) ?? ""
+        },
+        .None => "",
+    }
+}
+
+
+/// Visible layer-0 windows in front-to-back order (CGWindowList order), capped at `limit`.
+pub fn layer0_windows(limit: u64) -> Vec<WindowChoice> needs { Mac } {
+    briefly(|| -> Vec<WindowChoice> {
+        let out: Vec<WindowChoice> = []
+        let list = match Mac.window_info(17u32, 0u32) {
+            .Some(found) => found,
+            .None => return out,
+        }
+        let n = Mac.count(list)
+        let k_pid = ns_string("kCGWindowOwnerPID")
+        let k_layer = ns_string("kCGWindowLayer")
+        let k_num = ns_string("kCGWindowNumber")
+        let k_alpha = ns_string("kCGWindowAlpha")
+        let k_owner = ns_string("kCGWindowOwnerName")
+        let k_name = ns_string("kCGWindowName")
+        let i = 0u64
+        while i < n && out.len() < limit {
+            let dict = Mac.at(list, i)
+            let owner = match Mac.value(dict, k_pid) {
+                .Some(v) => Mac.int(v),
+                .None => 0i32,
+            }
+            let layer = match Mac.value(dict, k_layer) {
+                .Some(v) => Mac.int(v),
+                .None => -1i32,
+            }
+            let alpha = match Mac.value(dict, k_alpha) {
+                .Some(v) => Mac.double(v),
+                .None => 0.0f64,
+            }
+            if layer == 0i32 && alpha > 0.002f64 {
+                let id = match Mac.value(dict, k_num) {
+                    .Some(v) => Mac.uint(v),
+                    .None => 0u32,
+                }
+                let app = cfstring_text(Mac.value(dict, k_owner))
+                let title = cfstring_text(Mac.value(dict, k_name))
+                if id != 0u32 && app.len() > 0u64 {
+                    out.push(WindowChoice { id, pid: owner, app, title })
+                }
+            }
+            i += 1u64
+        }
+        Mac.release(list)
+        out
     })
 }

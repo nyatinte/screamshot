@@ -1,7 +1,7 @@
 namespace sanguine.gui
 
 /// Semantic dark palette for every Screamshot GUI surface. UI colors come from here;
-/// `scripts/check_rules.py` rejects `ui.Color.from_rgb` outside this file.
+/// `screamshot-dev check-rules` rejects `ui.Color.from_rgb` outside this file.
 pub struct Palette {
     pub bg: ui.Color
     pub surface: ui.Color
