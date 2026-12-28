@@ -90,10 +90,12 @@ pub struct Doc {
     pub canvas: CanvasSpec = CanvasSpec {}
 }
 
-/// Error returned by ops JSON parsing / validation. `message` is shown by the CLI.
+/// Error returned by ops JSON parsing / validation. `message` is shown by the CLI; `field` is
+/// the path inside the document (`ops[1].color`, `canvas.crop`), empty when unknown.
 @derive(Show)
 pub struct OpsError {
     pub message: str
+    pub field: str = ""
 }
 
 
@@ -205,6 +207,10 @@ fn op_error(message: str) -> OpsError {
     OpsError { message: message.clone() }
 }
 
+fn field_error(message: str, field: str) -> OpsError {
+    OpsError { message: message.clone(), field: field.clone() }
+}
+
 fn kind_from_name(name: str) -> Option<OpKind> {
     match name {
         "rect" => .Some(.Rect)
@@ -244,9 +250,9 @@ pub fn kind_name(kind: OpKind) -> str {
     }
 }
 
-fn validate_color(text: str, field: str, index: u64) -> Result<(), OpsError> {
+fn validate_color(text: str, field: str) -> Result<(), OpsError> {
     if parse_color(text) is .None {
-        return .Err(op_error("op ${index}: invalid ${field} colour '${text}' (use #rgb, #rrggbb or #rrggbbaa)"))
+        return .Err(field_error("invalid ${field} '${text}' (use #rgb, #rrggbb or #rrggbbaa)", field))
     }
     .Ok(())
 }
@@ -413,16 +419,16 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
         },
     }
     if op.font_size <= 0.0 || op.font_size > 4096.0 {
-        return .Err(op_error("op ${index} (${name}): size must be in (0, 4096]"))
+        return .Err(field_error("op ${index} (${name}): size must be in (0, 4096]", "size"))
     }
     if op.width < 0.0 || op.width > 1024.0 {
-        return .Err(op_error("op ${index} (${name}): width must be in [0, 1024]"))
+        return .Err(field_error("op ${index} (${name}): width must be in [0, 1024]", "width"))
     }
     if op.opacity < 0.0 || op.opacity > 1.0 {
-        return .Err(op_error("op ${index} (${name}): opacity must be in [0, 1]"))
+        return .Err(field_error("op ${index} (${name}): opacity must be in [0, 1]", "opacity"))
     }
     if op.zoom < 1.0 || op.zoom > 16.0 {
-        return .Err(op_error("op ${index} (${name}): zoom must be in [1, 16]"))
+        return .Err(field_error("op ${index} (${name}): zoom must be in [1, 16]", "zoom"))
     }
     if is_box_kind(kind) {
         if op.w < 0.0 { op.x += op.w; op.w = -op.w }
@@ -433,20 +439,20 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
     }
     if kind is .Blur {
         if op.radius < 1.0 || op.radius > 256.0 {
-            return .Err(op_error("op ${index} (blur): radius must be in [1, 256]"))
+            return .Err(field_error("op ${index} (blur): radius must be in [1, 256]", "radius"))
         }
     }
     if kind is .Pixelate {
         if op.block < 2.0 || op.block > 512.0 {
-            return .Err(op_error("op ${index} (pixelate): block must be in [2, 512]"))
+            return .Err(field_error("op ${index} (pixelate): block must be in [2, 512]", "block"))
         }
     }
-    match validate_color(op.color, "color", index) {
+    match validate_color(op.color, "color") {
         .Ok(()) => ()
         .Err(e) => return .Err(e),
     }
     if op.fill.len() > 0u64 {
-        match validate_color(op.fill, "fill", index) {
+        match validate_color(op.fill, "fill") {
             .Ok(()) => ()
             .Err(e) => return .Err(e),
         }
@@ -481,7 +487,7 @@ fn parse_backdrop(raw: Option<RawBackdrop>) -> Result<Backdrop, OpsError> {
                     let low = std.text.ascii_lower_str(m)
                     if low == "solid" { bd.mode = .Solid }
                     else if low == "gradient" { bd.mode = .Gradient }
-                    else { return .Err(op_error("backdrop.mode must be 'solid' or 'gradient'")) }
+                    else { return .Err(field_error("backdrop.mode must be 'solid' or 'gradient'", "backdrop.mode")) }
                 },
             }
             if r.color is .Some(c) { bd.color = c.clone() }
@@ -489,11 +495,11 @@ fn parse_backdrop(raw: Option<RawBackdrop>) -> Result<Backdrop, OpsError> {
             if r.margin is .Some(v) { bd.margin = v }
             if r.radius is .Some(v) { bd.radius = v }
             if r.shadow is .Some(v) { bd.shadow = v }
-            if bd.margin > 1024u32 { return .Err(op_error("backdrop.margin must be <= 1024")) }
-            if bd.radius > 1024u32 { return .Err(op_error("backdrop.radius must be <= 1024")) }
-            validate_color(bd.color, "backdrop.color", 9999u64)?
+            if bd.margin > 1024u32 { return .Err(field_error("backdrop.margin must be <= 1024", "backdrop.margin")) }
+            if bd.radius > 1024u32 { return .Err(field_error("backdrop.radius must be <= 1024", "backdrop.radius")) }
+            validate_color(bd.color, "backdrop.color")?
             if bd.mode is .Gradient {
-                validate_color(bd.color2, "backdrop.color2", 9999u64)?
+                validate_color(bd.color2, "backdrop.color2")?
             }
         },
     }
@@ -506,21 +512,21 @@ fn parse_canvas(raw: Option<RawCanvas>) -> Result<CanvasSpec, OpsError> {
         .None => return .Ok(cs),
         .Some(r) => {
             if r.crop is .Some(c) {
-                if c.len() != 4u64 { return .Err(op_error("canvas.crop must be [x, y, w, h]")) }
+                if c.len() != 4u64 { return .Err(field_error("canvas.crop must be [x, y, w, h]", "canvas.crop")) }
                 cs.crop = .Some((c[0u64], c[1u64], c[2u64], c[3u64]))
             }
             if r.rotate is .Some(deg) {
                 if deg != 0i64 && deg != 90i64 && deg != -90i64 && deg != 270i64 {
-                    return .Err(op_error("canvas.rotate must be 0, 90, -90 or 270"))
+                    return .Err(field_error("canvas.rotate must be 0, 90, -90 or 270", "canvas.rotate"))
                 }
                 cs.rotate = deg.to_i32()
             }
             if r.resize is .Some(dim) {
-                if dim.len() != 2u64 { return .Err(op_error("canvas.resize must be [w, h]")) }
+                if dim.len() != 2u64 { return .Err(field_error("canvas.resize must be [w, h]", "canvas.resize")) }
                 let w = dim[0u64]
                 let h = dim[1u64]
                 if w < 1.0 || h < 1.0 || w > 16384.0 || h > 16384.0 {
-                    return .Err(op_error("canvas.resize dimensions must be in [1, 16384]"))
+                    return .Err(field_error("canvas.resize dimensions must be in [1, 16384]", "canvas.resize"))
                 }
                 cs.resize = .Some((w.to_u32(), h.to_u32()))
             }
@@ -549,7 +555,10 @@ pub fn parse_doc(json: str) -> Result<Doc, OpsError> {
     for ro in raw.ops {
         match parse_op(ro, i) {
             .Ok(op) => ops.push(op)
-            .Err(e) => return .Err(e),
+            .Err(e) => {
+                let field = if e.field.len() == 0u64 { "ops[${i}]" } else { "ops[${i}].${e.field}" }
+                return .Err(OpsError { message: e.message, field })
+            },
         }
         i += 1u64
     }

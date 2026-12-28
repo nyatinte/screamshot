@@ -578,6 +578,15 @@ fn smoke_body(e: SmokeEnv) -> Result<(), SmokeFail> needs { std.sys.Fs, std.sys.
     let plain_data = verify_image(plain_img, plain_png, "png", "load/save")?
     expect_png_dims(plain_data, 200u32, 120u32, "plain.png")?
     expect_alpha(plain_data, false, "plain.png")?
+    let rel_req = write_json(e, "relative.json", make_request(src_file(in_ppm), "", out_obj("relative.png", "", 0u32)))?
+    let rel_cmd = std.sys.command("/bin/sh")
+    for a in ["-c", "cd \"$$1\" && PWD=/ exec \"$$2\" --request \"$$3\"", "sh", e.home.clone(), e.bin.clone(), rel_req] {
+        std.sys.arg(mut rel_cmd, a)
+    }
+    let rel_run = std.sys.Process.run_status(rel_cmd) catch { std.sys.IoError => return .Err(problem("failed to run ${e.bin}")) }
+    let rel_img = decode_ok_image(rel_run.stdout, "relative output with a stale PWD")?
+    reject(!rel_img.path.starts_with("/") || !rel_img.path.ends_with("/home/relative.png"), "relative output: wrong path ${rel_img.path}")?
+    let _ = verify_image(rel_img, rel_img.path, "png", "relative output with a stale PWD")?
     let overlay_png = "${e.work}/overlay.png"
     let overlay_req = make_request(src_file(in_ppm), op_annotate(ops_overlay_json(ov_ppm), "", ""), out_obj(overlay_png, "", 0u32))
     let overlay_img = decode_ok_image(request_stdout(e, "overlay.json", overlay_req, "overlay annotate")?, "overlay annotate")?
@@ -608,6 +617,13 @@ fn smoke_body(e: SmokeEnv) -> Result<(), SmokeFail> needs { std.sys.Fs, std.sys.
     expect_field(e_colr, "op.ops[0].colr", "unknown annotation field")?
     expect_message(e_colr, "unknown annotation field", "unknown annotation field")?
     expect_no_file(bad_colr_out, "unknown annotation field")?
+    let bad_color = make_request(
+        src_file("${e.work}/nope.ppm"),
+        op_annotate("[{\"op\":\"rect\",\"x\":1,\"y\":2,\"w\":3,\"h\":4,\"color\":\"red\"}]", "", ""),
+        out_obj(bad_colr_out, "", 0u32),
+    )
+    let e_color = request_error(e, "bad-color.json", bad_color, 2, "usage", "bad color before loading the source")?
+    expect_field(e_color, "op.ops[0].color", "bad color before loading the source")?
     let bad_bd_out = "${e.work}/bad-backdrop.png"
     let bad_bd = make_request(
         src_file(in_ppm),

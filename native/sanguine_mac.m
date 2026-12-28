@@ -420,7 +420,8 @@ static CGColorSpaceRef sg_capture_srgb(void) {
 }
 
 static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t pixels_len,
-                                      uint8_t *meta, size_t meta_len, uint32_t px_x, uint32_t px_y) {
+                                      uint8_t *meta, size_t meta_len, uint32_t px_x, uint32_t px_y,
+                                      BOOL keep_alpha) {
     size_t w = CGImageGetWidth(image);
     size_t h = CGImageGetHeight(image);
     if (w == 0 || h == 0 || w > UINT32_MAX || h > UINT32_MAX) {
@@ -447,7 +448,7 @@ static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t 
         return 4;
     }
     CGContextRef context = CGBitmapContextCreate(pixels, w, h, 8, w * 4, colors,
-                                                 kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big);
+                                                 (keep_alpha ? kCGImageAlphaPremultipliedLast : kCGImageAlphaNoneSkipLast) | kCGBitmapByteOrder32Big);
     if (context == NULL) {
         CGImageRelease(image);
         return 4;
@@ -456,6 +457,17 @@ static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t 
     CGContextDrawImage(context, CGRectMake(0, 0, (CGFloat)w, (CGFloat)h), image);
     CGContextRelease(context);
     CGImageRelease(image);
+    if (keep_alpha) {
+        for (size_t p = 0u; p < need; p += 4u) {
+            uint32_t a = pixels[p + 3u];
+            if (a == 0u || a == 255u) continue;
+            for (size_t c = p; c < p + 3u; c++) {
+                uint32_t v = (pixels[c] * 255u + a / 2u) / a;
+                pixels[c] = (uint8_t)(v > 255u ? 255u : v);
+            }
+        }
+        return 0;
+    }
     size_t i = 0u;
     if (((uintptr_t)pixels & 7u) == 0u) {
         uint64_t *p64 = (uint64_t *)pixels;
@@ -500,7 +512,7 @@ static int32_t sg_capture_fullscreen_inner(uint8_t *pixels, size_t pixels_len, u
             sg_log_capture_error("screen capture", error);
             return 2;
         }
-        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u);
+        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u, NO);
     }
 }
 
@@ -584,7 +596,7 @@ int32_t sg_capture_region(double x, double y, double w, double h,
         }
         uint32_t px_x = (uint32_t)llround(x * scale);
         uint32_t px_y = (uint32_t)llround(y * scale);
-        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len, px_x, px_y);
+        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len, px_x, px_y, NO);
     }
 }
 
@@ -665,6 +677,7 @@ static CGImageRef sg_acquire_window(uint32_t window_id, NSError **out_error) {
         config.height = (size_t)llround(ph);
         config.showsCursor = NO;
         config.capturesAudio = NO;
+        config.ignoreShadowsSingleWindow = YES;
         config.colorSpaceName = kCGColorSpaceSRGB;
         SgCaptureBox *box = [[SgCaptureBox alloc] init];
         [SCScreenshotManager captureImageWithFilter:filter
@@ -693,7 +706,8 @@ static CGImageRef sg_acquire_window(uint32_t window_id, NSError **out_error) {
 
 /// Captures one window by its `CGWindowNumber` / `SCWindow.windowID` through a
 /// desktop-independent ScreenCaptureKit filter at the window's pixel size (frame × display
-/// scale). Overlapping windows are not included. Returns 0 on success, 1 when Screen
+/// scale). Overlapping windows and the window shadow are not included, and pixels are
+/// straight RGBA so rounded corners stay transparent. Returns 0 on success, 1 when Screen
 /// Recording permission is missing, 2 on capture failure or when the window is not found,
 /// 3 when `pixels` is too small (window dimensions are written to `meta`), and 4 on
 /// conversion/buffer failure. `meta` receives width/height as LE u32s at byte offsets 0/4
@@ -716,7 +730,7 @@ int32_t sg_capture_window(uint32_t window_id, uint8_t *pixels, size_t pixels_len
             sg_log_capture_error("window capture", error);
             return 2;
         }
-        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u);
+        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u, YES);
     }
 }
 

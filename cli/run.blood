@@ -14,12 +14,14 @@ fn failure(code: str, message: str, field: str, hint: str) -> Failure {
 }
 
 
-pub fn abs_path(path: str) -> str needs { std.sys.Env } {
+fn abs_path(path: str) -> str needs { sanguine.Mac } {
     if path.starts_with("/") {
         return path.clone()
     }
-    let pwd = std.sys.Env.var_non_empty("PWD") ?? "/"
-    std.path.normalize(std.path.join(pwd, path))
+    match sanguine.working_dir() {
+        .Some(dir) => std.path.join(dir, path),
+        .None => path.clone(),
+    }
 }
 
 
@@ -130,7 +132,7 @@ fn ocr_response(text: str, lines: Vec<str>, qr: Vec<str>, window: Option<sanguin
 
 fn capture_error(e: sanguine.CaptureError, field: str) -> Failure {
     match e {
-        .PermissionDenied => Failure { code: "permission_denied", message: "Screen Recording permission is required to capture the screen", field: field.clone(), hint: "System Settings -> Privacy & Security -> Screen Recording で Screenshot（または実行元のターミナル）を許可し、再実行してください。", candidates: [] },
+        .PermissionDenied => Failure { code: "permission_denied", message: "Screen Recording permission is required to capture the screen", field: field.clone(), hint: "System Settings -> Privacy & Security -> Screen Recording で Screamshot（または実行元のターミナル）を許可し、再実行してください。", candidates: [] },
         .Failed => Failure { code: "capture_failed", message: "screen capture failed", field: field.clone(), hint: "Ensure the display is awake and unlocked, then retry.", candidates: [] },
         .NoLastArea => Failure { code: "capture_failed", message: "no last area", field: field.clone(), hint: "Retry with an explicit source.", candidates: [] },
     }
@@ -236,11 +238,7 @@ fn load_source(src: SourceSpec, mut window: Option<sanguine.WindowChoice>) -> Re
 }
 
 
-fn run_annotate(move img: image.Image, doc_json: str) -> Result<image.Image, Failure> needs { std.sys.Fs, sanguine.SanguineOs } {
-    let doc = match sanguine.parse_doc(doc_json) {
-        .Ok(d) => d,
-        .Err(e) => return .Err(Failure { code: "usage", message: "invalid ops: ${e.message}", field: "op", hint: "See docs/annotations.md for the annotation schema.", candidates: [] }),
-    }
+fn run_annotate(move img: image.Image, doc: view sanguine.Doc) -> Result<image.Image, Failure> needs { std.sys.Fs, sanguine.SanguineOs } {
     let assets = match sanguine.load_assets(doc) {
         .Ok(a) => a,
         .Err(e) => return .Err(Failure { code: "io_failed", message: "overlay asset error: ${e.message}", field: "op.ops", hint: "Check overlay src paths and image files.", candidates: [] }),
@@ -259,7 +257,7 @@ fn run_cutout(img: image.Image) -> Result<image.Image, Failure> needs { sanguine
     match sanguine.subject_cutout_rgba(img, true) {
         .Ok(cut) => .Ok(cut.image),
         .Err(e) => match e {
-            .NoSubject => .Err(Failure { code: "no_subject", message: "no main subject was detected", field: "op", hint: "cutout works on photos and objects; UI screenshots often have no subject. For a window sticker, use source.background.mode transparent, then --sticker.", candidates: [] }),
+            .NoSubject => .Err(Failure { code: "no_subject", message: "no main subject was detected", field: "op", hint: "cutout works on photos and objects; UI screenshots often have no subject. For a window sticker, use source.background.mode transparent, then op sticker.", candidates: [] }),
             .Unsupported => .Err(Failure { code: "cutout_failed", message: "subject detection is not supported on this macOS", field: "op", hint: "Use annotate or skip cutout.", candidates: [] }),
             .ImageDecode => .Err(Failure { code: "decode_failed", message: "failed to decode input image for cutout", field: "source", hint: "Use a PNG, JPEG, WebP, GIF, BMP, QOI or PPM image.", candidates: [] }),
             .Invalid => .Err(Failure { code: "cutout_failed", message: "image is empty or invalid for cutout", field: "op", hint: "Use a non-empty image.", candidates: [] }),
@@ -275,7 +273,7 @@ fn run_sticker(img: image.Image, op: OpSpec) -> image.Image {
 }
 
 
-fn write_image_result(out_path: str, format: sanguine.OutputFormat, quality: u32, img: image.Image, window: Option<sanguine.WindowChoice>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+fn write_image_result(out_path: str, format: sanguine.OutputFormat, quality: u32, img: image.Image, window: Option<sanguine.WindowChoice>) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.Mac } {
     let encoded = match sanguine.encode_image(img, format, quality) {
         .Ok(b) => b,
         .Err(_) => return write_failure(failure("encode_failed", "failed to encode ${sanguine.format_name(format)} output", "output.format", "Try png or another quality."), EXIT_FAILURE),
@@ -291,7 +289,7 @@ fn write_image_result(out_path: str, format: sanguine.OutputFormat, quality: u32
 
 
 /// Executes one parsed request and writes one JSON response to stdout.
-pub fn execute_request(req: RequestSpec) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
+pub fn execute_request(req: RequestSpec) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
     let window: Option<sanguine.WindowChoice> = .None
     let img = match load_source(req.source, mut window) {
         .Ok(i) => i,
@@ -314,7 +312,7 @@ pub fn execute_request(req: RequestSpec) -> u8 needs { std.sys.Stdio, std.sys.Fs
         .None => return write_failure(failure("usage", "output is required", "output", "Add output.path."), EXIT_USAGE),
     }
     let result_img = if req.op.kind == .Annotate {
-        match run_annotate(img, req.op.doc_json) {
+        match run_annotate(img, req.op.doc) {
             .Ok(i) => i,
             .Err(f) => return write_failure(f, exit_for_code(f.code)),
         }
@@ -344,7 +342,7 @@ fn exit_for_code(code: str) -> u8 {
 
 
 /// Parses and executes one request from raw bytes; all failures become the JSON error envelope.
-pub fn run_request(bytes: [u8]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
+pub fn run_request(bytes: [u8]) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
     match parse_request(bytes) {
         .Ok(req) => execute_request(req),
         .Err(e) => write_failure(Failure { code: "usage", message: e.message, field: e.field, hint: e.hint, candidates: [] }, EXIT_USAGE),

@@ -395,3 +395,32 @@ test "expand_window_rect expands by margin, clamps to the screen and rejects inv
     assert expand_window_rect(10u32, 95u32, 10u32, 10u32, 100u32, 100u32, 48u32) == (10u32, 95u32, 0u32, 0u32)
     assert expand_window_rect(50u32, 40u32, 50u32, 60u32, 100u32, 100u32, 48u32) == (2u32, 0u32, 98u32, 100u32)
 }
+
+test "window frame keeps the window's own rounded corners" {
+    let win = wf_solid(200u32, 120u32, 255u8, 0u8, 0u8, 255u8)
+    let r = 35.0f64
+    let y = 0u64
+    while y < 120u64 {
+        let (lx, rx) = rounded_row_span(y.to_f64() + 0.5f64, 0.0f64, 0.0f64, 200.0f64, 120.0f64, r)
+        let x = 0u64
+        while x < 200u64 {
+            let cx = x.to_f64() + 0.5f64
+            if cx < lx || cx >= rx {
+                let o = (y * 200u64 + x) * 4u64
+                win.pixels[o] = 0u8
+                win.pixels[o + 3u64] = 0u8
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    let out = compose_window_frame(win, .Solid, 0xffffffffu32, "sunset")
+    let m = WINDOW_FRAME_MARGIN.to_u64()
+    let stride = out.w.to_u64() * 4u64
+    let top = (m + 6u64) * stride + (m + 6u64) * 4u64
+    assert out.pixels[top] == 255u8 && out.pixels[top + 1u64] == 255u8
+    let bottom = (m + 119u64) * stride + (m + 28u64) * 4u64
+    assert out.pixels[bottom] == out.pixels[bottom + 1u64] && out.pixels[bottom] < 255u8
+    let center = (m + 60u64) * stride + (m + 100u64) * 4u64
+    assert out.pixels[center] == 255u8 && out.pixels[center + 1u64] == 0u8
+}

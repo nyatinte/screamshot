@@ -3,7 +3,8 @@ namespace sanguine
 /// Extra room in pixels around a window in non-trim frames.
 pub const WINDOW_FRAME_MARGIN: u32 = 48u32
 
-/// Corner radius in pixels of the window in non-trim frames.
+/// Corner radius in pixels applied to opaque window crops in non-trim frames. Windows captured
+/// with transparent corners keep their own shape.
 pub const WINDOW_FRAME_RADIUS: f64 = 20.0f64
 
 /// Number of built-in gradient presets (`sunset`, `ocean`, `aurora`, `mint`, `peach`, `midnight`).
@@ -260,8 +261,17 @@ pub fn cover_fit_image(src: view image.Image, out_w: u32, out_h: u32) -> image.I
     crop_image(resized, cx, cy, out_w, out_h)
 }
 
-fn window_frame_radius(ww: u64, wh: u64) -> f64 {
-    let out = WINDOW_FRAME_RADIUS
+fn own_corner_radius(window: view image.Image) -> f64 {
+    let limit = if window.w < 64u32 { window.w.to_u64() } else { 64u64 }
+    let n = 0u64
+    while n < limit && window.pixels[n * 4u64 + 3u64] < 128u8 {
+        n += 1u64
+    }
+    n.to_f64()
+}
+
+fn window_frame_radius(ww: u64, wh: u64, want: f64) -> f64 {
+    let out = want
     let half_w = ww.to_f64() * 0.5f64
     let half_h = wh.to_f64() * 0.5f64
     if half_w < out {
@@ -295,17 +305,21 @@ fn composite_window_onto(mut out: image.Image, window: view image.Image) {
     let y0 = m.to_f64()
     let x1 = (m + ww).to_f64()
     let y1 = (m + wh).to_f64()
-    let radius = window_frame_radius(ww, wh)
+    let own = own_corner_radius(window)
+    let shaped = own > 0.0f64
+    let radius = window_frame_radius(ww, wh, if shaped { own } else { WINDOW_FRAME_RADIUS })
+    let clip = if shaped { 0.0f64 } else { radius }
+    let hole = if shaped { window_frame_radius(ww, wh, own * 2.0f64) } else { radius }
     let sh = 16.0f64
-    shadow_rect(mut out, x0 - sh * 0.25f64, y0 + sh, x1 + sh * 0.25f64, y1 + sh, radius + sh, 0.12f64, x0, y0, x1, y1, radius)
-    shadow_rect(mut out, x0, y0 + sh * 0.5f64, x1, y1 + sh * 0.5f64, radius + sh * 0.3f64, 0.18f64, x0, y0, x1, y1, radius)
+    shadow_rect(mut out, x0 - sh * 0.25f64, y0 + sh, x1 + sh * 0.25f64, y1 + sh, radius + sh, 0.12f64, x0, y0, x1, y1, hole)
+    shadow_rect(mut out, x0, y0 + sh * 0.5f64, x1, y1 + sh * 0.5f64, radius + sh * 0.3f64, 0.18f64, x0, y0, x1, y1, hole)
     let src: [u8] = window.pixels.view_of()
     let src_stride = ww * 4u64
     let out_stride = out_w * 4u64
     let y = 0i64
     while y < wh.to_i64() {
         let py = m.to_i64() + y
-        let (lx, rx) = rounded_row_span(py.to_f64() + 0.5f64, x0, y0, x1, y1, radius)
+        let (lx, rx) = rounded_row_span(py.to_f64() + 0.5f64, x0, y0, x1, y1, clip)
         if lx < rx {
             let sx0 = clamp_i((lx - 0.5f64).ceil().to_i64() - m.to_i64(), 0i64, ww.to_i64())
             let sx1 = clamp_i((rx - 0.5f64).floor().to_i64() + 1i64 - m.to_i64(), 0i64, ww.to_i64())

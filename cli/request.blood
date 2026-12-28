@@ -48,7 +48,7 @@ pub enum OpKind {
 
 pub struct OpSpec {
     pub kind: OpKind = .None
-    pub doc_json: str = ""
+    pub doc: sanguine.Doc = sanguine.Doc {}
     pub color: u32 = 0xffffffffu32
     pub width: u32 = 12u32
     pub shadow: bool = false
@@ -714,7 +714,10 @@ fn parse_op(c: std.json.Cursor, field: str) -> Result<OpSpec, RequestError> {
             b.push_str(canvas_raw)
         }
         b.push_str("}")
-        op.doc_json = b.finish()
+        op.doc = match sanguine.parse_doc(b.finish()) {
+            .Ok(d) => d,
+            .Err(e) => return .Err(rerr(e.message, if e.field.len() == 0u64 { field.clone() } else { "${field}.${e.field}" })),
+        }
     } else if op.kind == .Sticker {
         if has_ops || has_backdrop || has_canvas {
             return .Err(rerr("ops/backdrop/canvas are only valid for annotate", field))
@@ -931,5 +934,25 @@ test "background color and preset rules" {
     match parse_request(std.bytes.of_str(ok)) {
         .Ok(r) => assert r.source.background.mode == .Gradient && r.source.background.preset == "sunset",
         .Err(_) => assert false,
+    }
+}
+
+
+test "annotation value errors are rejected while parsing and point at the op" {
+    let head = "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/a.png\"},\"op\":{\"kind\":\"annotate\",\"ops\":["
+    let tail = "},\"output\":{\"path\":\"/tmp/b.png\"}}"
+    let rect = "{\"op\":\"rect\",\"x\":1,\"y\":2,\"w\":3,\"h\":4"
+    let cases = [
+        ("${rect}},${rect},\"color\":\"red\"}]", "op.ops[1].color"),
+        ("${rect},\"opacity\":2}]", "op.ops[0].opacity"),
+        ("{\"op\":\"rect\",\"x\":1,\"y\":2}]", "op.ops[0]"),
+        ("],\"backdrop\":{\"color\":\"red\"}", "op.backdrop.color"),
+        ("],\"canvas\":{\"crop\":[1,2]}", "op.canvas.crop"),
+    ]
+    for (body, field) in cases {
+        match parse_request(std.bytes.of_str("${head}${body}${tail}")) {
+            .Err(e) => assert e.field == field,
+            .Ok(_) => assert false,
+        }
     }
 }

@@ -87,7 +87,8 @@ pub extern service Mac {
     @objc("activateWithOptions:") fn activate_with(app: Ref, options: u64) -> bool
     fn release(obj: Ref) = "CFRelease";
     fn window_info(option: u32, relative: u32) -> Option<Ref> = "CGWindowListCopyWindowInfo";
-    fn cfstring_cstr(s: Ref, mut buf: [u8], max: i64, enc: u32) -> bool = "CFStringGetCString";
+    fn cfstring_cstr(s: Ref, @ptr mut buf: [u8], max: i64, enc: u32) -> bool = "CFStringGetCString";
+    fn getcwd(@ptr mut buf: [u8], size: u64) -> u64 = "getcwd";
     @objc_class("NSScreen") fn screens() -> Ref
     @objc("mainScreen") fn main_screen(class: Ref) -> Option<Ref>
     @objc_class("NSWorkspace") fn workspaces() -> Ref
@@ -539,6 +540,27 @@ pub struct WindowChoice {
 }
 
 
+fn c_text(buf: [u8]) -> str {
+    let out: Vec<u8> = []
+    for b in buf {
+        if b == 0u8 { break }
+        out.push(b)
+    }
+    std.text.from_utf8(out) ?? ""
+}
+
+
+/// The process working directory from `getcwd`. `None` when it no longer exists or is not UTF-8.
+pub fn working_dir() -> Option<str> needs { Mac } {
+    let buf = Vec.filled(4096u64, 0u8)
+    if Mac.getcwd(mut buf, 4096u64) == 0u64 {
+        return .None
+    }
+    let dir = c_text(buf)
+    if dir.len() == 0u64 { .None } else { .Some(dir) }
+}
+
+
 fn cfstring_text(obj: Option<Ref>) -> str needs { Mac } {
     match obj {
         .Some(s) => {
@@ -546,14 +568,7 @@ fn cfstring_text(obj: Option<Ref>) -> str needs { Mac } {
             if !Mac.cfstring_cstr(s, mut buf, 1024i64, 0x08000100u32) {
                 return ""
             }
-            let out: Vec<u8> = []
-            let i = 0u64
-            while i < 1024u64 {
-                if buf[i] == 0u8 { break }
-                out.push(buf[i])
-                i += 1u64
-            }
-            std.text.from_utf8(out) ?? ""
+            c_text(buf)
         },
         .None => "",
     }
@@ -606,4 +621,15 @@ pub fn layer0_windows(limit: u64) -> Vec<WindowChoice> needs { Mac } {
         Mac.release(list)
         out
     })
+}
+
+
+test "cfstring_text keeps Japanese text" {
+    provide { Mac } {
+        let pool = Mac.pool()
+        defer Mac.drain(pool)
+        assert cfstring_text(.Some(ns_string("システム設定"))) == "システム設定"
+        assert cfstring_text(.Some(ns_string("Finder"))) == "Finder"
+        assert cfstring_text(.None) == ""
+    }
 }

@@ -104,7 +104,7 @@ pub fn top_help() -> str needs { std.sys.Env } {
     b.push_line("              backdrop {enabled,mode,color,color2,margin,radius,shadow}; canvas {crop,rotate,resize}")
     b.push_line("    cutout:   background transparent; always fills holes; cropped to the subject; output PNG/WebP only")
     b.push_line("    sticker:  color (#rrggbb, default #ffffff), width (0..64, default 12), shadow (bool, default false)")
-    b.push_line("              adds border and shadow to a transparent image; run cutout first")
+    b.push_line("              adds border and shadow to a transparent image: a window source as is, a photo after cutout")
     b.push_line("    ocr:      text and QR; no boxes/confidence; no output field")
     b.push_line("  output (required except for ocr):")
     b.push_line("    path (string, required), format (png|jpeg|webp; default from path extension), quality (1..100, default 90)")
