@@ -545,26 +545,6 @@ int64_t sg_pin_png(const uint8_t *png, size_t png_len) {
 }
 
 
-int64_t sg_clipboard_read_png(uint8_t *out, size_t out_len) {
-    @autoreleasepool {
-        NSPasteboard *pb = [NSPasteboard generalPasteboard];
-        NSData *data = [pb dataForType:NSPasteboardTypePNG];
-        if (data == nil) {
-            NSData *tiff = [pb dataForType:NSPasteboardTypeTIFF];
-            if (tiff != nil) {
-                NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:tiff];
-                if (rep != nil) {
-                    data = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-                }
-            }
-        }
-        if (data == nil || data.length == 0u) return -1;
-        if (out == NULL || out_len < data.length) return (int64_t)data.length;
-        memcpy(out, data.bytes, data.length);
-        return (int64_t)data.length;
-    }
-}
-
 
 static int64_t sg_copy_text_out(NSString *text, uint8_t *out, size_t out_len) {
     if (text == nil) return -1;
@@ -613,15 +593,6 @@ int64_t sg_save_panel(const uint8_t *default_name, size_t name_len, uint8_t *out
 }
 
 
-int32_t sg_clipboard_set_text(const uint8_t *text, size_t text_len) {
-    @autoreleasepool {
-        NSPasteboard *pb = [NSPasteboard generalPasteboard];
-        NSString *str = [[NSString alloc] initWithBytes:text length:text_len encoding:NSUTF8StringEncoding];
-        if (str == nil) return 1;
-        [pb clearContents];
-        return [pb setString:str forType:NSPasteboardTypeString] ? 0 : 1;
-    }
-}
 
 
 static CGPoint sg_cursor_point(void) {
@@ -1082,27 +1053,6 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
 }
 
 
-static int sg_hex_nibble(uint8_t c) {
-    if (c >= '0' && c <= '9') return (int)(c - '0');
-    if (c >= 'a' && c <= 'f') return (int)(c - 'a') + 10;
-    if (c >= 'A' && c <= 'F') return (int)(c - 'A') + 10;
-    return -1;
-}
-
-static uint32_t sg_panel_hex(const uint8_t *hex, size_t len) {
-    size_t start = 0;
-    if (len > 0 && hex[0] == '#') start = 1;
-    if (len - start != 6 && len - start != 8) return 0xff3b30ffu;
-    uint32_t out = 0u;
-    for (size_t i = 0; i < 6; i += 2) {
-        int hi = sg_hex_nibble(hex[start + i]);
-        int lo = sg_hex_nibble(hex[start + i + 1]);
-        if (hi < 0 || lo < 0) return 0xff3b30ffu;
-        out = (out << 8) | (uint32_t)((hi << 4) | lo);
-    }
-    return (out << 8) | 0xffu;
-}
-
 static uint32_t sg_panel_byte(CGFloat v) {
     CGFloat scaled = v * 255.0 + 0.5;
     if (scaled < 0.0) return 0u;
@@ -1131,9 +1081,8 @@ static uint32_t sg_panel_byte(CGFloat v) {
 }
 @end
 
-int32_t sg_color_panel_open(const uint8_t *hex, size_t hex_len) {
+int32_t sg_color_panel_open(uint32_t rgba) {
     @autoreleasepool {
-        uint32_t rgba = sg_panel_hex(hex, hex_len);
         CGFloat r = (CGFloat)((rgba >> 24u) & 0xffu) / 255.0;
         CGFloat g = (CGFloat)((rgba >> 16u) & 0xffu) / 255.0;
         CGFloat b = (CGFloat)((rgba >> 8u) & 0xffu) / 255.0;
@@ -1164,31 +1113,4 @@ uint64_t sg_take_picked_color(void) {
     }
 }
 
-int32_t sg_play_screenshot_sound(void) {
-    static NSSound *sound = nil;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        sound = [NSSound soundNamed:@"Tink"];
-        if (sound == nil) sound = [[NSSound alloc] initWithContentsOfFile:@"/System/Library/Sounds/Tink.aiff" byReference:YES];
-        if (sound == nil) sound = [NSSound soundNamed:@"Glass"];
-        if (sound == nil) sound = [[NSSound alloc] initWithContentsOfFile:@"/System/Library/Sounds/Glass.aiff" byReference:YES];
-        [sound setVolume:1.0f];
-    });
-    if (sound == nil) return -1;
-    [sound stop];
-    return [sound play] ? 0 : -2;
-}
 
-int64_t sg_app_icon_png(uint8_t *out, size_t out_len) {
-    @autoreleasepool {
-        NSString *path = [[NSBundle mainBundle] pathForResource:@"icon-1024" ofType:@"png"];
-        if (path == nil) {
-            path = [[[NSFileManager defaultManager] currentDirectoryPath] stringByAppendingPathComponent:@"assets/icon-1024.png"];
-        }
-        NSData *data = [NSData dataWithContentsOfFile:path];
-        if (data == nil || data.length == 0u) return -1;
-        if (out == NULL || out_len < data.length) return (int64_t)data.length;
-        memcpy(out, data.bytes, data.length);
-        return (int64_t)data.length;
-    }
-}

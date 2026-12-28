@@ -1,7 +1,7 @@
 namespace sanguine
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
-    provide { ui.WindowHost, SanguineOs, SanguineVision } {
+    provide { ui.WindowHost, SanguineOs, SanguineVision, Mac } {
         let args = std.os.args()
         if args.len() == 0u64 {
             return gui.run()

@@ -118,7 +118,7 @@ fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineO
 }
 
 
-fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio } {
     if !s.has_base {
         return
     }

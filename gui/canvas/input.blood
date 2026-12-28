@@ -181,8 +181,8 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sangui
 
 fn open_color_picker(mut s: GuiState, target: u8) needs { sanguine.SanguineOs, std.sys.Stdio } {
     let initial = if target == 1u8 { s.sticker_color.clone() } else { current_color_hex(s) }
-    let bytes = std.bytes.of_str(initial)
-    let rc = sanguine.SanguineOs.open_color_panel(bytes)
+    let rgba = sanguine.parse_color(initial) ?? 0xff3b30ffu32
+    let rc = sanguine.SanguineOs.open_color_panel(rgba)
     s.color_pick_target = target
     s.status = if target == 1u8 { "カラーパネルで枠色を選択してください。" } else { "カラーパネルで色を選択してください。" }
     std.sys.Stdio.eprintln("screamshot[gui]: color_panel open=1 target=${target} rc=${rc}")

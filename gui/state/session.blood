@@ -127,7 +127,7 @@ fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_op
 }
 
 
-fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     if s.cfg.general.after_capture_copy {
         let _ = copy_current(mut s)
     }

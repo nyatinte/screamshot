@@ -1,0 +1,140 @@
+namespace sanguine
+
+@derive(Copy)
+@repr(transparent)
+/// An Objective-C object or class used by the direct AppKit calls below. Only the clipboard
+/// helpers expose it, and every `Ref` stays inside this file.
+pub struct Ref { priv raw: u64 = 0 }
+
+/// Direct Objective-C calls for the pasteboard, following the bloodcast pattern (`@objc_class`
+/// and `@objc` selectors declared in Blood instead of an Objective-C wrapper). Kept to the
+/// pasteboard because the remaining AppKit work (windows, menus, panels, picker overlay,
+/// scroll events) has callbacks and view state that are simpler next to AppKit.
+pub extern service Mac {
+    fn pool() -> u64 = "objc_autoreleasePoolPush";
+    fn drain(pool: u64) = "objc_autoreleasePoolPop";
+    @objc_class("NSString") fn strings() -> Ref
+    @objc("stringWithUTF8String:") fn string(class: Ref, @ptr text: [u8]) -> Option<Ref>
+    @objc("alloc") fn alloc(class: Ref) -> Ref
+    @objc("init") fn init(o: Ref) -> Ref
+    @objc_class("NSData") fn datas() -> Ref
+    @objc("dataWithBytes:length:") fn data(class: Ref, @ptr bytes: [u8], size: u64) -> Ref
+    @objc("bytes") fn bytes(data: Ref) -> u64
+    @objc("length") fn length(data: Ref) -> u64
+    fn take(@ptr mut out: [u8], from: u64, size: u64) -> u64 = "memcpy";
+    @objc_class("NSPasteboard") fn boards() -> Ref
+    @objc("generalPasteboard") fn board(class: Ref) -> Ref
+    @objc("clearContents") fn empty(board: Ref) -> i64
+    @objc("setData:forType:") fn copy(board: Ref, data: Ref, form: Ref) -> bool
+    @objc("dataForType:") fn copied(board: Ref, form: Ref) -> Option<Ref>
+    @objc("setString:forType:") fn copy_text(board: Ref, text: Ref, form: Ref) -> bool
+    @objc_class("NSBitmapImageRep") fn bitmaps() -> Ref
+    @objc("imageRepWithData:") fn bitmap(class: Ref, data: Ref) -> Option<Ref>
+    @objc("representationUsingType:properties:") fn encoded_as(bitmap: Ref, kind: u64, how: Ref) -> Option<Ref>
+    @objc_class("NSMutableDictionary") fn maps() -> Ref
+    @objc("dictionary") fn map(class: Ref) -> Ref
+    @objc_class("NSSound") fn sounds() -> Ref
+    @objc("soundNamed:") fn sound(class: Ref, name: Ref) -> Option<Ref>
+    @objc("stop") fn stop(sound: Ref)
+    @objc("play") fn play(sound: Ref) -> bool
+}
+
+priv const PASTEBOARD_PNG: str = "public.png"
+priv const PASTEBOARD_TIFF: str = "public.tiff"
+priv const PASTEBOARD_TEXT: str = "public.utf8-plain-text"
+priv const PNG_TYPE: u64 = 4u64
+priv const BIGGEST: u64 = 64u64 * 1024u64 * 1024u64
+
+
+fn briefly<R>(f: || -> R from { f }) -> R needs { Mac } {
+    let pool = Mac.pool()
+    defer Mac.drain(pool)
+    f()
+}
+
+
+fn ns_string(s: str) -> Ref needs { Mac } {
+    let bytes = std.bytes.of_str(s).clone()
+    bytes.push(0)
+    Mac.string(Mac.strings(), bytes) ?? Mac.init(Mac.alloc(Mac.strings()))
+}
+
+
+fn data_of(bytes: [u8]) -> Ref needs { Mac } {
+    Mac.data(Mac.datas(), bytes, bytes.len())
+}
+
+
+fn bytes_of(data: Ref, most: u64) -> Vec<u8> needs { Mac } {
+    let size = Mac.length(data)
+    if size == 0u64 || size > most {
+        return []
+    }
+    let out: Vec<u8> = Vec.filled(size, 0u8)
+    let _ = Mac.take(mut out, Mac.bytes(data), size)
+    out
+}
+
+
+/// Copies PNG bytes to the general pasteboard.
+pub fn clipboard_set_png(png: [u8]) -> bool needs { Mac } {
+    if png.len() == 0u64 {
+        return false
+    }
+    briefly(|| -> bool {
+        let board = Mac.board(Mac.boards())
+        let _ = Mac.empty(board)
+        Mac.copy(board, data_of(png), ns_string(PASTEBOARD_PNG))
+    })
+}
+
+
+/// Reads a PNG from the pasteboard; TIFF-only images are converted to PNG first.
+pub fn clipboard_read_png() -> Vec<u8> needs { Mac } {
+    briefly(|| -> Vec<u8> {
+        let board = Mac.board(Mac.boards())
+        if Mac.copied(board, ns_string(PASTEBOARD_PNG)) is .Some(data) {
+            let out = bytes_of(data, BIGGEST)
+            if out.len() > 0u64 {
+                return out
+            }
+        }
+        if Mac.copied(board, ns_string(PASTEBOARD_TIFF)) is .Some(data) {
+            if Mac.bitmap(Mac.bitmaps(), data) is .Some(rep) {
+                if Mac.encoded_as(rep, PNG_TYPE, Mac.map(Mac.maps())) is .Some(png) {
+                    let out = bytes_of(png, BIGGEST)
+                    if out.len() > 0u64 {
+                        return out
+                    }
+                }
+            }
+        }
+        []
+    })
+}
+
+
+/// Copies plain UTF-8 text to the general pasteboard.
+pub fn clipboard_set_text(text: str) -> bool needs { Mac } {
+    briefly(|| -> bool {
+        let board = Mac.board(Mac.boards())
+        let _ = Mac.empty(board)
+        Mac.copy_text(board, ns_string(text), ns_string(PASTEBOARD_TEXT))
+    })
+}
+
+
+/// Plays the short screenshot sound: Tink, with Glass as the fallback.
+pub fn play_screenshot_sound() -> i32 needs { Mac } {
+    briefly(|| -> i32 {
+        let sound = match Mac.sound(Mac.sounds(), ns_string("Tink")) {
+            .Some(found) => found,
+            .None => match Mac.sound(Mac.sounds(), ns_string("Glass")) {
+                .Some(fallback) => fallback,
+                .None => return 1i32,
+            },
+        }
+        Mac.stop(sound)
+        if Mac.play(sound) { 0i32 } else { 1i32 }
+    })
+}

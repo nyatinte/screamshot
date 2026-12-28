@@ -574,25 +574,6 @@ int32_t sg_capture_region(double x, double y, double w, double h,
 
 /// Replaces the general pasteboard with PNG bytes. Returns 0 on success, 1 on failure.
 /// Must be called on the main thread (the GUI's update callback does).
-int32_t sg_clipboard_set_png(const uint8_t *png, size_t png_len) {
-    @autoreleasepool {
-        if (png == NULL || png_len == 0) {
-            return 1;
-        }
-        NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
-        if (pasteboard == nil) {
-            return 1;
-        }
-        [pasteboard clearContents];
-        NSData *data = [NSData dataWithBytes:png length:png_len];
-        BOOL ok = [pasteboard setData:data forType:NSPasteboardTypePNG];
-        if (!ok) {
-            fprintf(stderr, "screamshot: NSPasteboard setData for public.png failed\n");
-            return 1;
-        }
-        return 0;
-    }
-}
 
 #include <stdlib.h>
 #include <unistd.h>

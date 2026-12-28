@@ -140,7 +140,7 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
 }
 
 
-fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs } {
+fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.Mac } {
     let rendered = match render_full(s) {
         .Some(img) => img,
         .None => {
@@ -196,7 +196,7 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 }
 
 
-fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision } {
+fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
     let rendered = match render_full(s) {
         .Some(img) => img,
         .None => {
@@ -229,8 +229,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
         copy_text.push("\nQR: ")
         copy_text.push(qr_joined)
     }
-    let bytes = std.bytes.of_str(copy_text)
-    let copied = sanguine.SanguineOs.clipboard_set_text(bytes) == 0
+    let copied = sanguine.clipboard_set_text(copy_text)
     let has_qr = result.qr.len() > 0u64
     if text.len() > 0u64 {
         let short = if text.len() > 140u64 { text[0u64..std.text.floor_char_boundary(text, 140u64)].clone() } else { text.clone() }
