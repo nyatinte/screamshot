@@ -35,6 +35,8 @@ pub struct GeneralConfig {
     pub show_splash: bool = false
     /// Fill transparent holes enclosed inside the detected subject after cutout. Default true.
     pub fill_cutout_holes: bool = true
+    /// Invert two-finger scroll panning direction. Default false (image follows scroll; true restores the pre-2026-12-28 direction).
+    pub scroll_pan_invert: bool = false
     /// Default delay in seconds for `grab/delayed` (0 = no delay). Default 3.
     pub delay_seconds: u32 = 3u32
     /// Strip line breaks from OCR text. Default false.

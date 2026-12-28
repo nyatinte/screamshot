@@ -37,6 +37,7 @@ fn toggle_pref(mut s: GuiState, field: u8) {
         19u8 => s.cfg.general.show_splash = !s.cfg.general.show_splash,
         20u8 => s.cfg.general.fill_cutout_holes = !s.cfg.general.fill_cutout_holes,
         21u8 => s.cfg.general.screenshot_sound = !s.cfg.general.screenshot_sound,
+        27u8 => s.cfg.general.scroll_pan_invert = !s.cfg.general.scroll_pan_invert,
         15u8 => s.cfg.save.retina_1x = !s.cfg.save.retina_1x,
         16u8 => s.cfg.annotation.fill = !s.cfg.annotation.fill,
         17u8 => s.cfg.annotation.backdrop_enabled = !s.cfg.annotation.backdrop_enabled,
@@ -198,7 +199,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
 
     ui.kit.segments(mut v, "pref_tabs", ["一般", "ホットキー", "保存", "詳細"], s.prefs_tab.to_u64(), 440.0, .Dark, |i| GuiMsg.SetPrefsTab { tab: i.to_u8() })
 
-    v.col("pref_card", ui.Box { w: .Fill, h: .Fill, gap: 6.0, style: card_st }) { mut v =>
+    v.col("pref_card", ui.Box { w: .Fill, h: .Fill, gap: 3.0, style: card_st }) { mut v =>
         if s.prefs_tab == 0u8 {
             v.text("gen_h1", "撮影後の動作", section_st)
             ui.kit.switch(mut v, "g_show", "撮影後にエディタを開く", s.cfg.general.after_capture_show, .PrefToggle { field: 10u8 }, .Dark)
@@ -215,6 +216,8 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             ui.kit.switch(mut v, "g_splash", "起動時にランチャーを表示（スプラッシュ）", s.cfg.general.show_splash, .PrefToggle { field: 19u8 }, .Dark)
             v.text("gen_h4", "サウンド", section_st)
             ui.kit.switch(mut v, "g_sound", "撮影時にスクリーンショット音を鳴らす", s.cfg.general.screenshot_sound, .PrefToggle { field: 21u8 }, .Dark)
+            v.text("gen_h5", "スクロール", section_st)
+            ui.kit.switch(mut v, "g_scroll_inv", "2本指スクロールの移動方向を逆にする", s.cfg.general.scroll_pan_invert, .PrefToggle { field: 27u8 }, .Dark)
             v.text("gen_hint", "設定はすべて設定ファイルにあります。「適用して保存」で書き込みます。撮影ホットキーはグローバルに有効で、OCR の改行処理は `screamshot ocr` にも影響します。", hint_st)
         } else if s.prefs_tab == 1u8 {
             v.text("hk_h", "グローバル撮影ショートカット", section_st)

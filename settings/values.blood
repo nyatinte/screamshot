@@ -183,6 +183,7 @@ fn key_kind(key: str) -> Option<ValueKind> {
     if key == "general.show_splash" { return .Some(.Bool) }
     if key == "general.fill_cutout_holes" { return .Some(.Bool) }
     if key == "general.ocr_strip_newlines" { return .Some(.Bool) }
+    if key == "general.scroll_pan_invert" { return .Some(.Bool) }
     if key == "annotation.fill" { return .Some(.Bool) }
     if key == "annotation.backdrop_enabled" { return .Some(.Bool) }
     if key == "annotation.backdrop_shadow" { return .Some(.Bool) }
@@ -209,6 +210,7 @@ pub fn get_value(cfg: Config, key: str) -> Option<str> {
     if key == "general.fill_cutout_holes" { return .Some(bool_text(cfg.general.fill_cutout_holes)) }
     if key == "general.delay_seconds" { return .Some(std.text.show(cfg.general.delay_seconds.to_u64())) }
     if key == "general.ocr_strip_newlines" { return .Some(bool_text(cfg.general.ocr_strip_newlines)) }
+    if key == "general.scroll_pan_invert" { return .Some(bool_text(cfg.general.scroll_pan_invert)) }
     if key == "scroll.max_height" { return .Some(std.text.show(cfg.scroll.max_height.to_u64())) }
     if key == "scroll.step_px" { return .Some(std.text.show(cfg.scroll.step_px.to_u64())) }
     if key == "scroll.settle_ms" { return .Some(std.text.show(cfg.scroll.settle_ms.to_u64())) }
@@ -417,6 +419,15 @@ fn Config.set_general(mut cfg: Config, key: str, value: str) -> Option<str> {
         match bool_in(value) {
             .Some(b) => {
                 cfg.general.ocr_strip_newlines = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.scroll_pan_invert" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.scroll_pan_invert = b
                 return .None
             },
             .None => return .Some("must be true or false (got '${value}')"),

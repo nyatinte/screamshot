@@ -557,11 +557,17 @@ fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) ne
         zoom_at(mut s, s.zoom * factor, x.to_f64(), y.to_f64())
         return
     }
-    s.pan_x = s.pan_x - dx.to_f64()
-    s.pan_y = s.pan_y - dy.to_f64()
+    if s.cfg.general.scroll_pan_invert {
+        s.pan_x = s.pan_x - dx.to_f64()
+        s.pan_y = s.pan_y - dy.to_f64()
+    } else {
+        s.pan_x = s.pan_x + dx.to_f64()
+        s.pan_y = s.pan_y + dy.to_f64()
+    }
     refresh(mut s)
     s.status = "表示を移動しました（2本指スクロール）。"
-    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=pan dx=${dx.round().to_i64()} dy=${dy.round().to_i64()} pan=${s.pan_x.round().to_i64()},${s.pan_y.round().to_i64()}")
+    let inv = if s.cfg.general.scroll_pan_invert { 1u8 } else { 0u8 }
+    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=pan dx=${dx.round().to_i64()} dy=${dy.round().to_i64()} pan=${s.pan_x.round().to_i64()},${s.pan_y.round().to_i64()} invert=${inv}")
 }
 
 

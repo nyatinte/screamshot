@@ -217,6 +217,7 @@ pub fn render_config(cfg: Config) -> str {
     b.push_line("general.fill_cutout_holes = ${bool_text(cfg.general.fill_cutout_holes)}")
     b.push_line("general.delay_seconds = ${cfg.general.delay_seconds.to_u64()}")
     b.push_line("general.ocr_strip_newlines = ${bool_text(cfg.general.ocr_strip_newlines)}")
+    b.push_line("general.scroll_pan_invert = ${bool_text(cfg.general.scroll_pan_invert)}")
     b.push_line("")
     b.push_line("# ---- Scroll capture ----")
     b.push_line("scroll.max_height = ${cfg.scroll.max_height.to_u64()}")
