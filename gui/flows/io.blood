@@ -107,7 +107,7 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
 }
 
 
-fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
+fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.Mac } {
     let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
@@ -116,25 +116,13 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
         },
     }
     let name = std.path.file_name_in(std.path.PathFlavor.Posix, pair.0) ?? "sanguine.png"
-    let name_b = std.bytes.of_str(name)
-    let buf = Vec.zeroed_u8(4096u64)
-    let n = sanguine.SanguineOs.save_panel(name_b, mut buf)
-    if n <= 0i64 {
-        if n == 0i64 {
+    let path = match sanguine.save_panel(name) {
+        .Some(chosen) => chosen,
+        .None => {
             s.status = "名前を付けて保存をキャンセルしました。"
-        } else {
-            s.status = "名前を付けて保存に失敗しました: パネルエラー。"
-        }
-        return false
+            return false
+        },
     }
-    if n.to_u64() > buf.len() {
-        s.status = "名前を付けて保存に失敗しました: パスが長すぎます。"
-        return false
-    }
-    let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch { std.Malformed => {
-        s.status = "名前を付けて保存に失敗しました: パスが不正です。"
-        return false
-    } }
     let fmt = sanguine.format_for_path(path)
     save_to(mut s, path, fmt, s.cfg.save.jpeg_quality)
 }

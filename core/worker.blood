@@ -25,7 +25,7 @@ pub fn worker_executable() -> Option<str> needs { SanguineOs } {
 }
 
 /// Captures via `<worker> __capture-worker <mode> <raw-path> <x> <y> <w> <h>`.
-pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs, std.sys.Fs } {
+pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs, Mac, std.sys.Fs } {
     let stamp = std.perf.now_ns()
     let out_path = "/tmp/screamshot-capture-${stamp}.raw"
     let worker_b = std.bytes.of_str(worker)
@@ -39,7 +39,7 @@ pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) ->
         return .Err(.Failed)
     }
     let bytes = std.sys.Fs.read(out_path) catch { _ => return .Err(.Failed) }
-    let _ = SanguineOs.remove_file(out_b)
+    let _ = remove_file(out_path)
     if bytes.len() < 16u64 {
         return .Err(.Failed)
     }

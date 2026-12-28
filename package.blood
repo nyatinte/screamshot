@@ -14,7 +14,13 @@ Package {
             "NSPasteboard", "generalPasteboard", "clearContents", "setData:forType:", "dataForType:", "setString:forType:",
             "NSBitmapImageRep", "imageRepWithData:", "representationUsingType:properties:",
             "NSMutableDictionary", "dictionary",
-            "NSSound", "soundNamed:", "play", "stop"]
+            "NSSound", "soundNamed:", "play", "stop", "unlink",
+            "NSApplication", "sharedApplication", "activateIgnoringOtherApps:",
+            "NSOpenPanel", "openPanel", "setCanChooseFiles:", "setCanChooseDirectories:", "setAllowsMultipleSelection:",
+            "NSSavePanel", "savePanel", "setCanCreateDirectories:", "setNameFieldStringValue:",
+            "setAllowedContentTypes:", "runModal", "URL", "path",
+            "UTType", "typeWithFilenameExtension:", "NSMutableArray", "array", "addObject:", "containsObject:",
+            "dataUsingEncoding:"]
         macos: Link {
             c_sources: ["native/sanguine_mac.m", "native/sanguine_vision.m", "native/sanguine_text.m", "native/sanguine_ui.m"]
             include_dirs: ["native"]

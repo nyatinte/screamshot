@@ -546,55 +546,6 @@ int64_t sg_pin_png(const uint8_t *png, size_t png_len) {
 
 
 
-static int64_t sg_copy_text_out(NSString *text, uint8_t *out, size_t out_len) {
-    if (text == nil) return -1;
-    NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
-    if (data == nil) return -1;
-    if (out == NULL || out_len < data.length) return (int64_t)data.length;
-    memcpy(out, data.bytes, data.length);
-    return (int64_t)data.length;
-}
-
-int64_t sg_open_panel(uint8_t *out, size_t out_len) {
-    @autoreleasepool {
-        [NSApp activateIgnoringOtherApps:YES];
-        NSOpenPanel *panel = [NSOpenPanel openPanel];
-        panel.canChooseFiles = YES;
-        panel.canChooseDirectories = NO;
-        panel.allowsMultipleSelection = NO;
-        NSMutableArray<UTType *> *types = [NSMutableArray array];
-        for (NSString *ext in @[@"png", @"jpg", @"jpeg", @"webp", @"gif", @"bmp", @"qoi", @"ppm"]) {
-            UTType *t = [UTType typeWithFilenameExtension:ext];
-            if (t != nil && ![types containsObject:t]) [types addObject:t];
-        }
-        panel.allowedContentTypes = types;
-        NSModalResponse r = [panel runModal];
-        if (r != NSModalResponseOK || panel.URL == nil) return 0;
-        return sg_copy_text_out(panel.URL.path, out, out_len);
-    }
-}
-
-int64_t sg_save_panel(const uint8_t *default_name, size_t name_len, uint8_t *out, size_t out_len) {
-    @autoreleasepool {
-        [NSApp activateIgnoringOtherApps:YES];
-        NSSavePanel *panel = [NSSavePanel savePanel];
-        panel.canCreateDirectories = YES;
-        panel.nameFieldStringValue = default_name != NULL ? [[NSString alloc] initWithBytes:default_name length:name_len encoding:NSUTF8StringEncoding] : @"screamshot.png";
-        NSMutableArray<UTType *> *types = [NSMutableArray array];
-        [types addObject:UTTypePNG];
-        [types addObject:UTTypeJPEG];
-        UTType *webp = [UTType typeWithFilenameExtension:@"webp"];
-        if (webp != nil) [types addObject:webp];
-        panel.allowedContentTypes = types;
-        NSModalResponse r = [panel runModal];
-        if (r != NSModalResponseOK || panel.URL == nil) return 0;
-        return sg_copy_text_out(panel.URL.path, out, out_len);
-    }
-}
-
-
-
-
 static CGPoint sg_cursor_point(void) {
     CGEventRef ev = CGEventCreate(NULL);
     if (ev == NULL) return CGPointMake(0.0, 0.0);

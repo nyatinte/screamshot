@@ -670,11 +670,3 @@ int32_t sg_run_capture_worker(const uint8_t *worker, size_t worker_len,
     }
 }
 
-/// Removes a temporary file (best effort). Returns 0.
-int32_t sg_remove_file(const uint8_t *path, size_t path_len) {
-    char *c_path = sg_copy_cstr(path, path_len);
-    if (c_path == NULL) return 1;
-    (void)unlink(c_path);
-    free(c_path);
-    return 0;
-}

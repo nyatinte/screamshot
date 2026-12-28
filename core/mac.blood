@@ -37,6 +37,30 @@ pub extern service Mac {
     @objc("soundNamed:") fn sound(class: Ref, name: Ref) -> Option<Ref>
     @objc("stop") fn stop(sound: Ref)
     @objc("play") fn play(sound: Ref) -> bool
+    fn unlink(@ptr path: [u8]) -> i32 = "unlink";
+    @objc("dataUsingEncoding:") fn encoded(s: Ref, encoding: u64) -> Option<Ref>
+    @objc_class("NSApplication") fn apps() -> Ref
+    @objc("sharedApplication") fn app(class: Ref) -> Ref
+    @objc("activateIgnoringOtherApps:") fn activate(app: Ref, flag: bool)
+    @objc_class("NSOpenPanel") fn open_panels() -> Ref
+    @objc("openPanel") fn open_panel(class: Ref) -> Ref
+    @objc("setCanChooseFiles:") fn set_can_choose_files(panel: Ref, flag: bool)
+    @objc("setCanChooseDirectories:") fn set_can_choose_dirs(panel: Ref, flag: bool)
+    @objc("setAllowsMultipleSelection:") fn set_allows_multiple(panel: Ref, flag: bool)
+    @objc("setAllowedContentTypes:") fn set_allowed_types(panel: Ref, types: Ref)
+    @objc("runModal") fn run_modal(panel: Ref) -> i64
+    @objc("URL") fn url(panel: Ref) -> Option<Ref>
+    @objc("path") fn path(url: Ref) -> Option<Ref>
+    @objc_class("NSSavePanel") fn save_panels() -> Ref
+    @objc("savePanel") fn save_panel(class: Ref) -> Ref
+    @objc("setCanCreateDirectories:") fn set_can_create_dirs(panel: Ref, flag: bool)
+    @objc("setNameFieldStringValue:") fn set_name(panel: Ref, name: Ref)
+    @objc_class("UTType") fn types() -> Ref
+    @objc("typeWithFilenameExtension:") fn type_for_ext(class: Ref, ext: Ref) -> Option<Ref>
+    @objc_class("NSMutableArray") fn arrays() -> Ref
+    @objc("array") fn array(class: Ref) -> Ref
+    @objc("addObject:") fn add(array: Ref, item: Ref)
+    @objc("containsObject:") fn contains(array: Ref, item: Ref) -> bool
 }
 
 priv const PASTEBOARD_PNG: str = "public.png"
@@ -62,6 +86,17 @@ fn ns_string(s: str) -> Ref needs { Mac } {
 
 fn data_of(bytes: [u8]) -> Ref needs { Mac } {
     Mac.data(Mac.datas(), bytes, bytes.len())
+}
+
+
+fn text_of(s: Option<Ref>) -> str needs { Mac } {
+    match s {
+        .Some(there) => match Mac.encoded(there, 4u64) {
+            .Some(data) => std.text.from_utf8_lossy(bytes_of(data, 1u64 << 26u64)),
+            .None => "",
+        },
+        .None => "",
+    }
 }
 
 
@@ -136,5 +171,79 @@ pub fn play_screenshot_sound() -> i32 needs { Mac } {
         }
         Mac.stop(sound)
         if Mac.play(sound) { 0i32 } else { 1i32 }
+    })
+}
+
+
+/// Best-effort removal of a temporary file.
+pub fn remove_file(path: str) -> bool needs { Mac } {
+    let bytes = std.bytes.of_str(path).clone()
+    bytes.push(0)
+    Mac.unlink(bytes) == 0
+}
+
+
+fn image_types() -> Ref needs { Mac } {
+    let arr = Mac.array(Mac.arrays())
+    for ext in ["png", "jpg", "jpeg", "webp", "gif", "bmp", "qoi", "ppm"] {
+        if Mac.type_for_ext(Mac.types(), ns_string(ext)) is .Some(kind) && !Mac.contains(arr, kind) {
+            Mac.add(arr, kind)
+        }
+    }
+    arr
+}
+
+
+/// Opens the system image picker and returns the chosen path, or `.None` when cancelled.
+pub fn open_panel() -> Option<str> needs { Mac } {
+    briefly(|| -> Option<str> {
+        let app = Mac.app(Mac.apps())
+        Mac.activate(app, true)
+        let panel = Mac.open_panel(Mac.open_panels())
+        Mac.set_can_choose_files(panel, true)
+        Mac.set_can_choose_dirs(panel, false)
+        Mac.set_allows_multiple(panel, false)
+        Mac.set_allowed_types(panel, image_types())
+        if Mac.run_modal(panel) != 1i64 {
+            return .None
+        }
+        let link = match Mac.url(panel) {
+            .Some(found) => found,
+            .None => return .None,
+        }
+        match Mac.path(link) {
+            .Some(p) => .Some(text_of(.Some(p))),
+            .None => .None,
+        }
+    })
+}
+
+
+/// Opens the system save picker with `default_name`; returns the chosen path, or `.None` when cancelled.
+pub fn save_panel(default_name: str) -> Option<str> needs { Mac } {
+    briefly(|| -> Option<str> {
+        let app = Mac.app(Mac.apps())
+        Mac.activate(app, true)
+        let panel = Mac.save_panel(Mac.save_panels())
+        Mac.set_can_create_dirs(panel, true)
+        Mac.set_name(panel, ns_string(default_name))
+        let arr = Mac.array(Mac.arrays())
+        for ext in ["png", "jpeg", "webp"] {
+            if Mac.type_for_ext(Mac.types(), ns_string(ext)) is .Some(kind) {
+                Mac.add(arr, kind)
+            }
+        }
+        Mac.set_allowed_types(panel, arr)
+        if Mac.run_modal(panel) != 1i64 {
+            return .None
+        }
+        let link = match Mac.url(panel) {
+            .Some(found) => found,
+            .None => return .None,
+        }
+        match Mac.path(link) {
+            .Some(p) => .Some(text_of(.Some(p))),
+            .None => .None,
+        }
     })
 }

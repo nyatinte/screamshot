@@ -87,7 +87,7 @@ fn ensure_worker(mut s: GuiState) -> bool needs { sanguine.SanguineOs } {
 }
 
 
-fn worker_shot(mut s: GuiState, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<sanguine.Shot, sanguine.CaptureError> needs { sanguine.SanguineOs, std.sys.Fs } {
+fn worker_shot(mut s: GuiState, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<sanguine.Shot, sanguine.CaptureError> needs { sanguine.SanguineOs, sanguine.Mac, std.sys.Fs } {
     if !ensure_worker(mut s) {
         return .Err(.Failed)
     }

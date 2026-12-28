@@ -150,22 +150,11 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
 }
 
 
-fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
-    let buf = Vec.zeroed_u8(4096u64)
-    let n = sanguine.SanguineOs.open_panel(mut buf)
-    if n <= 0i64 {
-        if n == 0i64 { s.status = "開くのをキャンセルしました。" } else { s.status = "開くのに失敗しました: パネルエラー。" }
-        std.sys.Stdio.eprintln("screamshot[gui]: open ok=0")
-        return false
-    }
-    if n.to_u64() > buf.len() {
-        s.status = "開くのに失敗しました: パスが長すぎます。"
-        std.sys.Stdio.eprintln("screamshot[gui]: open ok=0 reason=path_too_long")
-        return false
-    }
-    let path = std.text.from_utf8(buf.slice(0u64, n.to_u64())) catch {
-        _ => {
-            s.status = "開くのに失敗しました: パスが不正です。"
+fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Fs, std.sys.Stdio } {
+    let path = match sanguine.open_panel() {
+        .Some(chosen) => chosen,
+        .None => {
+            s.status = "開くのをキャンセルしました。"
             std.sys.Stdio.eprintln("screamshot[gui]: open ok=0")
             return false
         },
