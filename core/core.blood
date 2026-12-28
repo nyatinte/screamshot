@@ -204,8 +204,8 @@ pub fn shot_to_image(move shot: Shot) -> image.Image {
 }
 
 /// Shared encode core for PNG, JPEG (baseline 4:2:0, quality 1-100) and WebP (lossless).
-/// Consumes `img` and calls pkg/image's encoders directly.
-pub fn encode_image(img: image.Image, format: OutputFormat, quality: u32) -> Result<Vec<u8>, EncodeError> {
+/// Borrows `img` and calls pkg/image's encoders directly without cloning.
+pub fn encode_image(img: view image.Image, format: OutputFormat, quality: u32) -> Result<Vec<u8>, EncodeError> {
     let w = img.w
     let h = img.h
     if w == 0u32 || h == 0u32 {
@@ -219,8 +219,8 @@ pub fn encode_image(img: image.Image, format: OutputFormat, quality: u32) -> Res
         return .Err(.EncodeFailed)
     }
     let encoded = match format {
-        .Png => image.png_encode(img) catch { _ => return .Err(.EncodeFailed) },
-        .Jpeg => image.jpeg_encode_420(img, quality) catch { _ => return .Err(.EncodeFailed) },
+        .Png => image.png.encode(img) catch { _ => return .Err(.EncodeFailed) },
+        .Jpeg => image.jpeg.encode_420(img, quality) catch { _ => return .Err(.EncodeFailed) },
         .Webp => image.webp_encode(img) catch { _ => return .Err(.EncodeFailed) },
     }
     .Ok(encoded)
@@ -235,7 +235,8 @@ priv fn encode_rgba(rgba: [u8], w: u32, h: u32, format: OutputFormat, quality: u
         return .Err(.EncodeFailed)
     }
     let pixels = rgba.to_vec()
-    encode_image(rgba_to_image(move pixels, w, h), format, quality)
+    let img = rgba_to_image(move pixels, w, h)
+    encode_image(img, format, quality)
 }
 
 @derive(Copy)
@@ -256,20 +257,47 @@ pub fn copy_png_to_clipboard(png: [u8]) -> bool needs { Mac } {
 }
 
 
-/// Crops a straight RGBA8 image to a pixel rectangle.
-pub fn crop_image(base: view image.Image, x: u32, y: u32, w: u32, h: u32) -> image.Image {
-    let out = image.Image { w, h, pixels: Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64) }
-    let yy: u64 = 0u64
-    while yy < h.to_u64() {
-        let src_row = (y.to_u64() + yy) * base.w.to_u64() * 4u64 + x.to_u64() * 4u64
-        let dst_row = yy * w.to_u64() * 4u64
-        let n = w.to_u64() * 4u64
-        let i: u64 = 0u64
-        while i < n {
-            out.pixels[dst_row + i] = base.pixels[src_row + i]
-            i += 1u64
-        }
+/// Crops a straight RGBA8 image into an existing destination buffer using row-wise bulk copies.
+/// Grows `dst` only when its length is smaller than `w * h * 4` (high-water-mark reuse).
+@overflow(wrap)
+pub fn crop_image_into(base: view image.Image, x: u32, y: u32, w: u32, h: u32, mut dst: Vec<u8>) {
+    let row_bytes = w.to_u64() * 4u64
+    let need = row_bytes * h.to_u64()
+    if dst.len() < need {
+        dst = Vec.zeroed_u8(need)
+    }
+    if need == 0u64 {
+        return
+    }
+    let src: [u8] = base.pixels.view_of()
+    let src_stride = base.w.to_u64() * 4u64
+    let x_off = x.to_u64() * 4u64
+    let y0 = y.to_u64()
+    let hh = h.to_u64()
+    let yy = 0u64
+    while yy < hh {
+        let src_row = (y0 + yy) * src_stride + x_off
+        let dst_row = yy * row_bytes
+        std.Vec.copy_from_slice(mut dst, dst_row, src, src_row, row_bytes)
         yy += 1u64
     }
-    out
+}
+
+/// Crops a straight RGBA8 image to a pixel rectangle using row-wise bulk copies.
+@overflow(wrap)
+pub fn crop_image(base: view image.Image, x: u32, y: u32, w: u32, h: u32) -> image.Image {
+    let row_bytes = w.to_u64() * 4u64
+    let hh = h.to_u64()
+    let out = std.bytes.Bytes.with_capacity(row_bytes * hh)
+    let src: [u8] = base.pixels.view_of()
+    let src_stride = base.w.to_u64() * 4u64
+    let x_off = x.to_u64() * 4u64
+    let y0 = y.to_u64()
+    let yy = 0u64
+    while yy < hh {
+        let src_row = (y0 + yy) * src_stride + x_off
+        out.push_bytes(src[src_row..src_row + row_bytes])
+        yy += 1u64
+    }
+    image.Image { w, h, pixels: std.bytes.Bytes.into_vec(move out) }
 }

@@ -14,7 +14,12 @@ fn sticker_undo_entry(s: GuiState) -> UndoEntry {
 
 
 fn image_undo_entry(s: GuiState) -> UndoEntry {
-    UndoEntry.Image { w: s.base.w, h: s.base.h, pixels: s.base.pixels.clone(), ops: s.ops.clone(), backdrop: s.backdrop.clone(), bar: s.sticker_bar }
+    UndoEntry.Image {
+        snap: sanguine.snapshot_encode(s.base),
+        ops: s.ops.clone(),
+        backdrop: s.backdrop.clone(),
+        bar: s.sticker_bar,
+    }
 }
 
 
@@ -23,12 +28,12 @@ fn record_sticker_undo(mut s: GuiState) {
 }
 
 
-fn apply_undo_image(mut s: GuiState, w: u32, h: u32, move pixels: Vec<u8>, move ops: Vec<sanguine.AnnOp>, move backdrop: sanguine.Backdrop, bar: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
-    s.base = image.Image { w, h, pixels }
+fn apply_undo_image(mut s: GuiState, snap: view sanguine.ImageSnapshot, move ops: Vec<sanguine.AnnOp>, move backdrop: sanguine.Backdrop, bar: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let restored = sanguine.snapshot_decode(snap)
+    set_base_image(mut s, move restored)
     s.ops = ops
     s.backdrop = backdrop
     s.sticker_bar = bar
-    s.has_base = true
     s.selected = -1i64
     s.editing_text = false
     s.drag_kind = 0u8
@@ -44,7 +49,7 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
     let prev = s.undo_stack.pop() catch { NotFound => return }
     match prev {
         .Ops { ops } => {
-            s.redo_stack.push(UndoEntry.Ops { ops: s.ops.clone() })
+            push_redo_capped(mut s, UndoEntry.Ops { ops: s.ops.clone() })
             s.ops = ops
             s.selected = -1i64
             s.editing_text = false
@@ -54,7 +59,7 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
             std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=ops")
         },
         .Sticker { active, color, width, shadow } => {
-            s.redo_stack.push(sticker_undo_entry(s))
+            push_redo_capped(mut s, sticker_undo_entry(s))
             s.sticker_active = active
             s.sticker_color = color
             s.sticker_hex_draft = s.sticker_color.clone()
@@ -65,9 +70,9 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
             s.status = "ステッカーを元に戻しました。"
             std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=sticker")
         },
-        .Image { w, h, pixels, ops, backdrop, bar } => {
-            s.redo_stack.push(image_undo_entry(s))
-            apply_undo_image(mut s, w, h, pixels, ops, backdrop, bar)
+        .Image { snap, ops, backdrop, bar } => {
+            push_redo_capped(mut s, image_undo_entry(s))
+            apply_undo_image(mut s, snap, ops, backdrop, bar)
             s.status = "画像の変更を元に戻しました。"
             std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=image")
         },
@@ -100,9 +105,9 @@ fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
             s.status = "ステッカーをやり直しました。"
             std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=sticker")
         },
-        .Image { w, h, pixels, ops, backdrop, bar } => {
+        .Image { snap, ops, backdrop, bar } => {
             push_undo_capped(mut s, image_undo_entry(s))
-            apply_undo_image(mut s, w, h, pixels, ops, backdrop, bar)
+            apply_undo_image(mut s, snap, ops, backdrop, bar)
             s.status = "画像の変更をやり直しました。"
             std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=image")
         },
@@ -111,14 +116,18 @@ fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
 
 
 fn sync_history_current(mut s: GuiState) {
-    if s.history.len() == 0u64 || s.hist_index >= s.history.len() {
+    if !s.has_base || s.history.len() == 0u64 || s.hist_index >= s.history.len() {
         return
     }
-    s.history[s.hist_index].w = s.base.w
-    s.history[s.hist_index].h = s.base.h
-    s.history[s.hist_index].base = s.base.pixels.clone()
-    s.history[s.hist_index].ops = s.ops.clone()
-    s.history[s.hist_index].backdrop = s.backdrop.clone()
+    let idx = s.hist_index
+    if sanguine.snapshot_is_empty(s.history[idx].snap) || s.history[idx].base_gen != s.base_gen {
+        s.history[idx].w = s.base.w
+        s.history[idx].h = s.base.h
+        s.history[idx].base_gen = s.base_gen
+        s.history[idx].snap = sanguine.snapshot_encode(s.base)
+    }
+    s.history[idx].ops = s.ops.clone()
+    s.history[idx].backdrop = s.backdrop.clone()
 }
 
 
@@ -130,7 +139,8 @@ fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs } {
         name,
         w: s.base.w,
         h: s.base.h,
-        base: s.base.pixels.clone(),
+        base_gen: s.base_gen,
+        snap: sanguine.snapshot_empty(),
         ops: s.ops.clone(),
         backdrop: s.backdrop.clone(),
     })
@@ -146,11 +156,14 @@ fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.Sa
     if idx >= s.history.len() {
         return
     }
-    let e = s.history[idx].clone()
-    s.base = image.Image { w: e.w, h: e.h, pixels: e.base }
-    s.ops = e.ops
-    s.backdrop = e.backdrop
-    s.has_base = true
+    let name = s.history[idx].name.clone()
+    let img = sanguine.snapshot_decode(s.history[idx].snap)
+    let ops = s.history[idx].ops.clone()
+    let backdrop = s.history[idx].backdrop.clone()
+    set_base_image(mut s, move img)
+    s.history[idx].base_gen = s.base_gen
+    s.ops = ops
+    s.backdrop = backdrop
     s.hist_index = idx
     s.selected = -1i64
     s.editing_text = false
@@ -169,7 +182,7 @@ fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.Sa
         let _ = sanguine.SanguineOs.activate_app()
     }
     refresh(mut s)
-    s.status = "${e.name} を復元しました（${idx + 1u64}/${s.history.len()}）。"
+    s.status = "${name} を復元しました（${idx + 1u64}/${s.history.len()}）。"
 }
 
 
@@ -222,7 +235,7 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
     let undo_entry = image_undo_entry(s)
     let cropped = sanguine.crop_image(s.base, ix.to_u32(), iy.to_u32(), iw.to_u32(), ih.to_u32())
     let ops2 = sanguine.translate_ops(s.ops, -ix.to_f64(), -iy.to_f64())
-    s.base = cropped
+    set_base_image(mut s, move cropped)
     s.ops = ops2
     after_canvas_change(mut s)
     push_undo_entry(mut s, undo_entry)
@@ -238,13 +251,13 @@ fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, sangui
         let old_h = s.base.h.to_f64()
         let img = sanguine.rotate_image_cw(s.base)
         let ops2 = sanguine.rotate_ops_cw(s.ops, old_h)
-        s.base = img
+        set_base_image(mut s, move img)
         s.ops = ops2
     } else {
         let old_w = s.base.w.to_f64()
         let img = sanguine.rotate_image_ccw(s.base)
         let ops2 = sanguine.rotate_ops_ccw(s.ops, old_w)
-        s.base = img
+        set_base_image(mut s, move img)
         s.ops = ops2
     }
     after_canvas_change(mut s)
@@ -259,7 +272,9 @@ fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.S
     let oh = s.base.h.to_f64()
     let nw = (ow * factor).round().max(8.0f64).min(16384.0f64)
     let nh = (oh * factor).round().max(8.0f64).min(16384.0f64)
-    let resized = image.resize(s.base.clone(), nw.to_u32(), nh.to_u32()) catch {
+    let target_w = nw.to_u32()
+    let target_h = nh.to_u32()
+    let resized = image.resize(s.base.clone(), target_w, target_h) catch {
         image.Error.Malformed => {
             s.status = "リサイズに失敗しました。"
             return
@@ -275,19 +290,18 @@ fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.S
     }
     let undo_entry = image_undo_entry(s)
     let ops2 = sanguine.scale_ops(s.ops, nw / ow, nh / oh)
-    s.base = resized
+    set_base_image(mut s, move resized)
     s.ops = ops2
     after_canvas_change(mut s)
     push_undo_entry(mut s, undo_entry)
-    s.status = "${nw.to_u32()}x${nh.to_u32()} px にリサイズしました。"
+    s.status = "${target_w}x${target_h} px にリサイズしました。"
 }
 
 
 fn append_capture(mut s: GuiState, move extra: image.Image) needs { ui.WindowHost, sanguine.SanguineOs } {
     reset_sticker(mut s)
     if !s.has_base {
-        s.base = extra
-        s.has_base = true
+        set_base_image(mut s, move extra)
         s.ops = []
         s.backdrop = sanguine.Backdrop {}
         after_canvas_change(mut s)
@@ -295,30 +309,21 @@ fn append_capture(mut s: GuiState, move extra: image.Image) needs { ui.WindowHos
     }
     let nw = max_u32(s.base.w, extra.w)
     let nh = s.base.h + extra.h
-    let pixels = Vec.zeroed_u8(nw.to_u64() * nh.to_u64() * 4u64)
+    let dst_stride = nw.to_u64() * 4u64
+    let pixels = Vec.zeroed_u8(dst_stride * nh.to_u64())
+    let base_row = s.base.w.to_u64() * 4u64
     let y: u64 = 0u64
     while y < s.base.h.to_u64() {
-        let src_row = y * s.base.w.to_u64() * 4u64
-        let dst_row = y * nw.to_u64() * 4u64
-        let x: u64 = 0u64
-        while x < s.base.w.to_u64() * 4u64 {
-            pixels[dst_row + x] = s.base.pixels[src_row + x]
-            x += 1u64
-        }
+        std.Vec.copy_from_slice(mut pixels, y * dst_stride, s.base.pixels, y * base_row, base_row)
         y += 1u64
     }
+    let extra_row = extra.w.to_u64() * 4u64
+    let base_h = s.base.h.to_u64()
     let y2: u64 = 0u64
     while y2 < extra.h.to_u64() {
-        let src_row = y2 * extra.w.to_u64() * 4u64
-        let dst_row = (s.base.h.to_u64() + y2) * nw.to_u64() * 4u64
-        let x2: u64 = 0u64
-        while x2 < extra.w.to_u64() * 4u64 {
-            pixels[dst_row + x2] = extra.pixels[src_row + x2]
-            x2 += 1u64
-        }
+        std.Vec.copy_from_slice(mut pixels, (base_h + y2) * dst_stride, extra.pixels, y2 * extra_row, extra_row)
         y2 += 1u64
     }
-    s.base = image.Image { w: nw, h: nh, pixels }
-    s.has_base = true
+    set_base_image(mut s, image.Image { w: nw, h: nh, pixels })
     after_canvas_change(mut s)
 }

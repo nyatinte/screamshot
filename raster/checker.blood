@@ -1,0 +1,158 @@
+namespace sanguine
+
+const CHECKER_LIGHT_R: u8 = 0xf4u8
+const CHECKER_LIGHT_G: u8 = 0xf4u8
+const CHECKER_LIGHT_B: u8 = 0xf6u8
+const CHECKER_DARK_R: u8 = 0xc8u8
+const CHECKER_DARK_G: u8 = 0xc8u8
+const CHECKER_DARK_B: u8 = 0xd0u8
+
+/// True when at least one pixel has alpha < 255.
+@overflow(wrap)
+pub fn has_transparency(img: view image.Image) -> bool {
+    let px: [u8] = img.pixels.view_of()
+    let n = px.len()
+    let off = 0u64
+    let amask = std.simd.u32x8.splat(0xff000000u32)
+    while off + 128u64 <= n {
+        let a0 = std.simd.u32x8.load(px, off)
+        let a1 = std.simd.u32x8.load(px, off + 32u64)
+        let a2 = std.simd.u32x8.load(px, off + 64u64)
+        let a3 = std.simd.u32x8.load(px, off + 96u64)
+        let all = (a0 & a1 & a2 & a3) & amask
+        if std.simd.u32x8.reduce_min(all) != 0xff000000u32 {
+            return true
+        }
+        off += 128u64
+    }
+    while off + 32u64 <= n {
+        let a0 = std.simd.u32x8.load(px, off) & amask
+        if std.simd.u32x8.reduce_min(a0) != 0xff000000u32 {
+            return true
+        }
+        off += 32u64
+    }
+    let i = off + 3u64
+    while i < n {
+        if px[i] < 255u8 {
+            return true
+        }
+        i += 4u64
+    }
+    false
+}
+
+/// Output-pixel tile size that displays as roughly 10 view points at `scale`.
+/// Clamped to 4..64 output pixels so tiny zooms and huge zooms stay reasonable.
+pub fn checker_tile_for_scale(scale: f64) -> u32 {
+    if !(scale > 0.0f64) {
+        return 10u32
+    }
+    let raw = (10.0f64 / scale).round()
+    if raw < 4.0f64 { return 4u32 }
+    if raw > 64.0f64 { return 64u32 }
+    raw.to_u32()
+}
+
+/// Composites `img` in place over a checkerboard offset by `(ox, oy)` output pixels.
+@overflow(wrap)
+pub fn composite_checkerboard_offset_in_place(mut img: image.Image, tile: u32, ox: u32, oy: u32) {
+    let t = if tile == 0u32 { 1u64 } else { tile.to_u64() }
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    if w == 0u64 || h == 0u64 {
+        return
+    }
+    let light_packed = pack_rgba_le(CHECKER_LIGHT_R, CHECKER_LIGHT_G, CHECKER_LIGHT_B, 255u8)
+    let dark_packed = pack_rgba_le(CHECKER_DARK_R, CHECKER_DARK_G, CHECKER_DARK_B, 255u8)
+    let px: [u8] = img.pixels.view_of_mut()
+    let stride = w * 4u64
+    let oxu = ox.to_u64()
+    let oyu = oy.to_u64()
+    let y = 0u64
+    while y < h {
+        let ty = (y + oyu) / t
+        let row = y * stride
+        let x = 0u64
+        let rem_first = t - ((oxu) % t)
+        let tx_parity = ((oxu / t) + ty) & 1u64
+        let seg_len = if rem_first < w { rem_first } else { w }
+        while x < w {
+            let x_end = x + seg_len
+            let light = tx_parity == 0u64
+            let packed = if light { light_packed } else { dark_packed }
+            let br = if light { CHECKER_LIGHT_R.to_u32() } else { CHECKER_DARK_R.to_u32() }
+            let bg = if light { CHECKER_LIGHT_G.to_u32() } else { CHECKER_DARK_G.to_u32() }
+            let bb = if light { CHECKER_LIGHT_B.to_u32() } else { CHECKER_DARK_B.to_u32() }
+            let cx = x
+            while cx < x_end {
+                let o = row + cx * 4u64
+                let a = px[o + 3u64].to_u32()
+                if a == 255u32 {
+                    cx += 1u64
+                } else if a == 0u32 {
+                    let run_start = cx
+                    cx += 1u64
+                    while cx < x_end && px[row + cx * 4u64 + 3u64] == 0u8 {
+                        cx += 1u64
+                    }
+                    fill_span_opaque(mut px, row + run_start * 4u64, cx - run_start, packed)
+                } else {
+                    let inv = 255u32 - a
+                    px[o] = div255_u32(px[o].to_u32() * a + br * inv).to_u8()
+                    px[o + 1u64] = div255_u32(px[o + 1u64].to_u32() * a + bg * inv).to_u8()
+                    px[o + 2u64] = div255_u32(px[o + 2u64].to_u32() * a + bb * inv).to_u8()
+                    px[o + 3u64] = 255u8
+                    cx += 1u64
+                }
+            }
+            x = x_end
+            tx_parity ^= 1u64
+            let left = w - x
+            seg_len = if t < left { t } else { left }
+        }
+        y += 1u64
+    }
+}
+
+priv fn checker_test_img(w: u32, h: u32, pixels: [u8]) -> image.Image {
+    let v = Vec.with_capacity<u8>(pixels.len())
+    v.push_bytes(pixels)
+    image.Image { w, h, pixels: v }
+}
+
+priv fn checker_test_px(img: view image.Image, x: u64, y: u64) -> (u8, u8, u8) {
+    let o = (y * img.w.to_u64() + x) * 4u64
+    (img.pixels[o], img.pixels[o + 1u64], img.pixels[o + 2u64])
+}
+
+test "checkerboard: detects transparency and tiles gray/white pixels" {
+    let opaque = checker_test_img(2u32, 1u32, [10u8, 20u8, 30u8, 255u8, 40u8, 50u8, 60u8, 255u8])
+    assert !has_transparency(opaque)
+    let clear = checker_test_img(20u32, 20u32, Vec.zeroed_u8(20u64 * 20u64 * 4u64))
+    assert has_transparency(clear)
+    composite_checkerboard_offset_in_place(mut clear, 10u32, 0u32, 0u32)
+    assert !has_transparency(clear)
+    assert checker_test_px(clear, 0u64, 0u64) == (CHECKER_LIGHT_R, CHECKER_LIGHT_G, CHECKER_LIGHT_B)
+    assert checker_test_px(clear, 10u64, 0u64) == (CHECKER_DARK_R, CHECKER_DARK_G, CHECKER_DARK_B)
+    assert checker_test_px(clear, 0u64, 10u64) == (CHECKER_DARK_R, CHECKER_DARK_G, CHECKER_DARK_B)
+    assert checker_test_px(clear, 10u64, 10u64) == (CHECKER_LIGHT_R, CHECKER_LIGHT_G, CHECKER_LIGHT_B)
+    assert clear.pixels[3u64] == 255u8
+    let tile = checker_tile_for_scale(0.25f64)
+    assert tile == 40u32
+    assert checker_tile_for_scale(0.0f64) == 10u32
+}
+
+test "checkerboard: opaque pixels stay unchanged and semi-transparent pixels blend" {
+    let opaque = checker_test_img(2u32, 1u32, [10u8, 20u8, 30u8, 255u8, 40u8, 50u8, 60u8, 255u8])
+    let orig = opaque.pixels.clone()
+    composite_checkerboard_offset_in_place(mut opaque, 10u32, 0u32, 0u32)
+    assert opaque.pixels == orig
+    let half = checker_test_img(1u32, 1u32, [255u8, 0u8, 0u8, 128u8])
+    assert has_transparency(half)
+    composite_checkerboard_offset_in_place(mut half, 10u32, 0u32, 0u32)
+    assert half.pixels[3u64] == 255u8
+    assert half.pixels[0u64] > 220u8
+    assert half.pixels[1u64] > 100u8
+    assert half.pixels[2u64] > 100u8
+}

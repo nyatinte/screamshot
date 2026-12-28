@@ -1,0 +1,226 @@
+namespace sanguine
+
+@overflow(wrap)
+@inline(always)
+fn pack_rgba_le(r: u8, g: u8, b: u8, a: u8) -> u32 {
+    r.to_u32() | (g.to_u32() << 8u32) | (b.to_u32() << 16u32) | (a.to_u32() << 24u32)
+}
+
+
+@overflow(wrap)
+@inline(always)
+fn div255_u32(v: u32) -> u32 {
+    let t = v + 128u32
+    (t + (t >> 8u32)) >> 8u32
+}
+
+
+@overflow(wrap)
+fn fill_span_opaque(mut dst: [u8], byte_start: u64, count: u64, packed: u32) {
+    if count == 0u64 {
+        return
+    }
+    let off = byte_start
+    let end = byte_start + count * 4u64
+    let v8 = std.simd.u32x8.splat(packed)
+    while off + 64u64 <= end {
+        std.simd.u32x8.store(v8, mut dst, off)
+        std.simd.u32x8.store(v8, mut dst, off + 32u64)
+        off += 64u64
+    }
+    while off + 32u64 <= end {
+        std.simd.u32x8.store(v8, mut dst, off)
+        off += 32u64
+    }
+    let v4 = std.simd.u32x4.splat(packed)
+    while off + 16u64 <= end {
+        std.simd.u32x4.store(v4, mut dst, off)
+        off += 16u64
+    }
+    let r = (packed & 0xffu32).to_u8()
+    let g = ((packed >> 8u32) & 0xffu32).to_u8()
+    let b = ((packed >> 16u32) & 0xffu32).to_u8()
+    let a = ((packed >> 24u32) & 0xffu32).to_u8()
+    while off < end {
+        dst[off] = r
+        dst[off + 1u64] = g
+        dst[off + 2u64] = b
+        dst[off + 3u64] = a
+        off += 4u64
+    }
+}
+
+
+@overflow(wrap)
+fn fill_span_blend(mut dst: [u8], byte_start: u64, count: u64, r: u8, g: u8, b: u8, sa: u32) {
+    if count == 0u64 || sa == 0u32 {
+        return
+    }
+    if sa >= 255u32 {
+        fill_span_opaque(mut dst, byte_start, count, pack_rgba_le(r, g, b, 255u8))
+        return
+    }
+    let inv = 255u32 - sa
+    let sr = r.to_u32() * sa
+    let sg = g.to_u32() * sa
+    let sb = b.to_u32() * sa
+    let sa255 = 255u32 * sa
+    let off = byte_start
+    let end = byte_start + count * 4u64
+    let v_s_rb = std.simd.u32x8.splat((sb << 16u32) | sr)
+    let v_s_ga = std.simd.u32x8.splat((sa255 << 16u32) | sg)
+    let v_inv = std.simd.u32x8.splat(inv)
+    let v_mask = std.simd.u32x8.splat(0x00ff00ffu32)
+    let v_bias = std.simd.u32x8.splat(0x00800080u32)
+    let v_hi = std.simd.u32x8.splat(0xff00ff00u32)
+    let v_sh8 = std.simd.u32x8.splat(8u32)
+    while off + 32u64 <= end {
+        let px = std.simd.u32x8.load(dst, off)
+        let rb = px & v_mask
+        let ga = (px >> v_sh8) & v_mask
+        let rb_sum = v_s_rb + rb * v_inv + v_bias
+        let rb_out = ((rb_sum + ((rb_sum >> v_sh8) & v_mask)) >> v_sh8) & v_mask
+        let ga_sum = v_s_ga + ga * v_inv + v_bias
+        let ga_out = (ga_sum + ((ga_sum >> v_sh8) & v_mask)) & v_hi
+        std.simd.u32x8.store(rb_out | ga_out, mut dst, off)
+        off += 32u64
+    }
+    while off < end {
+        let dr = dst[off].to_u32()
+        let dg = dst[off + 1u64].to_u32()
+        let db = dst[off + 2u64].to_u32()
+        let da = dst[off + 3u64].to_u32()
+        dst[off] = div255_u32(sr + dr * inv).to_u8()
+        dst[off + 1u64] = div255_u32(sg + dg * inv).to_u8()
+        dst[off + 2u64] = div255_u32(sb + db * inv).to_u8()
+        dst[off + 3u64] = div255_u32(sa255 + da * inv).to_u8()
+        off += 4u64
+    }
+}
+
+
+@overflow(wrap)
+@inline(always)
+fn blend_px_unchecked(mut dst: [u8], off: u64, r: u32, g: u32, b: u32, sa: u32) {
+    if sa >= 255u32 {
+        dst[off] = r.to_u8()
+        dst[off + 1u64] = g.to_u8()
+        dst[off + 2u64] = b.to_u8()
+        dst[off + 3u64] = 255u8
+        return
+    }
+    let inv = 255u32 - sa
+    let dr = dst[off].to_u32()
+    let dg = dst[off + 1u64].to_u32()
+    let db = dst[off + 2u64].to_u32()
+    let da = dst[off + 3u64].to_u32()
+    dst[off] = div255_u32(r * sa + dr * inv).to_u8()
+    dst[off + 1u64] = div255_u32(g * sa + dg * inv).to_u8()
+    dst[off + 2u64] = div255_u32(b * sa + db * inv).to_u8()
+    dst[off + 3u64] = div255_u32(255u32 * sa + da * inv).to_u8()
+}
+
+
+@overflow(wrap)
+@inline(always)
+fn blend_premul_unchecked(mut dst: [u8], off: u64, sr: u32, sg: u32, sb: u32, sa: u32) {
+    if sa == 0u32 {
+        return
+    }
+    let inv = 255u32 - sa
+    let dr = dst[off].to_u32()
+    let dg = dst[off + 1u64].to_u32()
+    let db = dst[off + 2u64].to_u32()
+    let da = dst[off + 3u64].to_u32()
+    dst[off] = (sr + div255_u32(dr * inv)).to_u8()
+    dst[off + 1u64] = (sg + div255_u32(dg * inv)).to_u8()
+    dst[off + 2u64] = (sb + div255_u32(db * inv)).to_u8()
+    dst[off + 3u64] = (sa + div255_u32(da * inv)).to_u8()
+}
+
+
+@overflow(wrap)
+fn effective_alpha(rgba: u32, opacity: f64) -> u32 {
+    let a = (rgba & 0xffu32).to_f64() * opacity
+    if a <= 0.0f64 {
+        return 0u32
+    }
+    let r = a.round()
+    if r >= 255.0f64 { 255u32 } else { r.to_u32() }
+}
+
+
+/// Fast SIMD 2x2 box downsample into a reusable destination buffer.
+@overflow(wrap)
+pub fn downsample_half_fast_into(src: view image.Image, mut out: Vec<u8>) -> (u32, u32) {
+    let sw = src.w.to_u64()
+    let sh = src.h.to_u64()
+    if sw == 0u64 || sh == 0u64 {
+        out.clear()
+        return (0u32, 0u32)
+    }
+    let nw = if sw > 1u64 { sw / 2u64 } else { 1u64 }
+    let nh = if sh > 1u64 { sh / 2u64 } else { 1u64 }
+    let need = nw * nh * 4u64
+    if out.len() < need {
+        out = Vec.zeroed_u8(need)
+    }
+    let sp: [u8] = src.pixels.view_of()
+    let dp: [u8] = out.view_of_mut()
+    let src_stride = sw * 4u64
+    let dst_stride = nw * 4u64
+    let v_mask = std.simd.u32x8.splat(0x00ff00ffu32)
+    let v_sh8 = std.simd.u32x8.splat(8u32)
+    let v_sh1 = std.simd.u32x8.splat(1u32)
+    let v_one = std.simd.u32x8.splat(0x00010001u32)
+    let dy = 0u64
+    while dy < nh {
+        let sy0 = dy * 2u64
+        let sy1 = if sy0 + 1u64 < sh { sy0 + 1u64 } else { sy0 }
+        let row0 = sy0 * src_stride
+        let row1 = sy1 * src_stride
+        let drow = dy * dst_stride
+        let dx = 0u64
+        while dx + 4u64 <= nw && (dx * 2u64 + 8u64) <= sw {
+            let so0 = row0 + dx * 8u64
+            let so1 = row1 + dx * 8u64
+            let p0 = std.simd.u32x8.load(sp, so0)
+            let p1 = std.simd.u32x8.load(sp, so1)
+            let rb0 = ((p0 & v_mask) + (p1 & v_mask) + v_one) >> v_sh1
+            let ga0 = (((p0 >> v_sh8) & v_mask) + ((p1 >> v_sh8) & v_mask) + v_one) >> v_sh1
+            let a_rb = std.simd.u32x8.to_array(rb0)
+            let a_ga = std.simd.u32x8.to_array(ga0)
+            let k = 0u64
+            while k < 4u64 {
+                let rbp = ((a_rb[k * 2u64] + a_rb[k * 2u64 + 1u64] + 0x00010001u32) >> 1u32) & 0x00ff00ffu32
+                let gap = ((a_ga[k * 2u64] + a_ga[k * 2u64 + 1u64] + 0x00010001u32) >> 1u32) & 0x00ff00ffu32
+                std.bytes.store_u32_le_slice(mut dp, drow + (dx + k) * 4u64, rbp | (gap << 8u32))
+                k += 1u64
+            }
+            dx += 4u64
+        }
+        while dx < nw {
+            let sx0 = dx * 2u64
+            let sx1 = if sx0 + 1u64 < sw { sx0 + 1u64 } else { sx0 }
+            let o00 = row0 + sx0 * 4u64
+            let o10 = row0 + sx1 * 4u64
+            let o01 = row1 + sx0 * 4u64
+            let o11 = row1 + sx1 * 4u64
+            let doff = drow + dx * 4u64
+            dp[doff] = ((sp[o00].to_u32() + sp[o10].to_u32() + sp[o01].to_u32() + sp[o11].to_u32() + 2u32) >> 2u32).to_u8()
+            dp[doff + 1u64] = ((sp[o00 + 1u64].to_u32() + sp[o10 + 1u64].to_u32() + sp[o01 + 1u64].to_u32() + sp[o11 + 1u64].to_u32() + 2u32) >> 2u32).to_u8()
+            dp[doff + 2u64] = ((sp[o00 + 2u64].to_u32() + sp[o10 + 2u64].to_u32() + sp[o01 + 2u64].to_u32() + sp[o11 + 2u64].to_u32() + 2u32) >> 2u32).to_u8()
+            dp[doff + 3u64] = ((sp[o00 + 3u64].to_u32() + sp[o10 + 3u64].to_u32() + sp[o01 + 3u64].to_u32() + sp[o11 + 3u64].to_u32() + 2u32) >> 2u32).to_u8()
+            dx += 1u64
+        }
+        dy += 1u64
+    }
+    (nw.to_u32(), nh.to_u32())
+}
+
+/// Fast SIMD 2x2 box downsample returning a newly allocated `image.Image`.
+pub fn downsample_half_fast(src: view image.Image) -> image.Image {
+    let out: Vec<u8> = []
+    let (nw, nh) = downsample_half_fast_into(src, mut out)
+    image.Image { w: nw, h: nh, pixels: move out }
+}

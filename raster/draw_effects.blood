@@ -7,85 +7,128 @@ fn draw_highlight(mut img: image.Image, op: AnnOp, margin: f64) {
 }
 
 
-fn draw_spotlight(mut img: image.Image, op: AnnOp, margin: f64) {
-    let col = parse_color(op.color) ?? 0x000000ffu32
-    let cx = margin + op.x + op.w * 0.5f64
-    let cy = margin + op.y + op.h * 0.5f64
-    let a = op.w * 0.5f64
-    let b = op.h * 0.5f64
-    let cw = img.w.to_u64()
-    let ch = img.h.to_u64()
-    let y = 0u64
-    while y < ch {
-        let py = y.to_f64() + 0.5f64
-        let ny = if b > 0.0f64 { (py - cy) / b } else { 0.0f64 }
-        let x = 0u64
-        while x < cw {
-            let px = x.to_f64() + 0.5f64
-            let nx = if a > 0.0f64 { (px - cx) / a } else { 0.0f64 }
-            if nx * nx + ny * ny > 1.0f64 {
-                blend_px(mut img, x.to_i64(), y.to_i64(), col, op.opacity)
-            }
-            x += 1u64
-        }
-        y += 1u64
-    }
+@derive(Copy)
+struct SpotEllipse {
+    cx: f64
+    cy: f64
+    a: f64
+    b: f64
+    inv_b: f64
 }
 
 
+@overflow(wrap)
 pub fn draw_spotlights_union(mut img: image.Image, ops: view Vec<AnnOp>, margin: f64) {
     let col = 0x000000ffu32
     let opac = 0.0f64
+    let spots: Vec<SpotEllipse> = []
     let oi = 0u64
     while oi < ops.len() {
         let op = ops[oi]
-        if op.kind is .Spotlight && op.opacity > opac {
-            opac = op.opacity
-            col = parse_color(op.color) ?? 0x000000ffu32
+        if op.kind is .Spotlight {
+            if op.opacity > opac {
+                opac = op.opacity
+                col = parse_color(op.color) ?? 0x000000ffu32
+            }
+            let a = op.w * 0.5f64
+            let b = op.h * 0.5f64
+            spots.push(SpotEllipse {
+                cx: margin + op.x + a,
+                cy: margin + op.y + b,
+                a,
+                b,
+                inv_b: if b > 0.0f64 { 1.0f64 / b } else { 0.0f64 },
+            })
         }
         oi += 1u64
     }
-    if opac <= 0.0f64 {
+    if spots.len() == 0u64 || opac <= 0.0f64 {
         return
     }
-    let cw = img.w.to_u64()
-    let ch = img.h.to_u64()
-    let y = 0u64
+    let sa = effective_alpha(col, opac)
+    if sa == 0u32 {
+        return
+    }
+    let (r, g, b, _) = color_channels(col)
+    let cw = img.w.to_i64()
+    let ch = img.h.to_i64()
+    let stride = img.w.to_u64() * 4u64
+    let dst: [u8] = img.pixels.view_of_mut()
+    let n_spots = spots.len()
+    let iv_l = Vec.with_capacity<i64>(n_spots)
+    let iv_r = Vec.with_capacity<i64>(n_spots)
+    let y = 0i64
     while y < ch {
         let py = y.to_f64() + 0.5f64
-        let x = 0u64
-        while x < cw {
-            let px = x.to_f64() + 0.5f64
-            let covered = {
-                let hit = false
-                let ci = 0u64
-                while ci < ops.len() {
-                    let op = ops[ci]
-                    if op.kind is .Spotlight {
-                        let cx = margin + op.x + op.w * 0.5f64
-                        let cy = margin + op.y + op.h * 0.5f64
-                        let a = op.w * 0.5f64
-                        let b = op.h * 0.5f64
-                        let nx = if a > 0.0f64 { (px - cx) / a } else { 0.0f64 }
-                        let ny = if b > 0.0f64 { (py - cy) / b } else { 0.0f64 }
-                        if nx * nx + ny * ny <= 1.0f64 {
-                            hit = true
-                        }
-                    }
-                    ci += 1u64
+        let row = y.to_u64() * stride
+        iv_l.clear()
+        iv_r.clear()
+        let si = 0u64
+        while si < n_spots {
+            let sp = spots[si]
+            let ny = if sp.inv_b > 0.0f64 { (py - sp.cy) * sp.inv_b } else { 0.0f64 }
+            let rem = 1.0f64 - ny * ny
+            if rem >= 0.0f64 {
+                let lx = if sp.a > 0.0f64 {
+                    let dx = rem.sqrt() * sp.a
+                    clamp_i((sp.cx - dx - 0.5f64).ceil().to_i64(), 0i64, cw)
+                } else {
+                    0i64
                 }
-                hit
+                let rx = if sp.a > 0.0f64 {
+                    let dx = rem.sqrt() * sp.a
+                    clamp_i((sp.cx + dx - 0.5f64).floor().to_i64() + 1i64, 0i64, cw)
+                } else {
+                    cw
+                }
+                if rx > lx {
+                    iv_l.push(lx)
+                    iv_r.push(rx)
+                }
             }
-            if !covered {
-                blend_px(mut img, x.to_i64(), y.to_i64(), col, opac)
-            }
-            x += 1u64
+            si += 1u64
         }
-        y += 1u64
+        let m = iv_l.len()
+        if m == 0u64 {
+            fill_span_blend(mut dst, row, cw.to_u64(), r, g, b, sa)
+        } else {
+            let a_i = 1u64
+            while a_i < m {
+                let kl = iv_l[a_i]
+                let kr = iv_r[a_i]
+                let j = a_i
+                while j > 0u64 && iv_l[j - 1u64] > kl {
+                    iv_l[j] = iv_l[j - 1u64]
+                    iv_r[j] = iv_r[j - 1u64]
+                    j -= 1u64
+                }
+                iv_l[j] = kl
+                iv_r[j] = kr
+                a_i += 1u64
+            }
+            let cur = 0i64
+            let k = 0u64
+            while k < m {
+                let l = iv_l[k]
+                let rr = iv_r[k]
+                if l > cur {
+                    fill_span_blend(mut dst, row + cur.to_u64() * 4u64, (l - cur).to_u64(), r, g, b, sa)
+                }
+                if rr > cur {
+                    cur = rr
+                }
+                k += 1u64
+            }
+            if cur < cw {
+                fill_span_blend(mut dst, row + cur.to_u64() * 4u64, (cw - cur).to_u64(), r, g, b, sa)
+            }
+        }
+        y += 1i64
     }
 }
 
 
+@overflow(wrap)
 pub fn draw_picker_loupe(mut canvas: image.Image, base: view image.Image, bx: f64, by: f64, vx: f64, vy: f64) {
     if base.w == 0u32 || base.h == 0u32 || canvas.w < 160u32 || canvas.h < 160u32 {
         return
@@ -107,62 +150,52 @@ pub fn draw_picker_loupe(mut canvas: image.Image, base: view image.Image, bx: f6
     if ox + size + pad > canvas.w.to_i64() || oy + size + pad > canvas.h.to_i64() {
         return
     }
+    let stride = canvas.w.to_u64() * 4u64
+    let b_stride = base.w.to_u64() * 4u64
+    let dst: [u8] = canvas.pixels.view_of_mut()
+    let src: [u8] = base.pixels.view_of()
     let x0 = ox - pad
     let y0 = oy - pad
-    let x1 = ox + size + pad
     let y1 = oy + size + pad
+    let span_w = (size + pad * 2i64).to_u64()
     let py = y0
     while py < y1 {
-        let px = x0
-        while px < x1 {
-            if px < canvas.w.to_i64() && py < canvas.h.to_i64() {
-                let i = (py.to_u64() * canvas.w.to_u64() + px.to_u64()) * 4u64
-                canvas.pixels[i] = 0u8
-                canvas.pixels[i + 1u64] = 0u8
-                canvas.pixels[i + 2u64] = 0u8
-                canvas.pixels[i + 3u64] = 0u8
-            }
-            px += 1i64
-        }
+        fill_span_opaque(mut dst, py.to_u64() * stride + x0.to_u64() * 4u64, span_w, 0u32)
         py += 1i64
     }
     let cx = bx.round().to_i64()
     let cy = by.round().to_i64()
     let half = cells / 2i64
+    let bw = base.w.to_i64()
+    let bh = base.h.to_i64()
+    let fallback = pack_rgba_le(0x11u8, 0x18u8, 0x27u8, 255u8)
     let gy = 0i64
     while gy < cells {
+        let sy = cy + gy - half
         let gx = 0i64
         while gx < cells {
             let sx = cx + gx - half
-            let sy = cy + gy - half
-            let rgba = if sx >= 0i64 && sy >= 0i64 && sx < base.w.to_i64() && sy < base.h.to_i64() {
-                let si = (sy.to_u64() * base.w.to_u64() + sx.to_u64()) * 4u64
-                (base.pixels[si].to_u32() << 24u32) | (base.pixels[si + 1u64].to_u32() << 16u32) | (base.pixels[si + 2u64].to_u32() << 8u32) | base.pixels[si + 3u64].to_u32()
+            let packed = if sx >= 0i64 && sy >= 0i64 && sx < bw && sy < bh {
+                let si = sy.to_u64() * b_stride + sx.to_u64() * 4u64
+                pack_rgba_le(src[si], src[si + 1u64], src[si + 2u64], 255u8)
             } else {
-                0x111827ffu32
+                fallback
             }
-            let r = ((rgba >> 24u32) & 0xffu32).to_u8()
-            let g = ((rgba >> 16u32) & 0xffu32).to_u8()
-            let b = ((rgba >> 8u32) & 0xffu32).to_u8()
+            let dx_base = (ox + gx * cell).to_u64() * 4u64
             let dyi = 0i64
             while dyi < cell {
-                let dxi = 0i64
-                while dxi < cell {
-                    let dx = ox + gx * cell + dxi
-                    let dy = oy + gy * cell + dyi
-                    let i = (dy.to_u64() * canvas.w.to_u64() + dx.to_u64()) * 4u64
-                    canvas.pixels[i] = r
-                    canvas.pixels[i + 1u64] = g
-                    canvas.pixels[i + 2u64] = b
-                    canvas.pixels[i + 3u64] = 255u8
-                    dxi += 1i64
-                }
+                let row = (oy + gy * cell + dyi).to_u64() * stride + dx_base
+                std.bytes.store_u32_le_slice(mut dst, row, packed)
+                std.bytes.store_u32_le_slice(mut dst, row + 4u64, packed)
+                std.bytes.store_u32_le_slice(mut dst, row + 8u64, packed)
+                std.bytes.store_u32_le_slice(mut dst, row + 12u64, packed)
                 dyi += 1i64
             }
             gx += 1i64
         }
         gy += 1i64
     }
+    let white = pack_rgba_le(255u8, 255u8, 255u8, 255u8)
     let center_x = ox + half * cell
     let center_y = oy + half * cell
     let bx0 = center_x - 1i64
@@ -174,13 +207,8 @@ pub fn draw_picker_loupe(mut canvas: image.Image, base: view image.Image, bx: f6
         let rx = bx0
         while rx < bx1 {
             if rx >= 0i64 && ry >= 0i64 && rx < canvas.w.to_i64() && ry < canvas.h.to_i64() {
-                let edge = rx == bx0 || rx == bx1 - 1i64 || ry == by0 || ry == by1 - 1i64
-                if edge {
-                    let i = (ry.to_u64() * canvas.w.to_u64() + rx.to_u64()) * 4u64
-                    canvas.pixels[i] = 255u8
-                    canvas.pixels[i + 1u64] = 255u8
-                    canvas.pixels[i + 2u64] = 255u8
-                    canvas.pixels[i + 3u64] = 255u8
+                if rx == bx0 || rx == bx1 - 1i64 || ry == by0 || ry == by1 - 1i64 {
+                    std.bytes.store_u32_le_slice(mut dst, ry.to_u64() * stride + rx.to_u64() * 4u64, white)
                 }
             }
             rx += 1i64
@@ -192,24 +220,14 @@ pub fn draw_picker_loupe(mut canvas: image.Image, base: view image.Image, bx: f6
     let arm = 9i64
     let t = -arm
     while t <= arm {
-        if t < 0i64 || t > 0i64 {
+        if t != 0i64 {
             let px = mx + t
-            let py = my
-            if px >= 0i64 && py >= 0i64 && px < canvas.w.to_i64() && py < canvas.h.to_i64() {
-                let i = (py.to_u64() * canvas.w.to_u64() + px.to_u64()) * 4u64
-                canvas.pixels[i] = 255u8
-                canvas.pixels[i + 1u64] = 255u8
-                canvas.pixels[i + 2u64] = 255u8
-                canvas.pixels[i + 3u64] = 255u8
+            if px >= 0i64 && my >= 0i64 && px < canvas.w.to_i64() && my < canvas.h.to_i64() {
+                std.bytes.store_u32_le_slice(mut dst, my.to_u64() * stride + px.to_u64() * 4u64, white)
             }
-            let px2 = mx
             let py2 = my + t
-            if px2 >= 0i64 && py2 >= 0i64 && px2 < canvas.w.to_i64() && py2 < canvas.h.to_i64() {
-                let i = (py2.to_u64() * canvas.w.to_u64() + px2.to_u64()) * 4u64
-                canvas.pixels[i] = 255u8
-                canvas.pixels[i + 1u64] = 255u8
-                canvas.pixels[i + 2u64] = 255u8
-                canvas.pixels[i + 3u64] = 255u8
+            if mx >= 0i64 && py2 >= 0i64 && mx < canvas.w.to_i64() && py2 < canvas.h.to_i64() {
+                std.bytes.store_u32_le_slice(mut dst, py2.to_u64() * stride + mx.to_u64() * 4u64, white)
             }
         }
         t += 1i64
@@ -217,6 +235,7 @@ pub fn draw_picker_loupe(mut canvas: image.Image, base: view image.Image, bx: f6
 }
 
 
+@overflow(wrap)
 fn draw_blur(mut img: image.Image, op: AnnOp, margin: f64) {
     let x0 = clamp_i((margin + op.x).floor().to_i64(), 0i64, img.w.to_i64())
     let y0 = clamp_i((margin + op.y).floor().to_i64(), 0i64, img.h.to_i64())
@@ -232,71 +251,120 @@ fn draw_blur(mut img: image.Image, op: AnnOp, margin: f64) {
         return
     }
     let stride = img.w.to_u64() * 4u64
+    let x0u = x0.to_u64() * 4u64
+    let y0u = y0.to_u64()
     let tmp = Vec.zeroed_u8(rw * rh * 4u64)
+    let px: [u8] = img.pixels.view_of_mut()
+    let tp: [u8] = tmp.view_of_mut()
+    let max_win = rad * 2u64 + 1u64
+    let inv_tbl = Vec.with_capacity<u32>(max_win + 1u64)
+    inv_tbl.push(0u32)
+    let c = 1u64
+    while c <= max_win {
+        inv_tbl.push(((1u64 << 22u64) / c + 1u64).to_u32())
+        c += 1u64
+    }
+    let rw_stride = rw * 4u64
+    let init_r = if rad < rw - 1u64 { rad } else { rw - 1u64 }
     let yy = 0u64
     while yy < rh {
-        let row = (y0.to_u64() + yy) * stride + x0.to_u64() * 4u64
+        let srow = (y0u + yy) * stride + x0u
+        let drow = yy * rw_stride
+        let sr = 0u32
+        let sg = 0u32
+        let sb = 0u32
+        let sa = 0u32
+        let k = 0u64
+        while k <= init_r {
+            let si = srow + k * 4u64
+            sr += px[si].to_u32()
+            sg += px[si + 1u64].to_u32()
+            sb += px[si + 2u64].to_u32()
+            sa += px[si + 3u64].to_u32()
+            k += 1u64
+        }
+        let count = init_r + 1u64
         let x = 0u64
         while x < rw {
-            let sum_r: u64 = 0u64
-            let sum_g: u64 = 0u64
-            let sum_b: u64 = 0u64
-            let sum_a: u64 = 0u64
-            let count: u64 = 0u64
-            let k0 = if x > rad { x - rad } else { 0u64 }
-            let k1 = if x + rad < rw - 1u64 { x + rad } else { rw - 1u64 }
-            let k = k0
-            while k <= k1 {
-                let si = row + k * 4u64
-                sum_r += img.pixels[si].to_u64()
-                sum_g += img.pixels[si + 1u64].to_u64()
-                sum_b += img.pixels[si + 2u64].to_u64()
-                sum_a += img.pixels[si + 3u64].to_u64()
+            let inv = inv_tbl[count]
+            let di = drow + x * 4u64
+            tp[di] = ((sr.to_u64() * inv.to_u64()) >> 22u64).to_u8()
+            tp[di + 1u64] = ((sg.to_u64() * inv.to_u64()) >> 22u64).to_u8()
+            tp[di + 2u64] = ((sb.to_u64() * inv.to_u64()) >> 22u64).to_u8()
+            tp[di + 3u64] = ((sa.to_u64() * inv.to_u64()) >> 22u64).to_u8()
+            let add_x = x + rad + 1u64
+            if add_x < rw {
+                let ai = srow + add_x * 4u64
+                sr += px[ai].to_u32()
+                sg += px[ai + 1u64].to_u32()
+                sb += px[ai + 2u64].to_u32()
+                sa += px[ai + 3u64].to_u32()
                 count += 1u64
-                k += 1u64
             }
-            let di = (yy * rw + x) * 4u64
-            tmp[di] = (sum_r / count).to_u8()
-            tmp[di + 1u64] = (sum_g / count).to_u8()
-            tmp[di + 2u64] = (sum_b / count).to_u8()
-            tmp[di + 3u64] = (sum_a / count).to_u8()
+            if x >= rad {
+                let ri = srow + (x - rad) * 4u64
+                sr -= px[ri].to_u32()
+                sg -= px[ri + 1u64].to_u32()
+                sb -= px[ri + 2u64].to_u32()
+                sa -= px[ri + 3u64].to_u32()
+                count -= 1u64
+            }
             x += 1u64
         }
         yy += 1u64
     }
+    let acc = Vec.with_capacity<u32>(rw_stride)
+    let zi = 0u64
+    while zi < rw_stride {
+        acc.push(0u32)
+        zi += 1u64
+    }
+    let init_b = if rad < rh - 1u64 { rad } else { rh - 1u64 }
+    let r0 = 0u64
+    while r0 <= init_b {
+        let srow = r0 * rw_stride
+        let i = 0u64
+        while i < rw_stride {
+            acc[i] += tp[srow + i].to_u32()
+            i += 1u64
+        }
+        r0 += 1u64
+    }
+    let vcount = init_b + 1u64
     let y = 0u64
     while y < rh {
-        let x = 0u64
-        while x < rw {
-            let sum_r: u64 = 0u64
-            let sum_g: u64 = 0u64
-            let sum_b: u64 = 0u64
-            let sum_a: u64 = 0u64
-            let count: u64 = 0u64
-            let k0 = if y > rad { y - rad } else { 0u64 }
-            let k1 = if y + rad < rh - 1u64 { y + rad } else { rh - 1u64 }
-            let k = k0
-            while k <= k1 {
-                let si = (k * rw + x) * 4u64
-                sum_r += tmp[si].to_u64()
-                sum_g += tmp[si + 1u64].to_u64()
-                sum_b += tmp[si + 2u64].to_u64()
-                sum_a += tmp[si + 3u64].to_u64()
-                count += 1u64
-                k += 1u64
+        let inv = inv_tbl[vcount].to_u64()
+        let drow = (y0u + y) * stride + x0u
+        let i = 0u64
+        while i < rw_stride {
+            px[drow + i] = ((acc[i].to_u64() * inv) >> 22u64).to_u8()
+            i += 1u64
+        }
+        let add_y = y + rad + 1u64
+        if add_y < rh {
+            let arow = add_y * rw_stride
+            let j = 0u64
+            while j < rw_stride {
+                acc[j] += tp[arow + j].to_u32()
+                j += 1u64
             }
-            let di = (y0.to_u64() + y) * stride + (x0.to_u64() + x) * 4u64
-            img.pixels[di] = (sum_r / count).to_u8()
-            img.pixels[di + 1u64] = (sum_g / count).to_u8()
-            img.pixels[di + 2u64] = (sum_b / count).to_u8()
-            img.pixels[di + 3u64] = (sum_a / count).to_u8()
-            x += 1u64
+            vcount += 1u64
+        }
+        if y >= rad {
+            let rrow = (y - rad) * rw_stride
+            let j = 0u64
+            while j < rw_stride {
+                acc[j] -= tp[rrow + j].to_u32()
+                j += 1u64
+            }
+            vcount -= 1u64
         }
         y += 1u64
     }
 }
 
 
+@overflow(wrap)
 fn draw_pixelate(mut img: image.Image, op: AnnOp, margin: f64) {
     let x0 = clamp_i((margin + op.x).floor().to_i64(), 0i64, img.w.to_i64())
     let y0 = clamp_i((margin + op.y).floor().to_i64(), 0i64, img.h.to_i64())
@@ -306,46 +374,39 @@ fn draw_pixelate(mut img: image.Image, op: AnnOp, margin: f64) {
     if block < 2i64 || x1 <= x0 || y1 <= y0 {
         return
     }
+    let stride = img.w.to_u64() * 4u64
+    let dst: [u8] = img.pixels.view_of_mut()
     let by = y0
     while by < y1 {
+        let ey = min_i(by + block, y1)
+        let bh = (ey - by).to_u64()
         let bx = x0
         while bx < x1 {
             let ex = min_i(bx + block, x1)
-            let ey = min_i(by + block, y1)
-            let sum_r: u64 = 0u64
-            let sum_g: u64 = 0u64
-            let sum_b: u64 = 0u64
-            let sum_a: u64 = 0u64
-            let count: u64 = 0u64
+            let bw = (ex - bx).to_u64()
+            let count = (bw * bh).to_u32()
+            let sum_r = 0u32
+            let sum_g = 0u32
+            let sum_b = 0u32
+            let sum_a = 0u32
             let y = by
             while y < ey {
-                let x = bx
-                while x < ex {
-                    let si = (y.to_u64() * img.w.to_u64() + x.to_u64()) * 4u64
-                    sum_r += img.pixels[si].to_u64()
-                    sum_g += img.pixels[si + 1u64].to_u64()
-                    sum_b += img.pixels[si + 2u64].to_u64()
-                    sum_a += img.pixels[si + 3u64].to_u64()
-                    count += 1u64
-                    x += 1i64
+                let row = y.to_u64() * stride + bx.to_u64() * 4u64
+                let end = row + bw * 4u64
+                let p = row
+                while p < end {
+                    sum_r += dst[p].to_u32()
+                    sum_g += dst[p + 1u64].to_u32()
+                    sum_b += dst[p + 2u64].to_u32()
+                    sum_a += dst[p + 3u64].to_u32()
+                    p += 4u64
                 }
                 y += 1i64
             }
-            let ar = (sum_r / count).to_u8()
-            let ag = (sum_g / count).to_u8()
-            let ab = (sum_b / count).to_u8()
-            let aa = (sum_a / count).to_u8()
+            let packed = pack_rgba_le((sum_r / count).to_u8(), (sum_g / count).to_u8(), (sum_b / count).to_u8(), (sum_a / count).to_u8())
             let y2 = by
             while y2 < ey {
-                let x2 = bx
-                while x2 < ex {
-                    let di = (y2.to_u64() * img.w.to_u64() + x2.to_u64()) * 4u64
-                    img.pixels[di] = ar
-                    img.pixels[di + 1u64] = ag
-                    img.pixels[di + 2u64] = ab
-                    img.pixels[di + 3u64] = aa
-                    x2 += 1i64
-                }
+                fill_span_opaque(mut dst, y2.to_u64() * stride + bx.to_u64() * 4u64, bw, packed)
                 y2 += 1i64
             }
             bx += block
@@ -355,6 +416,7 @@ fn draw_pixelate(mut img: image.Image, op: AnnOp, margin: f64) {
 }
 
 
+@overflow(wrap)
 fn draw_magnifier(mut img: image.Image, op: AnnOp, margin: f64) {
     let zoom = if op.zoom < 1.0f64 { 1.0f64 } else { op.zoom }
     let dx0 = clamp_i((margin + op.x).round().to_i64(), 0i64, img.w.to_i64())
@@ -366,30 +428,40 @@ fn draw_magnifier(mut img: image.Image, op: AnnOp, margin: f64) {
     }
     let sx0 = (margin + op.src_x).round().to_i64()
     let sy0 = (margin + op.src_y).round().to_i64()
+    let inv_zoom = 1.0f64 / zoom
+    let max_x = img.w.to_i64() - 1i64
+    let max_y = img.h.to_i64() - 1i64
+    let stride = img.w.to_u64() * 4u64
     let tmp = Vec.zeroed_u8((dw * dh * 4i64).to_u64())
+    let src: [u8] = img.pixels.view_of()
+    let tp: [u8] = tmp.view_of_mut()
     let y = 0i64
     while y < dh {
+        let sy = clamp_i(sy0 + (y.to_f64() * inv_zoom).floor().to_i64(), 0i64, max_y)
+        let srow = sy.to_u64() * stride
+        let trow = (y * dw * 4i64).to_u64()
         let x = 0i64
         while x < dw {
-            let sx = clamp_i(sx0 + (x.to_f64() / zoom).floor().to_i64(), 0i64, img.w.to_i64() - 1i64)
-            let sy = clamp_i(sy0 + (y.to_f64() / zoom).floor().to_i64(), 0i64, img.h.to_i64() - 1i64)
-            let si = (sy.to_u64() * img.w.to_u64() + sx.to_u64()) * 4u64
-            let ti = ((y * dw + x) * 4i64).to_u64()
-            tmp[ti] = img.pixels[si]
-            tmp[ti + 1u64] = img.pixels[si + 1u64]
-            tmp[ti + 2u64] = img.pixels[si + 2u64]
-            tmp[ti + 3u64] = img.pixels[si + 3u64]
+            let sx = clamp_i(sx0 + (x.to_f64() * inv_zoom).floor().to_i64(), 0i64, max_x)
+            let px = std.bytes.load_u32_le(src, srow + sx.to_u64() * 4u64)
+            std.bytes.store_u32_le_slice(mut tp, trow + x.to_u64() * 4u64, px)
             x += 1i64
         }
         y += 1i64
     }
+    let dst: [u8] = img.pixels.view_of_mut()
+    let op_scale = (clamp01(op.opacity) * 256.0f64).round().to_u32()
     let y2 = 0i64
     while y2 < dh {
+        let trow = (y2 * dw * 4i64).to_u64()
+        let drow = (dy0 + y2).to_u64() * stride + dx0.to_u64() * 4u64
         let x2 = 0i64
         while x2 < dw {
-            let ti = ((y2 * dw + x2) * 4i64).to_u64()
-            let sa = (tmp[ti + 3u64].to_f64() * op.opacity).round().to_u8()
-            blend_premul(mut img, dx0 + x2, dy0 + y2, tmp[ti], tmp[ti + 1u64], tmp[ti + 2u64], sa)
+            let ti = trow + x2.to_u64() * 4u64
+            let sa = ((tp[ti + 3u64].to_u32() * op_scale + 128u32) >> 8u32)
+            if sa > 0u32 {
+                blend_premul_unchecked(mut dst, drow + x2.to_u64() * 4u64, tp[ti].to_u32(), tp[ti + 1u64].to_u32(), tp[ti + 2u64].to_u32(), sa)
+            }
             x2 += 1i64
         }
         y2 += 1i64
@@ -410,6 +482,7 @@ fn draw_magnifier(mut img: image.Image, op: AnnOp, margin: f64) {
 }
 
 
+@overflow(wrap)
 fn draw_overlay_image(mut img: image.Image, op: AnnOp, ov: view image.Image, margin: f64) {
     let src_w = ov.w
     let src_h = ov.h
@@ -423,17 +496,28 @@ fn draw_overlay_image(mut img: image.Image, op: AnnOp, ov: view image.Image, mar
     if dw <= 0i64 || dh <= 0i64 {
         return
     }
+    let src: [u8] = ov.pixels.view_of()
+    let dst: [u8] = img.pixels.view_of_mut()
+    let s_stride = src_w.to_u64() * 4u64
+    let d_stride = img.w.to_u64() * 4u64
+    let step_x = src_w.to_f64() / dw.to_f64()
+    let step_y = src_h.to_f64() / dh.to_f64()
+    let max_sx = src_w.to_i64() - 1i64
+    let max_sy = src_h.to_i64() - 1i64
+    let op_scale = (clamp01(op.opacity) * 256.0f64).round().to_u32()
     let y = 0i64
     while y < dh {
-        let sy = ((y.to_f64() / dh.to_f64()) * src_h.to_f64()).floor().to_i64()
-        let syc = clamp_i(sy, 0i64, src_h.to_i64() - 1i64)
+        let syc = clamp_i((y.to_f64() * step_y).floor().to_i64(), 0i64, max_sy)
+        let srow = syc.to_u64() * s_stride
+        let drow = (dy0 + y).to_u64() * d_stride + dx0.to_u64() * 4u64
         let x = 0i64
         while x < dw {
-            let sx = ((x.to_f64() / dw.to_f64()) * src_w.to_f64()).floor().to_i64()
-            let sxc = clamp_i(sx, 0i64, src_w.to_i64() - 1i64)
-            let si = (syc.to_u64() * src_w.to_u64() + sxc.to_u64()) * 4u64
-            let sa = (ov.pixels[si + 3u64].to_f64() * op.opacity).round().to_u8()
-            blend_premul(mut img, dx0 + x, dy0 + y, ov.pixels[si], ov.pixels[si + 1u64], ov.pixels[si + 2u64], sa)
+            let sxc = clamp_i((x.to_f64() * step_x).floor().to_i64(), 0i64, max_sx)
+            let si = srow + sxc.to_u64() * 4u64
+            let sa = ((src[si + 3u64].to_u32() * op_scale + 128u32) >> 8u32)
+            if sa > 0u32 {
+                blend_premul_unchecked(mut dst, drow + x.to_u64() * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa)
+            }
             x += 1i64
         }
         y += 1i64

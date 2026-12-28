@@ -1,0 +1,195 @@
+namespace sanguine
+
+
+priv fn bench_cutout_image(w: u32, h: u32) -> image.Image {
+    let ww = w.to_u64()
+    let hh = h.to_u64()
+    let pixels = Vec.zeroed_u8(ww * hh * 4u64)
+    let cx = ww / 2u64
+    let cy = hh / 2u64
+    let rx = ww / 3u64
+    let ry = hh / 3u64
+    let y: u64 = 0u64
+    while y < hh {
+        let dy = if y >= cy { y - cy } else { cy - y }
+        let x: u64 = 0u64
+        while x < ww {
+            let dx = if x >= cx { x - cx } else { cx - x }
+            if dx * dx * ry * ry + dy * dy * rx * rx <= rx * rx * ry * ry {
+                let i = (y * ww + x) * 4u64
+                pixels[i] = ((x * 255u64) / ww).to_u8()
+                pixels[i + 1u64] = ((y * 255u64) / hh).to_u8()
+                pixels[i + 2u64] = 200u8
+                pixels[i + 3u64] = 255u8
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    image.Image { w, h, pixels }
+}
+
+
+priv fn bench_effects_ops() -> Vec<AnnOp> {
+    [
+        AnnOp { kind: .Blur, x: 200.0, y: 200.0, w: 900.0, h: 600.0, radius: 24.0 },
+        AnnOp { kind: .Pixelate, x: 1300.0, y: 300.0, w: 900.0, h: 600.0, block: 16.0 },
+        AnnOp { kind: .Spotlight, x: 400.0, y: 400.0, w: 700.0, h: 500.0, color: "#000000", opacity: 0.55 },
+        AnnOp { kind: .Spotlight, x: 900.0, y: 500.0, w: 700.0, h: 500.0, color: "#000000", opacity: 0.55 },
+    ]
+}
+
+
+pub fn bench_annotate_effects(mut b: std.perf.Bencher) -> u64 {
+    let base = annotate_base_image()
+    let ops = bench_effects_ops()
+    let bd = Backdrop { enabled: true, mode: .Gradient, color: "#111827", color2: "#312e81", margin: 32u32, radius: 16u32, shadow: true }
+    let assets = new_assets()
+    let acc: u64 = 0u64
+    while b.step() {
+        let doc = Doc { ops: ops.clone(), backdrop: bd.clone() }
+        let out = render_doc_shapes(doc, base, assets)
+        let n = out.pixels.len()
+        acc = acc.wrapping_add(out.w.to_u64() ^ (out.h.to_u64() << 32u64))
+        acc = acc.wrapping_add(out.pixels[0u64].to_u64() ^ (out.pixels[n / 2u64].to_u64() << 8u64))
+    }
+    acc
+}
+
+
+pub fn bench_sticker_apply(mut b: std.perf.Bencher) -> u64 {
+    let base = bench_cutout_image(1200u32, 1200u32)
+    let opts = StickerOptions { color: "#ffffff", width: 16u32, shadow: true }
+    let acc: u64 = 0u64
+    while b.step() {
+        let out = apply_sticker(base, opts)
+        let n = out.pixels.len()
+        acc = acc.wrapping_add(out.w.to_u64() ^ (out.h.to_u64() << 32u64))
+        acc = acc.wrapping_add(out.pixels[n / 2u64].to_u64())
+    }
+    acc
+}
+
+
+pub fn bench_rotate_crop_screen(mut b: std.perf.Bencher) -> u64 {
+    let base = annotate_base_image()
+    let acc: u64 = 0u64
+    while b.step() {
+        let cropped = crop_image(base, 400u32, 200u32, 2400u32, 1600u32)
+        let rotated = rotate_image_cw(cropped)
+        let n = rotated.pixels.len()
+        acc = acc.wrapping_add(rotated.w.to_u64() ^ (rotated.h.to_u64() << 32u64))
+        acc = acc.wrapping_add(rotated.pixels[n / 2u64].to_u64())
+    }
+    acc
+}
+
+
+pub fn bench_downsample_half_simd(mut b: std.perf.Bencher) -> u64 {
+    let base = annotate_base_image()
+    let acc: u64 = 0u64
+    while b.step() {
+        let out = downsample_half_fast(base)
+        let n = out.pixels.len()
+        acc = acc.wrapping_add(out.w.to_u64() ^ (out.h.to_u64() << 32u64))
+        acc = acc.wrapping_add(out.pixels[n / 2u64].to_u64())
+    }
+    acc
+}
+
+
+pub fn bench_checkerboard_screen(mut b: std.perf.Bencher) -> u64 {
+    let base = bench_cutout_image(3420u32, 2214u32)
+    let scratch = Vec.zeroed_u8(base.pixels.len())
+    let acc: u64 = 0u64
+    while b.step() {
+        let alpha = has_transparency(base)
+        std.Vec.copy_from_slice(mut scratch, 0u64, base.pixels, 0u64, base.pixels.len())
+        let img = image.Image { w: base.w, h: base.h, pixels: move scratch }
+        if alpha {
+            composite_checkerboard_offset_in_place(mut img, 16u32, 0u32, 0u32)
+        }
+        acc = acc.wrapping_add(img.pixels[0u64].to_u64() ^ (img.pixels[img.pixels.len() / 2u64].to_u64() << 8u64))
+        scratch = move img.pixels
+    }
+    acc
+}
+
+
+pub fn bench_render_cache_pan_zoom_10x(mut b: std.perf.Bencher) -> u64 {
+    let base = annotate_base_image()
+    let ops = bench_effects_ops()
+    let bd = Backdrop { enabled: true, mode: .Gradient, color: "#111827", color2: "#312e81", margin: 32u32, radius: 16u32, shadow: true }
+    let st = StickerSpec {}
+    let cache = RenderCache {}
+    render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st)
+    let acc: u64 = 0u64
+    while b.step() {
+        let i = 0u64
+        while i < 10u64 {
+            render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st)
+            let zoom = 2.0f64 + (i.to_f64() * 0.1f64)
+            let vm = compute_view(cache.flat_out_w, cache.flat_out_h, zoom, (i * 25u64).to_f64(), (i * 15u64).to_f64())
+            let ov = PreviewOverlay { selected: .Some(ops[0u64].clone()) }
+            let (_, pw, ph) = render_cache_build_preview(mut cache, base, vm, ov)
+            acc = acc.wrapping_add(pw.to_u64() ^ (ph.to_u64() << 32u64))
+            acc = acc.wrapping_add(cache.preview_buf[0u64].to_u64())
+            i += 1u64
+        }
+    }
+    acc
+}
+
+
+priv fn bench_desktop_ui_image(w: u32, h: u32) -> image.Image {
+    let ww = w.to_u64()
+    let hh = h.to_u64()
+    let pixels = Vec.zeroed_u8(ww * hh * 4u64)
+    let dst: [u8] = pixels.view_of_mut()
+    let stride = ww * 4u64
+    let bg = pack_rgba_le(15u8, 23u8, 42u8, 255u8)
+    let top = pack_rgba_le(30u8, 41u8, 59u8, 255u8)
+    let side = pack_rgba_le(23u8, 32u8, 52u8, 255u8)
+    let card = pack_rgba_le(248u8, 250u8, 252u8, 255u8)
+    let line = pack_rgba_le(51u8, 65u8, 85u8, 255u8)
+    let accent = pack_rgba_le(56u8, 189u8, 248u8, 255u8)
+    let y = 0u64
+    while y < hh {
+        let row = y * stride
+        if y < 64u64 {
+            fill_span_opaque(mut dst, row, ww, top)
+        } else {
+            fill_span_opaque(mut dst, row, 420u64, side)
+            fill_span_opaque(mut dst, row + 420u64 * 4u64, ww - 420u64, bg)
+            if y >= 140u64 && y < hh - 120u64 {
+                fill_span_opaque(mut dst, row + 520u64 * 4u64, ww - 640u64, card)
+                if (y % 44u64) >= 16u64 && (y % 44u64) < 28u64 {
+                    let span = 600u64 + ((y * 131u64) % 1400u64)
+                    fill_span_opaque(mut dst, row + 600u64 * 4u64, span, if (y % 176u64) < 44u64 { accent } else { line })
+                }
+            }
+        }
+        y += 1u64
+    }
+    image.Image { w, h, pixels }
+}
+
+
+pub fn bench_history_snapshots_8shots(mut b: std.perf.Bencher) -> u64 {
+    let base = bench_desktop_ui_image(3420u32, 2214u32)
+    let acc: u64 = 0u64
+    while b.step() {
+        let total_bytes: u64 = 0u64
+        let snaps: Vec<ImageSnapshot> = []
+        let i = 0u64
+        while i < 8u64 {
+            let s = snapshot_encode(base)
+            total_bytes += s.data.len()
+            snaps.push(move s)
+            i += 1u64
+        }
+        let restored = snapshot_decode(snaps[0u64])
+        acc = acc.wrapping_add(total_bytes ^ restored.w.to_u64())
+    }
+    acc
+}

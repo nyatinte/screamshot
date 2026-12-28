@@ -181,7 +181,7 @@ fn execute_annotate(opts: AnnotateOptions) -> u8 needs { std.sys.Stdio, std.sys.
         .Err(e) => return emit_error(CODE_IO, "overlay asset error: ${e.message}", "Check overlay src paths and image files.", EXIT_FAILURE, json),
     }
     let backdrop = doc.backdrop.clone()
-    let transformed = match sanguine.apply_canvas(doc, base.clone()) {
+    let transformed = match sanguine.apply_canvas(doc, move base) {
         .Ok(pair) => pair,
         .Err(e) => return emit_error(CODE_USAGE, "invalid canvas ops: ${e.message}", "See docs/annotations.md for canvas crop/rotate/resize.", EXIT_USAGE, json),
     }

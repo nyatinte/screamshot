@@ -35,6 +35,10 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
             let tail = args.slice(1u64, args.len())
             return run_worker_command(tail)
         }
+        if cmd == "__capture-worker-daemon" {
+            let tail = args.slice(1u64, args.len())
+            return run_worker_daemon(tail)
+        }
         let json_requested = {
             let found = false
             for arg in args {

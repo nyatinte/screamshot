@@ -12,11 +12,8 @@ const STICKER_SHADOW_DY: u32 = 4u32
 const STICKER_SHADOW_BLUR: u32 = 3u32
 const STICKER_SHADOW_OPACITY: u32 = 72u32
 const STICKER_MAX_WIDTH: u32 = 64u32
-const STICKER_DIST_INF: u32 = 1_000_000u32
-const STICKER_DIST_STEP: u32 = 16u32
-const STICKER_DIST_DIAG: u32 = 23u32
-const STICKER_SS: u32 = 2u32
-const STICKER_SEED_ALPHA: u32 = 128u32
+const STICKER_SEED_ALPHA: u8 = 128u8
+const STICKER_INF_V: u8 = 255u8
 
 /// Extra padding added on every side by the sticker outline (and optional shadow).
 pub fn sticker_padding(opts: StickerOptions) -> u32 {
@@ -52,6 +49,15 @@ pub fn cycle_sticker_width(current: u32, up: bool) -> u32 {
     vals[5u64]
 }
 
+@overflow(wrap)
+@inline(always)
+fn sticker_div255(v: u32) -> u32 {
+    let t = v + 128u32
+    (t + (t >> 8u32)) >> 8u32
+}
+
+@overflow(wrap)
+@inline(always)
 fn sticker_over(dr: u8, dg: u8, db: u8, da: u8, sr: u8, sg: u8, sb: u8, sa: u8) -> (u8, u8, u8, u8) {
     if sa == 0u8 {
         return (dr, dg, db, da)
@@ -59,115 +65,113 @@ fn sticker_over(dr: u8, dg: u8, db: u8, da: u8, sr: u8, sg: u8, sb: u8, sa: u8) 
     if da == 0u8 || sa == 255u8 {
         return (sr, sg, sb, sa)
     }
-    let s = sa.to_u64()
-    let d = da.to_u64()
-    let inv = 255u64 - s
-    let oa = s + (d * inv + 127u64) / 255u64
-    if oa == 0u64 {
+    let s = sa.to_u32()
+    let d = da.to_u32()
+    let inv = 255u32 - s
+    let d_eff = sticker_div255(d * inv)
+    let oa = s + d_eff
+    if oa == 0u32 {
         return (0u8, 0u8, 0u8, 0u8)
     }
-    let drw = (dr.to_u64() * d * inv + 127u64) / 255u64
-    let dgw = (dg.to_u64() * d * inv + 127u64) / 255u64
-    let dbw = (db.to_u64() * d * inv + 127u64) / 255u64
-    let or = (sr.to_u64() * s + drw + oa / 2u64) / oa
-    let og = (sg.to_u64() * s + dgw + oa / 2u64) / oa
-    let ob = (sb.to_u64() * s + dbw + oa / 2u64) / oa
+    let half = oa >> 1u32
+    let or = (sr.to_u32() * s + dr.to_u32() * d_eff + half) / oa
+    let og = (sg.to_u32() * s + dg.to_u32() * d_eff + half) / oa
+    let ob = (sb.to_u32() * s + db.to_u32() * d_eff + half) / oa
     (or.to_u8(), og.to_u8(), ob.to_u8(), oa.to_u8())
 }
 
-fn sticker_alpha_at(base: view image.Image, x: i64, y: i64, bw: i64, bh: i64) -> f64 {
-    if x < 0i64 || y < 0i64 || x >= bw || y >= bh {
-        return 0.0f64
-    }
-    base.pixels[((y.to_u64() * bw.to_u64()) + x.to_u64()) * 4u64 + 3u64].to_f64()
-}
-
-fn sticker_bilinear_alpha(base: view image.Image, fx: f64, fy: f64) -> f64 {
-    let bw = base.w.to_i64()
-    let bh = base.h.to_i64()
-    if bw <= 0i64 || bh <= 0i64 {
-        return 0.0f64
-    }
-    if fx < -0.5f64 || fy < -0.5f64 || fx > bw.to_f64() - 0.5f64 || fy > bh.to_f64() - 0.5f64 {
-        return 0.0f64
-    }
-    let x0 = fx.floor().to_i64()
-    let y0 = fy.floor().to_i64()
-    let x1 = x0 + 1i64
-    let y1 = y0 + 1i64
-    let tx = fx - x0.to_f64()
-    let ty = fy - y0.to_f64()
-    let a00 = sticker_alpha_at(base, x0, y0, bw, bh)
-    let a10 = sticker_alpha_at(base, x1, y0, bw, bh)
-    let a01 = sticker_alpha_at(base, x0, y1, bw, bh)
-    let a11 = sticker_alpha_at(base, x1, y1, bw, bh)
-    let top = a00 * (1.0f64 - tx) + a10 * tx
-    let bot = a01 * (1.0f64 - tx) + a11 * tx
-    top * (1.0f64 - ty) + bot * ty
-}
-
-fn sticker_border_cov(dist: u32, limit: u32) -> u8 {
-    if limit == 0u32 {
-        return 0u8
-    }
-    if dist <= limit {
-        return 255u8
-    }
-    if dist < limit + STICKER_DIST_STEP {
-        let t = limit + STICKER_DIST_STEP - dist
-        return (t * 255u32 / STICKER_DIST_STEP).to_u8()
-    }
-    0u8
-}
-
-fn sticker_blur_alpha(src: [u8], w: u32, h: u32, radius: u32) -> Vec<u8> {
+@overflow(wrap)
+fn sticker_blur_alpha_in_place(mut buf: Vec<u8>, w: u32, h: u32, radius: u32) {
     let wu = w.to_u64()
     let hu = h.to_u64()
+    let r = radius.to_u64()
+    let win = r * 2u64 + 1u64
+    let inv_win = ((1u64 << 22u64) / win + 1u64)
     let tmp = Vec.zeroed_u8(wu * hu)
-    let win = (radius.to_i64() * 2i64 + 1i64)
-    let y = 0u32
-    while y < h {
-        let x = 0u32
-        while x < w {
-            let sum = 0i64
-            let dx = -(radius.to_i64())
-            while dx <= radius.to_i64() {
-                let xx = x.to_i64() + dx
-                if xx >= 0i64 && xx < w.to_i64() {
-                    sum += src[(y.to_u64() * wu + xx.to_u64())].to_i64()
-                }
-                dx += 1i64
-            }
-            tmp[y.to_u64() * wu + x.to_u64()] = (sum / win).to_u8()
-            x += 1u32
+    let tp: [u8] = tmp.view_of_mut()
+    let sp: [u8] = buf.view_of_mut()
+    let init_r = if r < wu - 1u64 { r } else { wu - 1u64 }
+    let y = 0u64
+    while y < hu {
+        let row = y * wu
+        let sum = 0u64
+        let k = 0u64
+        while k <= init_r {
+            sum += sp[row + k].to_u64()
+            k += 1u64
         }
-        y += 1u32
-    }
-    let out = Vec.zeroed_u8(wu * hu)
-    let y2 = 0u32
-    while y2 < h {
-        let x2 = 0u32
-        while x2 < w {
-            let sum = 0i64
-            let dy = -(radius.to_i64())
-            while dy <= radius.to_i64() {
-                let yy = y2.to_i64() + dy
-                if yy >= 0i64 && yy < h.to_i64() {
-                    sum += tmp[yy.to_u64() * wu + x2.to_u64()].to_i64()
-                }
-                dy += 1i64
+        let x = 0u64
+        while x < wu {
+            tp[row + x] = ((sum * inv_win) >> 22u64).to_u8()
+            let add_x = x + r + 1u64
+            if add_x < wu {
+                sum += sp[row + add_x].to_u64()
             }
-            out[y2.to_u64() * wu + x2.to_u64()] = (sum / win).to_u8()
-            x2 += 1u32
+            if x >= r {
+                sum -= sp[row + x - r].to_u64()
+            }
+            x += 1u64
         }
-        y2 += 1u32
+        y += 1u64
     }
-    out
+    let acc = Vec.with_capacity<u32>(wu)
+    let zi = 0u64
+    while zi < wu {
+        acc.push(0u32)
+        zi += 1u64
+    }
+    let init_b = if r < hu - 1u64 { r } else { hu - 1u64 }
+    let r0 = 0u64
+    while r0 <= init_b {
+        let row = r0 * wu
+        let x = 0u64
+        while x < wu {
+            acc[x] += tp[row + x].to_u32()
+            x += 1u64
+        }
+        r0 += 1u64
+    }
+    let y2 = 0u64
+    while y2 < hu {
+        let row = y2 * wu
+        let x = 0u64
+        while x < wu {
+            sp[row + x] = ((acc[x].to_u64() * inv_win) >> 22u64).to_u8()
+            x += 1u64
+        }
+        let add_y = y2 + r + 1u64
+        if add_y < hu {
+            let arow = add_y * wu
+            let x2 = 0u64
+            while x2 < wu {
+                acc[x2] += tp[arow + x2].to_u32()
+                x2 += 1u64
+            }
+        }
+        if y2 >= r {
+            let rrow = (y2 - r) * wu
+            let x2 = 0u64
+            while x2 < wu {
+                acc[x2] -= tp[rrow + x2].to_u32()
+                x2 += 1u64
+            }
+        }
+        y2 += 1u64
+    }
+}
+
+@overflow(wrap)
+@inline(always)
+fn sticker_edt_sep(i: i32, u: i32, gi2: i32, gu2: i32) -> i32 {
+    let num = (u * u - i * i) + (gu2 - gi2)
+    let den = 2i32 * (u - i)
+    if num >= 0i32 { num / den } else { (num - den + 1i32) / den }
 }
 
 /// Expands a cutout image with a sticker outline of `opts.color`/`opts.width`, plus an
 /// optional soft drop shadow. Transparent areas stay transparent; the source is composited
 /// over the outline. The image is padded on every side by `sticker_padding(opts)`.
+@overflow(wrap)
 pub fn apply_sticker(base: view image.Image, opts: StickerOptions) -> image.Image {
     let pad = sticker_padding(opts)
     let out_w = base.w + pad * 2u32
@@ -175,172 +179,291 @@ pub fn apply_sticker(base: view image.Image, opts: StickerOptions) -> image.Imag
     let ow = out_w.to_u64()
     let oh = out_h.to_u64()
     let bw = base.w.to_u64()
+    let bh = base.h.to_u64()
+    let pad_u = pad.to_u64()
     let count = ow * oh
     let width = if opts.width > STICKER_MAX_WIDTH { STICKER_MAX_WIDTH } else { opts.width }
-    let ss = STICKER_SS
-    let sw = out_w * ss
-    let sh = out_h * ss
-    let swu = sw.to_u64()
-    let shu = sh.to_u64()
-    let count2 = swu * shu
-    let limit = width * ss * STICKER_DIST_STEP
     let rgba = parse_color(opts.color) ?? 0xffffffffu32
     let cr = ((rgba >> 24u32) & 0xffu32).to_u8()
     let cg = ((rgba >> 16u32) & 0xffu32).to_u8()
     let cb = ((rgba >> 8u32) & 0xffu32).to_u8()
     let ca = (rgba & 0xffu32).to_u8()
-    let pad_f = pad.to_f64()
-    let ss_f = ss.to_f64()
-
-    let dist = Vec.with_capacity<u32>(count2)
-    let i = 0u64
-    while i < count2 {
-        dist.push(STICKER_DIST_INF)
-        i += 1u64
-    }
-    let sy = 0u32
-    while sy < sh {
-        let sx = 0u32
-        while sx < sw {
-            let fx = (sx.to_f64() + 0.5f64) / ss_f - pad_f - 0.5f64
-            let fy = (sy.to_f64() + 0.5f64) / ss_f - pad_f - 0.5f64
-            if sticker_bilinear_alpha(base, fx, fy) >= STICKER_SEED_ALPHA.to_f64() {
-                dist[sy.to_u64() * swu + sx.to_u64()] = 0u32
-            }
-            sx += 1u32
-        }
-        sy += 1u32
-    }
-    let y = 0u32
-    while y < sh {
-        let x = 0u32
-        while x < sw {
-            let idx = y.to_u64() * swu + x.to_u64()
-            if dist[idx] != 0u32 {
-                let d = dist[idx]
-                let d = if x > 0u32 { let c = dist[idx - 1u64] + STICKER_DIST_STEP; if c < d { c } else { d } } else { d }
-                let d = if y > 0u32 { let c = dist[idx - swu] + STICKER_DIST_STEP; if c < d { c } else { d } } else { d }
-                let d = if x > 0u32 && y > 0u32 { let c = dist[idx - swu - 1u64] + STICKER_DIST_DIAG; if c < d { c } else { d } } else { d }
-                let d = if x + 1u32 < sw && y > 0u32 { let c = dist[idx - swu + 1u64] + STICKER_DIST_DIAG; if c < d { c } else { d } } else { d }
-                dist[idx] = d
-            }
-            x += 1u32
-        }
-        y += 1u32
-    }
-    let yb = sh
-    while yb > 0u32 {
-        yb -= 1u32
-        let xb = sw
-        while xb > 0u32 {
-            xb -= 1u32
-            let idx = yb.to_u64() * swu + xb.to_u64()
-            if dist[idx] != 0u32 {
-                let d = dist[idx]
-                let d = if xb + 1u32 < sw { let c = dist[idx + 1u64] + STICKER_DIST_STEP; if c < d { c } else { d } } else { d }
-                let d = if yb + 1u32 < sh { let c = dist[idx + swu] + STICKER_DIST_STEP; if c < d { c } else { d } } else { d }
-                let d = if xb > 0u32 && yb + 1u32 < sh { let c = dist[idx + swu - 1u64] + STICKER_DIST_DIAG; if c < d { c } else { d } } else { d }
-                let d = if xb + 1u32 < sw && yb + 1u32 < sh { let c = dist[idx + swu + 1u64] + STICKER_DIST_DIAG; if c < d { c } else { d } } else { d }
-                dist[idx] = d
-            }
-        }
-    }
+    let bpx: [u8] = base.pixels.view_of()
 
     let border_cov = Vec.zeroed_u8(count)
-    let cy = 0u32
-    while cy < out_h {
-        let cx = 0u32
-        while cx < out_w {
-            let b2 = (cy * ss).to_u64() * swu + (cx * ss).to_u64()
-            let c0 = sticker_border_cov(dist[b2], limit).to_u32()
-            let c1 = sticker_border_cov(dist[b2 + 1u64], limit).to_u32()
-            let c2 = sticker_border_cov(dist[b2 + swu], limit).to_u32()
-            let c3 = sticker_border_cov(dist[b2 + swu + 1u64], limit).to_u32()
-            let avg = (c0 + c1 + c2 + c3 + 2u32) / 4u32
-            border_cov[cy.to_u64() * ow + cx.to_u64()] = avg.to_u8()
-            cx += 1u32
+    if width > 0u32 && bw > 0u64 && bh > 0u64 {
+        let g = Vec.zeroed_u8(bw * oh)
+        let gp: [u8] = g.view_of_mut()
+        let y = 0u64
+        while y < oh {
+            let grow = y * bw
+            let in_y = y >= pad_u && y < pad_u + bh
+            if y == 0u64 {
+                if in_y {
+                    let brow = (y - pad_u) * bw * 4u64
+                    let x = 0u64
+                    while x < bw {
+                        gp[grow + x] = if bpx[brow + x * 4u64 + 3u64] >= STICKER_SEED_ALPHA { 0u8 } else { STICKER_INF_V }
+                        x += 1u64
+                    }
+                } else {
+                    let x = 0u64
+                    while x < bw {
+                        gp[grow + x] = STICKER_INF_V
+                        x += 1u64
+                    }
+                }
+            } else {
+                let prev = (y - 1u64) * bw
+                if in_y {
+                    let brow = (y - pad_u) * bw * 4u64
+                    let x = 0u64
+                    while x < bw {
+                        if bpx[brow + x * 4u64 + 3u64] >= STICKER_SEED_ALPHA {
+                            gp[grow + x] = 0u8
+                        } else {
+                            let pv = gp[prev + x]
+                            gp[grow + x] = if pv < STICKER_INF_V { pv + 1u8 } else { STICKER_INF_V }
+                        }
+                        x += 1u64
+                    }
+                } else {
+                    let x = 0u64
+                    while x < bw {
+                        let pv = gp[prev + x]
+                        gp[grow + x] = if pv < STICKER_INF_V { pv + 1u8 } else { STICKER_INF_V }
+                        x += 1u64
+                    }
+                }
+            }
+            y += 1u64
         }
-        cy += 1u32
+        let yb = oh
+        while yb > 1u64 {
+            yb -= 1u64
+            let cur = yb * bw
+            let above = (yb - 1u64) * bw
+            let x = 0u64
+            while x < bw {
+                let cv = gp[cur + x]
+                if cv < STICKER_INF_V {
+                    let cand = cv + 1u8
+                    if cand < gp[above + x] {
+                        gp[above + x] = cand
+                    }
+                }
+                x += 1u64
+            }
+        }
+
+        let lim = width.to_i32()
+        let lim_sq = lim * lim
+        let outer = lim + 1i32
+        let outer_sq = outer * outer
+        let lim_f = width.to_f64()
+        let max_v = (width + 1u32).to_u8()
+        let s_arr = Vec.with_capacity<i32>(bw)
+        let g2_arr = Vec.with_capacity<i32>(bw)
+        let t_arr = Vec.with_capacity<i32>(bw)
+        let zi = 0u64
+        while zi < bw {
+            s_arr.push(0i32)
+            g2_arr.push(0i32)
+            t_arr.push(0i32)
+            zi += 1u64
+        }
+        let cov_mut: [u8] = border_cov.view_of_mut()
+        let pad_i = pad.to_i32()
+        let ow_i = out_w.to_i32()
+        let ry = 0u64
+        while ry < oh {
+            let grow = ry * bw
+            let q = 0i64
+            let has_any = false
+            let u = 0u64
+            while u < bw {
+                let gv = gp[grow + u]
+                if gv <= max_v {
+                    if gv == 0u8 && u > 0u64 && u + 1u64 < bw && gp[grow + u - 1u64] == 0u8 && gp[grow + u + 1u64] == 0u8 {
+                        u += 1u64
+                        continue
+                    }
+                    let gu = gv.to_i32()
+                    let gu2 = gu * gu
+                    let ux = pad_i + u.to_i32()
+                    if !has_any {
+                        s_arr[0u64] = ux
+                        g2_arr[0u64] = gu2
+                        t_arr[0u64] = 0i32
+                        q = 0i64
+                        has_any = true
+                    } else {
+                        while q >= 0i64 {
+                            let qi = q.to_u64()
+                            let sx = s_arr[qi]
+                            let sg2 = g2_arr[qi]
+                            let tx = t_arr[qi]
+                            let ds = tx - sx
+                            let du = tx - ux
+                            if ds * ds + sg2 <= du * du + gu2 {
+                                break
+                            }
+                            q -= 1i64
+                        }
+                        if q < 0i64 {
+                            q = 0i64
+                            s_arr[0u64] = ux
+                            g2_arr[0u64] = gu2
+                            t_arr[0u64] = 0i32
+                        } else {
+                            let qi = q.to_u64()
+                            let w_sep = 1i32 + sticker_edt_sep(s_arr[qi], ux, g2_arr[qi], gu2)
+                            if w_sep < ow_i {
+                                q += 1i64
+                                let nq = q.to_u64()
+                                s_arr[nq] = ux
+                                g2_arr[nq] = gu2
+                                t_arr[nq] = if w_sep < 0i32 { 0i32 } else { w_sep }
+                            }
+                        }
+                    }
+                }
+                u += 1u64
+            }
+            if has_any {
+                let crow = ry * ow
+                let x = ow_i
+                while x > 0i32 {
+                    x -= 1i32
+                    while q > 0i64 && t_arr[q.to_u64()] > x {
+                        q -= 1i64
+                    }
+                    let qi = q.to_u64()
+                    let dx = x - s_arr[qi]
+                    let d2 = dx * dx + g2_arr[qi]
+                    if d2 <= lim_sq {
+                        cov_mut[crow + x.to_u64()] = 255u8
+                    } else if d2 < outer_sq {
+                        let dist = d2.to_f64().sqrt()
+                        let t = lim_f + 1.0f64 - dist
+                        if t > 0.0f64 {
+                            let c = (t * 255.0f64).round()
+                            cov_mut[crow + x.to_u64()] = if c >= 255.0f64 { 255u8 } else { c.to_u8() }
+                        }
+                    }
+                }
+            }
+            ry += 1u64
+        }
     }
 
-    let shadow_blur = Vec.zeroed_u8(count)
-    if opts.shadow {
+    let shadow_blur: Vec<u8> = if opts.shadow {
         let sil = Vec.zeroed_u8(count)
-        let ys = 0u32
-        while ys < out_h {
-            let xs = 0u32
-            while xs < out_w {
-                let idx = ys.to_u64() * ow + xs.to_u64()
-                let src_a = if xs >= pad && ys >= pad && xs < pad + base.w && ys < pad + base.h {
-                    base.pixels[((ys - pad).to_u64() * bw + (xs - pad).to_u64()) * 4u64 + 3u64]
+        let sp: [u8] = sil.view_of_mut()
+        let cp: [u8] = border_cov.view_of()
+        let ys = 0u64
+        while ys < oh {
+            let row = ys * ow
+            let in_y = ys >= pad_u && ys < pad_u + bh
+            let brow = if in_y { (ys - pad_u) * bw * 4u64 } else { 0u64 }
+            let xs = 0u64
+            while xs < ow {
+                let bc = cp[row + xs]
+                if in_y && xs >= pad_u && xs < pad_u + bw {
+                    let src_a = bpx[brow + (xs - pad_u) * 4u64 + 3u64]
+                    sp[row + xs] = if src_a > bc { src_a } else { bc }
                 } else {
-                    0u8
+                    sp[row + xs] = bc
                 }
-                let bc = border_cov[idx]
-                sil[idx] = if src_a > bc { src_a } else { bc }
-                xs += 1u32
+                xs += 1u64
             }
-            ys += 1u32
+            ys += 1u64
         }
-        let blurred = sticker_blur_alpha(sil, out_w, out_h, STICKER_SHADOW_BLUR)
-        let k = 0u64
-        while k < count {
-            shadow_blur[k] = blurred[k]
-            k += 1u64
-        }
+        sticker_blur_alpha_in_place(mut sil, out_w, out_h, STICKER_SHADOW_BLUR)
+        move sil
+    } else {
+        []
     }
 
     let out = Vec.zeroed_u8(count * 4u64)
-    let yo = 0u32
-    while yo < out_h {
-        let xo = 0u32
-        while xo < out_w {
-            let idx = yo.to_u64() * ow + xo.to_u64()
-            let mut_r = 0u8
-            let mut_g = 0u8
-            let mut_b = 0u8
-            let mut_a = 0u8
-            if opts.shadow && yo >= STICKER_SHADOW_DY {
-                let sh_idx = (yo - STICKER_SHADOW_DY).to_u64() * ow + xo.to_u64()
-                let sh = (shadow_blur[sh_idx].to_u64() * STICKER_SHADOW_OPACITY.to_u64() / 255u64).to_u8()
-                if sh > 0u8 {
-                    let ov = sticker_over(mut_r, mut_g, mut_b, mut_a, 0u8, 0u8, 0u8, sh)
-                    mut_r = ov.0
-                    mut_g = ov.1
-                    mut_b = ov.2
-                    mut_a = ov.3
-                }
+    let op: [u8] = out.view_of_mut()
+    let cp: [u8] = border_cov.view_of()
+    let sbp: [u8] = shadow_blur.view_of()
+    let has_shadow = opts.shadow && sbp.len() == count
+    let dy_u = STICKER_SHADOW_DY.to_u64()
+    let ca_u = ca.to_u32()
+    let yo = 0u64
+    while yo < oh {
+        let row = yo * ow
+        let in_y = yo >= pad_u && yo < pad_u + bh
+        let brow = if in_y { (yo - pad_u) * bw * 4u64 } else { 0u64 }
+        let sh_y = has_shadow && yo >= dy_u
+        let sh_row = if sh_y { (yo - dy_u) * ow } else { 0u64 }
+        let xo = 0u64
+        while xo < ow {
+            let idx = row + xo
+            let in_base = in_y && xo >= pad_u && xo < pad_u + bw
+            let bc = cp[idx]
+            let sh = if sh_y {
+                let sbv = sbp[sh_row + xo].to_u32()
+                if sbv > 0u32 { sticker_div255(sbv * STICKER_SHADOW_OPACITY).to_u8() } else { 0u8 }
+            } else {
+                0u8
             }
-            let bc = border_cov[idx]
+            if !in_base && bc == 0u8 && sh == 0u8 {
+                xo += 1u64
+                continue
+            }
+            let mr = 0u8
+            let mg = 0u8
+            let mb = 0u8
+            let ma = 0u8
+            if sh > 0u8 {
+                ma = sh
+            }
             if bc > 0u8 {
-                let ba = (bc.to_u64() * ca.to_u64() / 255u64).to_u8()
-                if ba > 0u8 {
-                    let ov = sticker_over(mut_r, mut_g, mut_b, mut_a, cr, cg, cb, ba)
-                    mut_r = ov.0
-                    mut_g = ov.1
-                    mut_b = ov.2
-                    mut_a = ov.3
+                let ba = if ca_u == 255u32 { bc } else { sticker_div255(bc.to_u32() * ca_u).to_u8() }
+                if ba == 255u8 || ma == 0u8 {
+                    if ba > 0u8 {
+                        mr = cr
+                        mg = cg
+                        mb = cb
+                        ma = ba
+                    }
+                } else if ba > 0u8 {
+                    let ov = sticker_over(mr, mg, mb, ma, cr, cg, cb, ba)
+                    mr = ov.0
+                    mg = ov.1
+                    mb = ov.2
+                    ma = ov.3
                 }
             }
-            if xo >= pad && yo >= pad && xo < pad + base.w && yo < pad + base.h {
-                let so = ((yo - pad).to_u64() * bw + (xo - pad).to_u64()) * 4u64
-                let sa = base.pixels[so + 3u64]
-                if sa > 0u8 {
-                    let ov = sticker_over(mut_r, mut_g, mut_b, mut_a, base.pixels[so], base.pixels[so + 1u64], base.pixels[so + 2u64], sa)
-                    mut_r = ov.0
-                    mut_g = ov.1
-                    mut_b = ov.2
-                    mut_a = ov.3
+            if in_base {
+                let so = brow + (xo - pad_u) * 4u64
+                let sa = bpx[so + 3u64]
+                if sa == 255u8 || (sa > 0u8 && ma == 0u8) {
+                    mr = bpx[so]
+                    mg = bpx[so + 1u64]
+                    mb = bpx[so + 2u64]
+                    ma = sa
+                } else if sa > 0u8 {
+                    let ov = sticker_over(mr, mg, mb, ma, bpx[so], bpx[so + 1u64], bpx[so + 2u64], sa)
+                    mr = ov.0
+                    mg = ov.1
+                    mb = ov.2
+                    ma = ov.3
                 }
             }
-            let o = idx * 4u64
-            out[o] = mut_r
-            out[o + 1u64] = mut_g
-            out[o + 2u64] = mut_b
-            out[o + 3u64] = mut_a
-            xo += 1u32
+            if ma > 0u8 {
+                let o = idx * 4u64
+                op[o] = mr
+                op[o + 1u64] = mg
+                op[o + 2u64] = mb
+                op[o + 3u64] = ma
+            }
+            xo += 1u64
         }
-        yo += 1u32
+        yo += 1u64
     }
-    image.Image { w: out_w, h: out_h, pixels: out }
+    image.Image { w: out_w, h: out_h, pixels: move out }
 }

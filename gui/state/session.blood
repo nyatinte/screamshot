@@ -112,8 +112,7 @@ fn capture_failed_status(mut s: GuiState, err: sanguine.CaptureError, what: str)
 
 fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_ops: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
     sync_history_current(mut s)
-    s.base = base
-    s.has_base = true
+    set_base_image(mut s, move base)
     if !keep_ops {
         s.ops = []
         s.backdrop = backdrop_from_cfg(s.cfg)

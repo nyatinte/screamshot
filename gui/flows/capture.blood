@@ -51,10 +51,9 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sangu
 }
 
 
-fn do_repeat(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+fn do_repeat(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
-    sleep_ms(80u64)
     let shot = match sanguine.worker_capture(s.worker, "repeat", 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
@@ -96,10 +95,9 @@ fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32, i3
 }
 
 
-fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Stdio } {
+fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
-    sleep_ms(90u64)
     let frozen = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
@@ -185,10 +183,9 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, 
 }
 
 
-fn do_add_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+fn do_add_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
-    sleep_ms(80u64)
     let shot = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
@@ -259,7 +256,6 @@ fn drop_last_frame(mut frames: Vec<sanguine.ScrollFrame>) -> bool {
 fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
-    sleep_ms(90u64)
     let frozen = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
@@ -321,15 +317,26 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
     }
     let first = crop_shot(first_full, rect.0, rect.1, rect.2, rect.3)
     let first_pixels = first.rgba.clone()
-    let down_frames: Vec<sanguine.ScrollFrame> = [sanguine.ScrollFrame { w: first.width, h: first.height, pixels: first.rgba }]
+    let first_frame = sanguine.ScrollFrame { w: first.width, h: first.height, pixels: first.rgba }
     let overlap = max_u32(min_u32(s.cfg.scroll.overlap_min, rect.3 / 2u32), 2u32)
     let opt = sanguine.ScrollOptions { max_height: s.cfg.scroll.max_height, min_overlap: overlap }
+    let down_stitcher = match sanguine.scroll_stitcher_new(first_frame, opt) {
+        .Ok(st) => st,
+        .Err(_) => {
+            set_main_visible(true)
+            let _ = sanguine.SanguineOs.activate_app()
+            s.status = "スクロール撮影に失敗しました: 初期フレームが無効です。"
+            std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=init")
+            return false
+        },
+    }
+    let n_down = 1u64
     let step_px = max_u32(min_u32(s.cfg.scroll.step_px, rect.3 / 2u32), 16u32)
     let settle = s.cfg.scroll.settle_ms
     let step_i = 0u32
     let down_moved = 0u32
     let stop_reason = "limit"
-    let prev_h = first.height
+    let prev_h = down_stitcher.h
     let last_pixels = first_pixels.clone()
     while step_i < 32u32 {
         if sanguine.SanguineOs.scroll_by_pixels(step_px.to_i32()) != 0i32 {
@@ -350,30 +357,29 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
             stop_reason = "bottom"
             break
         }
-        down_moved += 1u32
-        down_frames.push(sanguine.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels.clone() })
-        last_pixels = pixels
-        match sanguine.stitch_vertical(down_frames, opt) {
-            .Ok(st) => {
-                if st.h <= prev_h {
+        let candidate = sanguine.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels }
+        match sanguine.scroll_stitcher_push(mut down_stitcher, candidate) {
+            .Ok(new_h) => {
+                down_moved += 1u32
+                n_down += 1u64
+                last_pixels = move candidate.pixels
+                if new_h <= prev_h {
                     stop_reason = "bottom"
                     break
                 }
-                prev_h = st.h
-                if st.h >= s.cfg.scroll.max_height {
+                prev_h = new_h
+                if new_h >= s.cfg.scroll.max_height {
                     stop_reason = "cap"
                     break
                 }
             },
             .Err(_) => {
-                let _ = drop_last_frame(mut down_frames)
                 stop_reason = "no_overlap"
                 break
             },
         }
         step_i += 1u32
     }
-    let n_down = down_frames.len()
     let up_frames: Vec<sanguine.ScrollFrame> = []
     let up_stop = "skipped"
     if stop_reason == "capture" {
@@ -454,7 +460,13 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
     }
     let n_up = up_frames.len()
     let n_total = n_down + n_up
-    let result = sanguine.stitch_bidirectional(mut up_frames, mut down_frames, opt)
+    let down_stitched = sanguine.scroll_stitcher_into_frame(move down_stitcher)
+    let result = if n_up == 0u64 {
+        Result<sanguine.ScrollFrame, sanguine.ScrollError>.Ok(move down_stitched)
+    } else {
+        let down_vec: Vec<sanguine.ScrollFrame> = [move down_stitched]
+        sanguine.stitch_bidirectional(mut up_frames, mut down_vec, opt)
+    }
     switch_to_editor_after_load(mut s)
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()

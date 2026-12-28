@@ -35,7 +35,7 @@ DEFAULT_TARGETS = [
 
 TESTS = {
     "core/viewport.blood": ["core/viewport.blood"],
-    "core/scroll.blood": ["core/scroll.blood"],
+    "core/scroll.blood": ["core/scroll.blood", "core/tests/scroll_tests.blood"],
     "annotate/annotations.blood": ["annotate/annotations.blood"],
     "url/url.blood": ["url/url.blood"],
     "settings/core.blood": ["settings/core.blood"],

@@ -44,17 +44,15 @@ fn default_save_path(s: GuiState) -> Option<(str, sanguine.OutputFormat)> needs 
 
 
 fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32) -> bool needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
-    let full = match render_full(s) {
-        .Some(img) => img,
-        .None => {
-            s.status = "保存する画像がありません。"
-            return false
-        },
+    if !ensure_flat_ready(mut s) {
+        s.status = "保存する画像がありません。"
+        return false
     }
-    let rendered = if s.cfg.save.retina_1x {
+    let (saved_w, saved_h, encoded) = if s.cfg.save.retina_1x {
+        let full = if s.render_cache.flat_uses_base { s.base.clone() } else { s.render_cache.flat_img.clone() }
         let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
         let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
-        image.resize(full, half_w, half_h) catch {
+        let half = image.resize(full, half_w, half_h) catch {
             image.Error.Malformed => {
                 s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
                 return false
@@ -68,17 +66,32 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
                 return false
             },
         }
+        let enc = match sanguine.encode_image(half, fmt, quality) {
+            .Ok(b) => b,
+            .Err(_) => {
+                s.status = "保存に失敗しました: エンコードに失敗しました。"
+                return false
+            },
+        }
+        (half.w, half.h, enc)
+    } else if s.render_cache.flat_uses_base {
+        let enc = match sanguine.encode_image(s.base, fmt, quality) {
+            .Ok(b) => b,
+            .Err(_) => {
+                s.status = "保存に失敗しました: エンコードに失敗しました。"
+                return false
+            },
+        }
+        (s.base.w, s.base.h, enc)
     } else {
-        full
-    }
-    let saved_w = rendered.w
-    let saved_h = rendered.h
-    let encoded = match sanguine.encode_image(rendered, fmt, quality) {
-        .Ok(b) => b,
-        .Err(_) => {
-            s.status = "保存に失敗しました: エンコードに失敗しました。"
-            return false
-        },
+        let enc = match sanguine.encode_image(s.render_cache.flat_img, fmt, quality) {
+            .Ok(b) => b,
+            .Err(_) => {
+                s.status = "保存に失敗しました: エンコードに失敗しました。"
+                return false
+            },
+        }
+        (s.render_cache.flat_img.w, s.render_cache.flat_img.h, enc)
     }
     if !ensure_parent_dir(path) {
         s.status = "保存に失敗しました: ${path} の保存先フォルダを作成できません。"
@@ -129,19 +142,26 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
 
 
 fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.Mac } {
-    let rendered = match render_full(s) {
-        .Some(img) => img,
-        .None => {
-            s.status = "コピーする画像がありません。"
-            return false
-        },
+    if !ensure_flat_ready(mut s) {
+        s.status = "コピーする画像がありません。"
+        return false
     }
-    let png = match sanguine.encode_image(rendered, .Png, 90u32) {
-        .Ok(b) => b,
-        .Err(_) => {
-            s.status = "コピーに失敗しました: PNG エンコードに失敗しました。"
-            return false
-        },
+    let png = if s.render_cache.flat_uses_base {
+        match sanguine.encode_image(s.base, .Png, 90u32) {
+            .Ok(b) => b,
+            .Err(_) => {
+                s.status = "コピーに失敗しました: PNG エンコードに失敗しました。"
+                return false
+            },
+        }
+    } else {
+        match sanguine.encode_image(s.render_cache.flat_img, .Png, 90u32) {
+            .Ok(b) => b,
+            .Err(_) => {
+                s.status = "コピーに失敗しました: PNG エンコードに失敗しました。"
+                return false
+            },
+        }
     }
     let n = png.len()
     if sanguine.copy_png_to_clipboard(png) {
@@ -157,21 +177,15 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguin
 
 
 fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs } {
-    let rendered = match render_full(s) {
-        .Some(img) => img,
-        .None => {
-            s.status = "ピン留めする画像がありません。"
-            return false
-        },
+    if !ensure_flat_ready(mut s) {
+        s.status = "ピン留めする画像がありません。"
+        return false
     }
-    let png = match sanguine.encode_image(rendered, .Png, 90u32) {
-        .Ok(b) => b,
-        .Err(_) => {
-            s.status = "ピン留めに失敗しました: PNG エンコードに失敗しました。"
-            return false
-        },
+    let id = if s.render_cache.flat_uses_base {
+        sanguine.SanguineOs.pin_rgba(s.base.pixels, s.base.w, s.base.h)
+    } else {
+        sanguine.SanguineOs.pin_rgba(s.render_cache.flat_img.pixels, s.render_cache.flat_img.w, s.render_cache.flat_img.h)
     }
-    let id = sanguine.SanguineOs.pin_png(png)
     if id > 0i64 {
         s.status = "画像をピン留めしました #${id}。ドラッグで移動、スクロールでサイズ変更。"
         std.sys.Stdio.eprintln("screamshot[gui]: pin ok=1 id=${id}")
@@ -185,29 +199,32 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 
 
 fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
-    let rendered = match render_full(s) {
-        .Some(img) => img,
-        .None => {
-            s.status = "OCR: エディタに画像がありません。"
-            return false
-        },
+    if !ensure_flat_ready(mut s) {
+        s.status = "OCR: エディタに画像がありません。"
+        return false
     }
-    let png = match sanguine.encode_image(rendered, .Png, 90u32) {
-        .Ok(b) => b,
-        .Err(_) => {
-            s.status = "OCR に失敗しました: PNG エンコードに失敗しました。"
-            return false
-        },
-    }
-    let result = sanguine.recognize(png) catch {
-        sanguine.OcrError.ImageDecode => {
-            s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
-            return false
-        },
-        sanguine.OcrError.VisionFailed => {
-            s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
-            return false
-        },
+    let result = if s.render_cache.flat_uses_base {
+        sanguine.recognize_rgba(s.base) catch {
+            sanguine.OcrError.ImageDecode => {
+                s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
+                return false
+            },
+            sanguine.OcrError.VisionFailed => {
+                s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
+                return false
+            },
+        }
+    } else {
+        sanguine.recognize_rgba(s.render_cache.flat_img) catch {
+            sanguine.OcrError.ImageDecode => {
+                s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
+                return false
+            },
+            sanguine.OcrError.VisionFailed => {
+                s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
+                return false
+            },
+        }
     }
     let text = sanguine.normalize_text(result.text, s.cfg.general.ocr_strip_newlines)
     s.ocr_text = text.clone()
@@ -238,14 +255,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
         s.status = "背景を透明化: エディタに画像がありません。"
         return false
     }
-    let png = match sanguine.encode_image(s.base, .Png, 90u32) {
-        .Ok(b) => b,
-        .Err(_) => {
-            s.status = "背景を透明化に失敗しました: PNG エンコードに失敗しました。"
-            return false
-        },
-    }
-    let cut = match sanguine.subject_cutout(png, s.cfg.general.fill_cutout_holes) {
+    let cut = match sanguine.subject_cutout_rgba(s.base, s.cfg.general.fill_cutout_holes) {
         .Ok(c) => c,
         .Err(e) => {
             let msg = match e {
@@ -268,7 +278,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     } else {
         sanguine.translate_ops(s.ops, -(cx.to_f64()), -(cy.to_f64()))
     }
-    s.base = img
+    set_base_image(mut s, move img)
     s.ops = ops2
     s.backdrop.enabled = false
     s.sticker_bar = true

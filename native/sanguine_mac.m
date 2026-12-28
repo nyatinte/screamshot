@@ -410,6 +410,15 @@ uint64_t sg_fullscreen_pixel_size(void) {
     }
 }
 
+static CGColorSpaceRef sg_capture_srgb(void) {
+    static CGColorSpaceRef s_cs = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        s_cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    });
+    return s_cs;
+}
+
 static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t pixels_len,
                                       uint8_t *meta, size_t meta_len, uint32_t px_x, uint32_t px_y) {
     size_t w = CGImageGetWidth(image);
@@ -432,7 +441,7 @@ static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t 
         CGImageRelease(image);
         return 3;
     }
-    CGColorSpaceRef colors = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGColorSpaceRef colors = sg_capture_srgb();
     if (colors == NULL) {
         CGImageRelease(image);
         return 4;
@@ -440,17 +449,24 @@ static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t 
     CGContextRef context = CGBitmapContextCreate(pixels, w, h, 8, w * 4, colors,
                                                  kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big);
     if (context == NULL) {
-        CGColorSpaceRelease(colors);
         CGImageRelease(image);
         return 4;
     }
     CGContextSetBlendMode(context, kCGBlendModeCopy);
     CGContextDrawImage(context, CGRectMake(0, 0, (CGFloat)w, (CGFloat)h), image);
     CGContextRelease(context);
-    CGColorSpaceRelease(colors);
     CGImageRelease(image);
-    for (size_t i = 3; i < need; i += 4) {
-        pixels[i] = 255;
+    size_t i = 0u;
+    if (((uintptr_t)pixels & 7u) == 0u) {
+        uint64_t *p64 = (uint64_t *)pixels;
+        size_t n64 = need >> 3u;
+        for (size_t k = 0u; k < n64; k++) {
+            p64[k] |= 0xFF000000FF000000ULL;
+        }
+        i = n64 << 3u;
+    }
+    for (size_t b = i + 3u; b < need; b += 4u) {
+        pixels[b] = 255u;
     }
     return 0;
 }
@@ -572,9 +588,6 @@ int32_t sg_capture_region(double x, double y, double w, double h,
     }
 }
 
-/// Replaces the general pasteboard with PNG bytes. Returns 0 on success, 1 on failure.
-/// Must be called on the main thread (the GUI's update callback does).
-
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/wait.h>
@@ -670,3 +683,330 @@ int32_t sg_run_capture_worker(const uint8_t *worker, size_t worker_len,
     }
 }
 
+#include <sys/mman.h>
+#include <signal.h>
+#include <errno.h>
+
+static const size_t SG_SHM_CAPACITY = 96u * 1024u * 1024u;
+
+typedef struct {
+    uint32_t mode_id;
+    uint32_t reserved;
+    double x;
+    double y;
+    double w;
+    double h;
+} SgWorkerReq;
+
+typedef struct {
+    int32_t rc;
+    uint32_t w;
+    uint32_t h;
+    uint32_t px_x;
+    uint32_t px_y;
+    uint32_t reserved;
+} SgWorkerRep;
+
+static int sg_write_exact(int fd, const void *buf, size_t len) {
+    const uint8_t *p = (const uint8_t *)buf;
+    size_t left = len;
+    while (left > 0u) {
+        ssize_t n = write(fd, p, left);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) return -1;
+        p += (size_t)n;
+        left -= (size_t)n;
+    }
+    return 0;
+}
+
+static int sg_read_exact(int fd, void *buf, size_t len) {
+    uint8_t *p = (uint8_t *)buf;
+    size_t left = len;
+    while (left > 0u) {
+        ssize_t n = read(fd, p, left);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) return 1;
+        p += (size_t)n;
+        left -= (size_t)n;
+    }
+    return 0;
+}
+
+static pid_t g_warm_pid = -1;
+static int g_warm_req_fd = -1;
+static int g_warm_rep_fd = -1;
+static uint8_t *g_warm_shm = NULL;
+static size_t g_warm_last_bytes = 0u;
+static char g_warm_shm_name[32] = { 0 };
+static uint32_t g_warm_seq = 0u;
+static int g_warm_atexit_registered = 0;
+
+static void sg_warm_shutdown(void) {
+    if (g_warm_req_fd >= 0) { close(g_warm_req_fd); g_warm_req_fd = -1; }
+    if (g_warm_rep_fd >= 0) { close(g_warm_rep_fd); g_warm_rep_fd = -1; }
+    if (g_warm_pid > 0) {
+        int st = 0;
+        if (waitpid(g_warm_pid, &st, WNOHANG) == 0) {
+            (void)kill(g_warm_pid, SIGTERM);
+            (void)waitpid(g_warm_pid, &st, 0);
+        }
+        g_warm_pid = -1;
+    }
+    if (g_warm_shm != NULL) {
+        munmap(g_warm_shm, SG_SHM_CAPACITY);
+        g_warm_shm = NULL;
+    }
+    if (g_warm_shm_name[0] != '\0') {
+        shm_unlink(g_warm_shm_name);
+        g_warm_shm_name[0] = '\0';
+    }
+    g_warm_last_bytes = 0u;
+}
+
+static int sg_warm_ensure(const char *worker_path) {
+    if (g_warm_pid > 0 && g_warm_req_fd >= 0 && g_warm_rep_fd >= 0 && g_warm_shm != NULL) {
+        int st = 0;
+        if (waitpid(g_warm_pid, &st, WNOHANG) == 0) {
+            return 0;
+        }
+    }
+    sg_warm_shutdown();
+    if (!g_warm_atexit_registered) {
+        atexit(sg_warm_shutdown);
+        g_warm_atexit_registered = 1;
+    }
+    g_warm_seq += 1u;
+    snprintf(g_warm_shm_name, sizeof(g_warm_shm_name), "/sg_%u_%u", (unsigned)getpid(), (unsigned)g_warm_seq);
+    shm_unlink(g_warm_shm_name);
+    int shm_fd = shm_open(g_warm_shm_name, O_CREAT | O_EXCL | O_RDWR, 0600);
+    if (shm_fd < 0) {
+        g_warm_shm_name[0] = '\0';
+        return -1;
+    }
+    if (ftruncate(shm_fd, (off_t)SG_SHM_CAPACITY) != 0) {
+        close(shm_fd);
+        shm_unlink(g_warm_shm_name);
+        g_warm_shm_name[0] = '\0';
+        return -1;
+    }
+    void *mapped = mmap(NULL, SG_SHM_CAPACITY, PROT_READ | PROT_WRITE, MAP_SHARED, shm_fd, 0);
+    close(shm_fd);
+    if (mapped == MAP_FAILED) {
+        shm_unlink(g_warm_shm_name);
+        g_warm_shm_name[0] = '\0';
+        return -1;
+    }
+    g_warm_shm = (uint8_t *)mapped;
+
+    int req_p[2] = { -1, -1 };
+    int rep_p[2] = { -1, -1 };
+    if (pipe(req_p) != 0 || pipe(rep_p) != 0) {
+        if (req_p[0] >= 0) close(req_p[0]);
+        if (req_p[1] >= 0) close(req_p[1]);
+        if (rep_p[0] >= 0) close(rep_p[0]);
+        if (rep_p[1] >= 0) close(rep_p[1]);
+        sg_warm_shutdown();
+        return -1;
+    }
+    (void)fcntl(req_p[1], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(rep_p[0], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(req_p[1], F_SETNOSIGPIPE, 1);
+    char req_fd_s[16], rep_fd_s[16], parent_pid_s[32];
+    snprintf(req_fd_s, sizeof(req_fd_s), "%d", req_p[0]);
+    snprintf(rep_fd_s, sizeof(rep_fd_s), "%d", rep_p[1]);
+    snprintf(parent_pid_s, sizeof(parent_pid_s), "%d", (int)getpid());
+    char *argv[] = { (char *)worker_path, "__capture-worker-daemon", req_fd_s, rep_fd_s, g_warm_shm_name, NULL };
+    setenv("SCREAMSHOT_GUI_PID", parent_pid_s, 1);
+    pid_t pid = 0;
+    int rc = posix_spawn(&pid, worker_path, NULL, NULL, argv, environ);
+    unsetenv("SCREAMSHOT_GUI_PID");
+    close(req_p[0]);
+    close(rep_p[1]);
+    if (rc != 0) {
+        close(req_p[1]);
+        close(rep_p[0]);
+        sg_warm_shutdown();
+        return -1;
+    }
+    g_warm_pid = pid;
+    g_warm_req_fd = req_p[1];
+    g_warm_rep_fd = rep_p[0];
+    return 0;
+}
+
+static uint32_t sg_parse_mode_id(const char *mode) {
+    if (strcmp(mode, "fullscreen") == 0) return 1u;
+    if (strcmp(mode, "scrollfull") == 0) return 2u;
+    if (strcmp(mode, "region") == 0) return 3u;
+    if (strcmp(mode, "repeat") == 0) return 4u;
+    return 0u;
+}
+
+/// Runs a capture request against the persistent warm worker over pipe + POSIX shared memory,
+/// avoiding process spawn, dyld startup, and /tmp disk I/O. Writes w/h/px_x/px_y into `meta`.
+int32_t sg_worker_shm_exec(const uint8_t *worker, size_t worker_len,
+                           const uint8_t *mode, size_t mode_len,
+                           double x, double y, double w, double h,
+                           uint8_t *meta, size_t meta_len) {
+    if (worker == NULL || mode == NULL || meta == NULL || meta_len < 16u) return -1;
+    char *c_worker = sg_copy_cstr(worker, worker_len);
+    char *c_mode = sg_copy_cstr(mode, mode_len);
+    if (c_worker == NULL || c_mode == NULL) {
+        free(c_worker); free(c_mode);
+        return -1;
+    }
+    uint32_t mode_id = sg_parse_mode_id(c_mode);
+    free(c_mode);
+    if (mode_id == 0u) {
+        free(c_worker);
+        return -1;
+    }
+    SgWorkerReq req = { mode_id, 0u, x, y, w, h };
+    SgWorkerRep rep;
+    memset(&rep, 0, sizeof(rep));
+    int ok = 0;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        if (sg_warm_ensure(c_worker) != 0) break;
+        if (sg_write_exact(g_warm_req_fd, &req, sizeof(req)) == 0 &&
+            sg_read_exact(g_warm_rep_fd, &rep, sizeof(rep)) == 0) {
+            ok = 1;
+            break;
+        }
+        sg_warm_shutdown();
+    }
+    free(c_worker);
+    if (!ok) return -1;
+    if (rep.rc != 0 && rep.rc != 4) sg_warm_shutdown();
+    if (rep.rc != 0) return rep.rc;
+    size_t need = (size_t)rep.w * (size_t)rep.h * 4u;
+    if (rep.w == 0u || rep.h == 0u || need > SG_SHM_CAPACITY) return 1;
+    g_warm_last_bytes = need;
+    memcpy(meta, &rep.w, 4u);
+    memcpy(meta + 4u, &rep.h, 4u);
+    memcpy(meta + 8u, &rep.px_x, 4u);
+    memcpy(meta + 12u, &rep.px_y, 4u);
+    return 0;
+}
+
+/// Copies the most recently captured warm-worker frame from POSIX shared memory into `pixels`.
+int32_t sg_worker_shm_read(uint8_t *pixels, size_t pixels_len) {
+    if (pixels == NULL || g_warm_shm == NULL || g_warm_last_bytes == 0u || pixels_len < g_warm_last_bytes) {
+        return 1;
+    }
+    memcpy(pixels, g_warm_shm, g_warm_last_bytes);
+    return 0;
+}
+
+static int g_daemon_req_fd = -1;
+static int g_daemon_rep_fd = -1;
+static uint8_t *g_daemon_shm = NULL;
+
+/// Opens the inherited control pipes and maps the POSIX shared memory inside `__capture-worker-daemon`.
+int32_t sg_daemon_open(int32_t req_fd, int32_t rep_fd, const uint8_t *shm_name, size_t shm_len) {
+    if (req_fd < 0 || rep_fd < 0 || shm_name == NULL || shm_len == 0u) return -1;
+    char *c_name = sg_copy_cstr(shm_name, shm_len);
+    if (c_name == NULL) return -1;
+    int fd = shm_open(c_name, O_RDWR, 0600);
+    if (fd >= 0) {
+        shm_unlink(c_name);
+    }
+    free(c_name);
+    if (fd < 0) return -1;
+    void *mapped = mmap(NULL, SG_SHM_CAPACITY, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (mapped == MAP_FAILED) return -1;
+    g_daemon_req_fd = req_fd;
+    g_daemon_rep_fd = rep_fd;
+    g_daemon_shm = (uint8_t *)mapped;
+    return 0;
+}
+
+/// Blocks for the next capture request in `__capture-worker-daemon`. Returns 1 on request, 0 on EOF.
+int32_t sg_daemon_recv(uint8_t *req_out, size_t req_len) {
+    if (g_daemon_req_fd < 0 || req_out == NULL || req_len < sizeof(SgWorkerReq)) return 0;
+    SgWorkerReq req;
+    int rc = sg_read_exact(g_daemon_req_fd, &req, sizeof(req));
+    if (rc != 0) return 0;
+    memcpy(req_out, &req, sizeof(req));
+    return 1;
+}
+
+static int32_t sg_daemon_send_reply(SgWorkerRep rep) {
+    if (g_daemon_rep_fd < 0) return -1;
+    return sg_write_exact(g_daemon_rep_fd, &rep, sizeof(rep));
+}
+
+/// Sends an error status reply from `__capture-worker-daemon` back to the parent GUI.
+int32_t sg_daemon_reply_err(int32_t rc) {
+    SgWorkerRep rep = { rc, 0u, 0u, 0u, 0u, 0u };
+    return sg_daemon_send_reply(rep);
+}
+
+static BOOL sg_pid_has_visible_window(pid_t pid) {
+    NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+    for (NSDictionary *info in windows) {
+        if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] == pid &&
+            [info[(__bridge NSString *)kCGWindowLayer] intValue] == 0 &&
+            [info[(__bridge NSString *)kCGWindowAlpha] doubleValue] > 0.002) return YES;
+    }
+    return NO;
+}
+
+static void sg_wait_for_hidden_parent(void) {
+    @autoreleasepool {
+        const char *env = getenv("SCREAMSHOT_GUI_PID");
+        pid_t parent = env != NULL ? (pid_t)atoi(env) : 0;
+        if (parent <= 0 || !sg_pid_has_visible_window(parent)) return;
+        for (int i = 0; i < 60 && sg_pid_has_visible_window(parent); i++) usleep(5000);
+        usleep(34000);
+    }
+}
+
+/// Captures directly into mapped shared memory and sends the reply header (zero intermediate copy).
+int32_t sg_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, double h,
+                                uint32_t crop_x, uint32_t crop_y, uint32_t crop_w, uint32_t crop_h) {
+    if (g_daemon_shm == NULL) return sg_daemon_reply_err(1);
+    uint8_t meta[16];
+    memset(meta, 0, sizeof(meta));
+    g_worker_keep_hidden = (mode_id == 2u) ? 1 : 0;
+    int32_t st = 2;
+    sg_wait_for_hidden_parent();
+    if (mode_id == 1u || mode_id == 2u || mode_id == 4u) {
+        st = sg_capture_fullscreen(g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
+    } else if (mode_id == 3u) {
+        st = sg_capture_region(x, y, w, h, g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
+    }
+    if (st == 1) return sg_daemon_reply_err(3);
+    if (st != 0) return sg_daemon_reply_err(1);
+    uint32_t gw = 0u, gh = 0u, px_x = 0u, px_y = 0u;
+    memcpy(&gw, meta, 4u);
+    memcpy(&gh, meta + 4u, 4u);
+    memcpy(&px_x, meta + 8u, 4u);
+    memcpy(&px_y, meta + 12u, 4u);
+    if (mode_id == 4u) {
+        if (crop_w == 0u || crop_h == 0u || crop_x + crop_w > gw || crop_y + crop_h > gh) {
+            return sg_daemon_reply_err(4);
+        }
+        size_t src_stride = (size_t)gw * 4u;
+        size_t dst_stride = (size_t)crop_w * 4u;
+        for (size_t ry = 0u; ry < (size_t)crop_h; ry++) {
+            const uint8_t *srow = g_daemon_shm + ((size_t)crop_y + ry) * src_stride + (size_t)crop_x * 4u;
+            uint8_t *drow = g_daemon_shm + ry * dst_stride;
+            if (drow != srow) memmove(drow, srow, dst_stride);
+        }
+        gw = crop_w;
+        gh = crop_h;
+        px_x = crop_x;
+        px_y = crop_y;
+    }
+    SgWorkerRep rep = { 0, gw, gh, px_x, px_y, 0u };
+    return sg_daemon_send_reply(rep);
+}

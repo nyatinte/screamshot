@@ -100,35 +100,48 @@ fn optimize_size_text(bytes: u64) -> str {
 }
 
 
-fn optimize_encode(s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bool)> needs { sanguine.SanguineOs } {
-    let full = match render_full(s) {
-        .Some(v) => v,
-        .None => return .None,
-    }
+fn optimize_encode_img(src: view image.Image, preset: u8) -> Option<(Vec<u8>, u32, u32, bool)> {
     let max_edge = optimize_preset_max_edge(preset)
-    let (tw, th) = optimize_target_size(full.w, full.h, max_edge)
-    let img = if tw != full.w || th != full.h {
-        image.resize(full, tw, th) catch {
+    let (tw, th) = optimize_target_size(src.w, src.h, max_edge)
+    let fmt = optimize_preset_format(preset)
+    if tw != src.w || th != src.h {
+        let resized = image.resize(src.clone(), tw, th) catch {
             image.Error.Malformed => return .None,
             image.Error.Unsupported => return .None,
             image.Error.PixelLimit { .. } => return .None,
         }
+        let alpha_lost = fmt is .Jpeg && sanguine.has_transparency(resized)
+        let encoded = match sanguine.encode_image(resized, fmt, optimize_preset_quality(preset)) {
+            .Ok(b) => b,
+            .Err(_) => return .None,
+        }
+        .Some((encoded, resized.w, resized.h, alpha_lost))
     } else {
-        full
+        let alpha_lost = fmt is .Jpeg && sanguine.has_transparency(src)
+        let encoded = match sanguine.encode_image(src, fmt, optimize_preset_quality(preset)) {
+            .Ok(b) => b,
+            .Err(_) => return .None,
+        }
+        .Some((encoded, src.w, src.h, alpha_lost))
     }
-    let fmt = optimize_preset_format(preset)
-    let alpha_lost = fmt is .Jpeg && sanguine.has_transparency(img)
-    let encoded = match sanguine.encode_image(img, fmt, optimize_preset_quality(preset)) {
-        .Ok(b) => b,
-        .Err(_) => return .None,
+}
+
+
+fn optimize_encode(mut s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bool)> needs { sanguine.SanguineOs } {
+    if !ensure_flat_ready(mut s) {
+        return .None
     }
-    .Some((encoded, tw, th, alpha_lost))
+    if s.render_cache.flat_uses_base {
+        optimize_encode_img(s.base, preset)
+    } else {
+        optimize_encode_img(s.render_cache.flat_img, preset)
+    }
 }
 
 
 fn optimize_measure(mut s: GuiState, preset: u8) needs { sanguine.SanguineOs, std.sys.Stdio } {
     s.opt_preset = preset
-    match optimize_encode(s, preset) {
+    match optimize_encode(mut s, preset) {
         .Some(v) => {
             s.opt_measured = true
             s.opt_size = v.0.len()
@@ -184,7 +197,7 @@ fn optimize_save(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std
         return false
     }
     let preset = s.opt_preset
-    let (bytes, w, h, alpha_lost) = match optimize_encode(s, preset) {
+    let (bytes, w, h, alpha_lost) = match optimize_encode(mut s, preset) {
         .Some(v) => v,
         .None => {
             s.status = "最適化に失敗しました。"
