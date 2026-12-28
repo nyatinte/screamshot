@@ -965,8 +965,8 @@ static void sg_wait_for_hidden_parent(void) {
         const char *env = getenv("SCREAMSHOT_GUI_PID");
         pid_t parent = env != NULL ? (pid_t)atoi(env) : 0;
         if (parent <= 0 || !sg_pid_has_visible_window(parent)) return;
-        for (int i = 0; i < 60 && sg_pid_has_visible_window(parent); i++) usleep(5000);
-        usleep(34000);
+        for (int i = 0; i < 150 && sg_pid_has_visible_window(parent); i++) usleep(2000);
+        usleep(6000);
     }
 }
 

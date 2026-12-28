@@ -29,6 +29,7 @@ pub enum GuiMsg {
     SetStickerHex { value: str }
     PickColor { target: u8 }
     ColorPicked
+    PlayCaptureSound
     Undo
     Redo
     Delete

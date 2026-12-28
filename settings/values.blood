@@ -155,6 +155,8 @@ fn key_kind(key: str) -> Option<ValueKind> {
     if key == "annotation.ruler_color" { return .Some(.Str) }
     if key == "annotation.backdrop_color" { return .Some(.Str) }
     if key == "annotation.backdrop_color2" { return .Some(.Str) }
+    if key == "general.window_background" { return .Some(.Str) }
+    if key == "general.window_background_color" { return .Some(.Str) }
     if key == "hotkeys.fullscreen" { return .Some(.Str) }
     if key == "hotkeys.area" { return .Some(.Str) }
     if key == "hotkeys.window" { return .Some(.Str) }
@@ -211,6 +213,8 @@ pub fn get_value(cfg: Config, key: str) -> Option<str> {
     if key == "general.delay_seconds" { return .Some(std.text.show(cfg.general.delay_seconds.to_u64())) }
     if key == "general.ocr_strip_newlines" { return .Some(bool_text(cfg.general.ocr_strip_newlines)) }
     if key == "general.scroll_pan_invert" { return .Some(bool_text(cfg.general.scroll_pan_invert)) }
+    if key == "general.window_background" { return .Some(cfg.general.window_background.clone()) }
+    if key == "general.window_background_color" { return .Some(cfg.general.window_background_color.clone()) }
     if key == "scroll.max_height" { return .Some(std.text.show(cfg.scroll.max_height.to_u64())) }
     if key == "scroll.step_px" { return .Some(std.text.show(cfg.scroll.step_px.to_u64())) }
     if key == "scroll.settle_ms" { return .Some(std.text.show(cfg.scroll.settle_ms.to_u64())) }
@@ -248,7 +252,9 @@ pub fn get_value(cfg: Config, key: str) -> Option<str> {
 /// - `save.dir`: non-empty, no control characters; `save.template`: non-empty, no
 ///   control characters, no `/`; `save.jpeg_quality`: 1..=100;
 /// - `general.delay_seconds`: 0..=60; `general.*` / `save.retina_1x` booleans:
-///   `true` or `false`;
+///   `true` or `false`; `general.window_background`: `trim`, `wallpaper`, `transparent`
+///   or `solid` (case-insensitive, stored lowercase); `general.window_background_color`:
+///   `#rrggbb` (stored lowercase);
 /// - `scroll.max_height`: 100..=100000; `scroll.step_px`: 1..=10000;
 ///   `scroll.settle_ms` and `scroll.overlap_min`: 0..=10000;
 /// - colors: `#rrggbb` (stored lowercase); `annotation.width`: 1.0..=100.0;
@@ -431,6 +437,23 @@ fn Config.set_general(mut cfg: Config, key: str, value: str) -> Option<str> {
                 return .None
             },
             .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.window_background" {
+        let low = std.text.ascii_lower_str(value)
+        if low != "trim" && low != "wallpaper" && low != "transparent" && low != "solid" {
+            return .Some("must be trim, wallpaper, transparent or solid (got '${value}')")
+        }
+        cfg.general.window_background = low
+        return .None
+    }
+    if key == "general.window_background_color" {
+        match color_in(value) {
+            .Some(c) => {
+                cfg.general.window_background_color = c
+                return .None
+            },
+            .None => return .Some(color_error(value)),
         }
     }
     .Some("unknown key '${key}'")

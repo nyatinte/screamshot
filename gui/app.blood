@@ -97,6 +97,15 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     let _ = sanguine.SanguineOs.install_app()
     let _ = register_hotkeys(state)
     set_main_visible(false)
+    let warm_ok = if state.worker.len() > 0u64 {
+        match sanguine.worker_capture(state.worker.clone(), "region", 0.0, 0.0, 4.0, 4.0) {
+            .Ok(_) => true,
+            .Err(_) => false,
+        }
+    } else {
+        false
+    }
+    std.sys.Stdio.eprintln("screamshot[gui]: warm_capture ok=${if warm_ok { "1" } else { "0" }}")
     std.sys.Stdio.eprintln("screamshot[gui]: window_open host=${host}")
     std.sys.Stdio.eprintln("screamshot[gui]: resident hidden=1")
     if state.cfg.general.show_splash {

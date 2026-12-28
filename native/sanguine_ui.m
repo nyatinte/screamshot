@@ -52,6 +52,16 @@ static void sg_force_activate(void) {
     [NSApp activateIgnoringOtherApps:YES];
 }
 
+static void sg_post_action(int32_t action);
+
+int32_t sg_post_action_delayed(int32_t action, int32_t delay_ms) {
+    if (delay_ms < 0) delay_ms = 0;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delay_ms * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        sg_post_action(action);
+    });
+    return 0;
+}
+
 static void sg_post_action(int32_t action) {
     if (g_ui_host != 0u) {
         (void)blood_ui_post_event(g_ui_host, 11u, 0u, (int64_t)action, 0);
@@ -873,6 +883,32 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
             return;
         }
     }
+    if (_hasSelection && _selW > 0.0 && _selH > 0.0 && (kc == 123u || kc == 124u || kc == 125u || kc == 126u)) {
+        NSEventModifierFlags flags = [NSEvent modifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagCommand);
+        double step = (flags & NSEventModifierFlagShift) != 0 ? 10.0 : 1.0;
+        BOOL resize = (flags & NSEventModifierFlagCommand) != 0;
+        double dx = kc == 123u ? -step : (kc == 124u ? step : 0.0);
+        double dy = kc == 125u ? step : (kc == 126u ? -step : 0.0);
+        if (!resize) {
+            _selX += dx;
+            _selY += dy;
+            if (_selX < 0.0) _selX = 0.0;
+            if (_selY < 0.0) _selY = 0.0;
+            if (_selX + _selW > _imgW) _selX = _imgW - _selW;
+            if (_selY + _selH > _imgH) _selY = _imgH - _selH;
+        } else {
+            if (dx != 0.0) _selW += dx;
+            if (dy != 0.0) _selH += dy;
+            if (_selW < 1.0) _selW = 1.0;
+            if (_selH < 1.0) _selH = 1.0;
+            if (_selX + _selW > _imgW) _selW = _imgW - _selX;
+            if (_selY + _selH > _imgH) _selH = _imgH - _selY;
+            if (_selW < 1.0) _selW = 1.0;
+            if (_selH < 1.0) _selH = 1.0;
+        }
+        [self setNeedsDisplay:YES];
+        return;
+    }
     if (kc == 53u) {
         _cancelled = YES;
         [NSApp stopModal];
@@ -929,7 +965,7 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     }
     NSString *hint = _mode == 1
         ? @"クリックでウインドウを撮影  ·  Space: 範囲選択に戻る  ·  Esc: キャンセル"
-        : @"ドラッグして離すと撮影  ·  Space: ウィンドウを選択  ·  Esc: キャンセル  ·  Shift: 正方形  ·  ⌘A: 全画面撮影";
+        : @"ドラッグして離すと撮影  ·  Space: ウィンドウを選択  ·  Esc: キャンセル  ·  Shift: 正方形  ·  矢印: 移動  ·  ⌘矢印: リサイズ  ·  ⌘A: 全画面撮影";
     NSFont *hf = [NSFont systemFontOfSize:14.0 weight:NSFontWeightMedium];
     NSDictionary *hattrs = @{ NSFontAttributeName: hf, NSForegroundColorAttributeName: [NSColor whiteColor] };
     NSSize hsz = [hint sizeWithAttributes:hattrs];

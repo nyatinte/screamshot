@@ -8,8 +8,20 @@ fn pref_key(field: u8) -> Option<str> {
         3u8 => .Some("hotkeys.area")
         4u8 => .Some("hotkeys.window")
         5u8 => .Some("hotkeys.scroll")
+        6u8 => .Some("general.window_background")
+        7u8 => .Some("general.window_background_color")
         _ => .None,
     }
+}
+
+
+fn window_bg_index(bg: str) -> u64 {
+    if bg == "wallpaper" { 1u64 } else if bg == "transparent" { 2u64 } else if bg == "solid" { 3u64 } else { 0u64 }
+}
+
+
+fn window_bg_value(index: u64) -> str {
+    if index == 1u64 { "wallpaper" } else if index == 2u64 { "transparent" } else if index == 3u64 { "solid" } else { "trim" }
 }
 
 
@@ -175,7 +187,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let label_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_MEDIUM), color: .Some(muted) })
     let hint_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(muted) })
     let tiny_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(dim) })
-    let card_st = v.style(ui.Style { bg: .Some(surface), radius: 14.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.all(20.0) })
+    let card_st = v.style(ui.Style { bg: .Some(surface), radius: 14.0, border_w: 1.0, border: .Some(border), pad: ui.Insets.xy(20.0, 14.0) })
     let field_st = v.style(ui.Style {
         bg: .Some(field_bg)
         radius: 7.0
@@ -199,7 +211,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
 
     ui.kit.segments(mut v, "pref_tabs", ["一般", "ホットキー", "保存", "詳細"], s.prefs_tab.to_u64(), 440.0, .Dark, |i| GuiMsg.SetPrefsTab { tab: i.to_u8() })
 
-    v.col("pref_card", ui.Box { w: .Fill, h: .Fill, gap: 3.0, style: card_st }) { mut v =>
+    v.col("pref_card", ui.Box { w: .Fill, h: .Fill, gap: 2.0, style: card_st }) { mut v =>
         if s.prefs_tab == 0u8 {
             v.text("gen_h1", "撮影後の動作", section_st)
             ui.kit.switch(mut v, "g_show", "撮影後にエディタを開く", s.cfg.general.after_capture_show, .PrefToggle { field: 10u8 }, .Dark)
@@ -212,13 +224,16 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 v.text("gen_delay_l", "遅延撮影の待ち時間", label_st)
                 pill_btn(mut v, "g_delay", "${s.cfg.general.delay_seconds} 秒", false, .PrefCycle { field: 22u8 })
             }
-            v.text("gen_h3", "起動", section_st)
+            v.row("gen_win_bg", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                v.text("gen_win_bg_l", "ウィンドウ背景", label_st)
+                ui.kit.segments(mut v, "g_win_bg", ["切り抜き", "壁紙", "透過", "単色"], window_bg_index(s.cfg.general.window_background), 292.0, .Dark, |i| GuiMsg.SetField { field: 6u8, value: window_bg_value(i) })
+                v.text("gen_win_bg_color_l", "背景色", label_st)
+                v.field("g_win_bg_color", "", s.cfg.general.window_background_color, ui.FieldSpec { w: .Fixed { pt: 96.0 }, h: .Fixed { pt: 32.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 7u8, value: move value })
+            }
+            v.text("gen_h3", "起動・サウンド・スクロール", section_st)
             ui.kit.switch(mut v, "g_splash", "起動時にランチャーを表示（スプラッシュ）", s.cfg.general.show_splash, .PrefToggle { field: 19u8 }, .Dark)
-            v.text("gen_h4", "サウンド", section_st)
             ui.kit.switch(mut v, "g_sound", "撮影時にスクリーンショット音を鳴らす", s.cfg.general.screenshot_sound, .PrefToggle { field: 21u8 }, .Dark)
-            v.text("gen_h5", "スクロール", section_st)
             ui.kit.switch(mut v, "g_scroll_inv", "2本指スクロールの移動方向を逆にする", s.cfg.general.scroll_pan_invert, .PrefToggle { field: 27u8 }, .Dark)
-            v.text("gen_hint", "設定はすべて設定ファイルにあります。「適用して保存」で書き込みます。撮影ホットキーはグローバルに有効で、OCR の改行処理は `screamshot ocr` にも影響します。", hint_st)
         } else if s.prefs_tab == 1u8 {
             v.text("hk_h", "グローバル撮影ショートカット", section_st)
             v.col("hk1", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>

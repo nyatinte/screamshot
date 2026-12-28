@@ -22,6 +22,7 @@ pub extern service SanguineOs {
     fn set_ui_host(host: u64) = "sg_set_ui_host"
     fn resize_window(w: u32, h: u32) = "sg_resize_window"
     fn set_main_visible(visible: i32) -> i32 = "sg_set_main_visible"
+    fn post_action_delayed(action: i32, delay_ms: i32) -> i32 = "sg_post_action_delayed"
     fn activate_app() = "sg_activate_app"
     fn install_app() -> i32 = "sg_install_app"
     fn register_hotkey(slot: i32, key_code: u32, carbon_mods: u32) -> i32 = "sg_register_hotkey"

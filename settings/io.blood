@@ -218,6 +218,8 @@ pub fn render_config(cfg: Config) -> str {
     b.push_line("general.delay_seconds = ${cfg.general.delay_seconds.to_u64()}")
     b.push_line("general.ocr_strip_newlines = ${bool_text(cfg.general.ocr_strip_newlines)}")
     b.push_line("general.scroll_pan_invert = ${bool_text(cfg.general.scroll_pan_invert)}")
+    b.push_line("general.window_background = ${quote_string(cfg.general.window_background)}")
+    b.push_line("general.window_background_color = ${quote_string(cfg.general.window_background_color)}")
     b.push_line("")
     b.push_line("# ---- Scroll capture ----")
     b.push_line("scroll.max_height = ${cfg.scroll.max_height.to_u64()}")

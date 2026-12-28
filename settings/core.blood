@@ -19,7 +19,7 @@ pub struct SaveConfig {
 
 
 /// General behaviour (`general.*` keys).
-@derive(Eq, Copy)
+@derive(Eq)
 pub struct GeneralConfig {
     /// Run the `show` action after a capture. Default true.
     pub after_capture_show: bool = true
@@ -41,6 +41,10 @@ pub struct GeneralConfig {
     pub delay_seconds: u32 = 3u32
     /// Strip line breaks from OCR text. Default false.
     pub ocr_strip_newlines: bool = false
+    /// Background for window captures: `trim`, `wallpaper`, `transparent` or `solid`. Default `trim`.
+    pub window_background: str = "trim"
+    /// Solid background color for window captures when `window_background` is `solid` (`#rrggbb`). Default `#ffffff`.
+    pub window_background_color: str = "#ffffff"
 }
 
 

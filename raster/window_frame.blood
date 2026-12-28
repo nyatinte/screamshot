@@ -1,0 +1,181 @@
+namespace sanguine
+
+/// Extra room in pixels around a window in `transparent` and `solid` frames.
+pub const WINDOW_FRAME_MARGIN: u32 = 48u32
+
+/// Corner radius in pixels of the window in `transparent` and `solid` frames.
+pub const WINDOW_FRAME_RADIUS: f64 = 20.0f64
+
+/// Background mode for window captures (`general.window_background`).
+@derive(Copy, Eq)
+pub enum WindowBackground {
+    /// Keep the window rect crop as captured.
+    Trim
+    /// Crop the frozen screen expanded by `WINDOW_FRAME_MARGIN` so the real wallpaper shows.
+    Wallpaper
+    /// Rounded window plus a synthetic shadow on a transparent frame.
+    Transparent
+    /// Rounded window plus a synthetic shadow on an opaque solid color frame.
+    Solid
+}
+
+/// Parses a `general.window_background` value (`trim`, `wallpaper`, `transparent`,
+/// `solid`), ignoring ASCII case and surrounding whitespace. Returns `None` otherwise.
+pub fn parse_window_background(text: str) -> Option<WindowBackground> {
+    let low = std.text.ascii_lower_str(text.trim())
+    if low == "trim" {
+        return .Some(.Trim)
+    }
+    if low == "wallpaper" {
+        return .Some(.Wallpaper)
+    }
+    if low == "transparent" {
+        return .Some(.Transparent)
+    }
+    if low == "solid" {
+        return .Some(.Solid)
+    }
+    .None
+}
+
+/// Canonical name of a window background mode (`trim`, `wallpaper`, `transparent`, `solid`).
+pub fn window_background_name(mode: WindowBackground) -> str {
+    match mode {
+        .Trim => "trim"
+        .Wallpaper => "wallpaper"
+        .Transparent => "transparent"
+        .Solid => "solid"
+    }
+}
+
+/// Canonicalizes a `general.window_background` value (`trim`, `wallpaper`,
+/// `transparent`, `solid`), ignoring ASCII case and surrounding whitespace. Unknown
+/// values fall back to `trim`.
+pub fn normalize_window_background(text: str) -> str {
+    match parse_window_background(text) {
+        .Some(m) => window_background_name(m),
+        .None => "trim",
+    }
+}
+
+/// Expands the window rect `(x, y, w, h)` by `margin` on all four sides and clamps it to
+/// a `canvas_w` × `canvas_h` screen. Returns `(x, y, w, h)`; an empty or out-of-bounds
+/// window rect yields a zero-sized rect at `(x, y)`.
+pub fn expand_window_rect(x: u32, y: u32, w: u32, h: u32, canvas_w: u32, canvas_h: u32, margin: u32) -> (u32, u32, u32, u32) {
+    let x0 = x.to_u64()
+    let y0 = y.to_u64()
+    let x1 = x0 + w.to_u64()
+    let y1 = y0 + h.to_u64()
+    let cw = canvas_w.to_u64()
+    let ch = canvas_h.to_u64()
+    if w == 0u32 || h == 0u32 || x1 > cw || y1 > ch {
+        return (x, y, 0u32, 0u32)
+    }
+    let m = margin.to_u64()
+    let ex0 = if x0 > m { x0 - m } else { 0u64 }
+    let ey0 = if y0 > m { y0 - m } else { 0u64 }
+    let rx1 = x1 + m
+    let ry1 = y1 + m
+    let ex1 = if rx1 > cw { cw } else { rx1 }
+    let ey1 = if ry1 > ch { ch } else { ry1 }
+    (ex0.to_u32(), ey0.to_u32(), (ex1 - ex0).to_u32(), (ey1 - ey0).to_u32())
+}
+
+fn window_frame_radius(ww: u64, wh: u64) -> f64 {
+    let out = WINDOW_FRAME_RADIUS
+    let half_w = ww.to_f64() * 0.5f64
+    let half_h = wh.to_f64() * 0.5f64
+    if half_w < out {
+        out = half_w
+    }
+    if half_h < out {
+        out = half_h
+    }
+    out
+}
+
+/// Composes a captured window (`window`) into its output frame for `mode`.
+///
+/// `Trim` and `Wallpaper` return a copy of `window` unchanged; the GUI crops the
+/// wallpaper from the frozen full-screen capture. `Transparent` and `Solid` return a
+/// `(w + 2 * WINDOW_FRAME_MARGIN)` × `(h + 2 * WINDOW_FRAME_MARGIN)` frame: the window
+/// is clipped to `WINDOW_FRAME_RADIUS` rounded corners (clamped to half the window),
+/// surrounded by a synthetic black drop shadow, and placed on transparent pixels
+/// (`Transparent`) or on opaque `solid_rgba` (`Solid`; only the RGB channels are used).
+/// An empty window returns an empty image.
+@overflow(wrap)
+pub fn compose_window_frame(window: view image.Image, mode: WindowBackground, solid_rgba: u32) -> image.Image {
+    let ww = window.w.to_u64()
+    let wh = window.h.to_u64()
+    if mode is .Trim || mode is .Wallpaper {
+        return image.Image { w: window.w, h: window.h, pixels: window.pixels.clone() }
+    }
+    if ww == 0u64 || wh == 0u64 {
+        return image.Image { w: 0u32, h: 0u32, pixels: [] }
+    }
+    let m = WINDOW_FRAME_MARGIN.to_u64()
+    let out_w = ww + m * 2u64
+    let out_h = wh + m * 2u64
+    let pixels = Vec.zeroed_u8(out_w * out_h * 4u64)
+    let out = image.Image { w: out_w.to_u32(), h: out_h.to_u32(), pixels: move pixels }
+    if mode is .Solid {
+        let (r, g, b, _) = color_channels(solid_rgba)
+        let dst: [u8] = out.pixels.view_of_mut()
+        fill_span_opaque(mut dst, 0u64, out_w * out_h, pack_rgba_le(r, g, b, 255u8))
+    }
+    let x0 = m.to_f64()
+    let y0 = m.to_f64()
+    let x1 = (m + ww).to_f64()
+    let y1 = (m + wh).to_f64()
+    let radius = window_frame_radius(ww, wh)
+    let sh = 16.0f64
+    shadow_rect(mut out, x0 - sh * 0.25f64, y0 + sh, x1 + sh * 0.25f64, y1 + sh, radius + sh, 0.12f64, x0, y0, x1, y1, radius)
+    shadow_rect(mut out, x0, y0 + sh * 0.5f64, x1, y1 + sh * 0.5f64, radius + sh * 0.3f64, 0.18f64, x0, y0, x1, y1, radius)
+    let src: [u8] = window.pixels.view_of()
+    let src_stride = ww * 4u64
+    let out_stride = out_w * 4u64
+    let y = 0i64
+    while y < wh.to_i64() {
+        let py = m.to_i64() + y
+        let (lx, rx) = rounded_row_span(py.to_f64() + 0.5f64, x0, y0, x1, y1, radius)
+        if lx < rx {
+            let sx0 = clamp_i((lx - 0.5f64).ceil().to_i64() - m.to_i64(), 0i64, ww.to_i64())
+            let sx1 = clamp_i((rx - 0.5f64).floor().to_i64() + 1i64 - m.to_i64(), 0i64, ww.to_i64())
+            if sx1 > sx0 {
+                let s_off = y.to_u64() * src_stride + sx0.to_u64() * 4u64
+                let d_off = (m + y.to_u64()) * out_stride + (m + sx0.to_u64()) * 4u64
+                let n_px = (sx1 - sx0).to_u64()
+                let dst: [u8] = out.pixels.view_of_mut()
+                let k = 0u64
+                while k < n_px {
+                    let si = s_off + k * 4u64
+                    let sa = src[si + 3u64]
+                    if sa == 255u8 {
+                        let di = d_off + k * 4u64
+                        dst[di] = src[si]
+                        dst[di + 1u64] = src[si + 1u64]
+                        dst[di + 2u64] = src[si + 2u64]
+                        dst[di + 3u64] = 255u8
+                    } else if sa > 0u8 {
+                        blend_px_unchecked(mut dst, d_off + k * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa.to_u32())
+                    }
+                    k += 1u64
+                }
+            }
+        }
+        y += 1i64
+    }
+    out
+}
+
+/// Applies the configured window background `mode` (`trim`, `wallpaper`, `transparent`
+/// or `solid`, case-insensitive) to a window crop. `Trim`, `Wallpaper` and unknown
+/// values return `window` unchanged; `Transparent` and `Solid` return
+/// `compose_window_frame`.
+pub fn apply_window_background(move window: image.Image, mode: str, solid_rgba: u32) -> image.Image {
+    match parse_window_background(mode) {
+        .Some(.Transparent) => compose_window_frame(window, .Transparent, solid_rgba),
+        .Some(.Solid) => compose_window_frame(window, .Solid, solid_rgba),
+        _ => window,
+    }
+}

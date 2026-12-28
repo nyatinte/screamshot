@@ -12,6 +12,38 @@ test "cycle_u32 steps, wraps and preserves non-preset values" {
     assert cycle_u32(69u32, vals, 6u64, false) == 100u32
 }
 
+test "window background selector maps segment indices to config values" {
+    assert window_bg_index("trim") == 0u64
+    assert window_bg_index("wallpaper") == 1u64
+    assert window_bg_index("transparent") == 2u64
+    assert window_bg_index("solid") == 3u64
+    assert window_bg_index("bogus") == 0u64
+    assert window_bg_value(0u64) == "trim"
+    assert window_bg_value(1u64) == "wallpaper"
+    assert window_bg_value(2u64) == "transparent"
+    assert window_bg_value(3u64) == "solid"
+    assert window_bg_value(4u64) == "trim"
+    assert window_bg_value(window_bg_index("wallpaper")) == "wallpaper"
+    assert window_bg_value(window_bg_index("transparent")) == "transparent"
+    assert window_bg_value(window_bg_index("solid")) == "solid"
+    assert window_bg_index(window_bg_value(0u64)) == 0u64
+}
+
+test "pref_key maps the window background fields" {
+    match pref_key(6u8) {
+        .Some(k) => assert k == "general.window_background",
+        .None => assert false,
+    }
+    match pref_key(7u8) {
+        .Some(k) => assert k == "general.window_background_color",
+        .None => assert false,
+    }
+    match pref_key(8u8) {
+        .Some(_) => assert false,
+        .None => assert true,
+    }
+}
+
 test "cycle_f64s steps, wraps and preserves non-preset values" {
     let vals: [f64; 6] = [0.2f64, 0.4f64, 0.6f64, 0.8f64, 1.0f64, 1.0f64]
     assert cycle_f64s(0.2f64, vals, 5u64, true) == 0.4f64

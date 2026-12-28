@@ -1,5 +1,16 @@
 namespace sanguine.gui
 
+fn ms_between(a: u64, b: u64) -> str {
+    let ms = (b - a).to_f64() / 1_000_000.0
+    "${ms.round().to_u32()}"
+}
+
+
+fn queue_capture_sound() needs { sanguine.SanguineOs } {
+    let _ = sanguine.SanguineOs.post_action_delayed(221i32, 40i32)
+}
+
+
 fn play_capture_sound(s: GuiState) needs { sanguine.Mac, std.sys.Stdio } {
     if !s.cfg.general.screenshot_sound {
         std.sys.Stdio.eprintln("screamshot[gui]: sound skipped=1")
@@ -19,8 +30,11 @@ fn switch_to_editor_after_load(mut s: GuiState) needs { sanguine.SanguineOs } {
 
 
 fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    let t_start = std.perf.now_ns()
+    std.sys.Stdio.eprintln("screamshot[gui]: capture_start kind=fullscreen")
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
+    let t_hide = std.perf.now_ns()
     if delay_s > 0u32 {
         sleep_ms(delay_s.to_u64() * 1000u64)
     }
@@ -35,18 +49,22 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sangu
             return false
         },
     }
-    let cap_ms = (std.perf.now_ns() - t0).to_f64() / 1_000_000.0
+    let t_cap = std.perf.now_ns()
+    let cap_ms = (t_cap - t0).to_f64() / 1_000_000.0
     let w = shot.width
     let h = shot.height
     switch_to_editor_after_load(mut s)
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
+    let t_show = std.perf.now_ns()
     let img = sanguine.shot_to_image(move shot)
     load_new_document(mut s, img, name, false)
+    let t_load = std.perf.now_ns()
     s.tool = .Crop
     s.status = "${s.base.w}x${s.base.h} px を撮影しました。切り抜き: 範囲をドラッグして Enter で適用（Esc で選択ツール）。"
     std.sys.Stdio.eprintln("screamshot[gui]: capture_fullscreen ok=1 width=${w} height=${h} ms=${cap_ms}")
-    play_capture_sound(s)
+    std.sys.Stdio.eprintln("screamshot[gui]: capture_timing hide_ms=${ms_between(t_start, t_hide)} cap_ms=${ms_between(t0, t_cap)} show_ms=${ms_between(t_cap, t_show)} load_ms=${ms_between(t_show, t_load)} total_ms=${ms_between(t_start, t_load)}")
+    queue_capture_sound()
     true
 }
 
@@ -72,7 +90,7 @@ fn do_repeat(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sangu
     s.tool = .Crop
     s.status = "前回の範囲を再撮影しました（${s.base.w}x${s.base.h} px）。切り抜き: 範囲をドラッグして Enter。"
     std.sys.Stdio.eprintln("screamshot[gui]: capture_repeat ok=1 width=${s.base.w} height=${s.base.h}")
-    play_capture_sound(s)
+    queue_capture_sound()
     true
 }
 
@@ -131,16 +149,35 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
             if mode == 0i32 && chosen_mode == 0i32 {
                 let _ = sanguine.save_last_area(r.0, r.1, r.2, r.3)
             }
-            let shot = crop_shot(frozen, r.0, r.1, r.2, r.3)
+            let win_bg = if chosen_mode == 1i32 { sanguine.normalize_window_background(s.cfg.general.window_background) } else { "trim" }
+            let (cx, cy, cw, ch) = if win_bg == "wallpaper" {
+                sanguine.expand_window_rect(r.0, r.1, r.2, r.3, fw, fh, sanguine.WINDOW_FRAME_MARGIN)
+            } else {
+                (r.0, r.1, r.2, r.3)
+            }
+            let shot = crop_shot(frozen, cx, cy, cw, ch)
             switch_to_editor_after_load(mut s)
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
-            let img = sanguine.shot_to_image(move shot)
+            let shot_img = sanguine.shot_to_image(move shot)
+            let img = if chosen_mode == 1i32 {
+                let bg_color = sanguine.parse_color(s.cfg.general.window_background_color) ?? 0xffffffffu32
+                sanguine.apply_window_background(shot_img, win_bg, bg_color)
+            } else {
+                shot_img
+            }
             load_new_document(mut s, img, name, false)
             s.tool = .Crop
-            s.status = "画面から ${s.base.w}x${s.base.h} px を撮影しました。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
+            if chosen_mode == 1i32 {
+                s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: ${win_bg}）。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
+            } else {
+                s.status = "画面から ${s.base.w}x${s.base.h} px を撮影しました。切り抜き: 範囲をドラッグして Enter（Esc で選択ツール）。"
+            }
             std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=1 mode=${chosen_mode} width=${s.base.w} height=${s.base.h} px=${r.0},${r.1}")
-            play_capture_sound(s)
+            if chosen_mode == 1i32 {
+                std.sys.Stdio.eprintln("screamshot[gui]: window_bg mode=${win_bg} width=${s.base.w} height=${s.base.h}")
+            }
+            queue_capture_sound()
             true
             }
         },
@@ -210,7 +247,7 @@ fn do_add_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, 
     s.tool = .Crop
     s.status = "現在のキャンバスの下に撮影を追加しました（${s.base.w}x${s.base.h} px）。切り抜き: 範囲をドラッグして Enter。"
     std.sys.Stdio.eprintln("screamshot[gui]: add_capture ok=1 width=${s.base.w} height=${s.base.h}")
-    play_capture_sound(s)
+    queue_capture_sound()
     true
 }
 
@@ -477,7 +514,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
             load_new_document(mut s, img, "スクロール撮影", false)
             s.tool = .Crop
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=1 frames=${n_total} width=${st.w} height=${st.h} stop=${stop_reason} up=${n_up} down=${n_down} up_stop=${up_stop}")
-            play_capture_sound(s)
+            queue_capture_sound()
             if n_total <= 1u64 {
                 s.status = "スクロール撮影は完了しましたが、スクロールを検出できませんでした（アクセシビリティ権限でスクロールイベントを送れるか確認してください）。"
             } else if stop_reason == "no_overlap" || up_stop == "no_overlap" {

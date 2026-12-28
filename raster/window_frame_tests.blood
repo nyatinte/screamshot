@@ -1,0 +1,170 @@
+namespace sanguine
+
+priv fn wf_solid(w: u32, h: u32, r: u8, g: u8, b: u8, a: u8) -> image.Image {
+    let n = w.to_u64() * h.to_u64() * 4u64
+    let px = Vec.zeroed_u8(n)
+    let i = 0u64
+    while i < n {
+        px[i] = r
+        px[i + 1u64] = g
+        px[i + 2u64] = b
+        px[i + 3u64] = a
+        i += 4u64
+    }
+    image.Image { w, h, pixels: move px }
+}
+
+priv fn wf_pattern() -> image.Image {
+    let v = Vec.with_capacity<u8>(24u64)
+    v.push_bytes([10u8, 20u8, 30u8, 255u8, 40u8, 50u8, 60u8, 255u8, 70u8, 80u8, 90u8, 255u8, 100u8, 110u8, 120u8, 255u8, 130u8, 140u8, 150u8, 255u8, 160u8, 170u8, 180u8, 255u8])
+    image.Image { w: 3u32, h: 2u32, pixels: v }
+}
+
+priv fn wf_px(img: view image.Image, x: u64, y: u64) -> (u8, u8, u8, u8) {
+    let o = (y * img.w.to_u64() + x) * 4u64
+    (img.pixels[o], img.pixels[o + 1u64], img.pixels[o + 2u64], img.pixels[o + 3u64])
+}
+
+priv fn wf_mode(name: str) -> WindowBackground {
+    match parse_window_background(name) {
+        .Some(m) => m,
+        .None => .Trim,
+    }
+}
+
+test "window background mode names parse case-insensitively and roundtrip" {
+    assert window_background_name(.Trim) == "trim"
+    assert window_background_name(.Wallpaper) == "wallpaper"
+    assert window_background_name(.Transparent) == "transparent"
+    assert window_background_name(.Solid) == "solid"
+    assert window_background_name(wf_mode("trim")) == "trim"
+    assert window_background_name(wf_mode("WALLPAPER")) == "wallpaper"
+    assert window_background_name(wf_mode(" Transparent ")) == "transparent"
+    assert window_background_name(wf_mode("solid")) == "solid"
+    assert parse_window_background("bogus") is .None
+    assert parse_window_background("") is .None
+    assert parse_window_background("trimmed") is .None
+    assert parse_window_background("TRANSPARENT") is .Some(_)
+    assert normalize_window_background("trim") == "trim"
+    assert normalize_window_background("Wallpaper") == "wallpaper"
+    assert normalize_window_background(" TRANSPARENT ") == "transparent"
+    assert normalize_window_background("SOLID") == "solid"
+    assert normalize_window_background("bogus") == "trim"
+    assert normalize_window_background("") == "trim"
+}
+
+test "window frame transparent: dimensions, rounded window, shadow alpha and empty margins" {
+    let win = wf_solid(100u32, 60u32, 255u8, 0u8, 0u8, 255u8)
+    let out = compose_window_frame(win, .Transparent, 0u32)
+    assert out.w == 196u32
+    assert out.h == 156u32
+    assert out.pixels.len() == 196u64 * 156u64 * 4u64
+    assert WINDOW_FRAME_MARGIN == 48u32
+    assert WINDOW_FRAME_RADIUS == 20.0f64
+    assert has_transparency(out)
+    assert wf_px(out, 0u64, 0u64) == (0u8, 0u8, 0u8, 0u8)
+    assert wf_px(out, 98u64, 30u64) == (0u8, 0u8, 0u8, 0u8)
+    assert wf_px(out, 48u64, 48u64) == (0u8, 0u8, 0u8, 0u8)
+    assert wf_px(out, 147u64, 48u64) == (0u8, 0u8, 0u8, 0u8)
+    assert wf_px(out, 98u64, 50u64) == (255u8, 0u8, 0u8, 255u8)
+    assert wf_px(out, 48u64, 78u64) == (255u8, 0u8, 0u8, 255u8)
+    assert wf_px(out, 147u64, 78u64) == (255u8, 0u8, 0u8, 255u8)
+    assert wf_px(out, 98u64, 107u64) == (255u8, 0u8, 0u8, 255u8)
+    let (sr, sg, sb, sa) = wf_px(out, 98u64, 112u64)
+    assert sr == 0u8 && sg == 0u8 && sb == 0u8
+    assert sa > 20u8 && sa < 160u8
+    assert wf_px(out, 98u64, 150u64) == (0u8, 0u8, 0u8, 0u8)
+}
+
+test "window frame solid: opaque background, rounded corner in background color and shadow" {
+    let win = wf_solid(100u32, 60u32, 0u8, 128u8, 255u8, 255u8)
+    let out = compose_window_frame(win, .Solid, 0x112233ffu32)
+    assert out.w == 196u32
+    assert out.h == 156u32
+    assert !has_transparency(out)
+    assert wf_px(out, 0u64, 0u64) == (0x11u8, 0x22u8, 0x33u8, 255u8)
+    assert wf_px(out, 48u64, 48u64) == (0x11u8, 0x22u8, 0x33u8, 255u8)
+    assert wf_px(out, 147u64, 48u64) == (0x11u8, 0x22u8, 0x33u8, 255u8)
+    assert wf_px(out, 98u64, 50u64) == (0u8, 128u8, 255u8, 255u8)
+    assert wf_px(out, 98u64, 30u64) == (0x11u8, 0x22u8, 0x33u8, 255u8)
+    let (sr, sg, sb, sa) = wf_px(out, 98u64, 112u64)
+    assert sa == 255u8
+    assert sr < 0x11u8 && sg < 0x22u8 && sb < 0x33u8
+    assert sr > 0u8
+    let win2 = wf_solid(100u32, 60u32, 0u8, 128u8, 255u8, 255u8)
+    let out2 = compose_window_frame(win2, .Solid, 0xffffffffu32)
+    assert wf_px(out2, 0u64, 0u64) == (255u8, 255u8, 255u8, 255u8)
+}
+
+test "window frame trim and wallpaper copy the window unchanged; apply_window_background dispatches" {
+    let win = wf_pattern()
+    let trim = compose_window_frame(win, .Trim, 0u32)
+    assert trim.w == 3u32 && trim.h == 2u32
+    assert trim.pixels == win.pixels
+    let win2 = wf_pattern()
+    let wallpaper = compose_window_frame(win2, .Wallpaper, 0u32)
+    assert wallpaper.w == 3u32 && wallpaper.h == 2u32
+    assert wallpaper.pixels == win2.pixels
+    let kept = apply_window_background(wf_pattern(), "trim", 0u32)
+    assert kept.w == 3u32 && kept.pixels == wf_pattern().pixels
+    let kept2 = apply_window_background(wf_pattern(), "wallpaper", 0u32)
+    assert kept2.w == 3u32 && kept2.pixels == wf_pattern().pixels
+    let kept3 = apply_window_background(wf_pattern(), "bogus", 0u32)
+    assert kept3.w == 3u32 && kept3.pixels == wf_pattern().pixels
+    let composed = apply_window_background(wf_solid(10u32, 10u32, 255u8, 0u8, 0u8, 255u8), "TRANSPARENT", 0u32)
+    assert composed.w == 106u32 && composed.h == 106u32
+    assert has_transparency(composed)
+    let composed2 = apply_window_background(wf_solid(10u32, 10u32, 255u8, 0u8, 0u8, 255u8), "solid", 0x00ff00ffu32)
+    assert composed2.w == 106u32 && composed2.h == 106u32
+    assert !has_transparency(composed2)
+    assert wf_px(composed2, 0u64, 0u64) == (0u8, 255u8, 0u8, 255u8)
+}
+
+test "window frame blends semi-transparent window pixels over the solid background" {
+    let win = wf_solid(4u32, 4u32, 255u8, 0u8, 0u8, 128u8)
+    let out = compose_window_frame(win, .Solid, 0x0000ffffu32)
+    assert out.w == 100u32
+    assert out.h == 100u32
+    assert !has_transparency(out)
+    let (r, g, b, a) = wf_px(out, 50u64, 50u64)
+    assert a == 255u8
+    assert g == 0u8
+    assert r > 120u8 && r < 136u8
+    assert b > 120u8 && b < 136u8
+    let clear = compose_window_frame(wf_solid(4u32, 4u32, 255u8, 0u8, 0u8, 128u8), .Transparent, 0u32)
+    let (tr, tg, tb, ta) = wf_px(clear, 50u64, 50u64)
+    assert tg == 0u8 && tb == 0u8
+    assert ta > 100u8 && ta < 140u8
+    assert tr > 100u8 && tr < 140u8
+    assert wf_px(clear, 48u64, 48u64) == (0u8, 0u8, 0u8, 0u8)
+}
+
+test "window frame clamps the corner radius on tiny windows and handles empty windows" {
+    let tiny = compose_window_frame(wf_solid(8u32, 8u32, 255u8, 0u8, 0u8, 255u8), .Transparent, 0u32)
+    assert tiny.w == 104u32
+    assert tiny.h == 104u32
+    assert wf_px(tiny, 52u64, 52u64) == (255u8, 0u8, 0u8, 255u8)
+    assert wf_px(tiny, 48u64, 48u64) == (0u8, 0u8, 0u8, 0u8)
+    let empty = compose_window_frame(image.Image { w: 0u32, h: 0u32, pixels: [] }, .Transparent, 0u32)
+    assert empty.w == 0u32 && empty.h == 0u32
+    assert empty.pixels.len() == 0u64
+    let empty2 = compose_window_frame(image.Image { w: 0u32, h: 0u32, pixels: [] }, .Solid, 0xffffffffu32)
+    assert empty2.w == 0u32 && empty2.h == 0u32
+    assert empty2.pixels.len() == 0u64
+    let empty3 = compose_window_frame(image.Image { w: 0u32, h: 0u32, pixels: [] }, .Trim, 0u32)
+    assert empty3.w == 0u32 && empty3.h == 0u32
+    assert empty3.pixels.len() == 0u64
+}
+
+test "expand_window_rect expands by margin, clamps to the screen and rejects invalid rects" {
+    assert expand_window_rect(100u32, 80u32, 200u32, 150u32, 1000u32, 800u32, 48u32) == (52u32, 32u32, 296u32, 246u32)
+    assert expand_window_rect(4u32, 5u32, 20u32, 20u32, 100u32, 100u32, 48u32) == (0u32, 0u32, 72u32, 73u32)
+    assert expand_window_rect(70u32, 80u32, 30u32, 20u32, 100u32, 100u32, 48u32) == (22u32, 32u32, 78u32, 68u32)
+    assert expand_window_rect(10u32, 20u32, 30u32, 40u32, 100u32, 100u32, 0u32) == (10u32, 20u32, 30u32, 40u32)
+    assert expand_window_rect(0u32, 0u32, 100u32, 100u32, 100u32, 100u32, 48u32) == (0u32, 0u32, 100u32, 100u32)
+    assert expand_window_rect(10u32, 10u32, 0u32, 10u32, 100u32, 100u32, 48u32) == (10u32, 10u32, 0u32, 0u32)
+    assert expand_window_rect(10u32, 10u32, 10u32, 0u32, 100u32, 100u32, 48u32) == (10u32, 10u32, 0u32, 0u32)
+    assert expand_window_rect(90u32, 10u32, 20u32, 10u32, 100u32, 100u32, 48u32) == (90u32, 10u32, 0u32, 0u32)
+    assert expand_window_rect(10u32, 95u32, 10u32, 10u32, 100u32, 100u32, 48u32) == (10u32, 95u32, 0u32, 0u32)
+    assert expand_window_rect(50u32, 40u32, 50u32, 60u32, 100u32, 100u32, 48u32) == (2u32, 0u32, 98u32, 100u32)
+}
