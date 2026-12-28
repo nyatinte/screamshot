@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"
 BLOOD=${BLOOD:-blood}
-BIN=${BIN:-/tmp/sanguine-bin}
+BIN=${BIN:-/tmp/screamshot-bin}
 FAST=0
 case "${1:-}" in
   --fast) FAST=1 ;;

@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-BIN=${1:-/tmp/sanguine-bin}
-[ -x "$BIN" ] || { echo "ui-smoke: binary not found: $BIN (run 'blood build --release -o /tmp/sanguine-bin')" >&2; exit 2; }
+BIN=${1:-/tmp/screamshot-bin}
+[ -x "$BIN" ] || { echo "ui-smoke: binary not found: $BIN (run 'blood build --release -o /tmp/screamshot-bin')" >&2; exit 2; }
 BASE=${TMPDIR:-/tmp}
 BASE=${BASE%/}
 WORK=$(mktemp -d "$BASE/screamshot-ui-smoke.XXXXXX")

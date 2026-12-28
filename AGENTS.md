@@ -6,7 +6,7 @@ Run `blood check` and `blood test` after edits (both auto-sync disk).
 
 Screamshot は Blood で書く macOS スクリーンショット & アノテーションツール。`https://shottr.cc/` の体験を Blood で再実装し、
 性能とカスタマイズ性で超えるのが目標。まず `README.md`、`docs/details.md`、`docs/features.md`、`docs/measurements/` を読むこと。
-アプリ名は **`Screamshot`** に統一（アプリ内のウインドウ・ランチャー・メニュー項目・権限/状態案内・ツールチップに加え、OS バンドルの `ja.lproj` / `en.lproj` の表示名も `Screamshot`）。実行ファイル・CLI・バンドルは `screamshot` / `Screamshot.app`。内部の `namespace sanguine`・パッケージ名 `sanguine`・`sg_*`・`native/sanguine_*.m`・`/tmp/sanguine-bin` は旧名のまま残す。
+アプリ名は **`Screamshot`** に統一（アプリ内のウインドウ・ランチャー・メニュー項目・権限/状態案内・ツールチップに加え、OS バンドルの `ja.lproj` / `en.lproj` の表示名も `Screamshot`）。実行ファイル・CLI・バンドルは `screamshot` / `Screamshot.app`。内部の `namespace sanguine`・パッケージ名 `sanguine`・`sg_*`・`native/sanguine_*.m` は旧名のまま残す（ユーザーに見える実行ファイル・CLI・アプリ名・開発用バイナリ `/tmp/screamshot-bin` は `screamshot` / `Screamshot`）。
 
 - **言語:** ドキュメントは日本語、コードの識別子・コミットメッセージは英語。
 - **計測ファースト:** 画像処理・注釈・合成の新規パイプライン段階には `bench_*` ベンチ（`blood bench` が拾う）を足す。
@@ -26,7 +26,7 @@ Screamshot は Blood で書く macOS スクリーンショット & アノテー�
 
 - 編集中は **変更ファイルだけ** チェック: `blood check <file>`（全体は `blood check`、70ms 前後）。
 - テストは全体が 2–3 秒（キャッシュ済み）。出力を絞るなら `blood test -k <pattern>`、失敗再実行は `blood test --failed`。
-- CLI/設定/注釈を触ったら **`blood build --release -o /tmp/sanguine-bin` の後に `scripts/smoke.sh`**（TCC 不要・~0.3–0.4 秒。annotate 10 ops + overlay + canvas + エラー経路 + config）。GUI のキャプチャ/保存/コピー/ズーム/OCR/Pin を触ったら
+- CLI/設定/注釈を触ったら **`blood build --release -o /tmp/screamshot-bin` の後に `scripts/smoke.sh`**（TCC 不要・~0.3–0.4 秒。annotate 10 ops + overlay + canvas + エラー経路 + config）。GUI のキャプチャ/保存/コピー/ズーム/OCR/Pin を触ったら
   **同じ binary で `scripts/ui-smoke.sh`**（TCC + Accessibility、~12–15 秒、隔離 HOME/SCREAMSHOT_CONFIG、ログ+ファイル検証。インストール済み `Screamshot.app` が常駐しているとグローバルホットキーが競合するため、一時バイナリの ui-smoke 前に `.app` を終了する。全 14 ツール・設定画面からの撮影も含む。コピー/保存の自動クローズを確認したら再撮影して続行する順序。ロック画面中は機能検証のみで注記が出る。OCR は Pin より先に実行）。
   画面が寝ている/権限が無い環境では SKIP される。`ui-smoke` はクリーンキャプチャの目視までは保証しない。
 - 性能系は `blood bench -k annotate --samples 5` / `blood bench -k scroll --samples 5`、計測保存は `./bench/run.sh <name>`。
@@ -35,7 +35,7 @@ Screamshot は Blood で書く macOS スクリーンショット & アノテー�
 - Undo/Redo は `gui/state/core.blood` の `UndoEntry`（Ops / Sticker / Image）を `gui/canvas/history.blood` で処理する。透明化・切り抜き・回転・リサイズは Image スナップショット（最大 8 件、全体は 64 件）。切り抜き/回転/リサイズは変換前に `image_undo_entry` を取り、`after_canvas_change` の後に `push_undo_entry` する。ステッカーは `gui/panels/sticker.blood` の各操作で `record_sticker_undo` を呼ぶ。
 - テストの実効性は **`scripts/mutation.sh`**（mizchi/mutator + `scripts/lib/mutator_blood.py`、既定 core/viewport + core/scroll、~4–5 分・Missed が残ると exit 2）で確認する。
   結果・等価ミュータントの分類・限界は [`docs/mutation-testing.md`](docs/mutation-testing.md)。`scripts/verify.sh` には含めない。
-- 通常の GUI イテレーションは `blood build --release -o /tmp/sanguine-bin` + `scripts/ui-smoke.sh`。**アプリバンドルは必要なときだけ:**
+- 通常の GUI イテレーションは `blood build --release -o /tmp/screamshot-bin` + `scripts/ui-smoke.sh`。**アプリバンドルは必要なときだけ:**
   `scripts/build-app.sh`（または `scripts/install-app.sh`）は Info.plist / アイコン / URL / バンドル版 TCC を確認するときだけ（`.app` キャプチャは Screen Recording 許可が必要）。
 - **常駐起動 / ランチャー:** GUI は起動時にウィンドウを表示しない（`resident hidden=1`）。Dock クリック / `open -a` / `screamshot://show` は action 210（`.Reopen`）→ 720×560 のランチャー（最近の撮影 + ショートカット）を表示。赤ボタン / `⌘W` は `SgWindowDelegate` が横取りして action 211（`.HideToLauncher`）→ 履歴同期してランチャーへ隠す（終了は `⌘Q` / アプリメニュー）。起動時ランチャーは `general.show_splash`（既定 false）。ランチャーの最近の撮影は現在セッションの `s.history` 最新 5 件のみ（再起動をまたぐ永続化は未対応）。`ui-smoke` は起動後にグローバルホットキー `⌘⇧⌥3` を送って起こす。ランチャーでは `1`〜`5` キーで最近の撮影を復元（`RestoreRecentLatest`）。ウィンドウショートカット（`⌘O` / `⌘⇧L` / `⌘R` 等）はウィンドウ表示中のみ。
 - `.blood/` のインクリメンタルキャッシュは消さない。`blood build --release` は warm 0.5–1.0 秒。
@@ -78,7 +78,8 @@ Screamshot は Blood で書く macOS スクリーンショット & アノテー�
   - プラットフォーム / 依存ライブラリの非自明な制約はコメントではなく `docs/dev-workflow.md` の
     「プラットフォーム制約」節や `docs/measurements/` に書く。再発する間違いは `python3 scripts/check_rules.py` の検査・テスト・
     `tools/registry_tests.blood` のような不変条件テストへ移す。
-  - アイコンは `assets/AppIcon.icns` + `CFBundleIconFile=AppIcon` + `build-app.sh` の同梱を `python3 scripts/check_rules.py` が検査する。
+  - アイコンは `assets/AppIcon.icns` + `CFBundleIconFile=AppIcon` + `build-app.sh` の同梱を `python3 scripts/check_rules.py` が検査する。Info.plist の `CFBundleDisplayName` / `CFBundleName` / `CFBundleExecutable` / `CFBundleIdentifier` / URL scheme が `Screamshot` / `screamshot` であることも検査する。
+  - **旧名の残り:** ユーザーに見える名前は `Screamshot` / `screamshot`。開発用バイナリは `/tmp/screamshot-bin`（旧 `/tmp/sanguine-bin` は禁止）、アプリ成果物は `dist/Screamshot.app`（旧 `dist/Sanguine.app` は禁止）。`python3 scripts/check_rules.py` が scripts/docs/Info.plist の旧名と `dist/Sanguine.app` の残存を失敗にする。TCC の画面収録一覧に旧 `sanguine-bin` が残った場合はシステム設定の「−」で削除できる（TCC DB は直接編集しない）。
   - **UI カラー:** `ui.Color.from_rgb` は `gui/editor/theme.blood` のみ。それ以外は `dark_palette()` の Palette トークンを使う（`python3 scripts/check_rules.py` が検査）。
     hex (blood branch) の `theme.blood` / `color-lint` と同様に、色を UI 各所へ直書きしない。
   - **無効状態:** 実行できないアクション（画像なしの Save/Copy/Pin/OCR/背景透明化、Undo/Redo 不可、未選択の Delete）は
