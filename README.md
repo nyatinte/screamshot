@@ -77,6 +77,7 @@ Apple Silicon の Mac と macOS 15.2 以降、Xcode Command Line Tools、[Blood]
 ```sh
 gh repo clone nyatinte/screamshot
 cd screamshot
+scripts/lib/setup-signing.sh
 scripts/install-app.sh
 open /Applications/Screamshot.app
 ```
@@ -84,7 +85,7 @@ open /Applications/Screamshot.app
 初回だけ、**システム設定 → プライバシーとセキュリティ → 画面収録** で Screamshot を ON にして、アプリを開き直してください。
 
 > [!NOTE]
-> アプリをビルドし直すと、画面収録の許可もやり直しになります。
+> `scripts/lib/setup-signing.sh` がログインキーチェーンに作る自己署名 identity「Screamshot Local Signing」で署名するため、**再ビルドしても画面収録の許可は維持されます**（2026-12-28 に再ビルド後の連続撮影で確認）。初回または identity を切り替えたときだけ再許可が必要です。identity が無い環境では ad-hoc 署名にフォールバックし、その場合は再ビルドのたびに再許可が必要になります。
 
 ## ショートカット
 
