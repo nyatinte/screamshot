@@ -10,18 +10,30 @@ fn pref_key(field: u8) -> Option<str> {
         5u8 => .Some("hotkeys.scroll")
         6u8 => .Some("general.window_background")
         7u8 => .Some("general.window_background_color")
+        8u8 => .Some("general.window_background_preset")
         _ => .None,
     }
 }
 
 
 fn window_bg_index(bg: str) -> u64 {
-    if bg == "wallpaper" { 1u64 } else if bg == "transparent" { 2u64 } else if bg == "solid" { 3u64 } else { 0u64 }
+    if bg == "wallpaper" { 1u64 } else if bg == "transparent" { 2u64 } else if bg == "solid" { 3u64 } else if bg == "gradient" { 4u64 } else { 0u64 }
 }
 
 
 fn window_bg_value(index: u64) -> str {
-    if index == 1u64 { "wallpaper" } else if index == 2u64 { "transparent" } else if index == 3u64 { "solid" } else { "trim" }
+    if index == 1u64 { "wallpaper" } else if index == 2u64 { "transparent" } else if index == 3u64 { "solid" } else if index == 4u64 { "gradient" } else { "trim" }
+}
+
+
+fn gradient_preset_label(preset: str) -> str {
+    let i = sanguine.gradient_preset_index(preset)
+    if i == 1u64 { "オーシャン" } else if i == 2u64 { "オーロラ" } else if i == 3u64 { "ミント" } else if i == 4u64 { "ピーチ" } else if i == 5u64 { "ミッドナイト" } else { "夕焼け" }
+}
+
+
+fn next_gradient_preset(preset: str) -> str {
+    sanguine.gradient_preset_name(sanguine.gradient_preset_index(preset) + 1u64)
 }
 
 
@@ -138,6 +150,7 @@ fn cycle_pref(mut s: GuiState, field: u8) {
         39u8 => s.cfg.annotation.backdrop_color2 = cycle_color(s.cfg.annotation.backdrop_color2.clone(), false),
         40u8 => s.cfg.annotation.backdrop_margin = cycle_u32(s.cfg.annotation.backdrop_margin, [0u32, 16u32, 24u32, 32u32, 48u32, 64u32], 6u64, true),
         41u8 => s.cfg.annotation.backdrop_radius = cycle_u32(s.cfg.annotation.backdrop_radius, [0u32, 8u32, 16u32, 24u32, 32u32, 48u32], 6u64, true),
+        8u8 => s.cfg.general.window_background_preset = next_gradient_preset(s.cfg.general.window_background_preset),
         _ => return,
     }
     s.cfg_dirty = true
@@ -226,9 +239,14 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             }
             v.row("gen_win_bg", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 v.text("gen_win_bg_l", "ウィンドウ背景", label_st)
-                ui.kit.segments(mut v, "g_win_bg", ["切り抜き", "壁紙", "透過", "単色"], window_bg_index(s.cfg.general.window_background), 292.0, .Dark, |i| GuiMsg.SetField { field: 6u8, value: window_bg_value(i) })
-                v.text("gen_win_bg_color_l", "背景色", label_st)
-                v.field("g_win_bg_color", "", s.cfg.general.window_background_color, ui.FieldSpec { w: .Fixed { pt: 96.0 }, h: .Fixed { pt: 32.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 7u8, value: move value })
+                ui.kit.segments(mut v, "g_win_bg", ["切り抜き", "壁紙", "透過", "単色", "グラデ"], window_bg_index(s.cfg.general.window_background), 324.0, .Dark, |i| GuiMsg.SetField { field: 6u8, value: window_bg_value(i) })
+                if s.cfg.general.window_background == "solid" {
+                    v.text("gen_win_bg_color_l", "背景色", label_st)
+                    v.field("g_win_bg_color", "", s.cfg.general.window_background_color, ui.FieldSpec { w: .Fixed { pt: 96.0 }, h: .Fixed { pt: 32.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 7u8, value: move value })
+                } else if s.cfg.general.window_background == "gradient" {
+                    v.text("gen_win_bg_preset_l", "プリセット", label_st)
+                    pill_btn(mut v, "g_win_bg_preset", gradient_preset_label(s.cfg.general.window_background_preset), false, .PrefCycle { field: 8u8 })
+                }
             }
             v.text("gen_h3", "起動・サウンド・スクロール", section_st)
             ui.kit.switch(mut v, "g_splash", "起動時にランチャーを表示（スプラッシュ）", s.cfg.general.show_splash, .PrefToggle { field: 19u8 }, .Dark)

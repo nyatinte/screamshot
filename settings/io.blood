@@ -220,6 +220,7 @@ pub fn render_config(cfg: Config) -> str {
     b.push_line("general.scroll_pan_invert = ${bool_text(cfg.general.scroll_pan_invert)}")
     b.push_line("general.window_background = ${quote_string(cfg.general.window_background)}")
     b.push_line("general.window_background_color = ${quote_string(cfg.general.window_background_color)}")
+    b.push_line("general.window_background_preset = ${quote_string(cfg.general.window_background_preset)}")
     b.push_line("")
     b.push_line("# ---- Scroll capture ----")
     b.push_line("scroll.max_height = ${cfg.scroll.max_height.to_u64()}")

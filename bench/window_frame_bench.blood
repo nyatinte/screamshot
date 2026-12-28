@@ -25,7 +25,7 @@ pub fn bench_window_frame_transparent(mut b: std.perf.Bencher) -> u64 {
     let win = wf_bench_window(1600u32, 1000u32)
     let acc: u64 = 0u64
     while b.step() {
-        let out = compose_window_frame(win, .Transparent, 0u32)
+        let out = compose_window_frame(win, .Transparent, 0u32, "sunset")
         let n = out.pixels.len()
         acc = acc.wrapping_add(out.w.to_u64() ^ (out.h.to_u64() << 32u64))
         acc = acc.wrapping_add(out.pixels[0u64].to_u64() ^ (out.pixels[n / 2u64].to_u64() << 8u64))
@@ -38,7 +38,7 @@ pub fn bench_window_frame_solid(mut b: std.perf.Bencher) -> u64 {
     let win = wf_bench_window(1600u32, 1000u32)
     let acc: u64 = 0u64
     while b.step() {
-        let out = compose_window_frame(win, .Solid, 0xf2f4f7ffu32)
+        let out = compose_window_frame(win, .Solid, 0xf2f4f7ffu32, "sunset")
         let n = out.pixels.len()
         acc = acc.wrapping_add(out.w.to_u64() ^ (out.h.to_u64() << 32u64))
         acc = acc.wrapping_add(out.pixels[0u64].to_u64() ^ (out.pixels[n / 2u64].to_u64() << 8u64))
@@ -51,11 +51,38 @@ pub fn bench_window_frame_passthrough(mut b: std.perf.Bencher) -> u64 {
     let win = wf_bench_window(1600u32, 1000u32)
     let acc: u64 = 0u64
     while b.step() {
-        let out = apply_window_background(win, "wallpaper", 0xffffffffu32)
+        let out = apply_window_background(win, "wallpaper", 0xffffffffu32, "sunset")
         win = out
         let n = win.pixels.len()
         acc = acc.wrapping_add(win.w.to_u64() ^ (win.h.to_u64() << 32u64))
         acc = acc.wrapping_add(win.pixels[0u64].to_u64() ^ (win.pixels[n / 2u64].to_u64() << 8u64))
+    }
+    acc
+}
+
+/// Composes a 1600x1000 window into an opaque gradient (`sunset`) frame.
+pub fn bench_window_frame_gradient(mut b: std.perf.Bencher) -> u64 {
+    let win = wf_bench_window(1600u32, 1000u32)
+    let acc: u64 = 0u64
+    while b.step() {
+        let out = compose_window_frame(win, .Gradient, 0u32, "sunset")
+        let n = out.pixels.len()
+        acc = acc.wrapping_add(out.w.to_u64() ^ (out.h.to_u64() << 32u64))
+        acc = acc.wrapping_add(out.pixels[0u64].to_u64() ^ (out.pixels[n / 2u64].to_u64() << 8u64))
+    }
+    acc
+}
+
+/// Composites a 1600x1000 window over a 2560x1600 wallpaper image (cover-fit + shadow).
+pub fn bench_window_frame_wallpaper(mut b: std.perf.Bencher) -> u64 {
+    let win = wf_bench_window(1600u32, 1000u32)
+    let wallpaper = wf_bench_window(2560u32, 1600u32)
+    let acc: u64 = 0u64
+    while b.step() {
+        let out = compose_wallpaper_frame(win, wallpaper)
+        let n = out.pixels.len()
+        acc = acc.wrapping_add(out.w.to_u64() ^ (out.h.to_u64() << 32u64))
+        acc = acc.wrapping_add(out.pixels[0u64].to_u64() ^ (out.pixels[n / 2u64].to_u64() << 8u64))
     }
     acc
 }

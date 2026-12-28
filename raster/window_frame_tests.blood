@@ -20,9 +20,69 @@ priv fn wf_pattern() -> image.Image {
     image.Image { w: 3u32, h: 2u32, pixels: v }
 }
 
+priv fn wf_left_right(w: u32, h: u32) -> image.Image {
+    let n = w.to_u64() * h.to_u64() * 4u64
+    let px = Vec.zeroed_u8(n)
+    let half = w.to_u64() / 2u64
+    let y = 0u64
+    while y < h.to_u64() {
+        let x = 0u64
+        while x < w.to_u64() {
+            let o = (y * w.to_u64() + x) * 4u64
+            if x < half {
+                px[o] = 10u8
+                px[o + 1u64] = 20u8
+                px[o + 2u64] = 30u8
+            } else {
+                px[o] = 200u8
+                px[o + 1u64] = 100u8
+                px[o + 2u64] = 50u8
+            }
+            px[o + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    image.Image { w, h, pixels: move px }
+}
+
+priv fn wf_top_bottom(w: u32, h: u32) -> image.Image {
+    let n = w.to_u64() * h.to_u64() * 4u64
+    let px = Vec.zeroed_u8(n)
+    let half = h.to_u64() / 2u64
+    let y = 0u64
+    while y < h.to_u64() {
+        let x = 0u64
+        while x < w.to_u64() {
+            let o = (y * w.to_u64() + x) * 4u64
+            if y < half {
+                px[o] = 30u8
+                px[o + 1u64] = 200u8
+                px[o + 2u64] = 40u8
+            } else {
+                px[o] = 220u8
+                px[o + 1u64] = 180u8
+                px[o + 2u64] = 20u8
+            }
+            px[o + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    image.Image { w, h, pixels: move px }
+}
+
 priv fn wf_px(img: view image.Image, x: u64, y: u64) -> (u8, u8, u8, u8) {
     let o = (y * img.w.to_u64() + x) * 4u64
     (img.pixels[o], img.pixels[o + 1u64], img.pixels[o + 2u64], img.pixels[o + 3u64])
+}
+
+priv fn wf_near(a: u8, b: u8, tol: u8) -> bool {
+    if a > b { a - b <= tol } else { b - a <= tol }
+}
+
+priv fn wf_rgb_near(p: (u8, u8, u8, u8), r: u8, g: u8, b: u8, tol: u8) -> bool {
+    wf_near(p.0, r, tol) && wf_near(p.1, g, tol) && wf_near(p.2, b, tol) && p.3 == 255u8
 }
 
 priv fn wf_mode(name: str) -> WindowBackground {
@@ -37,25 +97,124 @@ test "window background mode names parse case-insensitively and roundtrip" {
     assert window_background_name(.Wallpaper) == "wallpaper"
     assert window_background_name(.Transparent) == "transparent"
     assert window_background_name(.Solid) == "solid"
+    assert window_background_name(.Gradient) == "gradient"
     assert window_background_name(wf_mode("trim")) == "trim"
     assert window_background_name(wf_mode("WALLPAPER")) == "wallpaper"
     assert window_background_name(wf_mode(" Transparent ")) == "transparent"
     assert window_background_name(wf_mode("solid")) == "solid"
+    assert window_background_name(wf_mode("Gradient")) == "gradient"
     assert parse_window_background("bogus") is .None
     assert parse_window_background("") is .None
     assert parse_window_background("trimmed") is .None
     assert parse_window_background("TRANSPARENT") is .Some(_)
+    assert parse_window_background("gradient") is .Some(_)
     assert normalize_window_background("trim") == "trim"
     assert normalize_window_background("Wallpaper") == "wallpaper"
     assert normalize_window_background(" TRANSPARENT ") == "transparent"
     assert normalize_window_background("SOLID") == "solid"
+    assert normalize_window_background("GRADIENT") == "gradient"
     assert normalize_window_background("bogus") == "trim"
     assert normalize_window_background("") == "trim"
 }
 
+test "gradient presets: names, indices, colors and unknown fallbacks" {
+    assert GRADIENT_PRESET_COUNT == 6u64
+    assert gradient_preset_name(0u64) == "sunset"
+    assert gradient_preset_name(1u64) == "ocean"
+    assert gradient_preset_name(2u64) == "aurora"
+    assert gradient_preset_name(3u64) == "mint"
+    assert gradient_preset_name(4u64) == "peach"
+    assert gradient_preset_name(5u64) == "midnight"
+    assert gradient_preset_name(6u64) == "sunset"
+    assert gradient_preset_index("sunset") == 0u64
+    assert gradient_preset_index("OCEAN") == 1u64
+    assert gradient_preset_index(" Aurora ") == 2u64
+    assert gradient_preset_index("mint") == 3u64
+    assert gradient_preset_index("peach") == 4u64
+    assert gradient_preset_index("midnight") == 5u64
+    assert gradient_preset_index("bogus") == 0u64
+    assert normalize_gradient_preset("sunrise") == "sunset"
+    assert normalize_gradient_preset("OCEAN") == "ocean"
+    assert normalize_gradient_preset(" Midnight ") == "midnight"
+    assert normalize_gradient_preset("bogus") == "sunset"
+    assert gradient_colors("sunset") == (0xff7e5fffu32, 0xfeb47bffu32)
+    assert gradient_colors("ocean") == (0x2193b0ffu32, 0x6dd5edffu32)
+    assert gradient_colors("aurora") == (0x00c9a7ffu32, 0x845ec2ffu32)
+    assert gradient_colors("mint") == (0x43cea2ffu32, 0x185a9dffu32)
+    assert gradient_colors("peach") == (0xffecd2ffu32, 0xfcb69fffu32)
+    assert gradient_colors("midnight") == (0x141e30ffu32, 0x243b55ffu32)
+    assert gradient_colors("bogus") == gradient_colors("sunset")
+    assert gradient_colors("") == gradient_colors("sunset")
+}
+
+test "gradient background: diagonal endpoints, accent endpoints and opaque pixels" {
+    let g = gradient_background(196u32, 156u32, "sunset")
+    assert g.w == 196u32 && g.h == 156u32
+    assert !has_transparency(g)
+    assert wf_px(g, 0u64, 0u64) == (255u8, 126u8, 95u8, 255u8)
+    assert wf_px(g, 195u64, 155u64) == (254u8, 180u8, 123u8, 255u8)
+    let (ar, ag, ab, aa) = wf_px(g, 195u64, 0u64)
+    assert aa == 255u8
+    assert ar > 250u8 && ar < 255u8
+    assert ag > 155u8 && ag < 163u8
+    assert ab > 108u8 && ab < 116u8
+    let (cr, cg, cb, ca) = wf_px(g, 97u64, 77u64)
+    assert ca == 255u8
+    assert cr > 252u8 && cr <= 255u8
+    assert cg > 149u8 && cg < 156u8
+    assert cb > 106u8 && cb < 112u8
+    let ocean = gradient_background(196u32, 156u32, "ocean")
+    assert wf_px(ocean, 0u64, 0u64) == (33u8, 147u8, 176u8, 255u8)
+    assert wf_px(ocean, 195u64, 155u64) == (109u8, 213u8, 237u8, 255u8)
+    let (mr, mg, mb, ma) = wf_px(ocean, 195u64, 0u64)
+    assert ma == 255u8
+    assert mr > 33u8 && mr < 109u8
+    assert mg > 147u8 && mg < 213u8
+    assert mb > 176u8 && mb < 237u8
+    let one = gradient_background(1u32, 1u32, "ocean")
+    assert one.w == 1u32 && one.h == 1u32
+    assert wf_px(one, 0u64, 0u64) == (33u8, 147u8, 176u8, 255u8)
+    let unknown = gradient_background(10u32, 10u32, "bogus")
+    assert wf_px(unknown, 0u64, 0u64) == (255u8, 126u8, 95u8, 255u8)
+    assert wf_px(unknown, 9u64, 9u64) == (254u8, 180u8, 123u8, 255u8)
+    let empty = gradient_background(0u32, 10u32, "sunset")
+    assert empty.w == 0u32 && empty.h == 0u32 && empty.pixels.len() == 0u64
+    let empty2 = gradient_background(10u32, 0u32, "sunset")
+    assert empty2.w == 0u32 && empty2.h == 0u32 && empty2.pixels.len() == 0u64
+}
+
+test "cover_fit_image: exact cover, center crop and aspect preservation" {
+    let same = wf_left_right(50u32, 30u32)
+    let s = cover_fit_image(same, 50u32, 30u32)
+    assert s.w == 50u32 && s.h == 30u32
+    assert s.pixels == same.pixels
+    let wide = wf_left_right(200u32, 100u32)
+    let w1 = cover_fit_image(wide, 100u32, 100u32)
+    assert w1.w == 100u32 && w1.h == 100u32
+    assert wf_rgb_near(wf_px(w1, 10u64, 50u64), 10u8, 20u8, 30u8, 2u8)
+    assert wf_rgb_near(wf_px(w1, 90u64, 50u64), 200u8, 100u8, 50u8, 2u8)
+    let half = cover_fit_image(wide, 100u32, 50u32)
+    assert half.w == 100u32 && half.h == 50u32
+    assert wf_rgb_near(wf_px(half, 10u64, 25u64), 10u8, 20u8, 30u8, 2u8)
+    assert wf_rgb_near(wf_px(half, 90u64, 25u64), 200u8, 100u8, 50u8, 2u8)
+    let tall = wf_top_bottom(100u32, 200u32)
+    let t1 = cover_fit_image(tall, 200u32, 100u32)
+    assert t1.w == 200u32 && t1.h == 100u32
+    assert wf_rgb_near(wf_px(t1, 100u64, 10u64), 30u8, 200u8, 40u8, 2u8)
+    assert wf_rgb_near(wf_px(t1, 100u64, 90u64), 220u8, 180u8, 20u8, 2u8)
+    let up = cover_fit_image(wide, 300u32, 150u32)
+    assert up.w == 300u32 && up.h == 150u32
+    assert wf_rgb_near(wf_px(up, 10u64, 75u64), 10u8, 20u8, 30u8, 2u8)
+    assert wf_rgb_near(wf_px(up, 290u64, 75u64), 200u8, 100u8, 50u8, 2u8)
+    let zero = cover_fit_image(wide, 0u32, 100u32)
+    assert zero.w == 0u32 && zero.h == 0u32 && zero.pixels.len() == 0u64
+    let zero2 = cover_fit_image(image.Image { w: 0u32, h: 0u32, pixels: [] }, 10u32, 10u32)
+    assert zero2.w == 0u32 && zero2.h == 0u32 && zero2.pixels.len() == 0u64
+}
+
 test "window frame transparent: dimensions, rounded window, shadow alpha and empty margins" {
     let win = wf_solid(100u32, 60u32, 255u8, 0u8, 0u8, 255u8)
-    let out = compose_window_frame(win, .Transparent, 0u32)
+    let out = compose_window_frame(win, .Transparent, 0u32, "sunset")
     assert out.w == 196u32
     assert out.h == 156u32
     assert out.pixels.len() == 196u64 * 156u64 * 4u64
@@ -78,7 +237,7 @@ test "window frame transparent: dimensions, rounded window, shadow alpha and emp
 
 test "window frame solid: opaque background, rounded corner in background color and shadow" {
     let win = wf_solid(100u32, 60u32, 0u8, 128u8, 255u8, 255u8)
-    let out = compose_window_frame(win, .Solid, 0x112233ffu32)
+    let out = compose_window_frame(win, .Solid, 0x112233ffu32, "sunset")
     assert out.w == 196u32
     assert out.h == 156u32
     assert !has_transparency(out)
@@ -92,37 +251,99 @@ test "window frame solid: opaque background, rounded corner in background color 
     assert sr < 0x11u8 && sg < 0x22u8 && sb < 0x33u8
     assert sr > 0u8
     let win2 = wf_solid(100u32, 60u32, 0u8, 128u8, 255u8, 255u8)
-    let out2 = compose_window_frame(win2, .Solid, 0xffffffffu32)
+    let out2 = compose_window_frame(win2, .Solid, 0xffffffffu32, "sunset")
     assert wf_px(out2, 0u64, 0u64) == (255u8, 255u8, 255u8, 255u8)
+}
+
+test "window frame gradient: opaque background, preset endpoints, rounded window and shadow" {
+    let win = wf_solid(100u32, 60u32, 255u8, 0u8, 0u8, 255u8)
+    let out = compose_window_frame(win, .Gradient, 0u32, "sunset")
+    assert out.w == 196u32
+    assert out.h == 156u32
+    assert !has_transparency(out)
+    let bg = gradient_background(196u32, 156u32, "sunset")
+    assert wf_px(out, 0u64, 0u64) == (255u8, 126u8, 95u8, 255u8)
+    assert wf_px(out, 195u64, 155u64) == (254u8, 180u8, 123u8, 255u8)
+    assert wf_px(out, 0u64, 0u64) == wf_px(bg, 0u64, 0u64)
+    assert wf_px(out, 195u64, 155u64) == wf_px(bg, 195u64, 155u64)
+    assert wf_px(out, 48u64, 48u64) == wf_px(bg, 48u64, 48u64)
+    assert wf_px(out, 98u64, 50u64) == (255u8, 0u8, 0u8, 255u8)
+    let (or_, og, ob, oa) = wf_px(out, 98u64, 112u64)
+    let (br, bg_, bb, ba) = wf_px(bg, 98u64, 112u64)
+    assert oa == 255u8 && ba == 255u8
+    assert or_ < br && og < bg_ && ob < bb
+    let out2 = compose_window_frame(wf_solid(100u32, 60u32, 255u8, 0u8, 0u8, 255u8), .Gradient, 0u32, "bogus")
+    assert wf_px(out2, 0u64, 0u64) == (255u8, 126u8, 95u8, 255u8)
+    let out3 = compose_window_frame(wf_solid(100u32, 60u32, 255u8, 0u8, 0u8, 255u8), .Gradient, 0u32, "ocean")
+    assert wf_px(out3, 0u64, 0u64) == (33u8, 147u8, 176u8, 255u8)
+    assert wf_px(out3, 195u64, 155u64) == (109u8, 213u8, 237u8, 255u8)
+    assert wf_px(out3, 98u64, 50u64) == (255u8, 0u8, 0u8, 255u8)
 }
 
 test "window frame trim and wallpaper copy the window unchanged; apply_window_background dispatches" {
     let win = wf_pattern()
-    let trim = compose_window_frame(win, .Trim, 0u32)
+    let trim = compose_window_frame(win, .Trim, 0u32, "sunset")
     assert trim.w == 3u32 && trim.h == 2u32
     assert trim.pixels == win.pixels
     let win2 = wf_pattern()
-    let wallpaper = compose_window_frame(win2, .Wallpaper, 0u32)
+    let wallpaper = compose_window_frame(win2, .Wallpaper, 0u32, "sunset")
     assert wallpaper.w == 3u32 && wallpaper.h == 2u32
     assert wallpaper.pixels == win2.pixels
-    let kept = apply_window_background(wf_pattern(), "trim", 0u32)
+    let kept = apply_window_background(wf_pattern(), "trim", 0u32, "sunset")
     assert kept.w == 3u32 && kept.pixels == wf_pattern().pixels
-    let kept2 = apply_window_background(wf_pattern(), "wallpaper", 0u32)
+    let kept2 = apply_window_background(wf_pattern(), "wallpaper", 0u32, "sunset")
     assert kept2.w == 3u32 && kept2.pixels == wf_pattern().pixels
-    let kept3 = apply_window_background(wf_pattern(), "bogus", 0u32)
+    let kept3 = apply_window_background(wf_pattern(), "bogus", 0u32, "sunset")
     assert kept3.w == 3u32 && kept3.pixels == wf_pattern().pixels
-    let composed = apply_window_background(wf_solid(10u32, 10u32, 255u8, 0u8, 0u8, 255u8), "TRANSPARENT", 0u32)
+    let composed = apply_window_background(wf_solid(10u32, 10u32, 255u8, 0u8, 0u8, 255u8), "TRANSPARENT", 0u32, "sunset")
     assert composed.w == 106u32 && composed.h == 106u32
     assert has_transparency(composed)
-    let composed2 = apply_window_background(wf_solid(10u32, 10u32, 255u8, 0u8, 0u8, 255u8), "solid", 0x00ff00ffu32)
+    let composed2 = apply_window_background(wf_solid(10u32, 10u32, 255u8, 0u8, 0u8, 255u8), "solid", 0x00ff00ffu32, "sunset")
     assert composed2.w == 106u32 && composed2.h == 106u32
     assert !has_transparency(composed2)
     assert wf_px(composed2, 0u64, 0u64) == (0u8, 255u8, 0u8, 255u8)
+    let composed3 = apply_window_background(wf_solid(10u32, 10u32, 255u8, 0u8, 0u8, 255u8), "GRADIENT", 0u32, "ocean")
+    assert composed3.w == 106u32 && composed3.h == 106u32
+    assert !has_transparency(composed3)
+    assert wf_px(composed3, 0u64, 0u64) == (33u8, 147u8, 176u8, 255u8)
+}
+
+test "window frame wallpaper: cover-fits the image, composites window and shadow; empty falls back" {
+    let win = wf_solid(100u32, 60u32, 255u8, 0u8, 0u8, 255u8)
+    let wallpaper = wf_left_right(200u32, 100u32)
+    let out = compose_wallpaper_frame(win, wallpaper)
+    assert out.w == 196u32 && out.h == 156u32
+    assert !has_transparency(out)
+    let bg = cover_fit_image(wallpaper, 196u32, 156u32)
+    assert wf_px(out, 5u64, 5u64) == wf_px(bg, 5u64, 5u64)
+    assert wf_px(out, 190u64, 5u64) == wf_px(bg, 190u64, 5u64)
+    assert wf_px(out, 195u64, 155u64) == wf_px(bg, 195u64, 155u64)
+    assert wf_px(out, 48u64, 48u64) == wf_px(bg, 48u64, 48u64)
+    assert wf_px(out, 98u64, 50u64) == (255u8, 0u8, 0u8, 255u8)
+    let (or_, og, ob, oa) = wf_px(out, 98u64, 112u64)
+    let (br, bg_, bb, ba) = wf_px(bg, 98u64, 112u64)
+    assert oa == 255u8 && ba == 255u8
+    assert or_ < br && og < bg_ && ob < bb
+    let win2 = wf_solid(100u32, 60u32, 255u8, 0u8, 0u8, 255u8)
+    let no_wp = compose_wallpaper_frame(win2, image.Image { w: 0u32, h: 0u32, pixels: [] })
+    assert no_wp.w == 100u32 && no_wp.h == 60u32
+    assert no_wp.pixels == win2.pixels
+    let empty = compose_wallpaper_frame(image.Image { w: 0u32, h: 0u32, pixels: [] }, wallpaper)
+    assert empty.w == 0u32 && empty.h == 0u32 && empty.pixels.len() == 0u64
+    let small_bg = wf_solid(10u32, 10u32, 1u8, 2u8, 3u8, 255u8)
+    let mismatch = compose_window_over_background(win, small_bg)
+    assert mismatch.w == 10u32 && mismatch.h == 10u32
+    assert mismatch.pixels == small_bg.pixels
+    let gradient_bg = gradient_background(196u32, 156u32, "sunset")
+    let over = compose_window_over_background(win, gradient_bg)
+    assert over.w == 196u32 && over.h == 156u32
+    assert wf_px(over, 0u64, 0u64) == wf_px(gradient_bg, 0u64, 0u64)
+    assert wf_px(over, 98u64, 50u64) == (255u8, 0u8, 0u8, 255u8)
 }
 
 test "window frame blends semi-transparent window pixels over the solid background" {
     let win = wf_solid(4u32, 4u32, 255u8, 0u8, 0u8, 128u8)
-    let out = compose_window_frame(win, .Solid, 0x0000ffffu32)
+    let out = compose_window_frame(win, .Solid, 0x0000ffffu32, "sunset")
     assert out.w == 100u32
     assert out.h == 100u32
     assert !has_transparency(out)
@@ -131,7 +352,7 @@ test "window frame blends semi-transparent window pixels over the solid backgrou
     assert g == 0u8
     assert r > 120u8 && r < 136u8
     assert b > 120u8 && b < 136u8
-    let clear = compose_window_frame(wf_solid(4u32, 4u32, 255u8, 0u8, 0u8, 128u8), .Transparent, 0u32)
+    let clear = compose_window_frame(wf_solid(4u32, 4u32, 255u8, 0u8, 0u8, 128u8), .Transparent, 0u32, "sunset")
     let (tr, tg, tb, ta) = wf_px(clear, 50u64, 50u64)
     assert tg == 0u8 && tb == 0u8
     assert ta > 100u8 && ta < 140u8
@@ -140,20 +361,26 @@ test "window frame blends semi-transparent window pixels over the solid backgrou
 }
 
 test "window frame clamps the corner radius on tiny windows and handles empty windows" {
-    let tiny = compose_window_frame(wf_solid(8u32, 8u32, 255u8, 0u8, 0u8, 255u8), .Transparent, 0u32)
+    let tiny = compose_window_frame(wf_solid(8u32, 8u32, 255u8, 0u8, 0u8, 255u8), .Transparent, 0u32, "sunset")
     assert tiny.w == 104u32
     assert tiny.h == 104u32
     assert wf_px(tiny, 52u64, 52u64) == (255u8, 0u8, 0u8, 255u8)
     assert wf_px(tiny, 48u64, 48u64) == (0u8, 0u8, 0u8, 0u8)
-    let empty = compose_window_frame(image.Image { w: 0u32, h: 0u32, pixels: [] }, .Transparent, 0u32)
+    let empty = compose_window_frame(image.Image { w: 0u32, h: 0u32, pixels: [] }, .Transparent, 0u32, "sunset")
     assert empty.w == 0u32 && empty.h == 0u32
     assert empty.pixels.len() == 0u64
-    let empty2 = compose_window_frame(image.Image { w: 0u32, h: 0u32, pixels: [] }, .Solid, 0xffffffffu32)
+    let empty2 = compose_window_frame(image.Image { w: 0u32, h: 0u32, pixels: [] }, .Solid, 0xffffffffu32, "sunset")
     assert empty2.w == 0u32 && empty2.h == 0u32
     assert empty2.pixels.len() == 0u64
-    let empty3 = compose_window_frame(image.Image { w: 0u32, h: 0u32, pixels: [] }, .Trim, 0u32)
+    let empty3 = compose_window_frame(image.Image { w: 0u32, h: 0u32, pixels: [] }, .Trim, 0u32, "sunset")
     assert empty3.w == 0u32 && empty3.h == 0u32
     assert empty3.pixels.len() == 0u64
+    let empty4 = compose_window_frame(image.Image { w: 0u32, h: 0u32, pixels: [] }, .Gradient, 0u32, "sunset")
+    assert empty4.w == 0u32 && empty4.h == 0u32
+    assert empty4.pixels.len() == 0u64
+    let tiny_g = compose_window_frame(wf_solid(8u32, 8u32, 255u8, 0u8, 0u8, 255u8), .Gradient, 0u32, "sunset")
+    assert tiny_g.w == 104u32 && tiny_g.h == 104u32
+    assert wf_px(tiny_g, 52u64, 52u64) == (255u8, 0u8, 0u8, 255u8)
 }
 
 test "expand_window_rect expands by margin, clamps to the screen and rejects invalid rects" {

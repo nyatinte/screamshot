@@ -90,29 +90,33 @@ PY
 [ "$("$BIN" config get save.format)" = "jpeg" ] || fail "config get mismatch"
 "$BIN" config set general.window_background TRANSPARENT --json > "$WORK/setbg.json" 2>"$WORK/setbg.err" || fail "config set window_background failed"
 "$BIN" config set general.window_background_color '#A1B2C3' --json > "$WORK/setbgc.json" 2>"$WORK/setbgc.err" || fail "config set window_background_color failed"
+"$BIN" config set general.window_background_preset MIDNIGHT --json > "$WORK/setbgp.json" 2>"$WORK/setbgp.err" || fail "config set window_background_preset failed"
 python3 - "$WORK" <<'PY'
 import json, sys
 from pathlib import Path
 work = Path(sys.argv[1])
-for name, key, value in [("setbg", "general.window_background", "transparent"), ("setbgc", "general.window_background_color", "#a1b2c3")]:
+for name, key, value in [("setbg", "general.window_background", "transparent"), ("setbgc", "general.window_background_color", "#a1b2c3"), ("setbgp", "general.window_background_preset", "midnight")]:
     r = json.loads((work / f"{name}.json").read_text())
     assert r["ok"] is True and r["key"] == key and r["value"] == value, r
 PY
 [ "$("$BIN" config get general.window_background)" = "transparent" ] || fail "config get window_background mismatch"
 [ "$("$BIN" config get general.window_background_color)" = "#a1b2c3" ] || fail "config get window_background_color mismatch"
+[ "$("$BIN" config get general.window_background_preset)" = "midnight" ] || fail "config get window_background_preset mismatch"
 "$BIN" config list --json > "$WORK/list.json" 2>"$WORK/list.err" || fail "config list failed"
 python3 - "$WORK" <<'PY'
 import json, sys
 from pathlib import Path
 work = Path(sys.argv[1])
 r = json.loads((work / "list.json").read_text())
-assert r["ok"] is True and len(r["entries"]) == 42, r
+assert r["ok"] is True and len(r["entries"]) == 43, r
 keys = {e["key"] for e in r["entries"]}
 assert "scroll.max_height" in keys and "hotkeys.area" in keys
 assert "general.window_background" in keys and "general.window_background_color" in keys
+assert "general.window_background_preset" in keys
 entries = {e["key"]: e["value"] for e in r["entries"]}
 assert entries["general.window_background"] == "transparent", entries["general.window_background"]
 assert entries["general.window_background_color"] == "#a1b2c3", entries["general.window_background_color"]
+assert entries["general.window_background_preset"] == "midnight", entries["general.window_background_preset"]
 PY
 
 set +e
@@ -199,4 +203,4 @@ run_err 1 io_failed "$WORK/e-missing.json" annotate --in "$WORK/nope.ppm" --ops 
 run_err 1 decode_failed "$WORK/e-decode.json" annotate --in "$WORK/not-an-image.txt" --ops "$WORK/ops.json" --out "$WORK/e.png" --json
 run_err 1 io_failed "$WORK/e-overlay.json" annotate --in "$WORK/in.ppm" --ops "$WORK/ops-bad-overlay.json" --out "$WORK/e.png" --json
 
-echo "smoke: OK (help/version, annotate 10 ops + overlay + canvas + 4 error paths, config 42 keys + errors)"
+echo "smoke: OK (help/version, annotate 10 ops + overlay + canvas + 4 error paths, config 43 keys + errors)"

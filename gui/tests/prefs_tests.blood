@@ -17,16 +17,38 @@ test "window background selector maps segment indices to config values" {
     assert window_bg_index("wallpaper") == 1u64
     assert window_bg_index("transparent") == 2u64
     assert window_bg_index("solid") == 3u64
+    assert window_bg_index("gradient") == 4u64
     assert window_bg_index("bogus") == 0u64
     assert window_bg_value(0u64) == "trim"
     assert window_bg_value(1u64) == "wallpaper"
     assert window_bg_value(2u64) == "transparent"
     assert window_bg_value(3u64) == "solid"
-    assert window_bg_value(4u64) == "trim"
+    assert window_bg_value(4u64) == "gradient"
+    assert window_bg_value(5u64) == "trim"
     assert window_bg_value(window_bg_index("wallpaper")) == "wallpaper"
     assert window_bg_value(window_bg_index("transparent")) == "transparent"
     assert window_bg_value(window_bg_index("solid")) == "solid"
+    assert window_bg_value(window_bg_index("gradient")) == "gradient"
     assert window_bg_index(window_bg_value(0u64)) == 0u64
+    assert window_bg_index(window_bg_value(4u64)) == 4u64
+}
+
+test "gradient preset labels and cycling cover all six presets" {
+    assert gradient_preset_label("sunset") == "夕焼け"
+    assert gradient_preset_label("ocean") == "オーシャン"
+    assert gradient_preset_label("aurora") == "オーロラ"
+    assert gradient_preset_label("mint") == "ミント"
+    assert gradient_preset_label("peach") == "ピーチ"
+    assert gradient_preset_label("midnight") == "ミッドナイト"
+    assert gradient_preset_label("bogus") == "夕焼け"
+    assert gradient_preset_label("OCEAN") == "オーシャン"
+    assert next_gradient_preset("sunset") == "ocean"
+    assert next_gradient_preset("ocean") == "aurora"
+    assert next_gradient_preset("aurora") == "mint"
+    assert next_gradient_preset("mint") == "peach"
+    assert next_gradient_preset("peach") == "midnight"
+    assert next_gradient_preset("midnight") == "sunset"
+    assert next_gradient_preset("bogus") == "ocean"
 }
 
 test "pref_key maps the window background fields" {
@@ -39,6 +61,10 @@ test "pref_key maps the window background fields" {
         .None => assert false,
     }
     match pref_key(8u8) {
+        .Some(k) => assert k == "general.window_background_preset",
+        .None => assert false,
+    }
+    match pref_key(9u8) {
         .Some(_) => assert false,
         .None => assert true,
     }

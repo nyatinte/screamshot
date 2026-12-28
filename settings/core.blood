@@ -45,6 +45,9 @@ pub struct GeneralConfig {
     pub window_background: str = "trim"
     /// Solid background color for window captures when `window_background` is `solid` (`#rrggbb`). Default `#ffffff`.
     pub window_background_color: str = "#ffffff"
+    /// Gradient preset for window captures when `window_background` is `gradient`:
+    /// `sunset`, `ocean`, `aurora`, `mint`, `peach` or `midnight`. Default `sunset`.
+    pub window_background_preset: str = "sunset"
 }
 
 

@@ -40,6 +40,7 @@ fn sample_toml() -> str {
     b.push_line("general.ocr_strip_newlines = true")
     b.push_line("general.window_background = \"solid\"")
     b.push_line("general.window_background_color = \"#A1B2C3\"")
+    b.push_line("general.window_background_preset = \"AURORA\"")
     b.push_line("scroll.max_height = 8000")
     b.push_line("scroll.step_px = 500")
     b.push_line("scroll.settle_ms = 200")
@@ -87,6 +88,7 @@ test "defaults: every key has the documented default" {
     assert !cfg.general.scroll_pan_invert
     assert cfg.general.window_background == "trim"
     assert cfg.general.window_background_color == "#ffffff"
+    assert cfg.general.window_background_preset == "sunset"
     assert cfg.scroll.max_height == 20000u32
     assert cfg.scroll.step_px == 200u32
     assert cfg.scroll.settle_ms == 500u32
@@ -132,6 +134,7 @@ test "get_value: logical form of every default key and unknown keys" {
     assert key_eq(cfg, "general.scroll_pan_invert", "false")
     assert key_eq(cfg, "general.window_background", "trim")
     assert key_eq(cfg, "general.window_background_color", "#ffffff")
+    assert key_eq(cfg, "general.window_background_preset", "sunset")
     assert key_eq(cfg, "scroll.max_height", "20000")
     assert key_eq(cfg, "scroll.step_px", "200")
     assert key_eq(cfg, "scroll.settle_ms", "500")
@@ -187,6 +190,7 @@ test "parse_config: all keys from a full TOML document" {
     assert key_eq(cfg, "general.ocr_strip_newlines", "true")
     assert key_eq(cfg, "general.window_background", "solid")
     assert key_eq(cfg, "general.window_background_color", "#a1b2c3")
+    assert key_eq(cfg, "general.window_background_preset", "aurora")
     assert key_eq(cfg, "scroll.max_height", "8000")
     assert key_eq(cfg, "scroll.step_px", "500")
     assert key_eq(cfg, "scroll.settle_ms", "200")
@@ -358,10 +362,12 @@ test "parse_config rejects invalid values of the right type" {
     assert config_error_is("save.template = \"\"\n", .BadValue, "must not be empty")
     assert config_error_is("save.template = \"a/b\"\n", .BadValue, "must not contain '/'")
     assert config_error_is("general.delay_seconds = 61\n", .BadValue, "between 0 and 60")
-    assert config_error_is("general.window_background = \"blur\"\n", .BadValue, "trim, wallpaper, transparent or solid")
-    assert config_error_is("general.window_background = \"\"\n", .BadValue, "trim, wallpaper, transparent or solid")
+    assert config_error_is("general.window_background = \"blur\"\n", .BadValue, "trim, wallpaper, transparent, solid or gradient")
+    assert config_error_is("general.window_background = \"\"\n", .BadValue, "trim, wallpaper, transparent, solid or gradient")
     assert config_error_is("general.window_background_color = \"white\"\n", .BadValue, "hex color")
     assert config_error_is("general.window_background_color = \"#fff\"\n", .BadValue, "hex color")
+    assert config_error_is("general.window_background_preset = \"neon\"\n", .BadValue, "sunset, ocean, aurora, mint, peach or midnight")
+    assert config_error_is("general.window_background_preset = \"\"\n", .BadValue, "sunset, ocean, aurora, mint, peach or midnight")
     assert config_error_is("scroll.max_height = 99\n", .BadValue, "between 100 and 100000")
     assert config_error_is("scroll.step_px = 0\n", .BadValue, "between 1 and 10000")
     assert config_error_is("annotation.color = \"red\"\n", .BadValue, "hex color")
@@ -481,6 +487,7 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert set_value(mut cfg, "general.scroll_pan_invert", "true")
     assert set_value(mut cfg, "general.window_background", "TRANSPARENT")
     assert set_value(mut cfg, "general.window_background_color", "#A1B2C3")
+    assert set_value(mut cfg, "general.window_background_preset", "OCEAN")
     assert set_value(mut cfg, "annotation.fill", "true")
     assert set_value(mut cfg, "annotation.backdrop_enabled", "true")
     assert set_value(mut cfg, "annotation.backdrop_shadow", "false")
@@ -492,6 +499,7 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert key_eq(cfg, "general.scroll_pan_invert", "true")
     assert key_eq(cfg, "general.window_background", "transparent")
     assert key_eq(cfg, "general.window_background_color", "#a1b2c3")
+    assert key_eq(cfg, "general.window_background_preset", "ocean")
     assert key_eq(cfg, "annotation.fill", "true")
     assert key_eq(cfg, "annotation.backdrop_enabled", "true")
     assert key_eq(cfg, "annotation.backdrop_shadow", "false")
@@ -529,11 +537,18 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert key_eq(cfg, "general.window_background", "transparent")
     assert set_value(mut cfg, "general.window_background", "solid")
     assert key_eq(cfg, "general.window_background", "solid")
+    assert set_value(mut cfg, "general.window_background", "gradient")
+    assert key_eq(cfg, "general.window_background", "gradient")
     assert set_value(mut cfg, "general.window_background", "trim")
     assert key_eq(cfg, "general.window_background", "trim")
     assert !set_value(mut cfg, "general.window_background_color", "red")
     assert !set_value(mut cfg, "general.window_background_color", "#abc")
     assert key_eq(cfg, "general.window_background_color", "#a1b2c3")
+    assert set_value(mut cfg, "general.window_background_preset", "Midnight")
+    assert key_eq(cfg, "general.window_background_preset", "midnight")
+    assert !set_value(mut cfg, "general.window_background_preset", "neon")
+    assert !set_value(mut cfg, "general.window_background_preset", "")
+    assert key_eq(cfg, "general.window_background_preset", "midnight")
     assert !set_value(mut cfg, "save.colour", "#fff")
     assert !set_value(mut cfg, "Save.dir", "/tmp")
     assert !set_value(mut cfg, "", "x")
@@ -566,6 +581,7 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
     assert set_value(mut cfg, "general.ocr_strip_newlines", "true")
     assert set_value(mut cfg, "general.window_background", "solid")
     assert set_value(mut cfg, "general.window_background_color", "#A1B2C3")
+    assert set_value(mut cfg, "general.window_background_preset", "AURORA")
     assert set_value(mut cfg, "scroll.max_height", "8000")
     assert set_value(mut cfg, "scroll.step_px", "500")
     assert set_value(mut cfg, "scroll.settle_ms", "200")
@@ -595,7 +611,7 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
     let keys = ["save.dir", "save.format", "save.jpeg_quality", "save.template", "save.retina_1x",
         "general.after_capture.show", "general.after_capture.copy", "general.after_capture.save",
         "general.hide_preview", "general.screenshot_sound", "general.show_splash", "general.fill_cutout_holes", "general.delay_seconds", "general.ocr_strip_newlines", "general.scroll_pan_invert",
-        "general.window_background", "general.window_background_color",
+        "general.window_background", "general.window_background_color", "general.window_background_preset",
         "scroll.max_height", "scroll.step_px", "scroll.settle_ms", "scroll.overlap_min",
         "annotation.color", "annotation.fill", "annotation.width", "annotation.opacity",
         "annotation.font_size", "annotation.highlighter_color", "annotation.highlighter_opacity",
@@ -614,11 +630,11 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
         i += 1u64
     }
     assert copy == want
-    assert keys.len() == 42u64
+    assert keys.len() == 43u64
 }
 
 
-test "render_config: canonical TOML with section comments and all 42 keys" {
+test "render_config: canonical TOML with section comments and all 43 keys" {
     let out = render_config(Config.default())
     assert out.starts_with("# Screamshot configuration")
     assert out.ends_with("\n")
@@ -644,6 +660,7 @@ test "render_config: canonical TOML with section comments and all 42 keys" {
     assert out.contains("general.scroll_pan_invert = false\n")
     assert out.contains("general.window_background = \"trim\"\n")
     assert out.contains("general.window_background_color = \"#ffffff\"\n")
+    assert out.contains("general.window_background_preset = \"sunset\"\n")
     assert out.contains("scroll.max_height = 20000\n")
     assert out.contains("scroll.step_px = 200\n")
     assert out.contains("scroll.settle_ms = 500\n")
@@ -681,7 +698,7 @@ test "render_config: canonical TOML with section comments and all 42 keys" {
         prev = l.clone()
         count += 1u64
     }
-    assert count == 42u64
+    assert count == 43u64
 }
 
 

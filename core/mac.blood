@@ -76,6 +76,19 @@ pub extern service Mac {
     fn post_event(tap: u32, event: Ref) = "CGEventPost";
     fn release(obj: Ref) = "CFRelease";
     fn window_info(option: u32, relative: u32) -> Option<Ref> = "CGWindowListCopyWindowInfo";
+    @objc_class("NSScreen") fn screens() -> Ref
+    @objc("mainScreen") fn main_screen(class: Ref) -> Option<Ref>
+    @objc_class("NSWorkspace") fn workspaces() -> Ref
+    @objc("sharedWorkspace") fn workspace(class: Ref) -> Ref
+    @objc("desktopImageURLForScreen:") fn desktop_url(ws: Ref, screen: Ref) -> Option<Ref>
+    @objc_class("NSImage") fn images() -> Ref
+    @objc("initWithContentsOfURL:") fn init_with_url(img: Ref, url: Ref) -> Option<Ref>
+    @objc("TIFFRepresentation") fn tiff(img: Ref) -> Option<Ref>
+    @objc("desktopImageOptionsForScreen:") fn desktop_options(ws: Ref, screen: Ref) -> Option<Ref>
+    @objc_class("NSColor") fn colors() -> Ref
+    @objc("redComponent") fn red(c: Ref) -> f64
+    @objc("greenComponent") fn green(c: Ref) -> f64
+    @objc("blueComponent") fn blue(c: Ref) -> f64
 }
 
 priv const PASTEBOARD_PNG: str = "public.png"
@@ -341,5 +354,69 @@ pub fn post_key_event(keycode: u16, flags: u64, down: bool) needs { Mac } {
             .None => (),
         }
         Mac.release(src)
+    })
+}
+
+
+/// PNG bytes of the current macOS desktop wallpaper for the main screen, or `.None` when the
+/// desktop image URL is unavailable or cannot be decoded. Used by the `wallpaper` window frame.
+pub fn desktop_wallpaper_png() -> Option<Vec<u8>> needs { Mac } {
+    briefly(|| -> Option<Vec<u8>> {
+        let screen = match Mac.main_screen(Mac.screens()) {
+            .Some(found) => found,
+            .None => return .None,
+        }
+        let ws = Mac.workspace(Mac.workspaces())
+        let url = match Mac.desktop_url(ws, screen) {
+            .Some(found) => found,
+            .None => return .None,
+        }
+        let img = match Mac.init_with_url(Mac.alloc(Mac.images()), url) {
+            .Some(found) => found,
+            .None => return .None,
+        }
+        let tiff = match Mac.tiff(img) {
+            .Some(found) => found,
+            .None => return .None,
+        }
+        let rep = match Mac.bitmap(Mac.bitmaps(), tiff) {
+            .Some(found) => found,
+            .None => return .None,
+        }
+        let png = match Mac.encoded_as(rep, 4u64, Mac.map(Mac.maps())) {
+            .Some(found) => found,
+            .None => return .None,
+        }
+        let bytes = bytes_of(png, 1u64 << 28u64)
+        if bytes.len() == 0u64 {
+            return .None
+        }
+        .Some(bytes)
+    })
+}
+
+
+/// Fill color of the current macOS desktop (the color shown behind/around the wallpaper), as
+/// packed RGBA. Used as the `wallpaper` fallback when the desktop image file is unavailable.
+pub fn desktop_fill_color_rgba() -> Option<u32> needs { Mac } {
+    briefly(|| -> Option<u32> {
+        let screen = match Mac.main_screen(Mac.screens()) {
+            .Some(found) => found,
+            .None => return .None,
+        }
+        let ws = Mac.workspace(Mac.workspaces())
+        let options = match Mac.desktop_options(ws, screen) {
+            .Some(found) => found,
+            .None => return .None,
+        }
+        let key = ns_string("NSWorkspaceDesktopImageFillColorKey")
+        let raw = match Mac.value(options, key) {
+            .Some(found) => found,
+            .None => return .None,
+        }
+        let r = (Mac.red(raw) * 255.0f64).round().to_u32()
+        let g = (Mac.green(raw) * 255.0f64).round().to_u32()
+        let b = (Mac.blue(raw) * 255.0f64).round().to_u32()
+        .Some((r << 24u32) | (g << 16u32) | (b << 8u32) | 0xffu32)
     })
 }
