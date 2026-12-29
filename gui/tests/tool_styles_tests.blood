@@ -1,0 +1,136 @@
+namespace sanguine.gui
+
+fn style_state() -> GuiState {
+    let cfg = sanguine.settings.Config {}
+    GuiState { tool: .Rect, tool_styles: default_tool_styles(cfg.annotation.clone()), cfg: cfg.clone() }
+}
+
+test "tool styles keep independent values per tool" {
+    let st = style_state()
+    remember_color(mut st, .Rect, "#0a84ff")
+    remember_width(mut st, .Rect, 9.0)
+    remember_opacity(mut st, .Rect, 0.5)
+    remember_fill(mut st, .Rect, true)
+    remember_font(mut st, .Text, 64u32)
+    remember_color(mut st, .Text, "#34c759")
+    remember_fill(mut st, .Text, false)
+    remember_color(mut st, .Highlight, "#ffd60a")
+    remember_opacity(mut st, .Highlight, 0.7)
+    remember_opacity(mut st, .Spotlight, 0.8)
+    remember_strength(mut st, .Blur, 20u32)
+    remember_strength(mut st, .Pixelate, 30u32)
+    remember_color(mut st, .Ruler, "#ffffff")
+    remember_width(mut st, .Ruler, 11.0)
+    remember_font(mut st, .Ruler, 20u32)
+    st.tool = .Rect
+    assert inspector_width_value(st) == 9.0f32
+    assert inspector_opacity_value(st) == 0.5f32
+    assert inspector_font_value(st) == 40.0f32
+    assert fill_active(st)
+    assert current_color_hex(st) == "#0a84ff"
+    st.tool = .Ellipse
+    assert inspector_width_value(st) == 4.0f32
+    assert inspector_opacity_value(st) == 1.0f32
+    assert !fill_active(st)
+    assert current_color_hex(st) == "#ff3b30"
+    st.tool = .Text
+    assert inspector_font_value(st) == 64.0f32
+    assert !fill_active(st)
+    assert current_color_hex(st) == "#34c759"
+    assert !st.text_label
+    st.tool = .Highlight
+    assert inspector_opacity_value(st) == 0.7f32
+    assert current_color_hex(st) == "#ffd60a"
+    st.tool = .Spotlight
+    assert inspector_opacity_value(st) == 0.8f32
+    st.tool = .Blur
+    assert inspector_strength_value(st) == 20.0f32
+    st.tool = .Pixelate
+    assert inspector_strength_value(st) == 30.0f32
+    st.tool = .Ruler
+    assert current_color_hex(st) == "#ffffff"
+    assert inspector_width_value(st) == 11.0f32
+    assert inspector_font_value(st) == 20.0f32
+    assert tool_for_op_kind(.Rect) is .Rect
+    assert tool_for_op_kind(.Highlight) is .Highlight
+    assert tool_for_op_kind(.Ruler) is .Ruler
+    assert tool_for_op_kind(.Picker) is .Select
+}
+
+
+test "tool styles round-trip through json and fall back safely" {
+    provide { std.sys.MemFs } {
+        let cfg = sanguine.settings.Config {}
+        let styles = default_tool_styles(cfg.annotation.clone())
+        let rect_i = tool_index(.Rect).to_u64()
+        let text_i = tool_index(.Text).to_u64()
+        let highlight_i = tool_index(.Highlight).to_u64()
+        let blur_i = tool_index(.Blur).to_u64()
+        let pixelate_i = tool_index(.Pixelate).to_u64()
+        let ruler_i = tool_index(.Ruler).to_u64()
+        styles[rect_i].ann.color = "#123456"
+        styles[rect_i].ann.fill = true
+        styles[rect_i].ann.width = 13.0
+        styles[rect_i].ann.opacity = 0.35
+        styles[text_i].ann.font_size = 72u32
+        styles[text_i].text_label = false
+        styles[highlight_i].ann.highlighter_color = "#00ff00"
+        styles[highlight_i].ann.highlighter_opacity = 0.65
+        styles[blur_i].ann.blur_radius = 24u32
+        styles[pixelate_i].ann.pixelate_block = 18u32
+        styles[ruler_i].ann.ruler_color = "#abcdef"
+        let path = "/tool-styles-roundtrip.json"
+        assert save_tool_styles_to(path, styles)
+        let loaded = load_tool_styles_from(path, cfg.annotation.clone())
+        assert loaded.len() == 14u64
+        assert loaded[rect_i].ann.color == "#123456"
+        assert loaded[rect_i].ann.fill
+        assert loaded[rect_i].ann.width == 13.0
+        assert loaded[rect_i].ann.opacity == 0.35
+        assert loaded[text_i].ann.font_size == 72u32
+        assert !loaded[text_i].text_label
+        assert loaded[highlight_i].ann.highlighter_color == "#00ff00"
+        assert loaded[highlight_i].ann.highlighter_opacity == 0.65
+        assert loaded[blur_i].ann.blur_radius == 24u32
+        assert loaded[pixelate_i].ann.pixelate_block == 18u32
+        assert loaded[ruler_i].ann.ruler_color == "#abcdef"
+        assert loaded[tool_index(.Ellipse).to_u64()].ann.color == "#ff3b30"
+        std.sys.Fs.write_atomic("/tool-styles-bad.json", std.bytes.of_str("{bad")) catch { std.sys.IoError => assert false }
+        let bad = load_tool_styles_from("/tool-styles-bad.json", cfg.annotation.clone())
+        assert bad[rect_i].ann.color == "#ff3b30"
+        assert bad[rect_i].ann.width == 4.0
+        let missing = load_tool_styles_from("/tool-styles-missing.json", cfg.annotation.clone())
+        assert missing.len() == 14u64
+        assert missing[rect_i].ann.color == "#ff3b30"
+        assert missing[text_i].text_label
+    }
+}
+
+
+test "tool style defaults come from the annotation config and text label is remembered" {
+    let cfg = sanguine.settings.Config { annotation: sanguine.settings.AnnotationConfig { color: "#00aaff", width: 7.5, opacity: 0.6, font_size: 30u32 } }
+    let styles = default_tool_styles(cfg.annotation.clone())
+    assert styles.len() == 14u64
+    assert styles[tool_index(.Arrow).to_u64()].ann.color == "#00aaff"
+    assert styles[tool_index(.Arrow).to_u64()].ann.width == 7.5
+    assert styles[tool_index(.Arrow).to_u64()].ann.opacity == 0.6
+    assert styles[tool_index(.Arrow).to_u64()].ann.font_size == 30u32
+    let st = GuiState { tool: .Text, tool_styles: styles, cfg: cfg.clone() }
+    assert fill_active(st)
+    remember_fill(mut st, .Text, false)
+    assert !fill_active(st)
+    assert !st.text_label
+    assert !tool_style(st).text_label
+    remember_fill(mut st, .Text, true)
+    assert fill_active(st)
+    assert st.text_label
+    remember_width(mut st, .Text, 15.0)
+    remember_color(mut st, .Text, "#112233")
+    remember_opacity(mut st, .Text, 0.25)
+    remember_strength(mut st, .Text, 33u32)
+    assert tool_style(GuiState { tool: .Arrow, tool_styles: st.tool_styles.clone() }).ann.width == 7.5
+    assert tool_style(GuiState { tool: .Text, tool_styles: st.tool_styles.clone() }).ann.width == 15.0
+    assert tool_style(GuiState { tool: .Text, tool_styles: st.tool_styles.clone() }).ann.color == "#112233"
+    assert tool_style(GuiState { tool: .Text, tool_styles: st.tool_styles.clone() }).ann.opacity == 0.25
+    assert tool_style(GuiState { tool: .Blur, tool_styles: st.tool_styles.clone() }).ann.blur_radius == 12u32
+}

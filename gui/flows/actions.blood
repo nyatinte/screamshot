@@ -48,7 +48,14 @@ fn log_style(s: GuiState) needs { std.sys.Stdio } {
             }
         },
         .None => {
-            std.sys.Stdio.eprintln("screamshot[gui]: style ok=1 selected=-1 color=${s.cfg.annotation.color} width=${s.cfg.annotation.width} opacity=${s.cfg.annotation.opacity} font=${s.cfg.annotation.font_size} fill=${s.cfg.annotation.fill}")
+            let st = tool_style(s)
+            let opacity = match s.tool {
+                .Highlight => st.ann.highlighter_opacity,
+                .Spotlight => st.ann.spotlight_opacity,
+                _ => st.ann.opacity,
+            }
+            let fill = if s.tool is .Text { st.text_label } else { st.ann.fill }
+            std.sys.Stdio.eprintln("screamshot[gui]: style ok=1 selected=-1 color=${current_color_hex(s)} width=${st.ann.width} opacity=${opacity} font=${st.ann.font_size} fill=${fill}")
         },
     }
 }

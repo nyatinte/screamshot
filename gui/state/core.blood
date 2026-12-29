@@ -69,6 +69,7 @@ pub struct GuiState {
     pub text_caret: u64 = 0u64
     pub text_label: bool = true
     pub tool: Tool = .Select
+    pub tool_styles: Vec<ToolStyle> = []
     pub preview_id: ui.ImageId = ui.ImageId.none()
     pub view_w: f32 = 0.0
     pub view_h: f32 = 0.0
@@ -150,6 +151,10 @@ pub struct GuiState {
 
 
 pub fn tool_style(s: GuiState) -> ToolStyle {
+    let idx = tool_index(s.tool).to_u64()
+    if idx < s.tool_styles.len() {
+        return s.tool_styles[idx].clone()
+    }
     ToolStyle { ann: s.cfg.annotation.clone(), text_label: s.text_label }
 }
 

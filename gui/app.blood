@@ -118,7 +118,13 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
         state.hist_index = state.history.len() - 1u64
     }
     state.history_dir = history_dir
+    state.tool_styles = load_tool_styles(dev, state.cfg.annotation.clone())
+    let text_ti = tool_index(.Text).to_u64()
+    if text_ti < state.tool_styles.len() {
+        state.text_label = state.tool_styles[text_ti].text_label
+    }
     std.sys.Stdio.eprintln("screamshot[gui]: profile dev=${if dev { "1" } else { "0" }} test=${if test_mode { "1" } else { "0" }} title=${title} config=${state.cfg_path}")
+    std.sys.Stdio.eprintln("screamshot[gui]: tool_styles load ok=1 count=${state.tool_styles.len()}")
     std.sys.Stdio.eprintln("screamshot[gui]: history load ok=1 count=${state.history.len()}")
     if logo_font_ok {
         state.logo_face = ui.FACE_USER

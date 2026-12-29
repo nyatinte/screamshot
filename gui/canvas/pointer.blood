@@ -163,7 +163,7 @@ fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineO
 }
 
 
-fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio } {
+fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
     if !s.has_base {
         return
     }
@@ -270,10 +270,10 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 let i = (bi_y.to_u64() * s.base.w.to_u64() + bi_x.to_u64()) * 4u64
                 let rgba = (s.base.pixels[i].to_u32() << 24u32) | (s.base.pixels[i + 1u64].to_u32() << 16u32) | (s.base.pixels[i + 2u64].to_u32() << 8u32) | s.base.pixels[i + 3u64].to_u32()
                 let hex = sanguine.format_color(rgba, false)
-                s.cfg.annotation.color = hex.clone()
-                s.cfg_dirty = true
+                remember_annotation_color_all(mut s, hex.clone())
+                persist_tool_styles(s)
                 let _ = copy_text(hex)
-                s.status = "${hex} を取得しました（クリップボードにコピー、既定の注釈色も更新）。"
+                s.status = "${hex} を取得しました（クリップボードにコピー、各ツールの注釈色も更新）。"
             } else {
                 s.status = "スポイト: 画像内をクリックしてください。"
             }

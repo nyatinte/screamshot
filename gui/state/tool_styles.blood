@@ -1,0 +1,283 @@
+namespace sanguine.gui
+
+/// Schema version of the per-tool style store (`tool-styles.json`).
+pub const TOOL_STYLES_VERSION: u32 = 1u32
+
+@derive(std.Json)
+struct StoredToolStyle {
+    tool: u8 = 0u8
+    color: str = "#ff3b30"
+    fill: bool = false
+    width: f64 = 4.0
+    opacity: f64 = 1.0
+    font_size: u32 = 40u32
+    highlighter_color: str = "#ffeb3b"
+    highlighter_opacity: f64 = 0.4
+    spotlight_opacity: f64 = 0.55
+    blur_radius: u32 = 12u32
+    pixelate_block: u32 = 12u32
+    ruler_color: str = "#ff3b30"
+    text_label: bool = true
+}
+
+@derive(std.Json)
+struct StoredToolStyles {
+    version: u32 = 0u32
+    tools: Vec<StoredToolStyle> = []
+}
+
+
+/// Initial per-tool styles: every tool starts from the annotation defaults.
+pub fn default_tool_styles(cfg: sanguine.settings.AnnotationConfig) -> Vec<ToolStyle> {
+    let styles: Vec<ToolStyle> = []
+    for t in all_tools() {
+        styles.push(ToolStyle { ann: cfg.clone(), text_label: true })
+    }
+    styles
+}
+
+
+/// Maps an annotation kind to the drawing tool that owns its style.
+pub fn tool_for_op_kind(kind: sanguine.OpKind) -> Tool {
+    match kind {
+        .Rect => .Rect,
+        .Ellipse => .Ellipse,
+        .Line => .Line,
+        .Arrow => .Arrow,
+        .Text => .Text,
+        .Highlight => .Highlight,
+        .Freehand => .Freehand,
+        .Spotlight => .Spotlight,
+        .Blur => .Blur,
+        .Pixelate => .Pixelate,
+        .Ruler => .Ruler,
+        _ => .Select,
+    }
+}
+
+
+/// Seeds the in-memory per-tool styles from the annotation defaults when absent.
+pub fn ensure_tool_styles(mut s: GuiState) {
+    if s.tool_styles.len() == 0u64 {
+        let seeded = default_tool_styles(s.cfg.annotation.clone())
+        let ti = tool_index(.Text).to_u64()
+        if ti < seeded.len() {
+            seeded[ti].text_label = s.text_label
+        }
+        s.tool_styles = seeded
+    }
+}
+
+
+/// Remembers a color on a tool's style slot.
+pub fn remember_color(mut s: GuiState, tool: Tool, hex: str) {
+    ensure_tool_styles(mut s)
+    let idx = tool_index(tool).to_u64()
+    if idx >= s.tool_styles.len() {
+        return
+    }
+    match tool_color_slot(tool) {
+        .Highlighter => s.tool_styles[idx].ann.highlighter_color = hex.clone(),
+        .Ruler => s.tool_styles[idx].ann.ruler_color = hex.clone(),
+        .Annotation => s.tool_styles[idx].ann.color = hex.clone(),
+    }
+}
+
+
+/// Remembers a stroke width on a tool's style.
+pub fn remember_width(mut s: GuiState, tool: Tool, value: f64) {
+    ensure_tool_styles(mut s)
+    let idx = tool_index(tool).to_u64()
+    if idx < s.tool_styles.len() {
+        s.tool_styles[idx].ann.width = value
+    }
+}
+
+
+/// Remembers an opacity on a tool's style (highlighter and spotlight have their own slots).
+pub fn remember_opacity(mut s: GuiState, tool: Tool, value: f64) {
+    ensure_tool_styles(mut s)
+    let idx = tool_index(tool).to_u64()
+    if idx >= s.tool_styles.len() {
+        return
+    }
+    match tool {
+        .Highlight => s.tool_styles[idx].ann.highlighter_opacity = value,
+        .Spotlight => s.tool_styles[idx].ann.spotlight_opacity = value,
+        _ => s.tool_styles[idx].ann.opacity = value,
+    }
+}
+
+
+/// Remembers a font size on a tool's style.
+pub fn remember_font(mut s: GuiState, tool: Tool, value: u32) {
+    ensure_tool_styles(mut s)
+    let idx = tool_index(tool).to_u64()
+    if idx < s.tool_styles.len() {
+        s.tool_styles[idx].ann.font_size = value
+    }
+}
+
+
+/// Remembers a blur radius or pixelate block size on a tool's style.
+pub fn remember_strength(mut s: GuiState, tool: Tool, value: u32) {
+    ensure_tool_styles(mut s)
+    let idx = tool_index(tool).to_u64()
+    if idx >= s.tool_styles.len() {
+        return
+    }
+    match tool {
+        .Blur => s.tool_styles[idx].ann.blur_radius = value,
+        .Pixelate => s.tool_styles[idx].ann.pixelate_block = value,
+        _ => (),
+    }
+}
+
+
+/// Remembers fill state; for Text this is the label background, otherwise the shape fill.
+pub fn remember_fill(mut s: GuiState, tool: Tool, on: bool) {
+    ensure_tool_styles(mut s)
+    let idx = tool_index(tool).to_u64()
+    if idx >= s.tool_styles.len() {
+        return
+    }
+    if tool is .Text {
+        s.tool_styles[idx].text_label = on
+        s.text_label = on
+    } else {
+        s.tool_styles[idx].ann.fill = on
+    }
+}
+
+
+/// Sets the annotation color on every tool (used by the eyedropper's default-color update).
+pub fn remember_annotation_color_all(mut s: GuiState, hex: str) {
+    ensure_tool_styles(mut s)
+    let i = 0u64
+    while i < s.tool_styles.len() {
+        s.tool_styles[i].ann.color = hex.clone()
+        i += 1u64
+    }
+}
+
+
+fn tool_app_dir(dev: bool) -> Option<str> needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty("HOME") {
+        .Some(home) => {
+            let app = if dev { "Screamshot Dev" } else { "Screamshot" }
+            .Some(std.path.join(home, "Library/Application Support/${app}"))
+        },
+        .None => .None,
+    }
+}
+
+
+fn ensure_tool_app_dir(dev: bool) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    match std.sys.Env.var_non_empty("HOME") {
+        .Some(home) => {
+            let library = std.path.join(home, "Library")
+            let support = std.path.join(library, "Application Support")
+            let app = std.path.join(support, if dev { "Screamshot Dev" } else { "Screamshot" })
+            let _ = mkdir_quiet(library)
+            let _ = mkdir_quiet(support)
+            let _ = mkdir_quiet(app)
+            .Some(app)
+        },
+        .None => .None,
+    }
+}
+
+
+/// Returns the per-profile path of the persisted tool styles, or `None` without HOME.
+pub fn tool_styles_path(dev: bool) -> Option<str> needs { std.sys.Env } {
+    match tool_app_dir(dev) {
+        .Some(dir) => .Some(std.path.join(dir, "tool-styles.json")),
+        .None => .None,
+    }
+}
+
+
+/// Loads per-tool styles from an explicit path, falling back to the annotation defaults.
+pub fn load_tool_styles_from(path: str, cfg: sanguine.settings.AnnotationConfig) -> Vec<ToolStyle> needs { std.sys.Fs } {
+    let styles = default_tool_styles(cfg)
+    let bytes = std.sys.Fs.read(path) catch { std.sys.IoError => return styles }
+    let text = std.text.from_utf8(bytes) catch { std.Malformed => return styles }
+    let stored = std.json.decode<StoredToolStyles>(text) catch { std.json.Bad => return styles }
+    if stored.version != TOOL_STYLES_VERSION {
+        return styles
+    }
+    for rec in stored.tools {
+        let idx = tool_index(tool_from_index(rec.tool.to_i64())).to_u64()
+        if idx < styles.len() {
+            styles[idx].ann.color = rec.color.clone()
+            styles[idx].ann.fill = rec.fill
+            styles[idx].ann.width = rec.width
+            styles[idx].ann.opacity = rec.opacity
+            styles[idx].ann.font_size = rec.font_size
+            styles[idx].ann.highlighter_color = rec.highlighter_color.clone()
+            styles[idx].ann.highlighter_opacity = rec.highlighter_opacity
+            styles[idx].ann.spotlight_opacity = rec.spotlight_opacity
+            styles[idx].ann.blur_radius = rec.blur_radius
+            styles[idx].ann.pixelate_block = rec.pixelate_block
+            styles[idx].ann.ruler_color = rec.ruler_color.clone()
+            styles[idx].text_label = rec.text_label
+        }
+    }
+    styles
+}
+
+
+/// Writes per-tool styles atomically to an explicit path.
+pub fn save_tool_styles_to(path: str, styles: Vec<ToolStyle>) -> bool needs { std.sys.Fs } {
+    let tools = all_tools()
+    let recs: Vec<StoredToolStyle> = []
+    let i = 0u64
+    while i < tools.len() && i < styles.len() {
+        let st = styles[i].clone()
+        recs.push(StoredToolStyle {
+            tool: tool_index(tools[i]).to_u8()
+            color: st.ann.color.clone()
+            fill: st.ann.fill
+            width: st.ann.width
+            opacity: st.ann.opacity
+            font_size: st.ann.font_size
+            highlighter_color: st.ann.highlighter_color.clone()
+            highlighter_opacity: st.ann.highlighter_opacity
+            spotlight_opacity: st.ann.spotlight_opacity
+            blur_radius: st.ann.blur_radius
+            pixelate_block: st.ann.pixelate_block
+            ruler_color: st.ann.ruler_color.clone()
+            text_label: st.text_label
+        })
+        i += 1u64
+    }
+    let stored = StoredToolStyles { version: TOOL_STYLES_VERSION, tools: recs }
+    std.sys.Fs.write_atomic(path, std.bytes.of_str(std.json.encode(stored))) catch { std.sys.IoError => return false }
+    true
+}
+
+
+/// Loads per-tool styles for the active profile.
+pub fn load_tool_styles(dev: bool, cfg: sanguine.settings.AnnotationConfig) -> Vec<ToolStyle> needs { std.sys.Fs, std.sys.Env } {
+    match tool_app_dir(dev) {
+        .Some(dir) => load_tool_styles_from(std.path.join(dir, "tool-styles.json"), cfg),
+        .None => default_tool_styles(cfg),
+    }
+}
+
+
+/// Persists per-tool styles for the active profile.
+pub fn save_tool_styles(dev: bool, styles: Vec<ToolStyle>) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let dir = match ensure_tool_app_dir(dev) {
+        .Some(d) => d,
+        .None => return false,
+    }
+    save_tool_styles_to(std.path.join(dir, "tool-styles.json"), styles)
+}
+
+
+/// Saves the state's per-tool styles and logs the result.
+pub fn persist_tool_styles(s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let ok = save_tool_styles(s.dev_mode, s.tool_styles)
+    std.sys.Stdio.eprintln("screamshot[gui]: tool_styles save ok=${if ok { "1" } else { "0" }} count=${s.tool_styles.len()}")
+}
