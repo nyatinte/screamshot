@@ -165,13 +165,13 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sangui
                 }
             }
             let tool = tool_for_op_kind(s.ops[idx].kind)
-            remember_color(mut s, tool, hex.clone())
+            remember_color(mut s, tool, hex)
             persist_tool_styles(s)
             refresh(mut s)
             s.status = ""
         },
         .None => {
-            remember_color(mut s, s.tool, hex.clone())
+            remember_color(mut s, s.tool, hex)
             persist_tool_styles(s)
             s.status = ""
         },

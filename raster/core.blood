@@ -54,25 +54,25 @@ pub fn text_bitmap(text: str, font_size: f64, rgba: u32) -> Option<TextBitmap> n
 
 @inline(always)
 fn clamp_i(v: i64, lo: i64, hi: i64) -> i64 {
-    if v < lo { lo } else if v > hi { hi } else { v }
+    std.num.clamp(v, lo, hi)
 }
 
 
 @inline(always)
 fn min_i(a: i64, b: i64) -> i64 {
-    if a < b { a } else { b }
+    std.num.min(a, b)
 }
 
 
 @inline(always)
 fn max_i(a: i64, b: i64) -> i64 {
-    if a > b { a } else { b }
+    std.num.max(a, b)
 }
 
 
 @inline(always)
 fn clamp01(v: f64) -> f64 {
-    if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
+    std.num.clamp(v, 0.0, 1.0)
 }
 
 

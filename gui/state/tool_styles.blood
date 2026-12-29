@@ -59,7 +59,7 @@ pub fn tool_for_op_kind(kind: sanguine.OpKind) -> Tool {
 /// Seeds the in-memory per-tool styles from the annotation defaults when absent.
 pub fn ensure_tool_styles(mut s: GuiState) {
     if s.tool_styles.len() == 0u64 {
-        let seeded = default_tool_styles(s.cfg.annotation.clone())
+        let seeded = default_tool_styles(s.cfg.annotation)
         let ti = tool_index(.Text).to_u64()
         if ti < seeded.len() {
             seeded[ti].text_label = s.text_label
@@ -172,20 +172,11 @@ fn tool_app_dir(dev: bool) -> Option<str> needs { std.sys.Env } {
 }
 
 
-fn mkdir_parents(path: str) needs { std.sys.Fs } {
-    let parent = std.path.parent(path) ?? ""
-    if parent.len() > 0u64 && parent != path && parent != "/" {
-        mkdir_parents(parent)
-    }
-    let _ = mkdir_quiet(path)
-}
-
-
 fn ensure_tool_app_dir(dev: bool) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
         .Some(home) => {
             let app = std.path.join(home, if dev { "Library/Application Support/Screamshot Dev" } else { "Library/Application Support/Screamshot" })
-            mkdir_parents(app)
+            std.sys.Fs.make_dir_all(app) catch { std.sys.IoError => return .None }
             .Some(app)
         },
         .None => .None,

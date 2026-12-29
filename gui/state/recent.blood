@@ -27,13 +27,6 @@ struct StoredManifest {
 }
 
 
-fn mkdir_quiet(path: str) -> bool needs { std.sys.Fs } {
-    let ok = true
-    std.sys.Fs.create_dir(path) catch { std.sys.IoError => { ok = false } }
-    ok
-}
-
-
 /// Resolves the per-user recent-capture store directory for the given profile; `None` without `HOME`.
 pub fn recent_store_dir(dev: bool) -> Option<str> needs { std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
@@ -50,14 +43,9 @@ pub fn recent_store_dir(dev: bool) -> Option<str> needs { std.sys.Env } {
 pub fn prepare_recent_dir(dev: bool) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
         .Some(home) => {
-            let library = std.path.join(home, "Library")
-            let support = std.path.join(library, "Application Support")
-            let app = std.path.join(support, if dev { "Screamshot Dev" } else { "Screamshot" })
-            let dir = std.path.join(app, "history")
-            let _ = mkdir_quiet(library)
-            let _ = mkdir_quiet(support)
-            let _ = mkdir_quiet(app)
-            let _ = mkdir_quiet(dir)
+            let app = if dev { "Screamshot Dev" } else { "Screamshot" }
+            let dir = std.path.join(home, "Library/Application Support/${app}/history")
+            std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError => return .None }
             .Some(dir)
         },
         .None => .None,
@@ -103,7 +91,7 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
     if dir.len() == 0u64 {
         return false
     }
-    let _ = mkdir_quiet(dir)
+    std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError => return false }
     let total = history.len()
     let start = if total > HISTORY_LIMIT { total - HISTORY_LIMIT } else { 0u64 }
     let entries: Vec<StoredEntry> = []
