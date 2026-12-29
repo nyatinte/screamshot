@@ -153,7 +153,7 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
             return false
         },
     }
-    let name = std.path.file_name_in(std.path.PathFlavor.Posix, pair.0) ?? "sanguine.png"
+    let name = std.path.file_name_in(std.path.PathFlavor.Posix, pair.0) ?? "screamshot.png"
     let path = match sanguine.save_panel(name) {
         .Some(chosen) => chosen,
         .None => {
