@@ -26,6 +26,9 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
         if cmd == "check-rules" {
             return sanguine.dev.run_check_rules(tail)
         }
+        if cmd == "mutator" {
+            return sanguine.dev.run_mutator()
+        }
         if cmd == "probe" {
             return sanguine.dev.run_probe(tail)
         }

@@ -39,5 +39,5 @@ pub fn emit_error(code: str, message: str, hint: str, exit_code: u8, json: bool)
 
 /// Usage text for the development harness (`screamshot-dev`).
 pub fn dev_help() -> str {
-    "screamshot-dev - development and verification harness for Screamshot\n\nUSAGE:\n    screamshot-dev smoke [--bin <path>]\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n    screamshot-dev check-rules\n    screamshot-dev probe <action> ...\n    screamshot-dev measure-show --pid <pid> --keycode <n> ...\n    screamshot-dev --help | --version\n\nThese commands are not part of the product CLI; the product binary is screamshot.\n"
+    "screamshot-dev - development and verification harness for Screamshot\n\nUSAGE:\n    screamshot-dev smoke [--bin <path>]\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n    screamshot-dev check-rules\n    screamshot-dev mutator   (mutator-exec adapter: JSON on stdin)\n    screamshot-dev probe <action> ...\n    screamshot-dev measure-show --pid <pid> --keycode <n> ...\n    screamshot-dev --help | --version\n\nThese commands are not part of the product CLI; the product binary is screamshot.\n"
 }

@@ -290,7 +290,7 @@ pub fn run_check_rules(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std
         if suf == ".blood" { scan_blood(rel, lines, mut errors) }
         if suf == ".m" || suf == ".swift" { scan_c(rel, lines, mut errors) }
         if suf == ".sh" { scan_hash_shell(rel, lines, mut errors) }
-        if suf == ".py" { scan_hash_py(rel, lines, mut errors) }
+        if suf == ".py" { push_err(mut errors, rel, 0u64, "Python is not used in this project; write it in Blood (screamshot-dev)") }
         scan_banned(rel, lines, suf, mut errors)
     }
     let needle = color_needle()

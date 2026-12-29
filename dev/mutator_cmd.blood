@@ -1,0 +1,470 @@
+namespace sanguine.dev
+
+@derive(std.Json)
+struct MutRequest {
+    op: str = ""
+    ids: Vec<str> = []
+}
+
+
+@derive(std.Json)
+struct MutRecord {
+    id: str
+    file: str
+    line: u64
+    end: u64
+    scope: Vec<u64>
+    operator: str
+}
+
+
+@derive(std.Json)
+struct MutOutcome {
+    id: str
+    file: str
+    line: u64
+    end: u64
+    scope: Vec<u64>
+    operator: str
+    outcome: str
+}
+
+
+@derive(std.Json)
+struct DescribeReply {
+    protocol: u64 = 1u64
+    op: str = "describe"
+    name: str = "blood"
+    extension: str = ".blood"
+    globalPaths: Vec<str> = ["scripts/", "dev/", "package.blood", "package.lock"]
+}
+
+
+@derive(std.Json)
+struct FingerprintReply {
+    protocol: u64 = 1u64
+    op: str = "fingerprint"
+    stamp: str
+}
+
+
+@derive(std.Json)
+struct BaselineReply {
+    protocol: u64 = 1u64
+    op: str = "baseline"
+    passed: bool
+}
+
+
+@derive(std.Json)
+struct DiscoverReply {
+    protocol: u64 = 1u64
+    op: str = "discover"
+    records: Vec<MutRecord>
+}
+
+
+@derive(std.Json)
+struct ExecuteReply {
+    protocol: u64 = 1u64
+    op: str = "execute"
+    records: Vec<MutOutcome>
+}
+
+
+struct MutSite {
+    id: str
+    file: str
+    line: u64
+    at: u64
+    old: str
+    new: str
+    operator: str
+}
+
+
+const MUTATOR_DEFAULT_TARGETS: str = "core/viewport.blood,core/scroll.blood,annotate/annotations.blood,url/url.blood"
+const MUTATOR_OPERATORS: str = "== != <= >= && || < > true false"
+
+
+fn mutator_operator(old: str) -> (str, str) {
+    if old == "==" { return ("!=", "cmp_eq_to_ne") }
+    if old == "!=" { return ("==", "cmp_ne_to_eq") }
+    if old == "<=" { return ("<", "cmp_le_to_lt") }
+    if old == ">=" { return (">", "cmp_ge_to_gt") }
+    if old == "&&" { return ("||", "and_to_or") }
+    if old == "||" { return ("&&", "or_to_and") }
+    if old == "<" { return ("<=", "cmp_lt_to_le") }
+    if old == ">" { return (">=", "cmp_gt_to_ge") }
+    if old == "true" { return ("false", "bool_true_to_false") }
+    ("true", "bool_false_to_true")
+}
+
+
+fn mutator_tests(file: str) -> Vec<str> {
+    if file == "core/scroll.blood" {
+        return ["core/scroll.blood", "core/tests/scroll_tests.blood"]
+    }
+    let known = ["core/viewport.blood", "annotate/annotations.blood", "url/url.blood", "settings/core.blood", "cli/cli.blood", "vision/ocr.blood"]
+    for k in known {
+        if k == file {
+            return [file.clone()]
+        }
+    }
+    []
+}
+
+
+fn mutator_blood() -> str needs { std.sys.Env } {
+    std.sys.Env.var_non_empty("BLOOD") ?? "blood"
+}
+
+
+fn mutator_targets() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let names = std.sys.Env.var_non_empty("BLOOD_MUTATOR_TARGETS") ?? MUTATOR_DEFAULT_TARGETS
+    let out: Vec<str> = []
+    for raw in names.split(",") {
+        let name = raw.trim()
+        if mutator_tests(name).len() == 0u64 {
+            continue
+        }
+        let exists = std.sys.Fs.exists(name) catch { std.sys.IoError => false }
+        if exists {
+            out.push(name)
+        }
+    }
+    out
+}
+
+
+fn mutator_mask(text: str) -> Vec<u8> {
+    let b: [u8] = text
+    let out = b.to_vec()
+    let n = b.len()
+    let i = 0u64
+    while i < n {
+        let c = b[i]
+        let j = i
+        if match_at_bytes(b, i, "//") {
+            while j < n && b[j] != 10u8 {
+                j += 1u64
+            }
+        } else if match_at_bytes(b, i, "\"\"\"") {
+            j = i + 3u64
+            while j < n && !match_at_bytes(b, j, "\"\"\"") {
+                j += 1u64
+            }
+            j = if j + 3u64 < n { j + 3u64 } else { n }
+        } else if c == 34u8 {
+            j = i + 1u64
+            while j < n && b[j] != 34u8 {
+                j += if b[j] == 92u8 { 2u64 } else { 1u64 }
+            }
+            j = if j + 1u64 < n { j + 1u64 } else { n }
+        } else if c == 39u8 {
+            let k = i + 1u64
+            if k < n && b[k] == 92u8 {
+                k += 2u64
+            } else {
+                k += 1u64
+                while k < n && (b[k] & 0xc0u8) == 0x80u8 {
+                    k += 1u64
+                }
+            }
+            if k < n && b[k] == 39u8 {
+                j = k + 1u64
+            }
+        }
+        if j == i {
+            i += 1u64
+            continue
+        }
+        while i < j {
+            if b[i] != 10u8 {
+                out[i] = 32u8
+            }
+            i += 1u64
+        }
+    }
+    out
+}
+
+
+fn is_test_code_start(line: str) -> bool {
+    if line.trim().starts_with("test \"") {
+        return true
+    }
+    line.starts_with("priv fn test_") || line.starts_with("priv fn expect_")
+}
+
+
+fn brace_balance(line: [u8]) -> i64 {
+    let depth = 0i64
+    for c in line {
+        if c == 123u8 { depth += 1i64 }
+        if c == 125u8 { depth -= 1i64 }
+    }
+    depth
+}
+
+
+fn is_mutable_site(line: [u8], at: u64, old: str) -> bool {
+    let end = at + old.len()
+    let before = if at > 0u64 { line[at - 1u64] } else { 32u8 }
+    let after = if end < line.len() { line[end] } else { 32u8 }
+    if old == "<" || old == ">" {
+        return std.text.is_ascii_space(before) && after != 60u8 && after != 62u8
+    }
+    if old == "true" || old == "false" {
+        return !is_word_byte(before) && !is_word_byte(after)
+    }
+    true
+}
+
+
+fn char_column(line: [u8], at: u64) -> u64 {
+    let col = 1u64
+    let i = 0u64
+    while i < at {
+        if (line[i] & 0xc0u8) != 0x80u8 {
+            col += 1u64
+        }
+        i += 1u64
+    }
+    col
+}
+
+
+fn mutator_sites_in(file: str, text: str) -> Vec<MutSite> {
+    let masked = mutator_mask(text)
+    let src: [u8] = text
+    let ops = MUTATOR_OPERATORS.split(" ")
+    let out: Vec<MutSite> = []
+    let line_no = 0u64
+    let start = 0u64
+    let in_test = false
+    let depth = 0i64
+    while start < src.len() {
+        let end = start
+        while end < src.len() && src[end] != 10u8 {
+            end += 1u64
+        }
+        line_no += 1u64
+        let mask = masked[start..end]
+        if !in_test && is_test_code_start(text[start..end]) {
+            in_test = true
+            depth = 0i64
+        }
+        if in_test {
+            depth += brace_balance(mask)
+            in_test = depth > 0i64
+            start = end + 1u64
+            continue
+        }
+        let i = 0u64
+        while i < mask.len() {
+            let step = 1u64
+            for old in ops {
+                if !match_at_bytes(mask, i, old) {
+                    continue
+                }
+                step = old.len()
+                if is_mutable_site(src[start..end], i, old) {
+                    let (new, operator) = mutator_operator(old)
+                    out.push(MutSite {
+                        id: "${file}#L${line_no}C${char_column(src[start..end], i)}:${operator}",
+                        file: file.clone(),
+                        line: line_no,
+                        at: start + i,
+                        old: old.clone(),
+                        new,
+                        operator,
+                    })
+                }
+                break
+            }
+            i += step
+        }
+        start = end + 1u64
+    }
+    out
+}
+
+
+fn mutator_sites() -> Option<Vec<MutSite>> needs { std.sys.Env, std.sys.Fs } {
+    let files = mutator_targets()
+    files.sort()
+    let out: Vec<MutSite> = []
+    for file in files {
+        let text = std.sys.Fs.read_text(file) catch { std.sys.IoError => return .None, std.Malformed => return .None }
+        for site in mutator_sites_in(file, text) {
+            out.push(site.clone())
+        }
+    }
+    .Some(out)
+}
+
+
+fn mutant_text(text: str, site: MutSite) -> str {
+    "${text[0u64..site.at]}${site.new}${text[site.at + site.old.len()..text.len()]}"
+}
+
+
+fn mutant_outcome(exit: i32, timed_out: bool, output: str) -> str {
+    if timed_out { return "Timeout" }
+    if exit == 0i32 { return "MissedMutant" }
+    let refused = output.contains("refused=") && !output.contains("refused=0")
+    if refused || output.contains("[load] rejected") || output.contains("definition(s) refused") || output.contains("rejected ") && output.contains("error:") {
+        return "Unviable"
+    }
+    let failed = output.contains("failed=") && !output.contains("failed=0")
+    if failed || output.contains("blood failure") || output.contains("fail cases=") {
+        return "CaughtMutant"
+    }
+    "Unviable"
+}
+
+
+fn mutator_run(args: [str], seconds: u64) -> (i32, bool, str) needs { std.sys.Env, std.sys.Process } {
+    let cmd = std.sys.command(mutator_blood())
+    for a in args {
+        std.sys.arg(mut cmd, a)
+    }
+    std.sys.timeout(mut cmd, seconds * 1_000_000_000u64)
+    let out = std.sys.Process.run_status(cmd) catch { std.sys.IoError => return (-1i32, false, "") }
+    (exit_code(out.status), out.timed_out, "${out.stdout}${out.stderr}")
+}
+
+
+fn mutator_execute(ids: [str]) -> Result<Vec<MutOutcome>, str> needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let sites = match mutator_sites() {
+        .Some(v) => v,
+        .None => return .Err("cannot read the target files"),
+    }
+    let seconds = std.text.parse_u64(std.sys.Env.var_non_empty("BLOOD_MUTATOR_TIMEOUT") ?? "30") catch { _ => return .Err("BLOOD_MUTATOR_TIMEOUT must be whole seconds") }
+    let out: Vec<MutOutcome> = []
+    for id in ids {
+        let found: Option<MutSite> = .None
+        for site in sites {
+            if site.id == id {
+                found = .Some(site.clone())
+            }
+        }
+        let site = match found {
+            .Some(v) => v,
+            .None => return .Err("unknown mutant id ${id}"),
+        }
+        let original = std.sys.Fs.read_text(site.file) catch { _ => return .Err("cannot read ${site.file}") }
+        let args: Vec<str> = ["test"]
+        for t in mutator_tests(site.file) {
+            args.push(t.clone())
+        }
+        std.sys.write_text(site.file, mutant_text(original, site)) catch {
+            std.sys.IoError => {
+                std.sys.write_text(site.file, original) catch { std.sys.IoError => return .Err("cannot restore ${site.file}") }
+                return .Err("cannot write ${site.file}")
+            },
+        }
+        let (exit, timed_out, text) = mutator_run(args, seconds)
+        std.sys.write_text(site.file, original) catch { std.sys.IoError => return .Err("cannot restore ${site.file}") }
+        let outcome = mutant_outcome(exit, timed_out, text)
+        std.sys.Stdio.eprintln("[mutator] ${id} -> ${outcome} (rc=${exit})")
+        out.push(MutOutcome { id: site.id, file: site.file, line: site.line, end: site.line, scope: [site.line, site.line], operator: site.operator, outcome })
+    }
+    .Ok(out)
+}
+
+
+fn mutator_stamp() -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let path = std.sys.Process.self_path() catch { std.sys.IoError => return .None }
+    let own = std.sys.Fs.read(path) catch { std.sys.IoError => return .None }
+    let (_, _, version) = mutator_run(["--version"], 10u64)
+    let h = std.crypto.Sha256.new()
+    h.update(own)
+    h.update(std.bytes.of_str(std.text.join(mutator_targets(), " ")))
+    h.update(std.bytes.of_str(version))
+    let digest = h.finish()
+    let digits: [u8] = "0123456789abcdef"
+    let hex: Vec<u8> = []
+    let i = 0u64
+    while i < 16u64 {
+        hex.push(digits[(digest[i] >> 4u8).to_u64()])
+        hex.push(digits[(digest[i] & 15u8).to_u64()])
+        i += 1u64
+    }
+    .Some(std.text.from_utf8(hex) catch { std.Malformed => return .None })
+}
+
+
+fn mutator_fail(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("screamshot-dev mutator: ${message}")
+    EXIT_FAILURE
+}
+
+
+/// External-runner adapter for `mutator-exec`: one JSON request on stdin, one JSON reply on stdout.
+pub fn run_mutator() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let raw = std.sys.Stdio.read_all_bytes(64_000_000u64) catch { std.sys.IoError => return mutator_fail("cannot read stdin") }
+    let text = raw.to_str() catch { std.Malformed => return mutator_fail("request is not UTF-8") }
+    let req = std.json.decode<MutRequest>(text) catch { std.json.Bad => return mutator_fail("invalid request JSON") }
+    if req.op == "describe" {
+        write_out(std.json.encode(DescribeReply {}))
+        return EXIT_OK
+    }
+    if req.op == "fingerprint" {
+        let stamp = match mutator_stamp() {
+            .Some(v) => v,
+            .None => return mutator_fail("cannot fingerprint the adapter"),
+        }
+        write_out(std.json.encode(FingerprintReply { stamp }))
+        return EXIT_OK
+    }
+    if req.op == "baseline" {
+        let (exit, timed_out, _) = mutator_run(["test"], 120u64)
+        std.sys.Stdio.eprintln("[mutator] baseline rc=${exit} timed_out=${timed_out}")
+        write_out(std.json.encode(BaselineReply { passed: exit == 0i32 && !timed_out }))
+        return EXIT_OK
+    }
+    if req.op == "discover" {
+        let sites = match mutator_sites() {
+            .Some(v) => v,
+            .None => return mutator_fail("cannot read the target files"),
+        }
+        let records: Vec<MutRecord> = []
+        for s in sites {
+            records.push(MutRecord { id: s.id.clone(), file: s.file.clone(), line: s.line, end: s.line, scope: [s.line, s.line], operator: s.operator.clone() })
+        }
+        std.sys.Stdio.eprintln("[mutator] discovered ${records.len()} mutants")
+        write_out(std.json.encode(DiscoverReply { records }))
+        return EXIT_OK
+    }
+    if req.op == "execute" {
+        match mutator_execute(req.ids) {
+            .Ok(records) => {
+                write_out(std.json.encode(ExecuteReply { records }))
+                return EXIT_OK
+            },
+            .Err(message) => return mutator_fail(message),
+        }
+    }
+    mutator_fail("unsupported op '${req.op}'")
+}
+
+
+test "mutator finds operators only in production code" {
+    let src = "fn f(a: Vec<u8>) -> bool {\n    let s = \"a == b\"\n    a.len() >= 2 && true // x < y\n}\n\ntest \"t\" {\n    assert 1 == 1\n}\n"
+    let sites = mutator_sites_in("x.blood", src)
+    assert sites.len() == 3u64
+    assert sites[0u64].id == "x.blood#L3C13:cmp_ge_to_gt"
+    assert sites[1u64].id == "x.blood#L3C18:and_to_or"
+    assert sites[2u64].id == "x.blood#L3C21:bool_true_to_false"
+    assert mutant_text(src, sites[0u64]).contains("a.len() > 2 && true")
+}
+
+
+test "mutator classifies test runs" {
+    assert mutant_outcome(0i32, false, "failed=0 refused=0") == "MissedMutant"
+    assert mutant_outcome(1i32, false, "failed=2 refused=0") == "CaughtMutant"
+    assert mutant_outcome(1i32, false, "failed=0 refused=1") == "Unviable"
+    assert mutant_outcome(-9i32, true, "") == "Timeout"
+}

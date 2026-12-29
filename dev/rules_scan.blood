@@ -311,43 +311,6 @@ pub fn scan_hash_shell(path: str, lines: [str], mut errors: Vec<str>) {
     }
 }
 
-pub fn scan_hash_py(path: str, lines: [str], mut errors: Vec<str>) {
-    let in_triple = false
-    let triple = "\"\"\""
-    let idx = 0u64
-    while idx < lines.len() {
-        if !(idx == 0u64 && lines[idx].starts_with("#!")) {
-            let b: [u8] = lines[idx]
-            let i = 0u64
-            let quote = 0u8
-            let esc = false
-            while i < b.len() {
-                let c = b[i]
-                let step = 1u64
-                if in_triple {
-                    if match_at_bytes(b, i, triple) {
-                        in_triple = false
-                        step = 3u64
-                    }
-                } else if quote != 0u8 {
-                    if esc { esc = false } else if c == 92u8 { esc = true } else if c == quote { quote = 0u8 }
-                } else if match_at_bytes(b, i, "\"\"\"") || match_at_bytes(b, i, "'''") {
-                    triple = if match_at_bytes(b, i, "\"\"\"") { "\"\"\"" } else { "'''" }
-                    in_triple = true
-                    step = 3u64
-                } else if c == 34u8 || c == 39u8 {
-                    quote = c
-                } else if c == 35u8 {
-                    push_err(mut errors, path, idx + 1u64, "Python comment; move the rule into a test/lint or docs")
-                    break
-                }
-                i += step
-            }
-        }
-        idx += 1u64
-    }
-}
-
 fn banned_word_at(b: [u8], i: u64, word: str) -> bool {
     let w: [u8] = word
     if i + w.len() > b.len() { return false }
@@ -378,7 +341,7 @@ pub fn scan_banned(path: str, lines: [str], suffix: str, mut errors: Vec<str>) {
         let line = lines[i]
         let ci = if suffix == ".blood" || suffix == ".m" || suffix == ".swift" {
             find_comment(line).0
-        } else if suffix == ".sh" || suffix == ".py" {
+        } else if suffix == ".sh" {
             if !line.starts_with("#!") { find_from_i(line, "#", 0u64) } else { -1i64 }
         } else {
             -1i64
@@ -571,7 +534,7 @@ fn ascii_lower_contains(text: str, needle: str) -> bool {
     std.text.ascii_lower_str(text).contains(needle)
 }
 
-fn py_repr(s: str) -> str {
+fn quoted(s: str) -> str {
     let b: [u8] = s
     let out = "'"
     let i = 0u64
@@ -599,8 +562,8 @@ fn py_repr(s: str) -> str {
 fn require_plist_string(text: str, key: str, want: str, mut errors: Vec<str>) {
     let (found, is_text, got_text) = plist_lookup(text, key)
     if !found || !is_text || got_text != want {
-        let got = if !found { "None" } else if is_text { py_repr(got_text) } else { got_text.clone() }
-        push_err(mut errors, "packaging/Info.plist", 0u64, "${key} must be ${py_repr(want)} (got ${got})")
+        let got = if !found { "missing" } else if is_text { quoted(got_text) } else { got_text.clone() }
+        push_err(mut errors, "packaging/Info.plist", 0u64, "${key} must be ${quoted(want)} (got ${got})")
     }
 }
 
@@ -662,9 +625,6 @@ test "scan_c and scan_hash enforce comment rules" {
     let serrs: Vec<str> = Vec.new()
     scan_hash_shell("a.sh", ["#!/bin/bash", "# comment", "echo \"# not\"", "echo hi # trailing", "echo a#b"], mut serrs)
     assert serrs.len() == 2u64 && serrs[0u64].contains("a.sh:2: shell comment") && serrs[1u64].contains("a.sh:4: shell comment")
-    let perrs: Vec<str> = Vec.new()
-    scan_hash_py("a.py", ["#!/usr/bin/env python3", "\"\"\"doc # not\"\"\"", "x = 1  # bad", "s = '# not'"], mut perrs)
-    assert perrs.len() == 1u64 && perrs[0u64].contains("a.py:3: Python comment")
 }
 
 test "banned comment idioms match whole words and phrases" {
@@ -727,7 +687,7 @@ test "plist parsing and bundle metadata checks" {
     assert found && is_text && value == "Screamshot & Co"
     assert !plist_lookup(xml, "Missing").0
     assert plist_schemes(xml).len() == 2u64 && plist_schemes(xml)[0u64] == "screamshot"
-    assert py_repr("x") == "'x'" && py_repr("a'b") == "'a\\'b'" && xml_unescape("a &lt; b &amp; c") == "a < b & c"
+    assert quoted("x") == "'x'" && quoted("a'b") == "'a\\'b'" && xml_unescape("a &lt; b &amp; c") == "a < b & c"
     let good = "<plist><dict><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundleDisplayName</key><string>Screamshot</string><key>CFBundleName</key><string>Screamshot</string><key>CFBundleExecutable</key><string>screamshot</string><key>CFBundleIdentifier</key><string>dev.screamshot.app</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>screamshot</string></array></dict></array></dict></plist>"
     let ok: Vec<str> = Vec.new()
     check_plist(good, mut ok)
