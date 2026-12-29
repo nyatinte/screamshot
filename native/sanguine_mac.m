@@ -750,9 +750,10 @@ static char *sg_copy_cstr(const uint8_t *p, size_t n) {
     return s;
 }
 
-/// Copies the running executable to a distinct path (/tmp/screamshot-capture-worker-<uid>)
-/// and returns the path bytes (no NUL) into `out`. Two-pass: returns the required length
-/// when `out` is too small. Returns -1 on failure.
+/// Copies the running executable to a distinct path
+/// (/tmp/screamshot-capture-worker-<uid>-<hash of executable path>) and returns the path
+/// bytes (no NUL) into `out`. Two-pass: returns the required length when `out` is too small.
+/// Returns -1 on failure.
 int64_t sg_prepare_worker(uint8_t *out, size_t out_len) {
     @autoreleasepool {
         char self[4096];
@@ -763,8 +764,13 @@ int64_t sg_prepare_worker(uint8_t *out, size_t out_len) {
             strncpy(resolved, self, sizeof(resolved) - 1);
             resolved[sizeof(resolved) - 1] = '\0';
         }
+        uint64_t path_hash = 1469598103934665603ULL;
+        for (const unsigned char *p = (const unsigned char *)resolved; *p != '\0'; ++p) {
+            path_hash ^= (uint64_t)*p;
+            path_hash *= 1099511628211ULL;
+        }
         char worker[PATH_MAX];
-        snprintf(worker, sizeof(worker), "/tmp/screamshot-capture-worker-%u", (unsigned)getuid());
+        snprintf(worker, sizeof(worker), "/tmp/screamshot-capture-worker-%u-%08llx", (unsigned)getuid(), (unsigned long long)(path_hash & 0xffffffffULL));
         size_t need = strlen(worker);
         if (strcmp(resolved, worker) == 0) {
             if (out == NULL || out_len < need) return (int64_t)need;

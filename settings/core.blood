@@ -113,15 +113,14 @@ pub struct AnnotationConfig {
 /// and stored in canonical form (`format_hotkey`), e.g. `cmd+shift+3`.
 @derive(Eq)
 pub struct HotkeysConfig {
-    /// Fullscreen capture hotkey. Default `cmd+shift+opt+3` (avoids the system
-    /// screenshot chords and other screenshot apps such as Shottr).
-    pub fullscreen: str = "cmd+shift+opt+3"
-    /// Area capture hotkey. Default `cmd+shift+opt+4`.
-    pub area: str = "cmd+shift+opt+4"
-    /// Window capture hotkey. Default `cmd+shift+opt+5`.
-    pub window: str = "cmd+shift+opt+5"
-    /// Scrolling capture hotkey. Default `cmd+shift+opt+6`.
-    pub scroll: str = "cmd+shift+opt+6"
+    /// Fullscreen capture hotkey. Default `cmd+shift+3`.
+    pub fullscreen: str = "cmd+shift+3"
+    /// Area capture hotkey. Default `cmd+shift+4`.
+    pub area: str = "cmd+shift+4"
+    /// Window capture hotkey. Default `cmd+shift+5`.
+    pub window: str = "cmd+shift+5"
+    /// Scrolling capture hotkey. Default `cmd+shift+6`.
+    pub scroll: str = "cmd+shift+6"
 }
 
 

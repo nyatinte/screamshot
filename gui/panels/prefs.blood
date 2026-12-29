@@ -277,7 +277,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 v.text("hk4_l", "スクロール", label_st)
                 v.field("hk4_f", "", s.cfg.hotkeys.scroll, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 5u8, value: move value })
             }
-            v.text("hk_hint", "形式: 修飾キー + キー（例: cmd+shift+opt+3, cmd+shift+opt+4, opt+f1）。修飾キー: cmd, shift, opt, ctrl。設定は config.toml を直接編集するか、この画面で変更できます。", hint_st)
+            v.text("hk_hint", "形式: 修飾キー + キー（例: cmd+shift+3, cmd+shift+4, opt+f1）。修飾キー: cmd, shift, opt, ctrl。設定は config.toml を直接編集するか、この画面で変更できます。", hint_st)
         } else if s.prefs_tab == 2u8 {
             v.text("sv_h", "保存先と形式", section_st)
             v.col("sv1", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
