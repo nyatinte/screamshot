@@ -211,13 +211,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             std.sys.Stdio.eprintln("screamshot[gui]: history next ok=1 index=${s.hist_index} count=${s.history.len()} width=${s.base.w} height=${s.base.h}")
         },
         .ToggleSettings => {
-            s.screen = 1u8
-            s.prefs_tab = 0u8
-            s.hk_note = ""
-            s.status = ""
-            sanguine.SanguineOs.resize_window(700u32, 680u32)
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            open_settings(mut s)
             std.sys.Stdio.eprintln("screamshot[gui]: settings open=1")
         },
         .CloseSettings => {
@@ -232,7 +226,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             std.sys.Stdio.eprintln("screamshot[gui]: settings open=0")
         },
         .SetPrefsTab { tab } => {
-            if tab <= 3u8 {
+            if tab <= 2u8 {
                 s.prefs_tab = tab
             }
         },
@@ -247,7 +241,6 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .HotkeyRecorded => hotkey_recorded(mut s),
         .HotkeyRecordCancel => (),
         .AutoSave => (),
-        .ReloadPrefs => reload_prefs(mut s),
         .Tool { tool } => {
             select_tool(mut s, tool)
             log_tool(s)

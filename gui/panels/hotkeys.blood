@@ -251,7 +251,9 @@ fn hotkeys_tab(s: GuiState, mut v: ui.View<GuiMsg>) {
         hotkey_row(s, mut v, field)
         field += 1u8
     }
-    v.text("hk_hint", if s.hk_recording != 0u8 { "Esc でキャンセル、Delete で未設定にします。" } else { "欄をクリックして、割り当てたいキーを押してください。× で未設定にできます。" }, hint_st)
+    if s.hk_recording != 0u8 {
+        v.text("hk_hint", "Esc でキャンセル、Delete で未設定にします。", hint_st)
+    }
     if s.hk_note.len() > 0u64 {
         v.text("hk_note", s.hk_note, note_st)
     }

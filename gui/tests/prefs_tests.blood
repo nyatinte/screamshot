@@ -70,16 +70,15 @@ test "pref_key maps the window background fields" {
     }
 }
 
-test "cycle_f64s steps, wraps and preserves non-preset values" {
-    let vals: [f64; 6] = [0.2f64, 0.4f64, 0.6f64, 0.8f64, 1.0f64, 1.0f64]
-    assert cycle_f64s(0.2f64, vals, 5u64, true) == 0.4f64
-    assert cycle_f64s(1.0f64, vals, 5u64, true) == 0.2f64
-    assert cycle_f64s(0.2f64, vals, 5u64, false) == 1.0f64
-    assert cycle_f64s(0.55f64, vals, 5u64, true) == 0.6f64
-    assert cycle_f64s(0.55f64, vals, 5u64, false) == 0.4f64
-    assert cycle_f64s(1.2f64, vals, 5u64, true) == 0.2f64
-    assert cycle_f64s(0.1f64, vals, 5u64, false) == 1.0f64
-    assert (cycle_f64s(0.39f64, vals, 5u64, true) - 0.4f64).abs() < 0.0001f64
+test "the editor switch reflects and clears the legacy hide_preview flag" {
+    let cfg = sanguine.settings.Config.default()
+    assert opens_editor(cfg)
+    cfg.general.hide_preview = true
+    assert !opens_editor(cfg)
+    toggle_opens_editor(mut cfg)
+    assert opens_editor(cfg) && !cfg.general.hide_preview
+    toggle_opens_editor(mut cfg)
+    assert !opens_editor(cfg)
 }
 
 

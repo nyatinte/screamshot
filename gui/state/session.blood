@@ -151,7 +151,7 @@ fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.Sanguine
     if s.cfg.general.after_capture_save {
         let _ = save_default(mut s)
     }
-    if s.cfg.general.hide_preview || !s.cfg.general.after_capture_show {
+    if !opens_editor(s.cfg) {
         set_main_visible(false)
     }
 }

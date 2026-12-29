@@ -55,11 +55,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
             true
         },
         .Settings => {
-            s.screen = 1u8
-            sanguine.SanguineOs.resize_window(700u32, 680u32)
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
-            s.status = ""
+            open_settings(mut s)
             true
         },
         .LoadClipboard => {
