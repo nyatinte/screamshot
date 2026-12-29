@@ -31,6 +31,7 @@ pub extern service SanguineOs {
     fn test_channel_send(path: [u8], msg: [u8]) -> i32 = "sg_test_channel_send"
     fn register_hotkey(slot: i32, key_code: u32, carbon_mods: u32) -> i32 = "sg_register_hotkey"
     fn take_url(mut out: [u8]) -> i64 = "sg_take_url"
+    fn app_icon_png(out: [u8]) -> i64 = "sg_app_icon_png"
     fn pin_png(png: [u8]) -> i64 = "sg_pin_png"
     fn pin_rgba(pixels: [u8], w: u32, h: u32) -> i64 = "sg_pin_rgba"
     fn pick_region(frozen: [u8], w: u32, h: u32, mode: i32, mut out: [u8]) -> i32 = "sg_pick_region"

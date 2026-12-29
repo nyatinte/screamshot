@@ -2,7 +2,7 @@ namespace sanguine
 
 /// Reads the 1024px launcher mark: `Contents/Resources/icon-1024.png` next to the running
 /// executable first (bundled `.app`), then `assets/icon-1024.png` (development builds).
-pub fn app_icon_png() -> Vec<u8> needs { std.sys.Fs, std.sys.Env } {
+pub fn app_icon_png() -> Vec<u8> needs { std.sys.Fs, std.sys.Env, SanguineOs } {
     let args = std.os.args()
     let candidates: Vec<str> = []
     if args.len() > 0u64 {
@@ -19,6 +19,11 @@ pub fn app_icon_png() -> Vec<u8> needs { std.sys.Fs, std.sys.Env } {
         if data.len() > 0u64 {
             return data
         }
+    }
+    let native = Vec.zeroed_u8(1048576u64)
+    let n = SanguineOs.app_icon_png(native)
+    if n > 0i64 && n.to_u64() <= native.len() {
+        return native[0u64..n.to_u64()].to_vec()
     }
     []
 }

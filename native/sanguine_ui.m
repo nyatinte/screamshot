@@ -856,6 +856,18 @@ static int64_t sg_pin_nsimage(NSImage *img) {
     return (int64_t)g_pin_seq;
 }
 
+int64_t sg_app_icon_png(uint8_t *out, size_t out_len) {
+    @autoreleasepool {
+        NSString *path = [[NSBundle mainBundle] pathForResource:@"icon-1024" ofType:@"png"];
+        if (path == nil) return -1;
+        NSData *data = [NSData dataWithContentsOfFile:path];
+        if (data == nil || data.length == 0u) return -1;
+        if (out == NULL || out_len < data.length) return (int64_t)data.length;
+        memcpy(out, data.bytes, data.length);
+        return (int64_t)data.length;
+    }
+}
+
 int64_t sg_pin_png(const uint8_t *png, size_t png_len) {
     @autoreleasepool {
         if (png == NULL || png_len == 0u) return -1;

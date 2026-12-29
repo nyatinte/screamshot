@@ -24,7 +24,7 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
 }
 
 
-fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Env } {
+fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Env, sanguine.SanguineOs } {
     let bytes = sanguine.app_icon_png()
     if bytes.len() == 0u64 {
         return false

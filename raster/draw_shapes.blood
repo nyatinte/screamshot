@@ -282,10 +282,25 @@ fn draw_line_shape(mut img: image.Image, op: AnnOp, margin: f64, is_arrow: bool)
     let sy = margin + op.y
     let ex = margin + op.x + op.w
     let ey = margin + op.y + op.h
-    stroke_segment(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
-    if is_arrow {
-        draw_arrow_head(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
+    if !is_arrow {
+        stroke_segment(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
+        return
     }
+    let vx = ex - sx
+    let vy = ey - sy
+    let len = (vx * vx + vy * vy).sqrt()
+    if len < 0.001f64 {
+        stroke_segment(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
+        return
+    }
+    let ux = vx / len
+    let uy = vy / len
+    let head = (op.width * 4.0f64).max(14.0f64).min(len)
+    let trim = (head * 0.82f64).max(op.width * 0.5f64 + 1.0f64).min(len)
+    if len - trim > op.width * 0.5f64 + 1.0f64 {
+        stroke_segment(mut img, sx, sy, ex - ux * trim, ey - uy * trim, col, op.width, op.opacity)
+    }
+    draw_arrow_head(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
 }
 
 

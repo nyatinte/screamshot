@@ -86,6 +86,22 @@ test "ops geometry translate / scale / rotate" {
     assert fm.points[0u64].x == 6.0 && fm.points[0u64].y == 7.0
 }
 
+test "arrow tip ends at the endpoint without a protruding shaft cap" {
+    provide { SanguineOs } {
+        let base = test_rgba(120u32, 80u32)
+        let ops: Vec<AnnOp> = [
+            AnnOp { kind: .Arrow, x: 20.0, y: 36.0, w: 70.0, h: 4.0, color: "#ffffff", width: 12.0 },
+        ]
+        let out = render_doc(Doc { ops }, base, new_assets())
+        let tip = test_px(out, 88u64, 40u64)
+        assert tip.0 > 240u8 && tip.1 > 240u8 && tip.2 > 240u8
+        let beyond1 = test_px(out, 94u64, 40u64)
+        let beyond2 = test_px(out, 96u64, 40u64)
+        assert beyond1.0 < 200u8 && beyond1.1 < 200u8
+        assert beyond2.0 < 200u8 && beyond2.1 < 200u8
+    }
+}
+
 test "rasterizer draws shapes and reports changed pixels" {
     provide { SanguineOs } {
         let base = test_rgba(120u32, 90u32)
