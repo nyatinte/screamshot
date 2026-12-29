@@ -2,7 +2,7 @@ namespace sanguine.dev
 
 /// Usage text for the `ui-smoke` command.
 pub fn ui_smoke_help() -> str {
-    "screamshot-dev ui-smoke - end-to-end GUI smoke test for the Screamshot editor\n\nUSAGE:\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n\nOPTIONS:\n    --retina-1x     Set save.retina_1x = true in the isolated config (also UI_SMOKE_RETINA_1X=1)\n    --bin <path>    Binary to test (default: /tmp/screamshot-bin)\n    --help, -h      Show this help\n\nFLOW:\n    Preflights a headless screen capture through `screamshot --request` (writes a screen\n    request to the temp dir; prints SKIPPED and exits 0 when the display is asleep/locked\n    or Screen Recording is not granted), then starts the GUI under an isolated HOME and\n    SCREAMSHOT_CONFIG, drives it with `screamshot-dev probe` events in-process,\n    and checks stderr logs plus the saved PNG: window_open/resident, hotkey capture, copy and\n    auto-close, reopen, clipboard load, zoom, 14 tool shortcuts, Preferences capture, OCR,\n    save (PNG signature, dimensions, size > 10000 bytes) and auto-close, reopen and pin.\n\nEXIT CODES:\n    0  OK, or SKIPPED because the capture preflight failed\n    1  a GUI log or saved-file check failed\n    2  usage error, or the binary is missing / not executable\n"
+    "screamshot-dev ui-smoke - end-to-end GUI smoke test for the Screamshot editor\n\nUSAGE:\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n\nOPTIONS:\n    --retina-1x     Set save.retina_1x = true in the isolated config (also UI_SMOKE_RETINA_1X=1)\n    --bin <path>    Binary to test (default: /tmp/screamshot-bin)\n    --help, -h      Show this help\n\nFLOW:\n    Preflights a headless screen capture through `screamshot --request` (writes a screen\n    request to the temp dir; prints SKIPPED and exits 0 when the display is asleep/locked\n    or Screen Recording is not granted), then starts the GUI under an isolated HOME and\n    SCREAMSHOT_CONFIG, drives it with `screamshot-dev probe` events in-process,\n    and checks stderr logs plus the saved PNG: window_open/resident, hotkey capture, copy and\n    auto-close, reopen, clipboard load, zoom, 14 tool shortcuts, Preferences capture, OCR,\n    save (PNG signature, dimensions, size > 10000 bytes) and auto-close, reopen, pin, then the\n    optimize modal (Cmd+E, Esc cancel, key 4 -> light preset, Enter apply, Cmd+Z / Cmd+Shift+Z,\n    Cmd+S writing the cached bytes that match the apply log and closing). It restarts under the\n    isolated HOME and checks history load plus launcher restore, including the persisted preset.\n\nEXIT CODES:\n    0  OK, or SKIPPED because the capture preflight failed\n    1  a GUI log or saved-file check failed\n    2  usage error, or the binary is missing / not executable\n"
 }
 
 
@@ -85,333 +85,6 @@ pub fn parse_ui_smoke_args(args: [str]) -> UiSmokeParse {
         return .Error("unexpected argument '${arg}'")
     }
     .Run(opts)
-}
-
-
-fn ui_smoke_count_lines(text: str, needle: str) -> u64 {
-    let count = 0u64
-    for line in text.lines() {
-        if line.contains(needle) {
-            count += 1u64
-        }
-    }
-    count
-}
-
-
-fn ui_smoke_last_line_containing(text: str, needle: str) -> str {
-    let found = ""
-    for line in text.lines() {
-        if line.contains(needle) {
-            found = line.clone()
-        }
-    }
-    found
-}
-
-
-fn ui_smoke_token_after(line: str, marker: str) -> Option<str> {
-    let at = line.find(marker) catch { NotFound => return .None }
-    let rest = line[at + marker.len()..]
-    let end = rest.find(" ") catch { NotFound => rest.len() }
-    if end == 0u64 {
-        return .Some("")
-    }
-    .Some(rest[0u64..end].clone())
-}
-
-
-fn ui_smoke_tail_lines(text: str, count: u64) -> str {
-    let lines = text.lines()
-    let start = if lines.len() > count { lines.len() - count } else { 0u64 }
-    let out = ""
-    let i = 0u64
-    for line in lines {
-        if i >= start {
-            if i > start {
-                out.push("\n")
-            }
-            out.push(line)
-        }
-        i += 1u64
-    }
-    out
-}
-
-
-fn ui_smoke_history_count(home: str) -> Option<u64> needs { std.sys.Fs } {
-    let path = std.path.join(home, "Library/Application Support/Screamshot/history/manifest.json")
-    let raw = std.sys.Fs.read(path) catch { std.sys.IoError => return .None }
-    let text = std.text.from_utf8(raw) catch { std.Malformed => return .None }
-    let manifest = std.json.decode<UiSmokeManifest>(text) catch { std.json.Bad => return .None }
-    .Some(manifest.entries.len())
-}
-
-
-fn ui_smoke_first_line(text: str) -> str {
-    let lines = text.lines()
-    if lines.len() == 0u64 {
-        return ""
-    }
-    lines[0u64].clone()
-}
-
-
-fn ui_smoke_tool_sequence(text: str) -> str {
-    let matched: Vec<str> = []
-    for line in text.lines() {
-        if line.contains("screamshot[gui]: tool ok=1") {
-            matched.push(line.clone())
-        }
-    }
-    let start = if matched.len() > 14u64 { matched.len() - 14u64 } else { 0u64 }
-    let out = ""
-    let i = start
-    while i < matched.len() {
-        match ui_smoke_token_after(matched[i], " key=") {
-            .Some(key) => {
-                out.push(key)
-                out.push(" ")
-            },
-            .None => (),
-        }
-        i += 1u64
-    }
-    out
-}
-
-
-fn ui_smoke_preflight_result(exit_code: i32, stdout: str) -> UiSmokePreflight {
-    if exit_code == 0 {
-        match ui_smoke_parse_dims(stdout) {
-            .Some(found) => return .Captured { width: found.0, height: found.1 },
-            .None => return .Failed { message: "capture preflight returned unreadable JSON: ${stdout.trim()}" },
-        }
-    }
-    let line = ui_smoke_first_line(stdout)
-    match ui_smoke_parse_error_code(stdout) {
-        .Some(code) => {
-            if code == "permission_denied" || code == "capture_failed" {
-                return .Skipped { detail: line }
-            }
-            .Failed { message: "capture preflight failed (${code}): ${line}" }
-        },
-        .None => {
-            if exit_code == EXIT_PERMISSION.to_i32() {
-                return .Skipped { detail: line }
-            }
-            if line.len() > 0u64 {
-                return .Failed { message: "capture preflight failed (exit ${exit_code}): ${line}" }
-            }
-            .Failed { message: "capture preflight failed (exit ${exit_code})" }
-        },
-    }
-}
-
-
-fn ui_smoke_exit_code(status: std.sys.Exit) -> i32 {
-    match status {
-        .Code { code } => code.to_i32(),
-        .Signal { number } => 0 - number.to_i32(),
-        .Unknown => -1,
-    }
-}
-
-
-fn ui_smoke_capture_request(out_path: str) -> str {
-    "{\"source\":{\"kind\":\"screen\"},\"output\":{\"path\":${std.json.encode(out_path)}}}\n"
-}
-
-
-fn ui_smoke_parse_dims(json: str) -> Option<(u32, u32)> {
-    let cur = std.json.Cursor.new(std.bytes.of_str(json))
-    let okc = cur.field("ok") catch { std.json.Bad { .. } => return .None }
-    let ok = okc.as_bool() catch { std.json.Bad { .. } => return .None }
-    if !ok {
-        return .None
-    }
-    let res = cur.field("result") catch { std.json.Bad { .. } => return .None }
-    let img = res.field("image") catch { std.json.Bad { .. } => return .None }
-    let wc = img.field("width") catch { std.json.Bad { .. } => return .None }
-    let w = wc.as_u64() catch { std.json.Bad { .. } => return .None }
-    let hc = img.field("height") catch { std.json.Bad { .. } => return .None }
-    let h = hc.as_u64() catch { std.json.Bad { .. } => return .None }
-    if w == 0u64 || h == 0u64 || w > 4294967295u64 || h > 4294967295u64 {
-        return .None
-    }
-    .Some((w.to_u32(), h.to_u32()))
-}
-
-
-fn ui_smoke_parse_error_code(json: str) -> Option<str> {
-    let cur = std.json.Cursor.new(std.bytes.of_str(json))
-    let okc = cur.field("ok") catch { std.json.Bad { .. } => return .None }
-    let ok = okc.as_bool() catch { std.json.Bad { .. } => return .None }
-    if ok {
-        return .None
-    }
-    let err = cur.field("error") catch { std.json.Bad { .. } => return .None }
-    let codec = err.field("code") catch { std.json.Bad { .. } => return .None }
-    let code = codec.as_str() catch { std.json.Bad { .. } => return .None }
-    .Some(code)
-}
-
-
-fn ui_smoke_parse_png(data: [u8]) -> Option<(u32, u32)> {
-    if data.len() < 24u64 {
-        return .None
-    }
-    if data[0u64] != 0x89u8 || data[1u64] != 0x50u8 || data[2u64] != 0x4eu8 || data[3u64] != 0x47u8 || data[4u64] != 0x0du8 || data[5u64] != 0x0au8 || data[6u64] != 0x1au8 || data[7u64] != 0x0au8 {
-        return .None
-    }
-    let w = (data[16u64].to_u32() << 24u32) | (data[17u64].to_u32() << 16u32) | (data[18u64].to_u32() << 8u32) | data[19u64].to_u32()
-    let h = (data[20u64].to_u32() << 24u32) | (data[21u64].to_u32() << 16u32) | (data[22u64].to_u32() << 8u32) | data[23u64].to_u32()
-    .Some((w, h))
-}
-
-
-fn ui_smoke_is_executable(path: str) -> bool needs { std.sys.Fs } {
-    if path.len() == 0u64 {
-        return false
-    }
-    let st = std.sys.Fs.stat(path) catch { std.sys.IoError => return false }
-    (st.mode & 73u16) != 0u16
-}
-
-
-fn ui_smoke_pump(mut child: std.sys.IoChild, mut log: str, timeout_ns: u64) -> u64 {
-    let chunk = std.bytes.Bytes.new()
-    let n = child.read_stderr_within(mut chunk, timeout_ns) catch {
-        std.sys.IoError { .. } => 0u64,
-    }
-    if n > 0u64 {
-        log.push(std.text.from_utf8_lossy(chunk.view_of()))
-    }
-    n
-}
-
-
-fn ui_smoke_wait_for(mut child: std.sys.IoChild, mut log: str, pattern: str, limit_ms: u64) -> bool needs { std.sys.Clock } {
-    let deadline = std.perf.now_ns() + limit_ms * 1_000_000u64
-    let done = false
-    let ok = false
-    while !done {
-        if log.contains(pattern) {
-            ok = true
-            done = true
-            continue
-        }
-        if std.perf.now_ns() >= deadline {
-            done = true
-            continue
-        }
-        let n = ui_smoke_pump(mut child, mut log, 100_000_000u64)
-        if n == 0u64 {
-            std.time.sleep(std.time.millis(20i64))
-        }
-    }
-    ok
-}
-
-
-fn ui_smoke_wait_count(mut child: std.sys.IoChild, mut log: str, pattern: str, want: u64, limit_ms: u64) -> bool needs { std.sys.Clock } {
-    let deadline = std.perf.now_ns() + limit_ms * 1_000_000u64
-    let done = false
-    let ok = false
-    while !done {
-        if ui_smoke_count_lines(log, pattern) >= want {
-            ok = true
-            done = true
-            continue
-        }
-        if std.perf.now_ns() >= deadline {
-            done = true
-            continue
-        }
-        let n = ui_smoke_pump(mut child, mut log, 100_000_000u64)
-        if n == 0u64 {
-            std.time.sleep(std.time.millis(20i64))
-        }
-    }
-    ok
-}
-
-
-fn ui_smoke_drain(mut child: std.sys.IoChild, mut log: str) needs { std.sys.Clock } {
-    let idle = 0u64
-    while idle < 5u64 {
-        let n = ui_smoke_pump(mut child, mut log, 0u64)
-        if n == 0u64 {
-            std.time.sleep(std.time.millis(10i64))
-            idle += 1u64
-        } else {
-            idle = 0u64
-        }
-    }
-}
-
-
-fn ui_smoke_fail(move child: std.sys.IoChild, log: str, message: str) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.sys.Process } {
-    let full = log.clone()
-    ui_smoke_drain(mut child, mut full)
-    let early = child.try_wait() catch { std.sys.IoError { .. } => .None }
-    child.abort()
-    std.sys.Stdio.eprintln("ui-smoke: FAIL: ${message}")
-    match early {
-        .Some(ex) => {
-            let what = match ex {
-                .Code { code } => "exit ${code}",
-                .Signal { number } => "signal ${number}",
-                .Unknown => "unknown",
-            }
-            std.sys.Stdio.eprintln("ui-smoke: GUI process had already exited (${what})")
-        },
-        .None => (),
-    }
-    std.sys.Stdio.eprintln("--- gui.log (tail) ---")
-    let tail = ui_smoke_tail_lines(full, 25u64)
-    if tail.len() > 0u64 {
-        std.sys.Stdio.eprintln(tail)
-    }
-    EXIT_FAILURE
-}
-
-
-fn ui_smoke_capture_preflight(bin: str, home: str, config: str, request_path: str) -> Result<std.sys.Output, bool> needs { std.sys.Process } {
-    let cmd = std.sys.command("/usr/bin/env")
-    std.sys.arg(mut cmd, "HOME=${home}")
-    std.sys.arg(mut cmd, "SCREAMSHOT_CONFIG=${config}")
-    std.sys.arg(mut cmd, bin)
-    std.sys.arg(mut cmd, "--request")
-    std.sys.arg(mut cmd, request_path)
-    let res = std.sys.Process.run_status(cmd) catch { std.sys.IoError => return .Err(true) }
-    .Ok(res)
-}
-
-
-fn ui_smoke_caffeinate() -> bool needs { std.sys.Process } {
-    let cmd = std.sys.command("caffeinate")
-    std.sys.arg(mut cmd, "-u")
-    std.sys.arg(mut cmd, "-t")
-    std.sys.arg(mut cmd, "1")
-    let res = std.sys.Process.run_status(cmd) catch { std.sys.IoError => return false }
-    ui_smoke_exit_code(res.status) == 0
-}
-
-
-fn ui_smoke_session_locked() -> bool needs { std.sys.Process } {
-    let cmd = std.sys.command("/usr/sbin/ioreg")
-    std.sys.arg(mut cmd, "-n")
-    std.sys.arg(mut cmd, "Root")
-    std.sys.arg(mut cmd, "-d1")
-    let res = std.sys.Process.run_status(cmd) catch { std.sys.IoError => return false }
-    if ui_smoke_exit_code(res.status) != 0 {
-        return false
-    }
-    match ui_smoke_token_after(res.stdout, "\"CGSSessionScreenIsLocked\"=") {
-        .Some(value) => value.contains("Yes"),
-        .None => false,
-    }
 }
 
 
@@ -666,6 +339,128 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     }
     let pin_line = ui_smoke_last_line_containing(log, "pin ok=1")
     let zoom_final = ui_smoke_last_line_containing(log, "screamshot[gui]: zoom ok=1")
+    let cap_for_opt = ui_smoke_count_lines(log, "screamshot[gui]: capture_fullscreen ok=1")
+    std.time.sleep(std.time.millis(500i64))
+    let _ = probe_hotkey("3", "cmd+shift+opt")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: capture_fullscreen ok=1", cap_for_opt + 1u64, 25000u64) {
+        return ui_smoke_fail(move child, log, "capture before optimize check did not finish")
+    }
+    std.time.sleep(std.time.millis(800i64))
+    probe_activate(pid)
+    std.time.sleep(std.time.millis(200i64))
+    let opt_open_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize open=1")
+    let opt_measure_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize measure")
+    let opt_web_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize measure preset=web")
+    let opt_light_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize measure preset=light")
+    let _ = probe_keyto(pid, "e", "cmd")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize open=1", opt_open_count + 1u64, 15000u64) {
+        return ui_smoke_fail(move child, log, "optimize shortcut did not open the modal")
+    }
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize measure", opt_measure_count + 1u64, 20000u64) {
+        return ui_smoke_fail(move child, log, "optimize modal did not measure the default preset")
+    }
+    let opt_close_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize close=1 reason=cancel")
+    let _ = probe_keyto(pid, "escape", "")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize close=1 reason=cancel", opt_close_count + 1u64, 5000u64) {
+        return ui_smoke_fail(move child, log, "Escape did not cancel the optimize modal")
+    }
+    let _ = probe_keyto(pid, "e", "cmd")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize open=1", opt_open_count + 2u64, 15000u64) {
+        return ui_smoke_fail(move child, log, "optimize modal did not reopen")
+    }
+    let opt_open_line = ui_smoke_last_line_containing(log, "screamshot[gui]: optimize open=1")
+    let opt_default = match ui_smoke_token_after(opt_open_line, " preset=") {
+        .Some(found) => found,
+        .None => "",
+    }
+    if opt_default == "light" {
+        let _ = probe_keyto(pid, "3", "")
+        if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize measure preset=web", opt_web_count + 1u64, 20000u64) {
+            return ui_smoke_fail(move child, log, "preset shortcut did not switch away from the light default")
+        }
+    }
+    let _ = probe_keyto(pid, "4", "")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize measure preset=light", opt_light_count + 1u64, 20000u64) {
+        return ui_smoke_fail(move child, log, "preset shortcut did not measure light preset")
+    }
+    let opt_light_line = ui_smoke_last_line_containing(log, "screamshot[gui]: optimize measure preset=light")
+    let opt_apply_bytes = match ui_smoke_parse_u64_after(opt_light_line, " bytes=") {
+        .Some(v) => v,
+        .None => return ui_smoke_fail(move child, log, "optimize light measure has no bytes: ${opt_light_line}"),
+    }
+    let opt_apply_w = match ui_smoke_parse_u64_after(opt_light_line, " width=") {
+        .Some(v) => v,
+        .None => return ui_smoke_fail(move child, log, "optimize light measure has no width: ${opt_light_line}"),
+    }
+    if opt_apply_w == 0u64 || opt_apply_w > 1280u64 {
+        return ui_smoke_fail(move child, log, "optimize light preset was not capped at 1280px: ${opt_light_line}")
+    }
+    if opt_apply_bytes == 0u64 {
+        return ui_smoke_fail(move child, log, "optimize light measure reported zero bytes")
+    }
+    let opt_apply_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize apply ok=1")
+    let _ = probe_keyto(pid, "return", "")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize apply ok=1", opt_apply_count + 1u64, 15000u64) {
+        return ui_smoke_fail(move child, log, "Enter did not apply the optimize preset")
+    }
+    let opt_apply_line = ui_smoke_last_line_containing(log, "screamshot[gui]: optimize apply ok=1")
+    if !opt_apply_line.contains(" preset=light ") {
+        return ui_smoke_fail(move child, log, "optimize applied an unexpected preset: ${opt_apply_line}")
+    }
+    if !opt_apply_line.contains(" bytes=${opt_apply_bytes} ") {
+        return ui_smoke_fail(move child, log, "optimize apply bytes differ from the preview measurement: ${opt_apply_line}")
+    }
+    if !opt_apply_line.contains(" undo=1") {
+        return ui_smoke_fail(move child, log, "optimize apply did not record undo: ${opt_apply_line}")
+    }
+    let opt_undo_count = ui_smoke_count_lines(log, "screamshot[gui]: undo ok=1 kind=image")
+    let _ = probe_keyto(pid, "z", "cmd")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: undo ok=1 kind=image", opt_undo_count + 1u64, 8000u64) {
+        return ui_smoke_fail(move child, log, "Undo did not revert the optimize apply")
+    }
+    let opt_redo_count = ui_smoke_count_lines(log, "screamshot[gui]: redo ok=1 kind=image")
+    let _ = probe_keyto(pid, "z", "cmd+shift")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: redo ok=1 kind=image", opt_redo_count + 1u64, 8000u64) {
+        return ui_smoke_fail(move child, log, "Redo did not reapply the optimize result")
+    }
+    let opt_save_count = ui_smoke_count_lines(log, "screamshot[gui]: save ok=1")
+    let opt_hide_count = ui_smoke_count_lines(log, "launcher hide=1")
+    let _ = probe_keyto(pid, "s", "cmd")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: save ok=1", opt_save_count + 1u64, 10000u64) {
+        return ui_smoke_fail(move child, log, "save after optimize apply did not finish")
+    }
+    let opt_save_line = ui_smoke_last_line_containing(log, "screamshot[gui]: save ok=1")
+    if !opt_save_line.contains(" optimized=1 cached=1") {
+        return ui_smoke_fail(move child, log, "optimized save did not reuse the applied bytes: ${opt_save_line}")
+    }
+    if !opt_save_line.contains(" bytes=${opt_apply_bytes} ") {
+        return ui_smoke_fail(move child, log, "optimized save bytes differ from apply bytes: ${opt_save_line}")
+    }
+    if !opt_save_line.contains(" preset=light ") || !opt_save_line.contains(" format=jpeg ") {
+        return ui_smoke_fail(move child, log, "optimized save did not use the light JPEG preset: ${opt_save_line}")
+    }
+    let opt_save_path = match ui_smoke_token_after(opt_save_line, " path=") {
+        .Some(found) => found,
+        .None => return ui_smoke_fail(move child, log, "optimized save log has no path: ${opt_save_line}"),
+    }
+    if !opt_save_path.contains("-light.jpg") {
+        return ui_smoke_fail(move child, log, "optimized save path is missing -light.jpg: ${opt_save_path}")
+    }
+    let opt_saved_exists = std.sys.Fs.exists(opt_save_path) catch { std.sys.IoError => false }
+    if !opt_saved_exists {
+        return ui_smoke_fail(move child, log, "optimized save reported a path that does not exist: ${opt_save_path}")
+    }
+    let opt_saved_bytes = std.sys.Fs.read(opt_save_path) catch { std.sys.IoError => return ui_smoke_fail(move child, log, "could not read optimized save: ${opt_save_path}") }
+    if opt_saved_bytes.len() != opt_apply_bytes {
+        return ui_smoke_fail(move child, log, "optimized save file size ${opt_saved_bytes.len()} differs from apply bytes ${opt_apply_bytes}")
+    }
+    if opt_saved_bytes.len() < 2u64 || opt_saved_bytes[0u64] != 0xFFu8 || opt_saved_bytes[1u64] != 0xD8u8 {
+        return ui_smoke_fail(move child, log, "optimized save is not a JPEG: ${opt_save_path}")
+    }
+    if !ui_smoke_wait_count(mut child, mut log, "launcher hide=1", opt_hide_count + 1u64, 5000u64) {
+        return ui_smoke_fail(move child, log, "optimized save did not close the editor window")
+    }
+    write_out("ui-smoke: optimize OK (light JPEG ${opt_apply_bytes} bytes, cached save, undo/redo, Esc cancel)\n")
 
     child.abort()
     let history_count = match ui_smoke_history_count(home) {
@@ -718,6 +513,9 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     }
     let history_line = ui_smoke_last_line_containing(log2, "history load ok=1")
     let restore_line = ui_smoke_last_line_containing(log2, "launcher restore ok=1")
+    if !restore_line.contains(" preset=3") {
+        return ui_smoke_fail(move child2, log2, "restart: restored entry lost the applied light preset: ${restore_line}")
+    }
     child2.abort()
     write_out("ui-smoke: OK (save.retina_1x=${if retina { "1" } else { "0" }}, saved ${save_w}x${save_h}, restart restore index=${want_index})\n")
     write_out("  ${cap_line}\n")
