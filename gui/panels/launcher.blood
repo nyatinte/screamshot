@@ -426,7 +426,7 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         }
         if s.history.len() == 0u64 {
             v.text("recent_heading", "最近の撮影", section_st)
-            v.text("recent_empty", "まだありません。ショートカットから撮影してください。", empty_st)
+            v.text("recent_empty", "まだありません", empty_st)
         } else {
             launcher_recent_head(s, mut v)
             launcher_recent_grid(s, mut v, now)
@@ -437,8 +437,6 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         }
         v.col("launcher_hints", ui.Box { w: .Hug, h: .Hug, gap: 2.0, align: .Center }) { mut v =>
             v.text("launcher_hint1", capture_hotkey_hint(s.cfg.hotkeys), muted_st)
-            v.text("launcher_hint2", "⌘O 画像を開く   ⌘⇧L クリップボード   ⌘, 設定   ·   終了は ⌘Q", dim_st)
-            v.text("launcher_hint3", "1〜5 で最近の撮影を開く  ·  ウィンドウを閉じるとランチャーに戻ります", dim_st)
         }
         if s.status.len() > 0u64 {
             v.text("launcher_status", s.status, dim_st)

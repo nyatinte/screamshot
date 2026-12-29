@@ -130,8 +130,6 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         v.row("empty_wrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
             v.col("empty_hint", ui.Box { gap: 10.0, align: .Center, h: .Hug }) { mut v =>
                 v.text("empty_hint_1", capture_hotkey_hint(s.cfg.hotkeys), muted_st)
-                v.text("empty_hint_2", "⌘⇧L クリップボード   ⌘O 画像を開く   ⌘R 全画面   ·   その他はメニュー「撮影」から", dim_st)
-                v.text("empty_hint_3", "撮影または画像を読み込むと、ここに編集画面が開きます。", dim_st)
             }
         }
     }

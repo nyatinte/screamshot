@@ -337,7 +337,6 @@ fn annotation_inspector_panel(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguin
                 pill_btn(mut v, "insp_dup_btn", "複製", false, .Duplicate)
             }
         }
-        v.text("insp_hint", if s.selected >= 0i64 { "選択中の注釈に反映（ツール設定も保存）" } else { "このツールの設定として保存" }, hint_st)
     }
 }
 

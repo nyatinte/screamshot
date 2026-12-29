@@ -139,7 +139,7 @@ fn sticker_close_btn(mut v: ui.View<GuiMsg>) {
     let th = dark_palette()
     let side = 22.0f32
     let icon_box = 14.0f32
-    let name = "編集パネルを閉じる（枠は残る）"
+    let name = "閉じる"
     v.stack("sticker_close", ui.Box { w: .Fixed { pt: side }, h: .Fixed { pt: side } }) { mut v =>
         let action_id = v.scope_id().child("action")
         let st = v.style(ui.Style { font: ui.Font.sized(0.0, 0u8), bg: .Some(ui.Color.clear()), hover_bg: .Some(th.hover_bg), pressed_bg: .Some(th.pressed_bg), radius: 6.0, pad: ui.Insets.zero(), focus_for: action_id })
@@ -169,7 +169,6 @@ fn sticker_panel(s: GuiState, mut v: ui.View<GuiMsg>) {
     let title_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
     let label_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_MEDIUM), color: .Some(th.muted) })
     let value_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
-    let hint_st = v.style(ui.Style { font: ui.Font.sized(9.5, ui.FACE_REGULAR), color: .Some(th.dim) })
     let field_st = v.style(ui.Style {
         bg: .Some(th.field_bg)
         radius: 6.0
@@ -216,7 +215,6 @@ fn sticker_panel(s: GuiState, mut v: ui.View<GuiMsg>) {
         v.row("sticker_actions", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
             pill_btn(mut v, "sticker_off", "枠を外す", false, .StickerRemove)
             v.spacer("sticker_actions_gap", .Fill, .Fill)
-            v.text("sticker_close_hint", "× で閉じても枠は残ります", hint_st)
         }
     }
 }
