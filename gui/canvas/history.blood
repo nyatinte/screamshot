@@ -145,10 +145,11 @@ fn sync_history_current(mut s: GuiState) {
 }
 
 
-fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs, std.sys.Fs } {
+fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
     if s.history.len() > 0u64 && s.hist_index + 1u64 < s.history.len() {
         s.history = s.history.slice(0u64, s.hist_index + 1u64)
     }
+    let kind = recent_kind_for(name)
     s.history.push(HistEntry {
         name,
         w: s.base.w,
@@ -158,6 +159,8 @@ fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs, st
         ops: s.ops.clone(),
         backdrop: s.backdrop.clone(),
         output_preset: 255u8,
+        kind,
+        created_at_ms: wall_now_ms(),
     })
     if s.history.len() > 8u64 {
         s.history.remove(0u64) catch { NotFound => return }

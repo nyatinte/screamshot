@@ -458,7 +458,10 @@ pub fn post_text_event(pid: Option<i32>, units: [u16], down: bool) needs { Mac }
 
 /// Activates the application owning `pid` through `NSRunningApplication` (all windows,
 /// ignoring other apps). Best-effort: an unknown pid does nothing.
-pub fn activate_app(pid: i32) needs { Mac } {
+pub fn activate_app(pid: i32) needs { Mac, std.sys.Env } {
+    if std.sys.Env.var_non_empty("SCREAMSHOT_TEST_MODE") is .Some(_) {
+        return
+    }
     briefly(|| {
         if Mac.running_app(Mac.running_apps(), pid) is .Some(app) {
             let _ = Mac.activate_with(app, 3u64)

@@ -181,6 +181,7 @@ fn key_kind(key: str) -> Option<ValueKind> {
     if key == "general.after_capture.show" { return .Some(.Bool) }
     if key == "general.after_capture.copy" { return .Some(.Bool) }
     if key == "general.after_capture.save" { return .Some(.Bool) }
+    if key == "general.close_after_export" { return .Some(.Bool) }
     if key == "general.hide_preview" { return .Some(.Bool) }
     if key == "general.screenshot_sound" { return .Some(.Bool) }
     if key == "general.show_splash" { return .Some(.Bool) }
@@ -207,6 +208,7 @@ pub fn get_value(cfg: Config, key: str) -> Option<str> {
     if key == "general.after_capture.show" { return .Some(bool_text(cfg.general.after_capture_show)) }
     if key == "general.after_capture.copy" { return .Some(bool_text(cfg.general.after_capture_copy)) }
     if key == "general.after_capture.save" { return .Some(bool_text(cfg.general.after_capture_save)) }
+    if key == "general.close_after_export" { return .Some(bool_text(cfg.general.close_after_export)) }
     if key == "general.hide_preview" { return .Some(bool_text(cfg.general.hide_preview)) }
     if key == "general.screenshot_sound" { return .Some(bool_text(cfg.general.screenshot_sound)) }
     if key == "general.show_splash" { return .Some(bool_text(cfg.general.show_splash)) }
@@ -374,6 +376,15 @@ fn Config.set_general(mut cfg: Config, key: str, value: str) -> Option<str> {
         match bool_in(value) {
             .Some(b) => {
                 cfg.general.after_capture_save = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.close_after_export" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.close_after_export = b
                 return .None
             },
             .None => return .Some("must be true or false (got '${value}')"),

@@ -9,6 +9,8 @@ pub struct HistEntry {
     pub ops: Vec<sanguine.AnnOp>
     pub backdrop: sanguine.Backdrop
     pub output_preset: u8 = 255u8
+    pub kind: str = ""
+    pub created_at_ms: u64 = 0u64
 }
 
 
@@ -35,6 +37,8 @@ pub enum UndoEntry {
 
 pub struct GuiState {
     pub host: u64 = 0u64
+    pub dev_mode: bool = false
+    pub test_mode: bool = false
     pub worker: str = ""
     pub hover_tool: i64 = -1i64
     pub hover_action: i64 = -1i64
@@ -86,6 +90,9 @@ pub struct GuiState {
     pub history: Vec<HistEntry> = []
     pub history_dir: str = ""
     pub hist_index: u64 = 0u64
+    pub launcher_thumbs: Vec<ui.ImageId> = []
+    pub launcher_clear_confirm: bool = false
+    pub launcher_now_ms: u64 = 0u64
     pub screen: u8 = 0u8
     pub prefs_tab: u8 = 0u8
     pub status: str = ""

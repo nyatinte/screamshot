@@ -2,7 +2,7 @@ namespace sanguine.dev
 
 /// Usage text for the `ui-smoke` command.
 pub fn ui_smoke_help() -> str {
-    "screamshot-dev ui-smoke - end-to-end GUI smoke test for the Screamshot editor\n\nUSAGE:\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n\nOPTIONS:\n    --retina-1x     Set save.retina_1x = true in the isolated config (also UI_SMOKE_RETINA_1X=1)\n    --bin <path>    Binary to test (default: /tmp/screamshot-bin)\n    --help, -h      Show this help\n\nFLOW:\n    Preflights a headless screen capture through `screamshot --request` (writes a screen\n    request to the temp dir; prints SKIPPED and exits 0 when the display is asleep/locked\n    or Screen Recording is not granted), then starts the GUI under an isolated HOME and\n    SCREAMSHOT_CONFIG, drives it with `screamshot-dev probe` events in-process,\n    and checks stderr logs plus the saved PNG: window_open/resident, hotkey capture, copy and\n    auto-close, reopen, clipboard load, zoom, 14 tool shortcuts, Preferences capture, OCR,\n    save (PNG signature, dimensions, size > 10000 bytes) and auto-close, reopen, pin, then the\n    optimize modal (Cmd+E, Esc cancel, key 4 -> light preset, Enter apply, Cmd+Z / Cmd+Shift+Z,\n    Cmd+S writing the cached bytes that match the apply log and closing). It restarts under the\n    isolated HOME and checks history load plus launcher restore, including the persisted preset.\n\nEXIT CODES:\n    0  OK, or SKIPPED because the capture preflight failed\n    1  a GUI log or saved-file check failed\n    2  usage error, or the binary is missing / not executable\n"
+    "screamshot-dev ui-smoke - end-to-end GUI smoke test for the Screenshot editor\n\nUSAGE:\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n\nOPTIONS:\n    --retina-1x     Set save.retina_1x = true in the isolated config (also UI_SMOKE_RETINA_1X=1)\n    --bin <path>    Binary to test (default: /tmp/screamshot-bin)\n    --help, -h      Show this help\n\nFLOW:\n    Preflights a headless screen capture through `screamshot --request` (writes a screen\n    request to the temp dir; prints SKIPPED and exits 0 when the display is asleep/locked\n    or Screen Recording is not granted), then starts the GUI under an isolated HOME and\n    SCREAMSHOT_CONFIG with SCREAMSHOT_PROFILE=dev, SCREAMSHOT_TEST_MODE=1,\n    SCREAMSHOT_TEST_CLIPBOARD=<temp>/clipboard.png and\n    SCREAMSHOT_TEST_CHANNEL=/tmp/screamshot-ui-smoke-<pid>-<ns>.sock (short /tmp path for the\n    UNIX socket limit; dev profile, non-activating accessory; screenshot sound off in the\n    temp config), drives it with `screamshot-dev probe` keys injected over the test channel\n    (no HID events, no CGEventPostToPid, no activation; test-mode capture key\n    cmd+shift+opt+7), and checks stderr logs plus the saved PNG: window_open/resident,\n    hotkey capture, copy and auto-close, reopen, clipboard load, zoom, 14 tool shortcuts,\n    Preferences capture, OCR, save (PNG signature, dimensions, size > 10000 bytes) and\n    auto-close, reopen, pin, then the optimize modal (Cmd+E, Esc cancel, key 4 -> light preset,\n    Enter apply, Cmd+Z / Cmd+Shift+Z, Cmd+S writing the cached bytes that match the apply log\n    and closing). It fails if the GUI under test becomes the foreground app or the foreground\n    app changes; it restarts under the isolated HOME (Screamshot Dev history) and checks\n    history load plus launcher restore, including the persisted preset.\n\nEXIT CODES:\n    0  OK, or SKIPPED because the capture preflight failed\n    1  a GUI log, saved-file or foreground check failed\n    2  usage error, or the binary is missing / not executable\n"
 }
 
 
@@ -88,11 +88,15 @@ pub fn parse_ui_smoke_args(args: [str]) -> UiSmokeParse {
 }
 
 
-fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.Mac } {
+fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.Mac, sanguine.SanguineOs } {
     let bin = opts.bin.clone()
     if !ui_smoke_is_executable(bin) {
         std.sys.Stdio.eprintln("ui-smoke: binary not found: ${bin} (run 'blood build --release -o /tmp/screamshot-bin')")
         return EXIT_USAGE
+    }
+    let front_before: Option<str> = match ui_smoke_front() {
+        .Some(found) => .Some(found.app),
+        .None => .None,
     }
     let retina = opts.retina_1x || retina_env
     if ui_smoke_caffeinate() {
@@ -112,12 +116,15 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     let out_dir = "${work}/out"
     let tcc_png = "${work}/tcc.png"
     let tcc_request = "${work}/tcc-request.json"
+    let test_clipboard = "${work}/clipboard.png"
+    let test_channel = ui_smoke_test_channel_path(std.sys.Process.pid(), std.perf.now_ns())
+    defer sanguine.remove_file(test_channel)
     std.sys.Fs.make_dir_all(home) catch { std.sys.IoError { .. } => {
         std.sys.Stdio.eprintln("ui-smoke: FAIL: could not create isolated HOME under ${work}")
         return EXIT_FAILURE
     } }
 
-    let cfg_text = "save.dir = \"${out_dir}\"\nsave.format = \"png\"\nsave.jpeg_quality = 90\n"
+    let cfg_text = "save.dir = \"${out_dir}\"\nsave.format = \"png\"\nsave.jpeg_quality = 90\ngeneral.screenshot_sound = false\n"
     if retina {
         cfg_text.push("save.retina_1x = true\n")
     }
@@ -163,8 +170,9 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     let expected_dims = "width=${expect_w} height=${expect_h}"
 
     let gui_cmd = std.sys.command("/usr/bin/env")
-    std.sys.arg(mut gui_cmd, "HOME=${home}")
-    std.sys.arg(mut gui_cmd, "SCREAMSHOT_CONFIG=${config}")
+    for pair in ui_smoke_gui_env(home, config, test_clipboard, test_channel) {
+        std.sys.arg(mut gui_cmd, pair)
+    }
     std.sys.arg(mut gui_cmd, bin)
     let child = std.sys.spawn_io(gui_cmd, std.sys.SpawnOptions.piped()) catch {
         std.sys.IoError { .. } => {
@@ -181,8 +189,14 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     if !ui_smoke_wait_for(mut child, mut log, "resident hidden=1", 5000u64) {
         return ui_smoke_fail(move child, log, "GUI did not start in resident mode")
     }
+    if ui_smoke_front_guard(front_before, pid, "after GUI start") is .Some(message) {
+        return ui_smoke_fail(move child, log, message)
+    }
     std.time.sleep(std.time.millis(600i64))
-    let _ = probe_hotkey("3", "cmd+shift+opt")
+    if ui_smoke_front_guard(front_before, pid, "after GUI start (settled)") is .Some(message) {
+        return ui_smoke_fail(move child, log, message)
+    }
+    let _ = ui_smoke_key(test_channel, "7", "cmd+shift+opt")
     if !ui_smoke_wait_for(mut child, mut log, "capture_fullscreen ok=1", 25000u64) {
         if log.contains("capture_fullscreen ok=0") {
             return ui_smoke_fail(move child, log, "GUI fullscreen capture failed (capture_fullscreen ok=0)")
@@ -193,11 +207,14 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     if !cap_line.contains(expected_dims) {
         return ui_smoke_fail(move child, log, "unexpected capture dimensions (expected ${expect_w}x${expect_h}): ${cap_line}")
     }
+    if ui_smoke_front_guard(front_before, pid, "after the first capture") is .Some(message) {
+        return ui_smoke_fail(move child, log, message)
+    }
     std.time.sleep(std.time.millis(1000i64))
 
     let copy_count = ui_smoke_count_lines(log, "screamshot[gui]: copy ok=1")
     let hide_count = ui_smoke_count_lines(log, "launcher hide=1")
-    let _ = probe_keyto(pid, "c", "cmd")
+    let _ = ui_smoke_key(test_channel, "c", "cmd")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: copy ok=1", copy_count + 1u64, 10000u64) {
         return ui_smoke_fail(move child, log, "GUI copy did not complete within 10s")
     }
@@ -208,14 +225,17 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
 
     let reopen_before = ui_smoke_count_lines(log, "screamshot[gui]: capture_fullscreen ok=1")
     std.time.sleep(std.time.millis(500i64))
-    let _ = probe_hotkey("3", "cmd+shift+opt")
+    let _ = ui_smoke_key(test_channel, "7", "cmd+shift+opt")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: capture_fullscreen ok=1", reopen_before + 1u64, 25000u64) {
         return ui_smoke_fail(move child, log, "capture after copy auto-close did not finish")
+    }
+    if ui_smoke_front_guard(front_before, pid, "after copy auto-close") is .Some(message) {
+        return ui_smoke_fail(move child, log, message)
     }
     std.time.sleep(std.time.millis(800i64))
 
     let clip_count = ui_smoke_count_lines(log, "screamshot[gui]: load_clipboard ok=1")
-    let _ = probe_keyto(pid, "l", "cmd+shift")
+    let _ = ui_smoke_key(test_channel, "l", "cmd+shift")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: load_clipboard ok=1", clip_count + 1u64, 10000u64) {
         return ui_smoke_fail(move child, log, "clipboard load shortcut produced no load_clipboard ok=1 log")
     }
@@ -225,7 +245,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     }
 
     let zoom_count = ui_smoke_count_lines(log, "screamshot[gui]: zoom ok=1")
-    let _ = probe_keyto(pid, "=", "cmd")
+    let _ = ui_smoke_key(test_channel, "=", "cmd")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: zoom ok=1", zoom_count + 1u64, 5000u64) {
         return ui_smoke_fail(move child, log, "zoom-in shortcut produced no log")
     }
@@ -233,7 +253,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     if !zoom_line.contains("zoom_rel=125 ") {
         return ui_smoke_fail(move child, log, "expected zoom_rel=125 after Cmd+=, got: ${zoom_line}")
     }
-    let _ = probe_keyto(pid, "0", "cmd")
+    let _ = ui_smoke_key(test_channel, "0", "cmd")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: zoom ok=1", zoom_count + 2u64, 5000u64) {
         return ui_smoke_fail(move child, log, "fit shortcut produced no log")
     }
@@ -241,7 +261,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     if !zoom_line.contains("zoom_rel=100 ") {
         return ui_smoke_fail(move child, log, "expected zoom_rel=100 after Cmd+0, got: ${zoom_line}")
     }
-    let _ = probe_keyto(pid, "1", "cmd")
+    let _ = ui_smoke_key(test_channel, "1", "cmd")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: zoom ok=1", zoom_count + 3u64, 5000u64) {
         return ui_smoke_fail(move child, log, "1:1 shortcut produced no log")
     }
@@ -249,7 +269,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     if !zoom_line.contains("zoom_pct=100 ") {
         return ui_smoke_fail(move child, log, "expected zoom_pct=100 after Cmd+1 (1:1), got: ${zoom_line}")
     }
-    let _ = probe_keyto(pid, "0", "cmd")
+    let _ = ui_smoke_key(test_channel, "0", "cmd")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: zoom ok=1", zoom_count + 4u64, 5000u64) {
         return ui_smoke_fail(move child, log, "fit shortcut after 1:1 produced no log")
     }
@@ -260,7 +280,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
 
     let tool_count = ui_smoke_count_lines(log, "screamshot[gui]: tool ok=1")
     for key in ["v", "p", "r", "e", "l", "a", "t", "h", "f", "s", "b", "m", "u", "i", "c"] {
-        let _ = probe_keyto(pid, key, "")
+        let _ = ui_smoke_key(test_channel, key, "")
         std.time.sleep(std.time.millis(120i64))
     }
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: tool ok=1", tool_count + 14u64, 8000u64) {
@@ -270,22 +290,22 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     if tool_seq != "V R E L A T H F S B M U I C " {
         return ui_smoke_fail(move child, log, "unexpected tool shortcut sequence: ${tool_seq}")
     }
-    let _ = probe_keyto(pid, "v", "")
+    let _ = ui_smoke_key(test_channel, "v", "")
     std.time.sleep(std.time.millis(200i64))
 
-    let _ = probe_keyto(pid, ",", "cmd")
+    let _ = ui_smoke_key(test_channel, ",", "cmd")
     if !ui_smoke_wait_for(mut child, mut log, "screamshot[gui]: settings open=1", 5000u64) {
         return ui_smoke_fail(move child, log, "settings shortcut did not open Preferences")
     }
     std.time.sleep(std.time.millis(300i64))
     let cap_set_count = ui_smoke_count_lines(log, "screamshot[gui]: capture_fullscreen ok=1")
-    let _ = probe_keyto(pid, "r", "cmd")
+    let _ = ui_smoke_key(test_channel, "r", "cmd")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: capture_fullscreen ok=1", cap_set_count + 1u64, 25000u64) {
         return ui_smoke_fail(move child, log, "capture from Preferences did not finish")
     }
     std.time.sleep(std.time.millis(500i64))
     let ocr_count = ui_smoke_count_lines(log, "screamshot[gui]: ocr ok=1")
-    let _ = probe_keyto(pid, "o", "cmd+shift")
+    let _ = ui_smoke_key(test_channel, "o", "cmd+shift")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: ocr ok=1", ocr_count + 1u64, 25000u64) {
         return ui_smoke_fail(move child, log, "OCR shortcut produced no ocr ok=1 log")
     }
@@ -293,7 +313,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
 
     let save_count = ui_smoke_count_lines(log, "screamshot[gui]: save ok=1")
     let hide_save_count = ui_smoke_count_lines(log, "launcher hide=1")
-    let _ = probe_keyto(pid, "s", "cmd")
+    let _ = ui_smoke_key(test_channel, "s", "cmd")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: save ok=1", save_count + 1u64, 10000u64) {
         return ui_smoke_fail(move child, log, "GUI save did not complete within 10s")
     }
@@ -324,16 +344,17 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
 
     let cap_after_save = ui_smoke_count_lines(log, "screamshot[gui]: capture_fullscreen ok=1")
     std.time.sleep(std.time.millis(500i64))
-    let _ = probe_hotkey("3", "cmd+shift+opt")
+    let _ = ui_smoke_key(test_channel, "7", "cmd+shift+opt")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: capture_fullscreen ok=1", cap_after_save + 1u64, 25000u64) {
         return ui_smoke_fail(move child, log, "capture after save auto-close did not finish")
     }
+    if ui_smoke_front_guard(front_before, pid, "after save auto-close") is .Some(message) {
+        return ui_smoke_fail(move child, log, message)
+    }
     std.time.sleep(std.time.millis(800i64))
-    probe_activate(pid)
-    std.time.sleep(std.time.millis(200i64))
 
     let pin_count = ui_smoke_count_lines(log, "screamshot[gui]: pin ok=1")
-    let _ = probe_keyto(pid, "p", "cmd+shift")
+    let _ = ui_smoke_key(test_channel, "p", "cmd+shift")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: pin ok=1", pin_count + 1u64, 8000u64) {
         return ui_smoke_fail(move child, log, "pin shortcut produced no pin ok=1 log")
     }
@@ -341,18 +362,16 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     let zoom_final = ui_smoke_last_line_containing(log, "screamshot[gui]: zoom ok=1")
     let cap_for_opt = ui_smoke_count_lines(log, "screamshot[gui]: capture_fullscreen ok=1")
     std.time.sleep(std.time.millis(500i64))
-    let _ = probe_hotkey("3", "cmd+shift+opt")
+    let _ = ui_smoke_key(test_channel, "7", "cmd+shift+opt")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: capture_fullscreen ok=1", cap_for_opt + 1u64, 25000u64) {
         return ui_smoke_fail(move child, log, "capture before optimize check did not finish")
     }
     std.time.sleep(std.time.millis(800i64))
-    probe_activate(pid)
-    std.time.sleep(std.time.millis(200i64))
     let opt_open_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize open=1")
     let opt_measure_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize measure")
     let opt_web_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize measure preset=web")
     let opt_light_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize measure preset=light")
-    let _ = probe_keyto(pid, "e", "cmd")
+    let _ = ui_smoke_key(test_channel, "e", "cmd")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize open=1", opt_open_count + 1u64, 15000u64) {
         return ui_smoke_fail(move child, log, "optimize shortcut did not open the modal")
     }
@@ -360,11 +379,11 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child, log, "optimize modal did not measure the default preset")
     }
     let opt_close_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize close=1 reason=cancel")
-    let _ = probe_keyto(pid, "escape", "")
+    let _ = ui_smoke_key(test_channel, "escape", "")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize close=1 reason=cancel", opt_close_count + 1u64, 5000u64) {
         return ui_smoke_fail(move child, log, "Escape did not cancel the optimize modal")
     }
-    let _ = probe_keyto(pid, "e", "cmd")
+    let _ = ui_smoke_key(test_channel, "e", "cmd")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize open=1", opt_open_count + 2u64, 15000u64) {
         return ui_smoke_fail(move child, log, "optimize modal did not reopen")
     }
@@ -374,12 +393,12 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         .None => "",
     }
     if opt_default == "light" {
-        let _ = probe_keyto(pid, "3", "")
+        let _ = ui_smoke_key(test_channel, "3", "")
         if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize measure preset=web", opt_web_count + 1u64, 20000u64) {
             return ui_smoke_fail(move child, log, "preset shortcut did not switch away from the light default")
         }
     }
-    let _ = probe_keyto(pid, "4", "")
+    let _ = ui_smoke_key(test_channel, "4", "")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize measure preset=light", opt_light_count + 1u64, 20000u64) {
         return ui_smoke_fail(move child, log, "preset shortcut did not measure light preset")
     }
@@ -399,9 +418,12 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child, log, "optimize light measure reported zero bytes")
     }
     let opt_apply_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize apply ok=1")
-    let _ = probe_keyto(pid, "return", "")
+    let _ = ui_smoke_key(test_channel, "return", "")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize apply ok=1", opt_apply_count + 1u64, 15000u64) {
         return ui_smoke_fail(move child, log, "Enter did not apply the optimize preset")
+    }
+    if ui_smoke_front_guard(front_before, pid, "after the optimize apply") is .Some(message) {
+        return ui_smoke_fail(move child, log, message)
     }
     let opt_apply_line = ui_smoke_last_line_containing(log, "screamshot[gui]: optimize apply ok=1")
     if !opt_apply_line.contains(" preset=light ") {
@@ -414,18 +436,18 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child, log, "optimize apply did not record undo: ${opt_apply_line}")
     }
     let opt_undo_count = ui_smoke_count_lines(log, "screamshot[gui]: undo ok=1 kind=image")
-    let _ = probe_keyto(pid, "z", "cmd")
+    let _ = ui_smoke_key(test_channel, "z", "cmd")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: undo ok=1 kind=image", opt_undo_count + 1u64, 8000u64) {
         return ui_smoke_fail(move child, log, "Undo did not revert the optimize apply")
     }
     let opt_redo_count = ui_smoke_count_lines(log, "screamshot[gui]: redo ok=1 kind=image")
-    let _ = probe_keyto(pid, "z", "cmd+shift")
+    let _ = ui_smoke_key(test_channel, "z", "cmd+shift")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: redo ok=1 kind=image", opt_redo_count + 1u64, 8000u64) {
         return ui_smoke_fail(move child, log, "Redo did not reapply the optimize result")
     }
     let opt_save_count = ui_smoke_count_lines(log, "screamshot[gui]: save ok=1")
     let opt_hide_count = ui_smoke_count_lines(log, "launcher hide=1")
-    let _ = probe_keyto(pid, "s", "cmd")
+    let _ = ui_smoke_key(test_channel, "s", "cmd")
     if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: save ok=1", opt_save_count + 1u64, 10000u64) {
         return ui_smoke_fail(move child, log, "save after optimize apply did not finish")
     }
@@ -475,7 +497,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return EXIT_FAILURE
     }
     let splash_cfg_path = "${work}/config-splash.toml"
-    let splash_cfg = "save.dir = \"${out_dir}\"\nsave.format = \"png\"\nsave.jpeg_quality = 90\n"
+    let splash_cfg = "save.dir = \"${out_dir}\"\nsave.format = \"png\"\nsave.jpeg_quality = 90\ngeneral.screenshot_sound = false\n"
     if retina {
         splash_cfg.push("save.retina_1x = true\n")
     }
@@ -485,8 +507,9 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return EXIT_FAILURE
     } }
     let gui2_cmd = std.sys.command("/usr/bin/env")
-    std.sys.arg(mut gui2_cmd, "HOME=${home}")
-    std.sys.arg(mut gui2_cmd, "SCREAMSHOT_CONFIG=${splash_cfg_path}")
+    for pair in ui_smoke_gui_env(home, splash_cfg_path, test_clipboard, test_channel) {
+        std.sys.arg(mut gui2_cmd, pair)
+    }
     std.sys.arg(mut gui2_cmd, bin)
     let child2 = std.sys.spawn_io(gui2_cmd, std.sys.SpawnOptions.piped()) catch {
         std.sys.IoError { .. } => {
@@ -506,7 +529,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child2, log2, "restart: launcher did not open (show_splash)")
     }
     std.time.sleep(std.time.millis(250i64))
-    let _ = probe_keyto(pid2, "1", "")
+    let _ = ui_smoke_key(test_channel, "1", "")
     let want_index = history_count - 1u64
     if !ui_smoke_wait_for(mut child2, mut log2, "launcher restore ok=1 index=${want_index}", 5000u64) {
         return ui_smoke_fail(move child2, log2, "restart: launcher key 1 did not restore latest persisted capture (index ${want_index})")
@@ -516,7 +539,14 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     if !restore_line.contains(" preset=3") {
         return ui_smoke_fail(move child2, log2, "restart: restored entry lost the applied light preset: ${restore_line}")
     }
+    if ui_smoke_front_guard(front_before, pid2, "after the restart launcher restore") is .Some(message) {
+        return ui_smoke_fail(move child2, log2, message)
+    }
     child2.abort()
+    if ui_smoke_front_changed(front_before) is .Some(message) {
+        std.sys.Stdio.eprintln("ui-smoke: FAIL: ${message}")
+        return EXIT_FAILURE
+    }
     write_out("ui-smoke: OK (save.retina_1x=${if retina { "1" } else { "0" }}, saved ${save_w}x${save_h}, restart restore index=${want_index})\n")
     write_out("  ${cap_line}\n")
     write_out("  ${save_line}\n")
@@ -526,6 +556,10 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     write_out("  ${ocr_line}\n")
     write_out("  ${history_line}\n")
     write_out("  ${restore_line}\n")
+    match front_before {
+        .Some(app) => write_out("  foreground app unchanged: ${app}\n"),
+        .None => (),
+    }
     if ui_smoke_session_locked() {
         write_out("  NOTE: the session is locked; captured frames are the lock screen. Functional checks ran; visual/clean-capture checks need an unlocked session.\n")
     }
@@ -535,7 +569,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
 
 
 /// Runs the full GUI smoke test. Exit 0 = OK or SKIPPED, 1 = FAIL, 2 = usage/binary error.
-pub fn run_ui_smoke(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.Mac } {
+pub fn run_ui_smoke(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.Mac, sanguine.SanguineOs } {
     match parse_ui_smoke_args(args) {
         .Help => {
             write_out(ui_smoke_help())
@@ -699,4 +733,19 @@ test "ui-smoke builds a screen request and classifies the preflight envelope" {
         .Failed { message } => assert message.contains("unreadable JSON"),
         _ => assert false,
     }
+}
+
+
+test "ui-smoke uses the dev profile, test mode and Screamshot Dev history" {
+    let env = ui_smoke_gui_env("/tmp/h", "/tmp/c.toml", "/tmp/h/clipboard.png", "/tmp/h/test.sock")
+    assert env[0u64] == "HOME=/tmp/h"
+    assert env[1u64] == "SCREAMSHOT_CONFIG=/tmp/c.toml"
+    assert env[2u64] == "SCREAMSHOT_PROFILE=dev"
+    assert env[3u64] == "SCREAMSHOT_TEST_MODE=1"
+    assert env[4u64] == "SCREAMSHOT_TEST_CLIPBOARD=/tmp/h/clipboard.png"
+    assert env[5u64] == "SCREAMSHOT_TEST_CHANNEL=/tmp/h/test.sock"
+    let channel = ui_smoke_test_channel_path(123u32, 456u64)
+    assert channel == "/tmp/screamshot-ui-smoke-123-456.sock"
+    assert channel.len() < 104u64
+    assert ui_smoke_history_manifest_path("/tmp/h") == "/tmp/h/Library/Application Support/Screamshot Dev/history/manifest.json"
 }

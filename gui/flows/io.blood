@@ -32,6 +32,11 @@ fn ensure_parent_dir(path: str) -> bool needs { std.sys.Fs } {
 }
 
 
+fn doc_has_transparency(s: GuiState) -> bool {
+    s.sticker_active || sanguine.has_transparency(s.base)
+}
+
+
 fn default_save_path(s: GuiState) -> Option<(str, sanguine.OutputFormat)> needs { std.sys.Env, std.sys.Clock } {
     let fmt = format_from_cfg(s.cfg)
     let dir = abs_path(s.cfg.save.dir)
@@ -112,6 +117,14 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
     if optimize_output_active(s) {
         return optimize_save_applied(mut s)
     }
+    let guard = if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
+        s.cfg.save.format = "png"
+        s.cfg_dirty = true
+        std.sys.Stdio.eprintln("screamshot[gui]: save alpha_guard=1 format=png")
+        true
+    } else {
+        false
+    }
     let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
@@ -119,7 +132,11 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
             return false
         },
     }
-    save_to(mut s, pair.0, pair.1, s.cfg.save.jpeg_quality)
+    let ok = save_to(mut s, pair.0, pair.1, s.cfg.save.jpeg_quality)
+    if ok && guard {
+        s.status = "透過を保つため PNG で保存しました（JPEG では透過が失われるため、保存形式を PNG に切り替えました）: ${pair.0}"
+    }
+    ok
 }
 
 
@@ -148,11 +165,16 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
     if optimize_output_active(s) && fmt == optimize_preset_format(s.opt_output_preset) {
         return optimize_save_to(mut s, path)
     }
+    if fmt is .Jpeg && doc_has_transparency(s) {
+        s.status = "保存できませんでした: 透過を含む画像は JPEG で保存できません。PNG または WebP を選んでください。"
+        std.sys.Stdio.eprintln("screamshot[gui]: save ok=0 reason=jpeg_transparency")
+        return false
+    }
     save_to(mut s, path, fmt, s.cfg.save.jpeg_quality)
 }
 
 
-fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.Mac } {
+fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.Mac, std.sys.Fs, std.sys.Env } {
     if !ensure_flat_ready(mut s) {
         s.status = "コピーする画像がありません。"
         return false
@@ -175,7 +197,15 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguin
         }
     }
     let n = png.len()
-    if sanguine.copy_png_to_clipboard(png) {
+    let copied = match std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") {
+        .Some(path) => {
+            let ok = true
+            std.sys.Fs.write(path, png) catch { std.sys.IoError { .. } => { ok = false } }
+            ok
+        },
+        .None => sanguine.copy_png_to_clipboard(png),
+    }
+    if copied {
         s.status = "注釈付き PNG（${n} バイト）をクリップボードにコピーしました。"
         std.sys.Stdio.eprintln("screamshot[gui]: copy ok=1 bytes=${n}")
         true
@@ -209,7 +239,7 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 }
 
 
-fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
+fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac, std.sys.Env } {
     if !ensure_flat_ready(mut s) {
         s.status = "OCR: エディタに画像がありません。"
         return false
@@ -245,7 +275,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
         copy_text.push("\nQR: ")
         copy_text.push(qr_joined)
     }
-    let copied = sanguine.clipboard_set_text(copy_text)
+    let copied = if std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") is .Some(_) { true } else { sanguine.clipboard_set_text(copy_text) }
     let has_qr = result.qr.len() > 0u64
     if text.len() > 0u64 {
         let short = if text.len() > 140u64 { text[0u64..std.text.floor_char_boundary(text, 140u64)].clone() } else { text.clone() }
@@ -261,7 +291,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 }
 
 
-fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, ui.WindowHost, std.sys.Fs } {
+fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, ui.WindowHost, std.sys.Fs, std.sys.Clock } {
     if !s.has_base {
         s.status = "背景を透明化: エディタに画像がありません。"
         return false
@@ -298,8 +328,16 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     push_undo_entry(mut s, undo_entry)
     push_history(mut s, "背景を透明化")
     s.tool = .Select
+    let switched = if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
+        s.cfg.save.format = "png"
+        s.cfg_dirty = true
+        true
+    } else {
+        false
+    }
     let fill_note = if cut.filled > 0u32 { "、内部の透過 ${cut.filled} px を補完" } else { "" }
-    s.status = "背景を透明化しました（${s.base.w}x${s.base.h} px、被写体を切り出し${fill_note}）。PNG / WebP で保存すると透過が保たれます。"
+    let fmt_note = if switched { "JPEG では透過が保てないため保存形式を PNG に切り替えました。" } else { "" }
+    s.status = "${fmt_note}背景を透明化しました（${s.base.w}x${s.base.h} px、被写体を切り出し${fill_note}）。PNG / WebP で保存すると透過が保たれます。"
     let fill_setting = if s.cfg.general.fill_cutout_holes { "1" } else { "0" }
     std.sys.Stdio.eprintln("screamshot[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy} undo=1 holes=${cut.filled} fill=${fill_setting}")
     true

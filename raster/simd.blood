@@ -186,8 +186,8 @@ pub fn downsample_half_fast_into(src: view image.Image, mut out: Vec<u8>) -> (u3
             let so1 = row1 + dx * 8u64
             let p0 = std.simd.u32x8.load(sp, so0)
             let p1 = std.simd.u32x8.load(sp, so1)
-            let rb0 = ((p0 & v_mask) + (p1 & v_mask) + v_one) >> v_sh1
-            let ga0 = (((p0 >> v_sh8) & v_mask) + ((p1 >> v_sh8) & v_mask) + v_one) >> v_sh1
+            let rb0 = (((p0 & v_mask) + (p1 & v_mask) + v_one) >> v_sh1) & v_mask
+            let ga0 = ((((p0 >> v_sh8) & v_mask) + ((p1 >> v_sh8) & v_mask) + v_one) >> v_sh1) & v_mask
             let a_rb = std.simd.u32x8.to_array(rb0)
             let a_ga = std.simd.u32x8.to_array(ga0)
             let k = 0u64

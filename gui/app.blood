@@ -6,7 +6,7 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
     let root = v.style(ui.Style { bg: .Some(bg), pad: ui.Insets { left: 18.0, top: 44.0, right: 18.0, bottom: 12.0 } })
     v.stack("root_stack", ui.Box.fill()) { mut v =>
         v.col("root", ui.Box { h: .Fill, gap: 6.0, style: root }) { mut v =>
-            add_shortcuts(mut v)
+            add_shortcuts(s, mut v)
             if s.screen == 1u8 {
                 prefs_body(s, mut v)
             } else if s.screen == 2u8 {
@@ -50,12 +50,27 @@ fn env_str(name: str) -> str needs { std.sys.Env } {
 }
 
 
-fn load_startup_config() -> (sanguine.settings.Config, str, str) needs { std.sys.Fs, std.sys.Env } {
-    let path = sanguine.settings.config_path(env_str("SCREAMSHOT_CONFIG"), env_str("XDG_CONFIG_HOME"), env_str("HOME"))
-    match sanguine.settings.try_load_config() {
-        .Ok(c) => (c, "", path),
-        .Err(e) => (sanguine.settings.Config.default(), "設定の警告: ${sanguine.settings.ConfigError.describe(e)} — 既定値を使用します。", path),
+fn load_startup_config(dev: bool) -> (sanguine.settings.Config, str, str) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let path = sanguine.settings.config_path_for_profile(env_str("SCREAMSHOT_CONFIG"), env_str("XDG_CONFIG_HOME"), env_str("HOME"), dev)
+    let exists = std.sys.Fs.exists(path) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("screamshot[gui]: config exists check failed path=${path}")
+            false
+        },
     }
+    let loaded = match sanguine.settings.try_load_config_from(path) {
+        .Ok(c) => (c, ""),
+        .Err(e) => (sanguine.settings.Config.default(), "設定の警告: ${sanguine.settings.ConfigError.describe(e)} — 既定値を使用します。"),
+    }
+    let cfg = loaded.0
+    if dev && !exists {
+        cfg.hotkeys.fullscreen = "cmd+shift+opt+7"
+        cfg.hotkeys.area = "cmd+shift+opt+8"
+        cfg.hotkeys.window = "cmd+shift+opt+9"
+        cfg.hotkeys.scroll = "cmd+shift+opt+0"
+        cfg.save.dir = "~/Pictures/Screamshot Dev"
+    }
+    (cfg, loaded.1, path)
 }
 
 
@@ -75,7 +90,11 @@ fn prepare_startup_worker() -> (str, str) needs { sanguine.SanguineOs } {
 
 
 pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
-    let sh = ui.Window.open(1400.0, 900.0, "Screamshot", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+    let dev = sanguine.SanguineOs.is_dev_profile() == 1i32
+    let test_mode = sanguine.SanguineOs.is_test_mode() == 1i32
+    let title = if dev { "Screamshot Dev" } else { "Screamshot" }
+    let surface = if dev { ui.SurfaceMode.Standard { start_hidden: true } } else { ui.SurfaceMode.Standard {} }
+    let sh = ui.Window.open(1400.0, 900.0, title, ui.tokens.Theme.Dark, surface)
     if !sh.is_open() {
         std.sys.Stdio.eprintln("screamshot[gui]: failed to open window")
         return 2u8
@@ -84,11 +103,11 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     defer sh.close()
     let logo_font_ok = ui.Window.font(mut sh, ui.FACE_USER, "/System/Library/Fonts/Supplemental/Chalkduster.ttf", 0u8)
     let scene = ui.Scene.new<GuiMsg>(1400.0, 900.0)
-    let (cfg, cfg_warn, cfg_path) = load_startup_config()
+    let (cfg, cfg_warn, cfg_path) = load_startup_config(dev)
     let (worker, worker_warn) = prepare_startup_worker()
     let status = startup_status(cfg_warn, worker_warn)
-    let state = GuiState { host, worker, cfg, cfg_path, status }
-    let history_dir = match prepare_recent_dir() {
+    let state = GuiState { host, dev_mode: dev, test_mode: test_mode, worker, cfg, cfg_path, status }
+    let history_dir = match prepare_recent_dir(dev) {
         .Some(d) => d,
         .None => "",
     }
@@ -98,6 +117,7 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
         state.hist_index = state.history.len() - 1u64
     }
     state.history_dir = history_dir
+    std.sys.Stdio.eprintln("screamshot[gui]: profile dev=${if dev { "1" } else { "0" }} test=${if test_mode { "1" } else { "0" }} title=${title} config=${state.cfg_path}")
     std.sys.Stdio.eprintln("screamshot[gui]: history load ok=1 count=${state.history.len()}")
     if logo_font_ok {
         state.logo_face = ui.FACE_USER
@@ -107,9 +127,15 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     std.sys.Stdio.eprintln("screamshot[gui]: launcher_logo ok=${if logo_ok { "1" } else { "0" }}")
     sanguine.SanguineOs.set_ui_host(host)
     let _ = sanguine.SanguineOs.install_app()
-    let _ = register_hotkeys(state)
+    if test_mode {
+        std.sys.Stdio.eprintln("screamshot[gui]: hotkey skipped=1 reason=test_mode")
+    } else {
+        let _ = register_hotkeys(state)
+    }
     set_main_visible(false)
-    let warm_ok = if state.worker.len() > 0u64 {
+    let warm_ok = if test_mode {
+        false
+    } else if state.worker.len() > 0u64 {
         match sanguine.worker_capture(state.worker.clone(), "region", 0.0, 0.0, 4.0, 4.0) {
             .Ok(_) => true,
             .Err(_) => false,
@@ -117,7 +143,7 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     } else {
         false
     }
-    std.sys.Stdio.eprintln("screamshot[gui]: warm_capture ok=${if warm_ok { "1" } else { "0" }}")
+    std.sys.Stdio.eprintln("screamshot[gui]: warm_capture ok=${if warm_ok { "1" } else { "0" }}${if test_mode { " skipped=1" } else { "" }}")
     std.sys.Stdio.eprintln("screamshot[gui]: window_open host=${host}")
     std.sys.Stdio.eprintln("screamshot[gui]: resident hidden=1")
     if state.cfg.general.show_splash {

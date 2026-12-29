@@ -12,6 +12,10 @@
 #include <unistd.h>
 #include <errno.h>
 #include <math.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <fcntl.h>
+#include <stdio.h>
 
 @class SgAppDelegate;
 
@@ -44,7 +48,157 @@ static uint32_t g_picked_color = 0u;
 
 static void sg_install_window_delegate(void);
 
+static int sg_profile_dev(void) {
+    const char *p = getenv("SCREAMSHOT_PROFILE");
+    if (p != NULL) {
+        if (strcmp(p, "dev") == 0) return 1;
+        if (strcmp(p, "prod") == 0 || strcmp(p, "production") == 0) return 0;
+    }
+    NSBundle *b = [NSBundle mainBundle];
+    if (b == nil) return 1;
+    NSString *bid = b.bundleIdentifier;
+    if (bid == nil || bid.length == 0) return 1;
+    NSString *path = b.bundlePath;
+    if (path == nil) return 1;
+    return [path hasPrefix:@"/Applications/"] ? 0 : 1;
+}
+
+static void sg_post_action(int32_t action);
+static int g_test_channel_fd = -1;
+static dispatch_source_t g_test_channel_source = nil;
+static char g_test_channel_path[512];
+
+static void sg_test_channel_line(const char *line) {
+    if (g_ui_host == 0u) return;
+    if (strncmp(line, "key ", 4) == 0) {
+        long code = 0;
+        long mods = 0;
+        if (sscanf(line + 4, "%ld %ld", &code, &mods) == 2) {
+            (void)blood_ui_post_event(g_ui_host, 7u, (uint64_t)mods, (int64_t)code, 0);
+        }
+    } else if (strncmp(line, "action ", 7) == 0) {
+        long action = 0;
+        if (sscanf(line + 7, "%ld", &action) == 1) {
+            sg_post_action((int32_t)action);
+        }
+    } else if (strncmp(line, "move ", 5) == 0) {
+        double x = 0.0;
+        double y = 0.0;
+        if (sscanf(line + 5, "%lf %lf", &x, &y) == 2) {
+            (void)blood_ui_post_event(g_ui_host, 3u, 0u, (int64_t)llround(x * 16.0), (int64_t)llround(y * 16.0));
+        }
+    } else if (strncmp(line, "click ", 6) == 0) {
+        double x = 0.0;
+        double y = 0.0;
+        if (sscanf(line + 6, "%lf %lf", &x, &y) == 2) {
+            int64_t px = (int64_t)llround(x * 16.0);
+            int64_t py = (int64_t)llround(y * 16.0);
+            (void)blood_ui_post_event(g_ui_host, 3u, 0u, px, py);
+            (void)blood_ui_post_event(g_ui_host, 4u, 0u, px, py);
+            (void)blood_ui_post_event(g_ui_host, 5u, 0u, px, py);
+        }
+    }
+}
+
+static void sg_test_channel_start(void) {
+    if (g_test_channel_fd >= 0) return;
+    const char *path = getenv("SCREAMSHOT_TEST_CHANNEL");
+    if (path == NULL || path[0] == '\0') return;
+    snprintf(g_test_channel_path, sizeof(g_test_channel_path), "%s", path);
+    unlink(g_test_channel_path);
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) return;
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    if (strlen(g_test_channel_path) >= sizeof(addr.sun_path)) {
+        close(fd);
+        return;
+    }
+    strncpy(addr.sun_path, g_test_channel_path, sizeof(addr.sun_path) - 1);
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        close(fd);
+        return;
+    }
+    if (listen(fd, 8) != 0) {
+        close(fd);
+        unlink(g_test_channel_path);
+        return;
+    }
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags >= 0) (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    g_test_channel_fd = fd;
+    g_test_channel_source = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, (uintptr_t)fd, 0, dispatch_get_main_queue());
+    if (g_test_channel_source == nil) {
+        close(fd);
+        g_test_channel_fd = -1;
+        unlink(g_test_channel_path);
+        return;
+    }
+    dispatch_source_set_event_handler(g_test_channel_source, ^{
+        for (;;) {
+            int cfd = accept(g_test_channel_fd, NULL, NULL);
+            if (cfd < 0) break;
+            int cflags = fcntl(cfd, F_GETFL, 0);
+            if (cflags >= 0) (void)fcntl(cfd, F_SETFL, cflags & ~O_NONBLOCK);
+            char buf[2048];
+            ssize_t n = read(cfd, buf, sizeof(buf) - 1);
+            close(cfd);
+            if (n <= 0) continue;
+            buf[n] = '\0';
+            char *save = NULL;
+            char *line = strtok_r(buf, "\n", &save);
+            while (line != NULL) {
+                sg_test_channel_line(line);
+                line = strtok_r(NULL, "\n", &save);
+            }
+        }
+    });
+    dispatch_resume(g_test_channel_source);
+    fprintf(stderr, "screamshot[gui]: test_channel ok=1 path=%s\n", g_test_channel_path);
+}
+
+int32_t sg_test_channel_send(const uint8_t *path, size_t path_len, const uint8_t *msg, size_t msg_len) {
+    if (path == NULL || path_len == 0u || path_len >= 500u || msg == NULL) return 1;
+    char p[512];
+    memcpy(p, path, path_len);
+    p[path_len] = '\0';
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) return 2;
+    int one = 1;
+    (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    if (strlen(p) >= sizeof(addr.sun_path)) {
+        close(fd);
+        return 3;
+    }
+    strncpy(addr.sun_path, p, sizeof(addr.sun_path) - 1);
+    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        close(fd);
+        return 4;
+    }
+    ssize_t w = write(fd, msg, msg_len);
+    close(fd);
+    return (w == (ssize_t)msg_len) ? 0 : 5;
+}
+
+static int sg_test_mode(void) {
+    const char *v = getenv("SCREAMSHOT_TEST_MODE");
+    return (v != NULL && strcmp(v, "1") == 0) ? 1 : 0;
+}
+
+int32_t sg_is_dev_profile(void) {
+    return sg_profile_dev();
+}
+
+int32_t sg_is_test_mode(void) {
+    return sg_test_mode();
+}
+
 static void sg_force_activate(void) {
+    if (sg_test_mode()) return;
     NSRunningApplication *selfApp = [NSRunningApplication currentApplication];
     if (selfApp != nil) {
         [selfApp activateWithOptions:NSApplicationActivateAllWindows];
@@ -115,12 +269,30 @@ void sg_resize_window(uint32_t w_pt, uint32_t h_pt) {
 
 int32_t sg_set_main_visible(int32_t visible) {
     @autoreleasepool {
+        if (sg_test_mode()) {
+            if (visible && getenv("SCREAMSHOT_TEST_SHOW") != NULL) {
+                NSRunningApplication *prev = [[NSWorkspace sharedWorkspace] frontmostApplication];
+                pid_t prevPid = prev != nil ? prev.processIdentifier : -1;
+                (void)blood_ui_set_visible(g_ui_host, 1u);
+                for (NSWindow *w in [NSApp windows]) {
+                    NSString *t = w.title != nil ? w.title : @"";
+                    if (![t hasPrefix:@"Item-"]) [w orderFront:nil];
+                }
+                if (prev != nil && prevPid != getpid()) {
+                    [prev activateWithOptions:NSApplicationActivateAllWindows];
+                }
+            }
+            return 0;
+        }
         uint64_t ok = 1u;
         if (!visible) {
             for (NSWindow *w in [NSApp windows]) w.animationBehavior = NSWindowAnimationBehaviorNone;
         }
         if (g_ui_host != 0u) {
             ok = blood_ui_set_visible(g_ui_host, visible ? 1u : 0u);
+        }
+        if (sg_test_mode()) {
+            return ok == 1u ? 0 : 1;
         }
         if (!visible) {
             [NSApp hide:nil];
@@ -136,7 +308,7 @@ int32_t sg_set_main_visible(int32_t visible) {
                     if (![t hasPrefix:@"Item-"]) [w orderFront:nil];
                 }
                 for (NSWindow *w in [NSApp windows]) {
-                    if (w.title != nil && [w.title isEqualToString:@"Screamshot"]) [w makeKeyAndOrderFront:nil];
+                    if (w.title != nil && [w.title hasPrefix:@"Screamshot"]) [w makeKeyAndOrderFront:nil];
                 }
             });
         }
@@ -370,6 +542,12 @@ static void sg_install_capture_menu(void) {
 
 int32_t sg_install_app(void) {
     @autoreleasepool {
+        if (sg_profile_dev()) {
+            [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+            sg_install_window_delegate();
+            if (sg_test_mode()) sg_test_channel_start();
+            return 0;
+        }
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
         sg_localize_system_menus();
         if (g_status_item == nil) {

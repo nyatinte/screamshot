@@ -1,0 +1,51 @@
+namespace sanguine.gui
+
+fn guard_image(alpha: u8) -> image.Image {
+    image.Image { w: 1u32, h: 1u32, pixels: [10u8, 20u8, 30u8, alpha] }
+}
+
+
+fn guard_state(alpha: u8, format: str) -> GuiState {
+    let cfg = sanguine.settings.Config.default()
+    cfg.save.format = format.clone()
+    GuiState { base: guard_image(alpha), cfg: cfg }
+}
+
+
+test "transparency guard detects alpha only when the flattened output can be transparent" {
+    assert doc_has_transparency(guard_state(128u8, "png"))
+    assert !doc_has_transparency(guard_state(255u8, "png"))
+    assert doc_has_transparency(GuiState { base: guard_image(255u8), sticker_active: true })
+}
+
+test "format pill shows the effective PNG fallback for transparent JPEG settings" {
+    assert format_pill_text(guard_state(128u8, "jpeg")) == "形式: PNG（透過保持）"
+    assert format_pill_text(guard_state(128u8, "png")) == "形式: PNG"
+    assert format_pill_text(guard_state(255u8, "jpeg")) == "形式: JPEG"
+    assert format_pill_text(guard_state(255u8, "webp")) == "形式: WebP"
+    assert format_pill_text(GuiState { base: guard_image(255u8), sticker_active: true, cfg: guard_state(255u8, "jpeg").cfg.clone() }) == "形式: PNG（透過保持）"
+}
+
+test "cycling the save format never selects JPEG for a transparent document" {
+    let jpeg_state = guard_state(128u8, "jpeg")
+    cycle_save_format(mut jpeg_state)
+    assert jpeg_state.cfg.save.format == "webp"
+    assert jpeg_state.cfg_dirty
+    assert jpeg_state.status.contains("JPEG は選べません")
+    assert jpeg_state.status.contains("WebP")
+
+    let png_state = guard_state(128u8, "png")
+    cycle_save_format(mut png_state)
+    assert png_state.cfg.save.format == "webp"
+    assert png_state.status.contains("JPEG は選べません")
+
+    let webp_state = guard_state(128u8, "webp")
+    cycle_save_format(mut webp_state)
+    assert webp_state.cfg.save.format == "png"
+    assert !webp_state.status.contains("JPEG は選べません")
+
+    let opaque = guard_state(255u8, "png")
+    cycle_save_format(mut opaque)
+    assert opaque.cfg.save.format == "jpeg"
+    assert !opaque.status.contains("JPEG は選べません")
+}

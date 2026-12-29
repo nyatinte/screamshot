@@ -12,7 +12,7 @@ fn queue_capture_sound() needs { sanguine.SanguineOs } {
 
 
 fn play_capture_sound(s: GuiState) needs { sanguine.Mac, std.sys.Stdio } {
-    if !s.cfg.general.screenshot_sound {
+    if s.test_mode || !s.cfg.general.screenshot_sound {
         std.sys.Stdio.eprintln("screamshot[gui]: sound skipped=1")
         return
     }
@@ -69,7 +69,7 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sangu
 }
 
 
-fn do_repeat(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
+fn do_repeat(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     let shot = match sanguine.worker_capture(s.worker, "repeat", 0.0, 0.0, 0.0, 0.0) {
@@ -119,7 +119,7 @@ fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32, i3
 }
 
 
-fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     let frozen = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
@@ -259,7 +259,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
 }
 
 
-fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Fs, std.sys.Stdio } {
+fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
     let path = match sanguine.open_panel() {
         .Some(chosen) => chosen,
         .None => {
@@ -294,7 +294,7 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, 
 }
 
 
-fn do_add_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio } {
+fn do_add_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
     if !ensure_worker(mut s) { return false }
     set_main_visible(false)
     let shot = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
@@ -326,8 +326,11 @@ fn do_add_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, 
 }
 
 
-fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs,  ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio } {
-    let bytes = sanguine.clipboard_read_png()
+fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs,  ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
+    let bytes = match std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") {
+        .Some(path) => std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] },
+        .None => sanguine.clipboard_read_png(),
+    }
     if bytes.len() == 0u64 {
         s.status = "クリップボードからの読み込みに失敗しました: PNG/TIFF 画像がありません。"
         std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=0")
@@ -348,7 +351,7 @@ fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs,  ui.WindowH
 }
 
 
-fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Fs } {
+fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     let _ = load_clipboard_image(mut s)
     s.screen = 0u8
     s.tool = .Select

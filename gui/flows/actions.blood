@@ -112,17 +112,29 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         },
         .Save => {
             if save_default(mut s) {
-                hide_to_launcher(mut s)
+                if s.cfg.general.close_after_export {
+                    hide_to_launcher(mut s)
+                } else {
+                    s.status = "${s.status}（エディタは開いたままです）"
+                }
             }
         },
         .SaveAs => {
             if save_as(mut s) {
-                hide_to_launcher(mut s)
+                if s.cfg.general.close_after_export {
+                    hide_to_launcher(mut s)
+                } else {
+                    s.status = "${s.status}（エディタは開いたままです）"
+                }
             }
         },
         .Copy => {
             if copy_current(mut s) {
-                hide_to_launcher(mut s)
+                if s.cfg.general.close_after_export {
+                    hide_to_launcher(mut s)
+                } else {
+                    s.status = "${s.status}（エディタは開いたままです）"
+                }
             }
         },
         .Pin => { let _ = pin_current(mut s) },
@@ -346,6 +358,10 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .HideToLauncher => hide_to_launcher(mut s),
         .RestoreRecent { index } => restore_recent(mut s, index),
         .RestoreRecentLatest { offset } => restore_recent_latest(mut s, offset),
+        .RecentDelete { index } => recent_delete(mut s, index),
+        .RecentClearRequest => recent_clear_request(mut s),
+        .RecentClearConfirm => recent_clear_confirm(mut s),
+        .RecentClearCancel => recent_clear_cancel(mut s),
         .OptimizeToggle => toggle_optimize(mut s),
         .OptimizeSelect { preset } => optimize_select(mut s, preset),
         .OptimizeApply => { let _ = optimize_apply(mut s) },
@@ -366,6 +382,9 @@ fn format_pill_text(s: GuiState) -> str {
     if optimize_output_active(s) {
         return "形式: ${optimize_format_label(s.opt_output_preset)}（最適化）"
     }
+    if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
+        return "形式: PNG（透過保持）"
+    }
     "形式: ${format_pill_label(s.cfg.save.format)}"
 }
 
@@ -380,9 +399,13 @@ fn cycle_save_format(mut s: GuiState) {
         }
         optimize_output_clear(mut s)
     }
-    let low = std.text.ascii_lower_str(s.cfg.save.format)
-    s.cfg.save.format = if low == "png" { "jpeg" } else if low == "jpeg" { "webp" } else { "png" }
+    let transparent = doc_has_transparency(s)
+    let effective = if format_from_cfg(s.cfg) is .Jpeg && transparent { "png" } else { std.text.ascii_lower_str(s.cfg.save.format) }
+    let next = if effective == "png" { "jpeg" } else if effective == "jpeg" { "webp" } else { "png" }
+    let skipped_jpeg = next == "jpeg" && transparent
+    s.cfg.save.format = if skipped_jpeg { "webp" } else { next }
     s.cfg_dirty = true
     let note = if cleared { "最適化の出力設定を解除し、" } else { "" }
-    s.status = "${note}保存形式を ${format_pill_label(s.cfg.save.format)} に変更しました（拡張子: .${ext_for_format(format_from_cfg(s.cfg))}）。「適用して保存」で設定ファイルに書き込みます。"
+    let alpha_note = if skipped_jpeg { "透過を含む画像のため JPEG は選べません。" } else { "" }
+    s.status = "${note}${alpha_note}保存形式を ${format_pill_label(s.cfg.save.format)} に変更しました（拡張子: .${ext_for_format(format_from_cfg(s.cfg))}）。「適用して保存」で設定ファイルに書き込みます。"
 }

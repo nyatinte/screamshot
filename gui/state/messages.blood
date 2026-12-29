@@ -89,6 +89,10 @@ pub enum GuiMsg {
     HideToLauncher
     RestoreRecent { index: u64 }
     RestoreRecentLatest { offset: u8 }
+    RecentDelete { index: u64 }
+    RecentClearRequest
+    RecentClearConfirm
+    RecentClearCancel
     OptimizeToggle
     OptimizeSelect { preset: u8 }
     OptimizeApply

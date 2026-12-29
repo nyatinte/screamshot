@@ -64,9 +64,13 @@ fn ui_smoke_tail_lines(text: str, count: u64) -> str {
 }
 
 
+fn ui_smoke_history_manifest_path(home: str) -> str {
+    std.path.join(home, "Library/Application Support/Screamshot Dev/history/manifest.json")
+}
+
+
 fn ui_smoke_history_count(home: str) -> Option<u64> needs { std.sys.Fs } {
-    let path = std.path.join(home, "Library/Application Support/Screamshot/history/manifest.json")
-    let raw = std.sys.Fs.read(path) catch { std.sys.IoError => return .None }
+    let raw = std.sys.Fs.read(ui_smoke_history_manifest_path(home)) catch { std.sys.IoError => return .None }
     let text = std.text.from_utf8(raw) catch { std.Malformed => return .None }
     let manifest = std.json.decode<UiSmokeManifest>(text) catch { std.json.Bad => return .None }
     .Some(manifest.entries.len())
@@ -337,4 +341,101 @@ fn ui_smoke_session_locked() -> bool needs { std.sys.Process } {
         .Some(value) => value.contains("Yes"),
         .None => false,
     }
+}
+
+
+struct UiSmokeFront {
+    app: str
+    pid: i32
+}
+
+
+fn ui_smoke_front() -> Option<UiSmokeFront> needs { std.sys.Process } {
+    let front_cmd = std.sys.command("/usr/bin/lsappinfo")
+    std.sys.arg(mut front_cmd, "front")
+    let front = std.sys.Process.run_status(front_cmd) catch { std.sys.IoError => return .None }
+    if ui_smoke_exit_code(front.status) != 0 {
+        return .None
+    }
+    let asn = front.stdout.trim().clone()
+    if asn.len() == 0u64 {
+        return .None
+    }
+    let info_cmd = std.sys.command("/usr/bin/lsappinfo")
+    std.sys.arg(mut info_cmd, "info")
+    std.sys.arg(mut info_cmd, "-only")
+    std.sys.arg(mut info_cmd, "name,pid")
+    std.sys.arg(mut info_cmd, asn)
+    let info = std.sys.Process.run_status(info_cmd) catch { std.sys.IoError => return .None }
+    if ui_smoke_exit_code(info.status) != 0 {
+        return .None
+    }
+    let text = info.stdout.trim()
+    let open = text.find("\"") catch { NotFound => return .None }
+    let rest = text[open + 1u64..]
+    let close = rest.find("\"") catch { NotFound => return .None }
+    if close == 0u64 {
+        return .None
+    }
+    let app = rest[0u64..close].clone()
+    let pid = match ui_smoke_parse_u64_after(text, "pid = ") {
+        .Some(found) => found.to_i32(),
+        .None => return .None,
+    }
+    .Some(UiSmokeFront { app, pid })
+}
+
+
+fn ui_smoke_front_guard(before: Option<str>, gui_pid: i32, stage: str) -> Option<str> needs { std.sys.Process } {
+    let current = match ui_smoke_front() {
+        .Some(found) => found,
+        .None => return .None,
+    }
+    if current.pid != gui_pid {
+        return .None
+    }
+    let expected = match before {
+        .Some(found) => found,
+        .None => "(unknown)",
+    }
+    .Some("the GUI under test became the foreground app ${stage}: foreground '${current.app}' (before ui-smoke: '${expected}')")
+}
+
+
+fn ui_smoke_front_changed(before: Option<str>) -> Option<str> needs { std.sys.Process } {
+    let expected = match before {
+        .Some(found) => found,
+        .None => return .None,
+    }
+    let current = match ui_smoke_front() {
+        .Some(found) => found,
+        .None => return .None,
+    }
+    if current.app == expected {
+        return .None
+    }
+    .Some("foreground app changed during ui-smoke: expected '${expected}', got '${current.app}'")
+}
+
+
+fn ui_smoke_gui_env(home: str, config: str, clipboard: str, channel: str) -> [str; 6] {
+    ["HOME=${home}", "SCREAMSHOT_CONFIG=${config}", "SCREAMSHOT_PROFILE=dev", "SCREAMSHOT_TEST_MODE=1", "SCREAMSHOT_TEST_CLIPBOARD=${clipboard}", "SCREAMSHOT_TEST_CHANNEL=${channel}"]
+}
+
+
+fn ui_smoke_test_channel_path(pid: u32, seed: u64) -> str {
+    "/tmp/screamshot-ui-smoke-${pid}-${seed}.sock"
+}
+
+
+fn ui_smoke_key(channel: str, key: str, mods: str) -> bool needs { std.sys.Clock, sanguine.SanguineOs } {
+    let attempt = 0u64
+    while attempt < 20u64 {
+        if probe_keyto_channel(channel, key, mods) {
+            return true
+        }
+        std.time.sleep(std.time.millis(25i64))
+        attempt += 1u64
+    }
+    false
 }

@@ -27,6 +27,10 @@ pub struct GeneralConfig {
     pub after_capture_copy: bool = false
     /// Save the capture to `save.dir` after a capture. Default false.
     pub after_capture_save: bool = false
+    /// Close the editor (hide to the launcher) after a successful save or copy.
+    /// Default true. Failures, a cancelled Save As, and `after_capture_*` automatic
+    /// actions never close the editor.
+    pub close_after_export: bool = true
     /// Hide the post-capture preview thumbnail. Default false.
     pub hide_preview: bool = false
     /// Play a screenshot shutter sound when a GUI capture succeeds. Default true.
@@ -524,15 +528,26 @@ pub fn expand_home(path: str, home: str) -> str {
 }
 
 
-/// Pure config-path resolution. Precedence:
-/// 1. `env_override` (the `SCREAMSHOT_CONFIG` environment variable), when non-empty
-///    after trimming; returned as a file path (a leading `~/` is expanded with `home`);
-/// 2. `xdg_config_home` (the `XDG_CONFIG_HOME` environment variable), when non-empty
-///    after trimming, as `<xdg>/screamshot/config.toml`;
-/// 3. `home` as `<home>/.config/screamshot/config.toml`, or `.config/screamshot/config.toml`
-///    when `home` is empty.
-/// Trailing slashes on directory inputs are not doubled.
+/// Pure config-path resolution for the production profile: same as
+/// `config_path_for_profile(env_override, xdg_config_home, home, false)`.
 pub fn config_path(env_override: str, xdg_config_home: str, home: str) -> str {
+    config_path_for_profile(env_override, xdg_config_home, home, false)
+}
+
+
+/// Pure config-path resolution for a build profile. Precedence for both profiles:
+/// 1. `env_override` (the `SCREAMSHOT_CONFIG` environment variable), when non-empty
+///    after trimming; returned as a file path (a leading `~/` is expanded with `home`).
+///    This single override wins for the production and the dev profile alike;
+/// 2. `xdg_config_home` (the `XDG_CONFIG_HOME` environment variable), when non-empty
+///    after trimming, as `<xdg>/screamshot/config.toml` (`dev = false`) or
+///    `<xdg>/screamshot-dev/config.toml` (`dev = true`);
+/// 3. `home` as `<home>/.config/screamshot/config.toml` (`dev = false`) or
+///    `<home>/.config/screamshot-dev/config.toml` (`dev = true`), or
+///    `.config/screamshot[-dev]/config.toml` when `home` is empty.
+/// Trailing slashes on directory inputs are not doubled.
+pub fn config_path_for_profile(env_override: str, xdg_config_home: str, home: str, dev: bool) -> str {
+    let profile = if dev { "screamshot-dev" } else { "screamshot" }
     let override = env_override.trim()
     if override.len() > 0u64 {
         return expand_home(override, home)
@@ -541,18 +556,18 @@ pub fn config_path(env_override: str, xdg_config_home: str, home: str) -> str {
     if xdg.len() > 0u64 {
         let base = expand_home(xdg, home)
         if base.ends_with("/") {
-            return "${base}screamshot/config.toml"
+            return "${base}${profile}/config.toml"
         }
-        return "${base}/screamshot/config.toml"
+        return "${base}/${profile}/config.toml"
     }
     let h = home.trim()
     if h.len() == 0u64 {
-        return ".config/screamshot/config.toml"
+        return ".config/${profile}/config.toml"
     }
     if h.ends_with("/") {
-        return "${h}.config/screamshot/config.toml"
+        return "${h}.config/${profile}/config.toml"
     }
-    "${h}/.config/screamshot/config.toml"
+    "${h}/.config/${profile}/config.toml"
 }
 
 

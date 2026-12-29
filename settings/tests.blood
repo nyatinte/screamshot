@@ -32,6 +32,7 @@ fn sample_toml() -> str {
     b.push_line("general.after_capture.show = false")
     b.push_line("general.after_capture.copy = true")
     b.push_line("general.after_capture.save = true")
+    b.push_line("general.close_after_export = false")
     b.push_line("general.hide_preview = true")
     b.push_line("general.screenshot_sound = false")
     b.push_line("general.show_splash = true")
@@ -81,6 +82,7 @@ test "defaults: every key has the documented default" {
     assert cfg.general.after_capture_show
     assert !cfg.general.after_capture_copy
     assert !cfg.general.after_capture_save
+    assert cfg.general.close_after_export
     assert !cfg.general.hide_preview
     assert cfg.general.screenshot_sound
     assert cfg.general.delay_seconds == 3u32
@@ -128,6 +130,7 @@ test "get_value: logical form of every default key and unknown keys" {
     assert key_eq(cfg, "general.after_capture.show", "true")
     assert key_eq(cfg, "general.after_capture.copy", "false")
     assert key_eq(cfg, "general.after_capture.save", "false")
+    assert key_eq(cfg, "general.close_after_export", "true")
     assert key_eq(cfg, "general.hide_preview", "false")
     assert key_eq(cfg, "general.delay_seconds", "3")
     assert key_eq(cfg, "general.ocr_strip_newlines", "false")
@@ -182,6 +185,7 @@ test "parse_config: all keys from a full TOML document" {
     assert key_eq(cfg, "general.after_capture.show", "false")
     assert key_eq(cfg, "general.after_capture.copy", "true")
     assert key_eq(cfg, "general.after_capture.save", "true")
+    assert key_eq(cfg, "general.close_after_export", "false")
     assert key_eq(cfg, "general.hide_preview", "true")
     assert key_eq(cfg, "general.screenshot_sound", "false")
     assert key_eq(cfg, "general.show_splash", "true")
@@ -481,6 +485,7 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert set_value(mut cfg, "general.after_capture.show", "false")
     assert set_value(mut cfg, "general.after_capture.copy", "true")
     assert set_value(mut cfg, "general.after_capture.save", "true")
+    assert set_value(mut cfg, "general.close_after_export", "false")
     assert set_value(mut cfg, "general.hide_preview", "true")
     assert set_value(mut cfg, "general.screenshot_sound", "false")
     assert set_value(mut cfg, "general.ocr_strip_newlines", "true")
@@ -494,6 +499,7 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert key_eq(cfg, "general.after_capture.show", "false")
     assert key_eq(cfg, "general.after_capture.copy", "true")
     assert key_eq(cfg, "general.after_capture.save", "true")
+    assert key_eq(cfg, "general.close_after_export", "false")
     assert key_eq(cfg, "general.hide_preview", "true")
     assert key_eq(cfg, "general.ocr_strip_newlines", "true")
     assert key_eq(cfg, "general.scroll_pan_invert", "true")
@@ -573,6 +579,7 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
     assert set_value(mut cfg, "general.after_capture.show", "false")
     assert set_value(mut cfg, "general.after_capture.copy", "true")
     assert set_value(mut cfg, "general.after_capture.save", "true")
+    assert set_value(mut cfg, "general.close_after_export", "false")
     assert set_value(mut cfg, "general.hide_preview", "true")
     assert set_value(mut cfg, "general.screenshot_sound", "false")
     assert set_value(mut cfg, "general.show_splash", "true")
@@ -609,7 +616,7 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
     assert set_value(mut cfg, "hotkeys.scroll", "shift+cmd+space")
     assert cfg == want
     let keys = ["save.dir", "save.format", "save.jpeg_quality", "save.template", "save.retina_1x",
-        "general.after_capture.show", "general.after_capture.copy", "general.after_capture.save",
+        "general.after_capture.show", "general.after_capture.copy", "general.after_capture.save", "general.close_after_export",
         "general.hide_preview", "general.screenshot_sound", "general.show_splash", "general.fill_cutout_holes", "general.delay_seconds", "general.ocr_strip_newlines", "general.scroll_pan_invert",
         "general.window_background", "general.window_background_color", "general.window_background_preset",
         "scroll.max_height", "scroll.step_px", "scroll.settle_ms", "scroll.overlap_min",
@@ -630,11 +637,11 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
         i += 1u64
     }
     assert copy == want
-    assert keys.len() == 43u64
+    assert keys.len() == 44u64
 }
 
 
-test "render_config: canonical TOML with section comments and all 43 keys" {
+test "render_config: canonical TOML with section comments and all 44 keys" {
     let out = render_config(Config.default())
     assert out.starts_with("# Screamshot configuration")
     assert out.ends_with("\n")
@@ -651,6 +658,7 @@ test "render_config: canonical TOML with section comments and all 43 keys" {
     assert out.contains("general.after_capture.show = true\n")
     assert out.contains("general.after_capture.copy = false\n")
     assert out.contains("general.after_capture.save = false\n")
+    assert out.contains("general.close_after_export = true\n")
     assert out.contains("general.hide_preview = false\n")
     assert out.contains("general.screenshot_sound = true\n")
     assert out.contains("general.show_splash = false\n")
@@ -698,7 +706,7 @@ test "render_config: canonical TOML with section comments and all 43 keys" {
         prev = l.clone()
         count += 1u64
     }
-    assert count == 43u64
+    assert count == 44u64
 }
 
 

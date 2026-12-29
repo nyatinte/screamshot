@@ -1,0 +1,156 @@
+namespace sanguine.settings
+
+test "config_path_for_profile: dev profile uses the screamshot-dev directory" {
+    assert config_path_for_profile("", "", "/Users/me", true) == "/Users/me/.config/screamshot-dev/config.toml"
+    assert config_path_for_profile("", "/xdg/cfg", "/Users/me", true) == "/xdg/cfg/screamshot-dev/config.toml"
+    assert config_path_for_profile("/etc/screamshot.toml", "/xdg/cfg", "/Users/me", true) == "/etc/screamshot.toml"
+    assert config_path_for_profile("/etc/screamshot.toml", "", "/Users/me", true) == "/etc/screamshot.toml"
+    assert config_path_for_profile("~/dev.toml", "/xdg/cfg", "/Users/me", true) == "/Users/me/dev.toml"
+    assert config_path_for_profile("", "~/xdg", "/Users/me", true) == "/Users/me/xdg/screamshot-dev/config.toml"
+    assert config_path_for_profile("", "/xdg/cfg/", "/Users/me", true) == "/xdg/cfg/screamshot-dev/config.toml"
+    assert config_path_for_profile("", "", "/Users/me/", true) == "/Users/me/.config/screamshot-dev/config.toml"
+    assert config_path_for_profile("", "", "/", true) == "/.config/screamshot-dev/config.toml"
+    assert config_path_for_profile("  ", "/xdg/cfg", "/Users/me", true) == "/xdg/cfg/screamshot-dev/config.toml"
+    assert config_path_for_profile("   ", "  ", "/Users/me", true) == "/Users/me/.config/screamshot-dev/config.toml"
+    assert config_path_for_profile("  /etc/screamshot.toml  ", "/xdg", "/Users/me", true) == "/etc/screamshot.toml"
+    assert config_path_for_profile("", "  /xdg/cfg  ", "/Users/me", true) == "/xdg/cfg/screamshot-dev/config.toml"
+    assert config_path_for_profile("", "", "", true) == ".config/screamshot-dev/config.toml"
+    assert config_path_for_profile("cfg/dev.toml", "/xdg", "/Users/me", true) == "cfg/dev.toml"
+}
+
+test "config_path_for_profile: production profile matches config_path and stays separate from dev" {
+    let samples = [["", "", "/Users/me"], ["", "/xdg/cfg", "/Users/me"], ["/etc/screamshot.toml", "/xdg/cfg", "/Users/me"], ["~/custom.toml", "", "/Users/me"], ["", "~/xdg", "/Users/me"], ["", "", ""], ["", "/xdg/cfg/", "/Users/me/"], ["  ", "  ", "/Users/me"]]
+    for s in samples {
+        let prod = config_path_for_profile(s[0], s[1], s[2], false)
+        assert prod == config_path(s[0], s[1], s[2])
+        let dev = config_path_for_profile(s[0], s[1], s[2], true)
+        if s[0].trim().len() == 0u64 {
+            assert prod != dev
+        } else {
+            assert prod == dev
+        }
+    }
+    assert config_path_for_profile("", "", "/Users/me", false) == "/Users/me/.config/screamshot/config.toml"
+    assert config_path_for_profile("", "/xdg/cfg", "/Users/me", false) == "/xdg/cfg/screamshot/config.toml"
+    assert config_path_for_profile("", "", "/Users/me", true) == "/Users/me/.config/screamshot-dev/config.toml"
+}
+
+test "explicit-path wrappers: try_save_config_to, save_config_to, try_load_config_from over MemFs" {
+    provide { std.sys.MemFs } {
+        match try_load_config_from("/data/custom/config.toml") {
+            .Ok(c) => assert c == Config.default(),
+            .Err(_) => assert false,
+        }
+        match try_load_config_from("/nope/deep/config.toml") {
+            .Ok(c) => assert c == Config.default(),
+            .Err(_) => assert false,
+        }
+        let cfg = Config.default()
+        assert set_value(mut cfg, "general.close_after_export", "false")
+        assert set_value(mut cfg, "save.format", "webp")
+        assert set_value(mut cfg, "save.dir", "/tmp/out")
+        assert save_config_to(cfg, "/data/custom/config.toml")
+        assert std.sys.Fs.exists("/data/custom/config.toml") ?? false
+        let text = std.sys.Fs.read_text("/data/custom/config.toml") ?? ""
+        assert text == render_config(cfg)
+        assert text.contains("general.close_after_export = false\n")
+        match try_load_config_from("/data/custom/config.toml") {
+            .Ok(c) => {
+                assert c == cfg
+                assert !c.general.close_after_export
+                assert c.save.format == "webp"
+                assert c.save.dir == "/tmp/out"
+            },
+            .Err(_) => assert false,
+        }
+        assert !(std.sys.Fs.exists("/data/screamshot/config.toml") ?? false)
+        let dev_path = config_path_for_profile("", "", "/home/dev", true)
+        assert dev_path == "/home/dev/.config/screamshot-dev/config.toml"
+        assert save_config_to(cfg, dev_path)
+        assert std.sys.Fs.exists(dev_path) ?? false
+        match try_load_config_from(dev_path) {
+            .Ok(c) => assert c == cfg,
+            .Err(_) => assert false,
+        }
+        match try_save_config_to(cfg, "/another/place/screamshot.toml") {
+            .Ok(_) => (),
+            .Err(_) => assert false,
+        }
+        match try_load_config_from("/another/place/screamshot.toml") {
+            .Ok(c) => assert c == cfg,
+            .Err(_) => assert false,
+        }
+    }
+}
+
+test "explicit-path wrappers report parse, encoding and write failures" {
+    provide { std.sys.MemFs } {
+        let cfg = Config.default()
+        std.sys.Fs.make_dir_all("/bad") catch {
+            _ => {
+                assert false
+                return
+            },
+        }
+        std.sys.write_text("/bad/syntax.toml", "save.format = \"png\"\nsave.format = \"gif\"\n") catch {
+            _ => {
+                assert false
+                return
+            },
+        }
+        match try_load_config_from("/bad/syntax.toml") {
+            .Err(e) => {
+                assert e.kind == .BadValue
+                assert e.line == 2u32
+                assert e.key == "save.format"
+                assert e.describe().contains("line 2: save.format:")
+            },
+            .Ok(_) => assert false,
+        }
+        std.sys.write_text("/bad/unknown.toml", "general.close_after_exports = true\n") catch {
+            _ => {
+                assert false
+                return
+            },
+        }
+        match try_load_config_from("/bad/unknown.toml") {
+            .Err(e) => {
+                assert e.kind == .UnknownKey
+                assert e.line == 1u32
+                assert e.key == "general.close_after_exports"
+            },
+            .Ok(_) => assert false,
+        }
+        std.sys.Fs.write("/bad/encoding.toml", [0xffu8, 0xfeu8]) catch {
+            _ => {
+                assert false
+                return
+            },
+        }
+        match try_load_config_from("/bad/encoding.toml") {
+            .Err(e) => {
+                assert e.kind == .Io
+                assert e.line == 0u32
+                assert e.key == ""
+                assert e.describe().contains("not valid UTF-8")
+            },
+            .Ok(_) => assert false,
+        }
+        std.sys.Fs.write("/blocked", [1u8]) catch {
+            _ => {
+                assert false
+                return
+            },
+        }
+        assert !save_config_to(cfg, "/blocked/config.toml")
+        match try_save_config_to(cfg, "/blocked/config.toml") {
+            .Err(e) => {
+                assert e.kind == .Io
+                assert e.line == 0u32
+                assert e.key == ""
+                assert e.describe().contains("cannot create config directory")
+            },
+            .Ok(_) => assert false,
+        }
+    }
+}

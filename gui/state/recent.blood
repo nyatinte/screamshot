@@ -3,7 +3,8 @@ namespace sanguine.gui
 /// Maximum number of recent captures persisted across launches.
 pub const HISTORY_LIMIT: u64 = 8u64
 
-const HISTORY_VERSION: u32 = 2u32
+const HISTORY_VERSION: u32 = 3u32
+const HISTORY_VERSION_V2: u32 = 2u32
 const HISTORY_VERSION_LEGACY: u32 = 1u32
 
 
@@ -15,6 +16,8 @@ struct StoredEntry {
     slot: u32 = 0u32
     doc: str = ""
     output_preset: u32 = 255u32
+    kind: str = ""
+    created_at_ms: u64 = 0u64
 }
 
 
@@ -32,22 +35,25 @@ fn mkdir_quiet(path: str) -> bool needs { std.sys.Fs } {
 }
 
 
-/// Resolves the per-user recent-capture store directory; `None` without `HOME`.
-pub fn recent_store_dir() -> Option<str> needs { std.sys.Env } {
+/// Resolves the per-user recent-capture store directory for the given profile; `None` without `HOME`.
+pub fn recent_store_dir(dev: bool) -> Option<str> needs { std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
-        .Some(home) => .Some(std.path.join(home, "Library/Application Support/Screamshot/history")),
+        .Some(home) => {
+            let app = if dev { "Screamshot Dev" } else { "Screamshot" }
+            .Some(std.path.join(home, "Library/Application Support/${app}/history"))
+        },
         .None => .None,
     }
 }
 
 
-/// Creates the recent-capture store directory when possible.
-pub fn prepare_recent_dir() -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+/// Creates the recent-capture store directory for the given profile when possible.
+pub fn prepare_recent_dir(dev: bool) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
         .Some(home) => {
             let library = std.path.join(home, "Library")
             let support = std.path.join(library, "Application Support")
-            let app = std.path.join(support, "Screamshot")
+            let app = std.path.join(support, if dev { "Screamshot Dev" } else { "Screamshot" })
             let dir = std.path.join(app, "history")
             let _ = mkdir_quiet(library)
             let _ = mkdir_quiet(support)
@@ -111,7 +117,7 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
             let bytes = encode_snapshot(e.snap)
             std.sys.Fs.write_atomic(snap_path, bytes) catch { std.sys.IoError => return false }
             let doc = sanguine.encode_doc(e.ops, e.backdrop)
-            entries.push(StoredEntry { name: e.name.clone(), w: e.w, h: e.h, slot: slot.to_u32(), doc, output_preset: e.output_preset.to_u32() })
+            entries.push(StoredEntry { name: e.name.clone(), w: e.w, h: e.h, slot: slot.to_u32(), doc, output_preset: e.output_preset.to_u32(), kind: e.kind.clone(), created_at_ms: e.created_at_ms })
             slot += 1u64
         }
         i += 1u64
@@ -120,6 +126,15 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
     let text = std.json.encode(manifest)
     let manifest_path = std.path.join(dir, "manifest.json")
     std.sys.Fs.write_atomic(manifest_path, std.bytes.of_str(text)) catch { std.sys.IoError => return false }
+    let stale = slot
+    while stale < HISTORY_LIMIT {
+        let stale_path = std.path.join(dir, "snapshot-${stale}.bin")
+        let stale_exists = std.sys.Fs.exists(stale_path) catch { std.sys.IoError => false }
+        if stale_exists {
+            std.sys.Fs.remove(stale_path) catch { std.sys.IoError => return false }
+        }
+        stale += 1u64
+    }
     true
 }
 
@@ -134,7 +149,7 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
     let raw = std.sys.Fs.read(manifest_path) catch { std.sys.IoError => return out }
     let text = std.text.from_utf8(raw) catch { std.Malformed => return out }
     let manifest = std.json.decode<StoredManifest>(text) catch { std.json.Bad => return out }
-    if manifest.version != HISTORY_VERSION && manifest.version != HISTORY_VERSION_LEGACY {
+    if manifest.version != HISTORY_VERSION && manifest.version != HISTORY_VERSION_V2 && manifest.version != HISTORY_VERSION_LEGACY {
         return out
     }
     let total = manifest.entries.len()
@@ -164,6 +179,7 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
             .Err(_) => continue,
         }
         let preset = if se.output_preset < 255u32 { se.output_preset.to_u8() } else { 255u8 }
+        let kind = if se.kind.len() > 0u64 { se.kind.clone() } else { recent_kind_for(se.name) }
         out.push(HistEntry {
             name: se.name.clone(),
             w: se.w,
@@ -173,6 +189,8 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
             ops: doc.ops,
             backdrop: doc.backdrop,
             output_preset: preset,
+            kind,
+            created_at_ms: se.created_at_ms,
         })
     }
     out
@@ -340,5 +358,151 @@ test "recent history accepts legacy manifests without an output preset" {
         let loaded = load_history(root)
         assert loaded.len() == 1u64
         assert loaded[0u64].name == "旧形式" && loaded[0u64].output_preset == 255u8 && loaded[0u64].ops.len() == 2u64
+    }
+}
+
+
+@derive(std.Json)
+struct LegacyV2StoredEntry {
+    name: str = ""
+    w: u32 = 0u32
+    h: u32 = 0u32
+    slot: u32 = 0u32
+    doc: str = ""
+    output_preset: u32 = 255u32
+}
+
+
+@derive(std.Json)
+struct LegacyV2StoredManifest {
+    version: u32 = 0u32
+    entries: Vec<LegacyV2StoredEntry> = []
+}
+
+
+test "recent history persists kind and creation time and derives them for old manifests" {
+    provide { std.sys.MemFs } {
+        let root = "/recent-test-meta"
+        let entries: Vec<HistEntry> = []
+        let clip = test_entry("クリップボード画像", 100u8, false)
+        clip.kind = "クリップボード"
+        clip.created_at_ms = 1_700_000_000_000u64
+        entries.push(clip)
+        let photo = test_entry("photo.png", 160u8, false)
+        entries.push(photo)
+        let captured = test_entry("ウィンドウ撮影", 180u8, false)
+        captured.kind = "ウィンドウ"
+        captured.created_at_ms = 1_700_000_000_123u64
+        entries.push(captured)
+        assert save_history(root, entries)
+        let loaded = load_history(root)
+        assert loaded.len() == 3u64
+        assert loaded[0u64].kind == "クリップボード" && loaded[0u64].created_at_ms == 1_700_000_000_000u64
+        assert loaded[1u64].kind == "画像を開く" && loaded[1u64].created_at_ms == 0u64
+        assert loaded[2u64].kind == "ウィンドウ" && loaded[2u64].created_at_ms == 1_700_000_000_123u64
+        let v2_entries: Vec<LegacyV2StoredEntry> = []
+        v2_entries.push(LegacyV2StoredEntry {
+            name: "フルスクリーン撮影",
+            w: 24u32,
+            h: 16u32,
+            slot: 0u32,
+            doc: sanguine.encode_doc(entries[0u64].ops, entries[0u64].backdrop),
+            output_preset: 3u32,
+        })
+        let manifest = LegacyV2StoredManifest { version: 2u32, entries: v2_entries }
+        std.sys.Fs.write_atomic(std.path.join(root, "manifest.json"), std.bytes.of_str(std.json.encode(manifest))) catch { std.sys.IoError => assert false }
+        let old = load_history(root)
+        assert old.len() == 1u64
+        assert old[0u64].name == "フルスクリーン撮影"
+        assert old[0u64].kind == "フルスクリーン"
+        assert old[0u64].created_at_ms == 0u64
+        assert old[0u64].output_preset == 3u8
+    }
+}
+
+
+test "recent history deletes stale snapshot files on delete, trim and clear" {
+    provide { std.sys.MemFs } {
+        let root = "/recent-test-cleanup"
+        let entries: Vec<HistEntry> = []
+        let i = 0u64
+        while i < 8u64 {
+            entries.push(test_entry("e${i}", (i * 20u64 + 30u64).to_u8(), false))
+            i += 1u64
+        }
+        assert save_history(root, entries)
+        let deleted_bytes = encode_snapshot(entries[7u64].snap)
+        let remaining = entries.slice(0u64, 7u64)
+        assert save_history(root, remaining)
+        let manifest_raw = std.sys.Fs.read(std.path.join(root, "manifest.json")) catch { std.sys.IoError => Vec.zeroed_u8(0u64) }
+        let manifest_text = std.text.from_utf8(manifest_raw) catch { std.Malformed => { assert false; "" } }
+        let manifest = std.json.decode<StoredManifest>(manifest_text) catch { std.json.Bad => StoredManifest {} }
+        assert manifest.entries.len() == 7u64
+        assert !(std.sys.Fs.exists(std.path.join(root, "snapshot-7.bin")) catch { std.sys.IoError => true })
+        let k = 0u64
+        while k < 8u64 {
+            let path = std.path.join(root, "snapshot-${k}.bin")
+            let ex = std.sys.Fs.exists(path) catch { std.sys.IoError => false }
+            if ex {
+                let raw = std.sys.Fs.read(path) catch { std.sys.IoError => Vec.zeroed_u8(0u64) }
+                assert raw != deleted_bytes
+            }
+            k += 1u64
+        }
+        let with_mid: Vec<HistEntry> = []
+        let q = 0u64
+        while q < 8u64 {
+            let r = if q == 3u64 { 91u8 } else { (q * 17u64 + 40u64).to_u8() }
+            with_mid.push(test_entry("m${q}", r, false))
+            q += 1u64
+        }
+        assert save_history(root, with_mid)
+        let mid_bytes = encode_snapshot(test_entry("m3", 91u8, false).snap)
+        let mid_removed: Vec<HistEntry> = []
+        let q2 = 0u64
+        while q2 < 8u64 {
+            if q2 != 3u64 {
+                mid_removed.push(test_entry("m${q2}", (q2 * 17u64 + 40u64).to_u8(), false))
+            }
+            q2 += 1u64
+        }
+        assert save_history(root, mid_removed)
+        let s = 0u64
+        while s < 8u64 {
+            let path = std.path.join(root, "snapshot-${s}.bin")
+            let ex = std.sys.Fs.exists(path) catch { std.sys.IoError => false }
+            if ex {
+                let raw = std.sys.Fs.read(path) catch { std.sys.IoError => Vec.zeroed_u8(0u64) }
+                assert raw != mid_bytes
+            }
+            s += 1u64
+        }
+        let nine: Vec<HistEntry> = []
+        let j = 0u64
+        while j < 9u64 {
+            nine.push(test_entry("n${j}", (j * 20u64 + 10u64).to_u8(), false))
+            j += 1u64
+        }
+        assert save_history(root, nine)
+        let oldest_bytes = encode_snapshot(nine[0u64].snap)
+        let newest_bytes = encode_snapshot(nine[8u64].snap)
+        let got = load_history(root)
+        assert got.len() == 8u64
+        assert got[0u64].name == "n1" && got[7u64].name == "n8"
+        let raw0 = std.sys.Fs.read(std.path.join(root, "snapshot-0.bin")) catch { std.sys.IoError => Vec.zeroed_u8(0u64) }
+        assert raw0 == encode_snapshot(nine[1u64].snap)
+        assert raw0 != oldest_bytes
+        let raw7 = std.sys.Fs.read(std.path.join(root, "snapshot-7.bin")) catch { std.sys.IoError => Vec.zeroed_u8(0u64) }
+        assert raw7 == newest_bytes
+        let empty: Vec<HistEntry> = []
+        assert save_history(root, empty)
+        let after = load_history(root)
+        assert after.len() == 0u64
+        let m = 0u64
+        while m < 8u64 {
+            let ex = std.sys.Fs.exists(std.path.join(root, "snapshot-${m}.bin")) catch { std.sys.IoError => false }
+            assert !ex
+            m += 1u64
+        }
     }
 }

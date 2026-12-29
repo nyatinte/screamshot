@@ -412,7 +412,14 @@ fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHo
 }
 
 
-fn add_shortcuts(mut v: ui.View<GuiMsg>) {
+fn add_shortcuts(s: GuiState, mut v: ui.View<GuiMsg>) {
+    if s.test_mode {
+        let test_mods = ui.Mods { cmd: true, shift: true, opt: true }
+        v.key(ui.KeyIn.Char { ch: '7' }, test_mods, .Capture)
+        v.key(ui.KeyIn.Char { ch: '8' }, test_mods, .Area)
+        v.key(ui.KeyIn.Char { ch: '9' }, test_mods, .Window)
+        v.key(ui.KeyIn.Char { ch: '0' }, test_mods, .Scroll)
+    }
     v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods { cmd: true }, .Save)
     v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods { cmd: true, shift: true }, .SaveAs)
     v.key(ui.KeyIn.Char { ch: 'c' }, ui.Mods { cmd: true }, .Copy)

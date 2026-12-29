@@ -53,6 +53,7 @@ fn set_pref_field(mut s: GuiState, field: u8, value: str) {
 
 fn toggle_pref(mut s: GuiState, field: u8) {
     match field {
+        28u8 => s.cfg.general.close_after_export = !s.cfg.general.close_after_export,
         10u8 => s.cfg.general.after_capture_show = !s.cfg.general.after_capture_show,
         11u8 => s.cfg.general.after_capture_copy = !s.cfg.general.after_capture_copy,
         12u8 => s.cfg.general.after_capture_save = !s.cfg.general.after_capture_save,
@@ -164,8 +165,8 @@ pub fn settings_intro_status() -> str {
 }
 
 
-fn apply_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, sanguine.SanguineOs } {
-    if sanguine.settings.save_config(s.cfg) {
+fn apply_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
+    if sanguine.settings.save_config_to(s.cfg, s.cfg_path) {
         s.cfg_dirty = false
         let hotkeys_ok = register_hotkeys(s)
         s.status = if hotkeys_ok { "設定を ${s.cfg_path} に保存しました（ホットキーを再登録済み）。" } else { "設定を ${s.cfg_path} に保存しましたが、一部のグローバルホットキーを登録できませんでした（他アプリと競合している可能性があります）。" }
@@ -175,8 +176,8 @@ fn apply_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, 
 }
 
 
-fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, sanguine.SanguineOs } {
-    match sanguine.settings.try_load_config() {
+fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
+    match sanguine.settings.try_load_config_from(s.cfg_path) {
         .Ok(c) => {
             s.cfg = c
             s.cfg_dirty = false
@@ -292,6 +293,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 pill_btn(mut v, "sv_q", "JPEG 品質: ${s.cfg.save.jpeg_quality}", false, .PrefCycle { field: 21u8 })
             }
             ui.kit.switch(mut v, "sv_retina", "Retina 1x（半分のサイズで保存。コピーとピンは等倍のまま）", s.cfg.save.retina_1x, .PrefToggle { field: 15u8 }, .Dark)
+            ui.kit.switch(mut v, "sv_close", "保存・コピー後にエディタを閉じる", s.cfg.general.close_after_export, .PrefToggle { field: 28u8 }, .Dark)
             v.text("sv_hint", "テンプレート変数: {date}, {time}, {unix_ms}。既定の保存先: ~/Pictures/Screamshot。「名前を付けて保存」では PNG / JPEG / WebP を明示的に選べます。", hint_st)
         } else {
             v.text("adv_sh", "スクロール撮影", section_st)

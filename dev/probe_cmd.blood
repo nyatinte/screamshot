@@ -2,7 +2,7 @@ namespace sanguine.dev
 
 /// Usage text for the `probe` developer command.
 pub fn probe_help() -> str {
-    "screamshot-dev probe - post synthetic keyboard and mouse events for GUI automation\n\nUSAGE:\n    screamshot-dev probe activate <pid>\n    screamshot-dev probe focus <pid>\n    screamshot-dev probe click <x> <y>\n    screamshot-dev probe move <x> <y>\n    screamshot-dev probe drag <x1> <y1> <x2> <y2>\n    screamshot-dev probe keyto <pid> <key> [mods]\n    screamshot-dev probe hotkey <key> [mods]\n    screamshot-dev probe scroll <pixels> [mods]\n    screamshot-dev probe type <text> [pid]\n\nKEYS:\n    a-z, 0-9, return, space, escape, tab, delete, left, right, down, up, =, -, ,, ., /\nMODIFIERS:\n    cmd, shift, opt, ctrl separated by + (option, alt and control are accepted too)\n\nkeyto and type post to one process (CGEventPostToPid); hotkey, move, click, drag and scroll\npost to the HID event tap. Exit 0 on success, 1 when focus finds no layer-0 window,\n2 on usage errors.\n"
+    "screamshot-dev probe - post synthetic keyboard and mouse events for GUI automation\n\nUSAGE:\n    screamshot-dev probe activate <pid>\n    screamshot-dev probe focus <pid>\n    screamshot-dev probe click <x> <y>\n    screamshot-dev probe move <x> <y>\n    screamshot-dev probe drag <x1> <y1> <x2> <y2>\n    screamshot-dev probe keyto <pid> <key> [mods]\n    screamshot-dev probe hotkey <key> [mods]\n    screamshot-dev probe scroll <pixels> [mods]\n    screamshot-dev probe type <text> [pid]\n    screamshot-dev probe testkey <channel> <key> [mods]\n    screamshot-dev probe testclick <channel> <x> <y>\n    screamshot-dev probe testmove <channel> <x> <y>\n\nKEYS:\n    a-z, 0-9, return, space, escape, tab, delete, left, right, down, up, =, -, ,, ., /\nMODIFIERS:\n    cmd, shift, opt, ctrl separated by + (option, alt and control are accepted too)\n\nkeyto and type post to one process (CGEventPostToPid); hotkey, move, click, drag and scroll\npost to the HID event tap. Exit 0 on success, 1 when focus finds no layer-0 window,\n2 on usage errors.\n"
 }
 
 
@@ -50,6 +50,9 @@ pub fn probe_key_code(name: str) -> Option<u16> {
     if key == "4" { return .Some(21u16) }
     if key == "5" { return .Some(23u16) }
     if key == "6" { return .Some(22u16) }
+    if key == "7" { return .Some(26u16) }
+    if key == "8" { return .Some(28u16) }
+    if key == "9" { return .Some(25u16) }
     if key == "=" { return .Some(24u16) }
     if key == "-" { return .Some(27u16) }
     if key == "0" { return .Some(29u16) }
@@ -137,6 +140,80 @@ pub fn probe_keyto(pid: i32, key: str, mods: str) -> bool needs { std.sys.Clock,
 }
 
 
+fn ui_key_code(name: str) -> Option<u32> {
+    let key = std.text.ascii_lower_str(name.trim())
+    if key == "return" { return .Some(13u32) }
+    if key == "space" { return .Some(32u32) }
+    if key == "escape" { return .Some(27u32) }
+    if key == "tab" { return .Some(9u32) }
+    if key == "backspace" { return .Some(127u32) }
+    if key == "delete" { return .Some(63272u32) }
+    if key == "left" { return .Some(63234u32) }
+    if key == "right" { return .Some(63235u32) }
+    if key == "up" { return .Some(63232u32) }
+    if key == "down" { return .Some(63233u32) }
+    if key == "home" { return .Some(63273u32) }
+    if key == "end" { return .Some(63275u32) }
+    if key == "pageup" { return .Some(63276u32) }
+    if key == "pagedown" { return .Some(63277u32) }
+    let bytes = std.bytes.of_str(key)
+    if bytes.len() == 1u64 {
+        return .Some(bytes[0u64].to_u32())
+    }
+    .None
+}
+
+
+fn ui_mod_bits(flags: u64) -> u64 {
+    let bits = 0u64
+    if (flags & 1048576u64) != 0u64 { bits = bits | 1u64 }
+    if (flags & 131072u64) != 0u64 { bits = bits | 2u64 }
+    if (flags & 524288u64) != 0u64 { bits = bits | 4u64 }
+    if (flags & 262144u64) != 0u64 { bits = bits | 8u64 }
+    bits
+}
+
+
+fn channel_send_line(channel: str, msg: str) -> bool needs { std.sys.Clock, sanguine.SanguineOs } {
+    let path_bytes = std.bytes.of_str(channel)
+    let msg_bytes = std.bytes.of_str(msg)
+    let rc = sanguine.SanguineOs.test_channel_send(path_bytes, msg_bytes)
+    std.time.sleep(std.time.millis(25i64))
+    rc == 0i32
+}
+
+
+/// Sends a pointer click at logical window coordinates to the dev test channel socket.
+pub fn probe_click_channel(channel: str, x: f64, y: f64) -> bool needs { std.sys.Clock, sanguine.SanguineOs } {
+    channel_send_line(channel, "click ${x} ${y}\n")
+}
+
+
+/// Sends a pointer move at logical window coordinates to the dev test channel socket.
+pub fn probe_move_channel(channel: str, x: f64, y: f64) -> bool needs { std.sys.Clock, sanguine.SanguineOs } {
+    channel_send_line(channel, "move ${x} ${y}\n")
+}
+
+
+/// Sends `key` with `mods` to the dev test channel socket so an inactive test app receives UI key events without OS focus.
+pub fn probe_keyto_channel(channel: str, key: str, mods: str) -> bool needs { std.sys.Clock, sanguine.SanguineOs } {
+    let code = match ui_key_code(key) {
+        .Some(v) => v,
+        .None => return false,
+    }
+    let flags = match modifier_flags(mods) {
+        .Some(bits) => bits,
+        .None => return false,
+    }
+    let msg = "key ${code} ${ui_mod_bits(flags)}\n"
+    let path_bytes = std.bytes.of_str(channel)
+    let msg_bytes = std.bytes.of_str(msg)
+    let rc = sanguine.SanguineOs.test_channel_send(path_bytes, msg_bytes)
+    std.time.sleep(std.time.millis(25i64))
+    rc == 0i32
+}
+
+
 /// Sends `key` with `mods` to the HID event tap. Returns false when the key or modifier list is invalid.
 pub fn probe_hotkey(key: str, mods: str) -> bool needs { std.sys.Clock, sanguine.Mac } {
     let code = match probe_key_code(key) {
@@ -153,7 +230,7 @@ pub fn probe_hotkey(key: str, mods: str) -> bool needs { std.sys.Clock, sanguine
 
 
 /// Activates the application owning `pid` (best-effort).
-pub fn probe_activate(pid: i32) needs { sanguine.Mac } {
+pub fn probe_activate(pid: i32) needs { sanguine.Mac, std.sys.Env } {
     sanguine.activate_app(pid)
 }
 
@@ -191,7 +268,7 @@ fn send_drag(x1: f64, y1: f64, x2: f64, y2: f64) needs { std.sys.Clock, sanguine
 }
 
 
-fn focus_pid(pid: i32) -> bool needs { std.sys.Clock, sanguine.Mac } {
+fn focus_pid(pid: i32) -> bool needs { std.sys.Clock, sanguine.Mac, std.sys.Env } {
     sanguine.activate_app(pid)
     std.time.sleep(std.time.millis(150i64))
     let best: Option<sanguine.WindowRect> = .None
@@ -224,8 +301,36 @@ fn send_text(text: str, pid: Option<i32>) needs { std.sys.Clock, sanguine.Mac } 
 }
 
 
-fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sanguine.Mac } {
+fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sanguine.Mac, std.sys.Env, sanguine.SanguineOs } {
     let action = args[0u64].clone()
+    if action == "testkey" {
+        if args.len() < 3u64 || args.len() > 4u64 {
+            return probe_usage_error("testkey <channel> <key> [mods]")
+        }
+        let mods = if args.len() > 3u64 { args[3] } else { "" }
+        if !probe_keyto_channel(args[1], args[2], mods) {
+            return probe_runtime_error("testkey failed to reach the test channel")
+        }
+        return EXIT_OK
+    }
+    if action == "testclick" || action == "testmove" {
+        if args.len() < 4u64 {
+            return probe_usage_error("${action} <channel> <x> <y>")
+        }
+        let x = match parse_number(args[2]) {
+            .Some(v) => v,
+            .None => return probe_usage_error("x must be a number"),
+        }
+        let y = match parse_number(args[3]) {
+            .Some(v) => v,
+            .None => return probe_usage_error("y must be a number"),
+        }
+        let ok = if action == "testclick" { probe_click_channel(args[1], x, y) } else { probe_move_channel(args[1], x, y) }
+        if !ok {
+            return probe_runtime_error("${action} failed to reach the test channel")
+        }
+        return EXIT_OK
+    }
     if action == "activate" {
         if args.len() < 2u64 {
             return probe_usage_error("activate <pid>")
@@ -379,7 +484,7 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sangui
 
 
 /// `args` is the slice after `probe`; returns 0 on success, 1 when focus finds no window, 2 on usage errors.
-pub fn run_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sanguine.Mac } {
+pub fn run_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sanguine.Mac, std.sys.Env, sanguine.SanguineOs } {
     if args.len() == 0u64 {
         return probe_usage_error("missing command")
     }
@@ -406,6 +511,9 @@ test "probe key map covers letters, digits, punctuation and named keys" {
     assert probe_key_code("up") == .Some(126u16)
     assert probe_key_code("0") == .Some(29u16)
     assert probe_key_code("3") == .Some(20u16)
+    assert probe_key_code("7") == .Some(26u16)
+    assert probe_key_code("8") == .Some(28u16)
+    assert probe_key_code("9") == .Some(25u16)
     assert probe_key_code("=") == .Some(24u16)
     assert probe_key_code("-") == .Some(27u16)
     assert probe_key_code(",") == .Some(43u16)
@@ -441,4 +549,16 @@ test "probe UTF-16 typing units cover ASCII, BMP and non-BMP" {
     assert emoji.len() == 2u64
     assert emoji[0u64] == 0xD83Du16
     assert emoji[1u64] == 0xDE00u16
+}
+
+
+test "test channel key codes and modifier bits map UI events" {
+    assert ui_key_code("return") == .Some(13u32)
+    assert ui_key_code("escape") == .Some(27u32)
+    assert ui_key_code("7") == .Some(55u32)
+    assert ui_key_code("=") == .Some(61u32)
+    assert ui_key_code("bogus") == .None
+    assert ui_mod_bits(1048576u64 + 131072u64 + 524288u64) == 7u64
+    assert ui_mod_bits(262144u64) == 8u64
+    assert ui_mod_bits(0u64) == 0u64
 }

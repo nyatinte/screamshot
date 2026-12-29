@@ -1,0 +1,104 @@
+namespace sanguine.gui
+
+test "recent kind labels are derived from capture names" {
+    assert recent_kind_for("クリップボード画像") == "クリップボード"
+    assert recent_kind_for("フルスクリーン撮影") == "フルスクリーン"
+    assert recent_kind_for("範囲撮影") == "範囲"
+    assert recent_kind_for("ウィンドウ撮影") == "ウィンドウ"
+    assert recent_kind_for("スクロール撮影") == "スクロール"
+    assert recent_kind_for("追加撮影") == "追加撮影"
+    assert recent_kind_for("再撮影") == "再撮影"
+    assert recent_kind_for("遅延撮影") == "遅延撮影"
+    assert recent_kind_for("背景を透明化") == "背景を透明化"
+    assert recent_kind_for("URL フルスクリーン") == "フルスクリーン"
+    assert recent_kind_for("URL 範囲") == "範囲"
+    assert recent_kind_for("URL ウィンドウ") == "ウィンドウ"
+    assert recent_kind_for("URL 遅延撮影") == "遅延撮影"
+    assert recent_kind_for("photo.png") == "画像を開く"
+    assert recent_kind_for("") == "画像を開く"
+}
+
+test "recent kind labels prefer stored kind and fall back to the name" {
+    assert recent_kind_label("クリップボード", "なんでも") == "クリップボード"
+    assert recent_kind_label("", "範囲撮影") == "範囲"
+    assert recent_kind_label("", "画像を開く") == "画像を開く"
+}
+
+test "recent relative time boundaries" {
+    let now = 1_700_000_000_000u64
+    assert recent_relative_time(now, 0u64) == ""
+    assert recent_relative_time(now, now) == "たった今"
+    assert recent_relative_time(now, now - 59_000u64) == "たった今"
+    assert recent_relative_time(now, now - 60_000u64) == "1分前"
+    assert recent_relative_time(now, now - 5 * 60_000u64) == "5分前"
+    assert recent_relative_time(now, now - 59 * 60_000u64) == "59分前"
+    assert recent_relative_time(now, now - 60 * 60_000u64) == "1時間前"
+    assert recent_relative_time(now, now - 23 * 3600_000u64) == "23時間前"
+    assert recent_relative_time(now, now - 24 * 3600_000u64) == "昨日"
+    assert recent_relative_time(now, now - 47 * 3600_000u64) == "昨日"
+    assert recent_relative_time(now, now - 48 * 3600_000u64) == "2日前"
+    assert recent_relative_time(now, now - 10 * 24 * 3600_000u64) == "10日前"
+    assert recent_relative_time(now, now + 60_000u64) == "たった今"
+}
+
+test "recent optimized labels include preset and format only for presets" {
+    assert recent_optimized_label(0u8) == "最適化: 原寸PNG（PNG）"
+    assert recent_optimized_label(1u8) == "最適化: 高画質（JPEG）"
+    assert recent_optimized_label(2u8) == "最適化: Web/SNS（JPEG）"
+    assert recent_optimized_label(3u8) == "最適化: 軽量（JPEG）"
+    assert recent_optimized_label(4u8) == "最適化: 最小（JPEG）"
+    assert recent_optimized_label(5u8) == "最適化: 透過WebP（WebP）"
+    assert recent_optimized_label(6u8) == ""
+    assert recent_optimized_label(255u8) == ""
+}
+
+test "recent grid rows cover 0..8 entries in two columns" {
+    assert recent_grid_rows(0u64) == 0u64
+    assert recent_grid_rows(1u64) == 1u64
+    assert recent_grid_rows(2u64) == 1u64
+    assert recent_grid_rows(3u64) == 2u64
+    assert recent_grid_rows(5u64) == 3u64
+    assert recent_grid_rows(7u64) == 4u64
+    assert recent_grid_rows(8u64) == 4u64
+    assert recent_grid_rows(9u64) == 4u64
+}
+
+test "recent index after delete keeps selection valid" {
+    assert recent_index_after_delete(3u64, 0u64, 4u64) == 2u64
+    assert recent_index_after_delete(3u64, 3u64, 3u64) == 2u64
+    assert recent_index_after_delete(0u64, 0u64, 0u64) == 0u64
+    assert recent_index_after_delete(2u64, 1u64, 2u64) == 1u64
+    assert recent_index_after_delete(1u64, 3u64, 4u64) == 1u64
+    assert recent_index_after_delete(0u64, 0u64, 3u64) == 0u64
+}
+
+test "recent thumbnail keeps opaque pixels and alpha after downsampling" {
+    let w = 640u32
+    let h = 420u32
+    let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    let y = 0u64
+    while y < h.to_u64() {
+        let x = 0u64
+        while x < w.to_u64() {
+            let o = (y * w.to_u64() + x) * 4u64
+            px[o] = 200u8
+            px[o + 1u64] = 100u8
+            px[o + 2u64] = 50u8
+            px[o + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    let snap = sanguine.snapshot_encode(image.Image { w, h, pixels: move px })
+    let thumb = match recent_thumb_frame(snap) {
+        .Some(t) => t,
+        .None => {
+            assert false
+            return
+        },
+    }
+    assert thumb.w == 96u32 && thumb.h == 54u32
+    assert thumb.pixels[0u64] == 200u8 && thumb.pixels[1u64] == 100u8 && thumb.pixels[2u64] == 50u8 && thumb.pixels[3u64] == 255u8
+    let mid = (27u64 * 96u64 + 48u64) * 4u64
+    assert thumb.pixels[mid] == 200u8 && thumb.pixels[mid + 1u64] == 100u8 && thumb.pixels[mid + 2u64] == 50u8 && thumb.pixels[mid + 3u64] == 255u8
+}

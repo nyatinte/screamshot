@@ -89,3 +89,44 @@ test "settings intro leaves the config path to the footer" {
     assert !intro.contains("config")
     assert !intro.contains("/")
 }
+
+
+test "pref toggle field 28 flips general.close_after_export and marks the config dirty" {
+    let s = GuiState {}
+    assert s.cfg.general.close_after_export
+    assert !s.cfg_dirty
+    toggle_pref(mut s, 28u8)
+    assert !s.cfg.general.close_after_export
+    assert s.cfg_dirty
+    assert s.status.contains("切り替えました")
+    toggle_pref(mut s, 28u8)
+    assert s.cfg.general.close_after_export
+    toggle_pref(mut s, 10u8)
+    assert !s.cfg.general.after_capture_show
+    assert s.cfg.general.close_after_export
+    let untouched = GuiState {}
+    toggle_pref(mut untouched, 29u8)
+    assert untouched.cfg.general.close_after_export
+    assert !untouched.cfg_dirty
+}
+
+
+test "pref toggle field 28 is not a text-field pref_key and toggles do not alias other fields" {
+    match pref_key(28u8) {
+        .Some(_) => assert false,
+        .None => assert true,
+    }
+    let on = GuiState {}
+    toggle_pref(mut on, 28u8)
+    assert !on.cfg.general.close_after_export
+    assert on.cfg.general.after_capture_show
+    assert on.cfg.general.after_capture_copy == false
+    assert on.cfg.general.after_capture_save == false
+    assert on.cfg.general.hide_preview == false
+    assert on.cfg.general.screenshot_sound
+    assert on.cfg.save.retina_1x == false
+    assert on.cfg.annotation.fill == false
+    assert on.cfg.general.fill_cutout_holes
+    assert on.cfg.general.show_splash == false
+    assert on.cfg.general.scroll_pan_invert == false
+}

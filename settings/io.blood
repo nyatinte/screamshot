@@ -211,6 +211,7 @@ pub fn render_config(cfg: Config) -> str {
     b.push_line("general.after_capture.show = ${bool_text(cfg.general.after_capture_show)}")
     b.push_line("general.after_capture.copy = ${bool_text(cfg.general.after_capture_copy)}")
     b.push_line("general.after_capture.save = ${bool_text(cfg.general.after_capture_save)}")
+    b.push_line("general.close_after_export = ${bool_text(cfg.general.close_after_export)}")
     b.push_line("general.hide_preview = ${bool_text(cfg.general.hide_preview)}")
     b.push_line("general.screenshot_sound = ${bool_text(cfg.general.screenshot_sound)}")
     b.push_line("general.show_splash = ${bool_text(cfg.general.show_splash)}")
@@ -261,15 +262,13 @@ fn io_error(path: str, what: str) -> ConfigError {
 }
 
 
-/// Loads the configuration file selected by `config_path` from the process environment
-/// (`SCREAMSHOT_CONFIG`, `XDG_CONFIG_HOME`, `HOME`). Needs `std.sys.Fs` and `std.sys.Env`.
+/// Loads and parses the configuration file at `path`. Needs `std.sys.Fs`.
 ///
 /// A missing file returns `Config.default()`. Reading or parsing failures are returned
 /// as `ConfigError` (kind `Io` with line 0 for file errors; parse errors carry the
-/// line/key). Use this when the error must be shown or logged; `load_config` is the
-/// lenient variant.
-pub fn try_load_config() -> Result<Config, ConfigError> needs { std.sys.Fs, std.sys.Env } {
-    let path = config_path_from_env()
+/// line/key). This is the explicit-path form used by the GUI with `s.cfg_path`
+/// (production or dev profile); `try_load_config` picks the path from the env.
+pub fn try_load_config_from(path: str) -> Result<Config, ConfigError> needs { std.sys.Fs } {
     let exists = std.sys.Fs.exists(path) catch {
         _ => return .Err(io_error(path, "cannot access config file")),
     }
@@ -284,6 +283,19 @@ pub fn try_load_config() -> Result<Config, ConfigError> needs { std.sys.Fs, std.
 }
 
 
+/// Loads the configuration file selected by `config_path` from the process environment
+/// (`SCREAMSHOT_CONFIG`, `XDG_CONFIG_HOME`, `HOME`). Needs `std.sys.Fs` and `std.sys.Env`.
+///
+/// Equivalent to `try_load_config_from(config_path(SCREAMSHOT_CONFIG, XDG_CONFIG_HOME, HOME))`.
+/// A missing file returns `Config.default()`. Reading or parsing failures are returned
+/// as `ConfigError` (kind `Io` with line 0 for file errors; parse errors carry the
+/// line/key). Use this when the error must be shown or logged; `load_config` is the
+/// lenient variant.
+pub fn try_load_config() -> Result<Config, ConfigError> needs { std.sys.Fs, std.sys.Env } {
+    try_load_config_from(config_path_from_env())
+}
+
+
 priv fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } {
     match try_load_config() {
         .Ok(cfg) => cfg,
@@ -292,22 +304,13 @@ priv fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } {
 }
 
 
-/// Writes `cfg` as canonical TOML (`render_config`) to the path from `config_path`,
-/// creating parent directories as needed. Needs `std.sys.Fs` and `std.sys.Env`.
+/// Writes `cfg` as canonical TOML (`render_config`) to `path`, creating parent
+/// directories as needed. Needs `std.sys.Fs`.
 ///
-/// Returns `true` on success. On failure returns `false`; use `try_save_config` to get
-/// the `ConfigError` (kind `Io`). Writes atomically via `std.sys.write_text`.
-pub fn save_config(cfg: Config) -> bool needs { std.sys.Fs, std.sys.Env } {
-    try_save_config(cfg) is .Ok
-}
-
-
-/// Saving variant that reports failures: `Ok(())` after writing `render_config(cfg)`
-/// to the resolved config path (creating parent directories), or `Err(ConfigError)`
-/// with kind `Io` (line 0) when the directory or file cannot be written.
-/// Needs `std.sys.Fs` and `std.sys.Env`.
-pub fn try_save_config(cfg: Config) -> Result<(), ConfigError> needs { std.sys.Fs, std.sys.Env } {
-    let path = config_path_from_env()
+/// `Ok(())` on success; `Err(ConfigError)` with kind `Io` (line 0) when the directory
+/// or file cannot be written. This is the explicit-path form used by the GUI with
+/// `s.cfg_path` (production or dev profile); `save_config` picks the path from the env.
+pub fn try_save_config_to(cfg: Config, path: str) -> Result<(), ConfigError> needs { std.sys.Fs } {
     let parent = std.path.parent(path) ?? ""
     if parent.len() > 0u64 {
         std.sys.Fs.make_dir_all(parent) catch {
@@ -318,4 +321,31 @@ pub fn try_save_config(cfg: Config) -> Result<(), ConfigError> needs { std.sys.F
         _ => return .Err(io_error(path, "cannot write config file")),
     }
     .Ok(())
+}
+
+
+/// Boolean wrapper around `try_save_config_to`: writes `render_config(cfg)` to
+/// `path` (creating parent directories) and returns `true` on success, `false` on a
+/// write failure. Needs `std.sys.Fs`.
+pub fn save_config_to(cfg: Config, path: str) -> bool needs { std.sys.Fs } {
+    try_save_config_to(cfg, path) is .Ok
+}
+
+
+/// Writes `cfg` as canonical TOML (`render_config`) to the path from `config_path`,
+/// creating parent directories as needed. Needs `std.sys.Fs` and `std.sys.Env`.
+///
+/// Returns `true` on success. On failure returns `false`; use `try_save_config` to get
+/// the `ConfigError` (kind `Io`). Writes atomically via `std.sys.write_text`.
+pub fn save_config(cfg: Config) -> bool needs { std.sys.Fs, std.sys.Env } {
+    save_config_to(cfg, config_path_from_env())
+}
+
+
+/// Saving variant that reports failures: `Ok(())` after writing `render_config(cfg)`
+/// to the resolved config path (creating parent directories), or `Err(ConfigError)`
+/// with kind `Io` (line 0) when the directory or file cannot be written.
+/// Needs `std.sys.Fs` and `std.sys.Env`.
+pub fn try_save_config(cfg: Config) -> Result<(), ConfigError> needs { std.sys.Fs, std.sys.Env } {
+    try_save_config_to(cfg, config_path_from_env())
 }

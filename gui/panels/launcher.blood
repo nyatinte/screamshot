@@ -1,16 +1,171 @@
 namespace sanguine.gui
 
-fn show_launcher(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio } {
+const RECENT_CARD_H: f32 = 70.0f32
+const RECENT_THUMB_W: u32 = 96u32
+const RECENT_THUMB_H: u32 = 54u32
+const RECENT_THUMB_CHECKER: u32 = 8u32
+
+
+fn recent_kind_for(name: str) -> str {
+    if name.contains("背景を透明化") {
+        return "背景を透明化"
+    }
+    if name.contains("クリップボード") {
+        return "クリップボード"
+    }
+    if name.contains("スクロール") {
+        return "スクロール"
+    }
+    if name.contains("追加") {
+        return "追加撮影"
+    }
+    if name.contains("再撮影") {
+        return "再撮影"
+    }
+    if name.contains("遅延") {
+        return "遅延撮影"
+    }
+    if name.contains("フルスクリーン") {
+        return "フルスクリーン"
+    }
+    if name.contains("範囲") {
+        return "範囲"
+    }
+    if name.contains("ウィンドウ") {
+        return "ウィンドウ"
+    }
+    "画像を開く"
+}
+
+
+fn recent_kind_label(kind: str, name: str) -> str {
+    if kind.len() > 0u64 {
+        return kind.clone()
+    }
+    recent_kind_for(name)
+}
+
+
+fn wall_now_ms() -> u64 needs { std.sys.Clock } {
+    let wall = std.time.wall_ns()
+    if wall > 0i64 {
+        return (wall / 1_000_000i64).to_u64()
+    }
+    0u64
+}
+
+
+fn recent_relative_time(now_ms: u64, created_ms: u64) -> str {
+    if created_ms == 0u64 {
+        return ""
+    }
+    let diff = if now_ms > created_ms { now_ms - created_ms } else { 0u64 }
+    let secs = diff / 1000u64
+    if secs < 60u64 {
+        return "たった今"
+    }
+    if secs < 3600u64 {
+        return "${secs / 60u64}分前"
+    }
+    if secs < 86400u64 {
+        return "${secs / 3600u64}時間前"
+    }
+    if secs < 172800u64 {
+        return "昨日"
+    }
+    "${secs / 86400u64}日前"
+}
+
+
+fn recent_optimized_label(preset: u8) -> str {
+    if preset > 5u8 {
+        return ""
+    }
+    "最適化: ${optimize_preset_label(preset)}（${optimize_format_label(preset)}）"
+}
+
+
+fn recent_grid_rows(total: u64) -> u64 {
+    let shown = if total > HISTORY_LIMIT { HISTORY_LIMIT } else { total }
+    (shown + 1u64) / 2u64
+}
+
+
+fn recent_index_after_delete(hist_index: u64, removed: u64, remaining: u64) -> u64 {
+    let next = hist_index
+    if removed < hist_index && next > 0u64 {
+        next -= 1u64
+    }
+    if next >= remaining {
+        return if remaining > 0u64 { remaining - 1u64 } else { 0u64 }
+    }
+    next
+}
+
+
+fn clear_launcher_thumbs(mut s: GuiState) needs { ui.WindowHost } {
+    let i = 0u64
+    while i < s.launcher_thumbs.len() {
+        let id = s.launcher_thumbs[i]
+        if !id.is_none() {
+            let _ = ui.WindowHost.release_image(s.host, id.raw.to_u64())
+        }
+        i += 1u64
+    }
+    s.launcher_thumbs = []
+}
+
+
+fn recent_thumb_frame(snap: view sanguine.ImageSnapshot) -> Option<image.Image> {
+    let img = sanguine.snapshot_decode(snap)
+    if img.w == 0u32 || img.h == 0u32 || img.pixels.len() == 0u64 {
+        return .None
+    }
+    let fitted = sanguine.cover_fit_image(img, RECENT_THUMB_W, RECENT_THUMB_H)
+    if fitted.w != RECENT_THUMB_W || fitted.h != RECENT_THUMB_H || fitted.pixels.len() == 0u64 {
+        return .None
+    }
+    sanguine.composite_checkerboard_offset_in_place(mut fitted, RECENT_THUMB_CHECKER, 0u32, 0u32)
+    .Some(fitted)
+}
+
+
+fn refresh_launcher_thumbs(mut s: GuiState) needs { ui.WindowHost } {
+    clear_launcher_thumbs(mut s)
+    let i = 0u64
+    while i < s.history.len() {
+        let next = match recent_thumb_frame(s.history[i].snap) {
+            .Some(thumb) => {
+                let id = ui.WindowHost.image(s.host, 0u64, thumb.pixels, RECENT_THUMB_W.to_u64(), RECENT_THUMB_H.to_u64())
+                if id != 0u64 {
+                    ui.ImageId { raw: id.to_u32() }
+                } else {
+                    ui.ImageId.none()
+                }
+            },
+            .None => ui.ImageId.none(),
+        }
+        s.launcher_thumbs.push(next)
+        i += 1u64
+    }
+}
+
+
+fn show_launcher(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Clock } {
     s.screen = 2u8
     s.tool = .Select
+    s.launcher_clear_confirm = false
+    s.launcher_now_ms = wall_now_ms()
+    refresh_launcher_thumbs(mut s)
     sanguine.SanguineOs.resize_window(720u32, 560u32)
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
     std.sys.Stdio.eprintln("screamshot[gui]: launcher open=1 recent=${s.history.len()}")
+    std.sys.Stdio.eprintln("screamshot[gui]: launcher thumbs ok=1 count=${s.launcher_thumbs.len()}")
 }
 
 
-fn show_or_reopen(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio } {
+fn show_or_reopen(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Clock } {
     if s.screen == 1u8 {
         set_main_visible(true)
         let _ = sanguine.SanguineOs.activate_app()
@@ -62,6 +217,8 @@ fn restore_recent(mut s: GuiState, index: u64) needs { ui.WindowHost, sanguine.S
         s.status = "最近の撮影を復元できませんでした。"
         return
     }
+    clear_launcher_thumbs(mut s)
+    s.launcher_clear_confirm = false
     s.screen = 0u8
     sanguine.SanguineOs.resize_window(1400u32, 900u32)
     set_main_visible(true)
@@ -83,49 +240,218 @@ fn restore_recent_latest(mut s: GuiState, offset: u8) needs { ui.WindowHost, san
 }
 
 
-fn recent_label(name: str, w: u32, h: u32, latest: bool) -> str {
-    if latest {
-        "最新  ·  ${name}  ·  ${w} × ${h} px"
+fn recent_delete(mut s: GuiState, index: u64) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs } {
+    if s.screen != 2u8 || index >= s.history.len() {
+        return
+    }
+    s.history.remove(index) catch { NotFound => return }
+    s.hist_index = recent_index_after_delete(s.hist_index, index, s.history.len())
+    s.launcher_clear_confirm = false
+    let saved = persist_history(s)
+    refresh_launcher_thumbs(mut s)
+    sync_menu_state(s)
+    s.status = "履歴を1件削除しました（残り ${s.history.len()} 件）。"
+    std.sys.Stdio.eprintln("screamshot[gui]: launcher delete ok=1 index=${index} count=${s.history.len()} saved=${if saved { "1" } else { "0" }}")
+}
+
+
+fn recent_clear_request(mut s: GuiState) {
+    if s.screen != 2u8 || s.history.len() == 0u64 {
+        return
+    }
+    s.launcher_clear_confirm = true
+    s.status = "「すべて消去」の確認待ちです。キャンセルするには Esc を押します。"
+}
+
+
+fn recent_clear_cancel(mut s: GuiState) {
+    if !s.launcher_clear_confirm {
+        return
+    }
+    s.launcher_clear_confirm = false
+    s.status = "履歴の消去をキャンセルしました。"
+}
+
+
+fn recent_clear_confirm(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs } {
+    if s.screen != 2u8 || !s.launcher_clear_confirm {
+        return
+    }
+    s.history = []
+    s.hist_index = 0u64
+    s.launcher_clear_confirm = false
+    clear_launcher_thumbs(mut s)
+    let saved = persist_history(s)
+    sync_menu_state(s)
+    s.status = "履歴をすべて消去しました。保存済みの画像ファイルは消えていません。"
+    std.sys.Stdio.eprintln("screamshot[gui]: launcher clear ok=1 count=0 saved=${if saved { "1" } else { "0" }}")
+}
+
+
+fn launcher_recent_card(s: GuiState, mut v: ui.View<GuiMsg>, index: u64, newest: bool, now: u64) {
+    let th = dark_palette()
+    let kind = recent_kind_label(s.history[index].kind, s.history[index].name)
+    let time = recent_relative_time(now, s.history[index].created_at_ms)
+    let opt = recent_optimized_label(s.history[index].output_preset)
+    let sub = if time.len() > 0u64 && opt.len() > 0u64 {
+        "${time} · ${opt}"
+    } else if time.len() > 0u64 {
+        time.clone()
     } else {
-        "${name}  ·  ${w} × ${h} px"
+        opt.clone()
+    }
+    let dims = "${s.history[index].w} × ${s.history[index].h} px"
+    let kind_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_REGULAR), color: .Some(th.muted) })
+    let dim_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_REGULAR), color: .Some(th.dim) })
+    let badge_st = v.style(ui.Style {
+        bg: .Some(th.accent.with_alpha(0.20))
+        border_w: 1.0
+        border: .Some(th.accent.with_alpha(0.55))
+        radius: 5.0
+        pad: ui.Insets.xy(5.0, 1.0)
+    })
+    let badge_text_st = v.style(ui.Style { font: ui.Font.sized(9.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let thumb_st = v.style(ui.Style { radius: 6.0, border_w: 1.0, border: .Some(th.border), bg: .Some(th.preview_bg) })
+    let thumb_ph_st = v.style(ui.Style { radius: 6.0, border_w: 1.0, border: .Some(th.border), bg: .Some(th.preview_bg) })
+    v.row("recent_item_${index}", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
+        v.stack("recent_card_${index}", ui.Box { w: .Fill, h: .Fixed { pt: RECENT_CARD_H } }) { mut v =>
+            let action_id = v.scope_id().child("action")
+            let st = v.style(ui.Style {
+                font: ui.Font.sized(0.0, 0u8)
+                bg: .Some(th.chip_bg)
+                hover_bg: .Some(th.hover_bg)
+                pressed_bg: .Some(th.pressed_bg)
+                radius: 10.0
+                border_w: 1.0
+                border: .Some(th.border)
+                pad: ui.Insets.zero()
+                focus_for: action_id
+            })
+            v.button_box("action", "${kind} ${dims} ${sub}", .Fill, .Fill, st, GuiMsg.RestoreRecent { index })
+            v.row("recent_overlay_${index}", ui.Box { w: .Fill, h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 8.0) }) { mut v =>
+                v.decorative()
+                let has_thumb = index < s.launcher_thumbs.len() && !s.launcher_thumbs[index].is_none()
+                if has_thumb {
+                    v.image_styled("recent_thumb_${index}", ui.Size { w: RECENT_THUMB_W.to_f32(), h: RECENT_THUMB_H.to_f32() }, s.launcher_thumbs[index], thumb_st)
+                } else {
+                    v.row("recent_thumb_ph_${index}", ui.Box { w: .Fixed { pt: RECENT_THUMB_W.to_f32() }, h: .Fixed { pt: RECENT_THUMB_H.to_f32() }, align: .Center, justify: .Center, style: thumb_ph_st }) { mut v =>
+                        v.decorative()
+                        v.system_symbol("recent_thumb_icon_${index}", "photo", 18.0, 14.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.dim })
+                    }
+                }
+                v.col("recent_meta_${index}", ui.Box { w: .Fill, h: .Hug, gap: 2.0, justify: .Center }) { mut v =>
+                    v.decorative()
+                    v.row("recent_kind_row_${index}", ui.Box { w: .Fill, h: .Hug, gap: 5.0, align: .Center }) { mut v =>
+                        v.decorative()
+                        v.text("recent_kind_${index}", kind, kind_st)
+                        if newest {
+                            v.row("recent_new_badge_${index}", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center, style: badge_st }) { mut v =>
+                                v.decorative()
+                                v.text("recent_new_text_${index}", "最新", badge_text_st)
+                            }
+                        }
+                    }
+                    if sub.len() > 0u64 {
+                        v.text("recent_sub_${index}", sub, sub_st)
+                    }
+                    v.text("recent_dims_${index}", dims, dim_st)
+                }
+            }
+        }
+        ui.kit.icon_button(mut v, "recent_del_${index}", "履歴から削除", "xmark", .Md, .Ghost, .Dark, GuiMsg.RecentDelete { index })
+    }
+}
+
+
+fn launcher_recent_head(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let th = dark_palette()
+    let section_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.dim) })
+    let count_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(th.dim) })
+    let q_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_MEDIUM), color: .Some(th.text) })
+    let note_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_REGULAR), color: .Some(th.dim) })
+    let total = s.history.len()
+    v.row("recent_head", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.row("recent_head_l", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            v.text("recent_heading", "最近の撮影", section_st)
+            if total > 0u64 {
+                v.text("recent_count", "${total} 件", count_st)
+            }
+        }
+        if total > 0u64 {
+            if s.launcher_clear_confirm {
+                v.col("recent_clear_confirm_box", ui.Box { w: .Hug, h: .Hug, gap: 3.0 }) { mut v =>
+                    v.row("recent_clear_confirm_top", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                        v.text("recent_clear_q", "すべて消去しますか？", q_st)
+                        ui.kit.button(mut v, "recent_clear_cancel_btn", "キャンセル", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: 7.0 }, .Dark, .RecentClearCancel)
+                        ui.kit.button(mut v, "recent_clear_confirm_btn", "消去する", ui.kit.ButtonStyle { kind: .Danger, size: .Sm, radius: 7.0 }, .Dark, .RecentClearConfirm)
+                    }
+                    v.text("recent_clear_note", "保存済みの画像ファイルは消えません。未保存の編集も履歴から消えます。", note_st)
+                }
+            } else {
+                ui.kit.button(mut v, "recent_clear_btn", "すべて消去", ui.kit.ButtonStyle { kind: .Danger, size: .Sm, radius: 7.0 }, .Dark, .RecentClearRequest)
+            }
+        }
+    }
+}
+
+
+fn launcher_recent_grid(s: GuiState, mut v: ui.View<GuiMsg>, now: u64) {
+    let total = s.history.len()
+    let shown = if total > HISTORY_LIMIT { HISTORY_LIMIT } else { total }
+    let rows = recent_grid_rows(total)
+    let r = 0u64
+    while r < rows {
+        v.row("recent_grid_row_${r}", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            let left_off = r * 2u64
+            let left_index = total - 1u64 - left_off
+            launcher_recent_card(s, mut v, left_index, left_off == 0u64, now)
+            let right_off = left_off + 1u64
+            if right_off < shown {
+                let right_index = total - 1u64 - right_off
+                launcher_recent_card(s, mut v, right_index, false, now)
+            } else {
+                v.spacer("recent_grid_pad_${r}", .Fill, .Hug)
+            }
+        }
+        r += 1u64
     }
 }
 
 
 fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let th = dark_palette()
-    let title_pt = if s.logo_face == ui.FACE_USER { 30.0 } else { 22.0 }
+    let title_pt = if s.logo_face == ui.FACE_USER { 27.0 } else { 22.0 }
     let title_st = v.style(ui.Style { font: ui.Font.sized(title_pt, s.logo_face), color: .Some(th.text) })
     let section_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.dim) })
-    let muted_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(th.muted) })
-    let dim_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(th.dim) })
-    v.col("launcher", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
-        if !s.logo_image.is_none() {
-            v.image("launcher_icon", ui.Size { w: 76.0, h: 76.0 }, s.logo_image)
-        } else {
-            v.system_symbol("launcher_icon", "camera.viewfinder", 34.0, 28.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
+    let muted_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(th.muted) })
+    let dim_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(th.dim) })
+    let empty_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_REGULAR), color: .Some(th.muted) })
+    let now = s.launcher_now_ms
+    v.col("launcher", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
+        if s.launcher_clear_confirm {
+            v.key(ui.KeyIn.Escape, ui.Mods {}, .RecentClearCancel)
         }
-        v.text("launcher_title", "Screamshot", title_st)
-        v.text("recent_heading", "最近の撮影", section_st)
-        let total = s.history.len()
-        if total == 0u64 {
-            v.text("recent_empty", "まだありません。ショートカットから撮影してください。", muted_st)
-        } else {
-            let i = total
-            let shown = 0u64
-            while i > 0u64 && shown < 5u64 {
-                i -= 1u64
-                let label = recent_label(s.history[i].name, s.history[i].w, s.history[i].h, i + 1u64 == total)
-                ui.kit.button(mut v, "recent_${i}", label, ui.kit.ButtonStyle { kind: .Secondary, size: .Sm, radius: 8.0 }, .Dark, .RestoreRecent { index: i })
-                shown += 1u64
+        v.row("launcher_brand", ui.Box { w: .Hug, h: .Hug, gap: 10.0, align: .Center }) { mut v =>
+            if !s.logo_image.is_none() {
+                v.image("launcher_icon", ui.Size { w: 42.0, h: 42.0 }, s.logo_image)
+            } else {
+                v.system_symbol("launcher_icon", "camera.viewfinder", 26.0, 22.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
             }
-            if total > 5u64 {
-                v.text("recent_more", "ほか ${total - 5u64} 件（履歴 Prev/Next でも移動できます）", dim_st)
-            }
+            v.text("launcher_title", "Screamshot", title_st)
         }
-        v.text("launcher_hint1", "⌘⇧⌥3 全画面   ⌘⇧⌥4 範囲   ⌘⇧⌥5 ウインドウ   ⌘⇧⌥6 スクロール", muted_st)
-        v.text("launcher_hint2", "⌘⇧L クリップボード   ⌘O 画像を開く   ⌘, 設定   ·   終了は ⌘Q", dim_st)
-        v.text("launcher_hint3", "1〜5 で最近の撮影を開く  ·  ウィンドウを閉じるとランチャーに戻ります", dim_st)
+        if s.history.len() == 0u64 {
+            v.text("recent_heading", "最近の撮影", section_st)
+            v.text("recent_empty", "まだありません。ショートカットから撮影してください。", empty_st)
+        } else {
+            launcher_recent_head(s, mut v)
+            launcher_recent_grid(s, mut v, now)
+        }
+        v.col("launcher_hints", ui.Box { w: .Hug, h: .Hug, gap: 2.0, align: .Center }) { mut v =>
+            v.text("launcher_hint1", "⌘⇧⌥3 全画面   ⌘⇧⌥4 範囲   ⌘⇧⌥5 ウインドウ   ⌘⇧⌥6 スクロール", muted_st)
+            v.text("launcher_hint2", "⌘⇧L クリップボード   ⌘O 画像を開く   ⌘, 設定   ·   終了は ⌘Q", dim_st)
+            v.text("launcher_hint3", "1〜5 で最近の撮影を開く  ·  ウィンドウを閉じるとランチャーに戻ります", dim_st)
+        }
         if s.status.len() > 0u64 {
             v.text("launcher_status", s.status, dim_st)
         }
