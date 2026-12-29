@@ -83,11 +83,28 @@ test "cycle_f64s steps, wraps and preserves non-preset values" {
 }
 
 
-test "settings intro leaves the config path to the footer" {
-    let intro = settings_intro_status()
-    assert intro.contains("適用して保存")
-    assert !intro.contains("config")
-    assert !intro.contains("/")
+test "auto-save writes changes, keeps hand edits and skips the temporary PNG switch" {
+    provide { std.sys.MemFs } {
+        let path = "/cfg/config.toml"
+        std.sys.Fs.make_dir_all("/cfg") catch { std.sys.IoError => assert false }
+        std.sys.write_text(path, "save.format = \"jpeg\"\nsave.jpeg_quality = 70\n") catch { std.sys.IoError => assert false }
+        let s = GuiState { cfg_path: path.clone() }
+        s.cfg.save.format = "jpeg"
+        s.cfg_saved = s.cfg.clone()
+        toggle_pref(mut s, 28u8)
+        s.cfg.save.format = "png"
+        s.cfg_guard_format = "jpeg"
+        assert persist_cfg(mut s)
+        let text = std.sys.Fs.read_text(path) catch { std.sys.IoError => "unreadable", std.Malformed => "unreadable" }
+        assert text.contains("general.close_after_export = false")
+        assert text.contains("save.jpeg_quality = 70")
+        assert text.contains("save.format = \"jpeg\"")
+        std.sys.write_text(path, "broken\n") catch { std.sys.IoError => assert false }
+        assert persist_cfg(mut s)
+        toggle_pref(mut s, 28u8)
+        assert !persist_cfg(mut s)
+        assert (std.sys.Fs.read_text(path) catch { std.sys.IoError => "unreadable", std.Malformed => "unreadable" }) == "broken\n"
+    }
 }
 
 
@@ -98,7 +115,6 @@ test "pref toggle field 28 flips general.close_after_export and marks the config
     toggle_pref(mut s, 28u8)
     assert !s.cfg.general.close_after_export
     assert s.cfg_dirty
-    assert s.status.contains("切り替えました")
     toggle_pref(mut s, 28u8)
     assert s.cfg.general.close_after_export
     toggle_pref(mut s, 10u8)

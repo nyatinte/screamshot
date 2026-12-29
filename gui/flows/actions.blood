@@ -211,7 +211,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             s.screen = 1u8
             s.prefs_tab = 0u8
             s.hk_note = ""
-            s.status = settings_intro_status()
+            s.status = ""
             sanguine.SanguineOs.resize_window(700u32, 680u32)
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
@@ -243,7 +243,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         },
         .HotkeyRecorded => hotkey_recorded(mut s),
         .HotkeyRecordCancel => (),
-        .ApplyPrefs => apply_prefs(mut s),
+        .AutoSave => (),
         .ReloadPrefs => reload_prefs(mut s),
         .Tool { tool } => {
             select_tool(mut s, tool)
@@ -442,8 +442,9 @@ fn cycle_save_format(mut s: GuiState) {
     let next = if effective == "png" { "jpeg" } else if effective == "jpeg" { "webp" } else { "png" }
     let skipped_jpeg = next == "jpeg" && transparent
     s.cfg.save.format = if skipped_jpeg { "webp" } else { next }
+    s.cfg_guard_format = ""
     s.cfg_dirty = true
     let note = if cleared { "出力設定を解除し、" } else { "" }
     let alpha_note = if skipped_jpeg { "透過を含む画像のため JPEG は選べません。" } else { "" }
-    s.status = "${note}${alpha_note}保存形式を ${format_pill_label(s.cfg.save.format)} に変更しました（拡張子: .${ext_for_format(format_from_cfg(s.cfg))}）。「適用して保存」で設定ファイルに書き込みます。"
+    s.status = "${note}${alpha_note}保存形式を ${format_pill_label(s.cfg.save.format)} に変更しました（拡張子: .${ext_for_format(format_from_cfg(s.cfg))}）。"
 }

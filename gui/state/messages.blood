@@ -52,7 +52,7 @@ pub enum GuiMsg {
     HotkeyClear { field: u8 }
     HotkeyRecorded
     HotkeyRecordCancel
-    ApplyPrefs
+    AutoSave
     ReloadPrefs
     Tool { tool: Tool }
     HoverTool { tool: Tool }

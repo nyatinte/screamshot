@@ -50,7 +50,14 @@ pub struct GuiState {
     pub hover_hint_desc: str = ""
     pub cfg: sanguine.settings.Config = sanguine.settings.Config {}
     pub cfg_path: str = ""
+    /// A setting changed and an auto-save must be scheduled.
     pub cfg_dirty: bool = false
+    /// Auto-save timers still running; the last one writes the file.
+    pub cfg_pending: u32 = 0u32
+    /// Settings as last read from or written to the config file.
+    pub cfg_saved: sanguine.settings.Config = sanguine.settings.Config {}
+    /// The user's save format while transparency temporarily forces PNG; "" otherwise.
+    pub cfg_guard_format: str = ""
     pub has_base: bool = false
     pub base_gen: u64 = 0u64
     pub base: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }

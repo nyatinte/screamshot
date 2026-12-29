@@ -105,6 +105,7 @@ fn ends_hotkey_recording(msg: GuiMsg) -> bool {
         .TextInput { .. } => false,
         .Wheel { .. } => false,
         .PlayCaptureSound => false,
+        .AutoSave => false,
         _ => true,
     }
 }
@@ -172,23 +173,6 @@ fn hotkey_recorded(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio, 
 }
 
 
-fn save_hotkeys(s: GuiState) -> bool needs { std.sys.Fs } {
-    let exists = std.sys.Fs.exists(s.cfg_path) catch {
-        std.sys.IoError { .. } => return false,
-    }
-    let disk = if exists {
-        match sanguine.settings.try_load_config_from(s.cfg_path) {
-            .Ok(c) => c,
-            .Err(_) => return false,
-        }
-    } else {
-        s.cfg.clone()
-    }
-    disk.hotkeys = s.cfg.hotkeys.clone()
-    sanguine.settings.save_config_to(disk, s.cfg_path)
-}
-
-
 fn store_hotkey(mut s: GuiState, field: u8, text: str) needs { sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs } {
     let key = match pref_key(field) {
         .Some(k) => k,
@@ -197,12 +181,11 @@ fn store_hotkey(mut s: GuiState, field: u8, text: str) needs { sanguine.Sanguine
     if !sanguine.settings.set_value(mut s.cfg, key, text) {
         return
     }
-    let saved = save_hotkeys(s)
+    let saved = persist_cfg(mut s)
     let registered = register_hotkeys(s)
     let name = hotkey_field_label(field)
     let done = if text.len() == 0u64 { "「${name}」のショートカットを未設定にしました。" } else { "「${name}」を ${sanguine.settings.hotkey_symbols(text)} に設定しました。" }
     s.hk_note = if !saved {
-        s.cfg_dirty = true
         "${done}ただし設定ファイルに保存できませんでした。"
     } else if !registered {
         "${done}ただし一部のショートカットを登録できませんでした（他のアプリと競合している可能性があります）。"
@@ -270,7 +253,7 @@ fn hotkeys_tab(s: GuiState, mut v: ui.View<GuiMsg>) {
         hotkey_row(s, mut v, field)
         field += 1u8
     }
-    v.text("hk_hint", if s.hk_recording != 0u8 { "Esc でキャンセル、Delete で未設定にします。" } else { "欄をクリックして、割り当てたいキーを押してください。× で未設定にできます。変更はすぐに保存されます。" }, hint_st)
+    v.text("hk_hint", if s.hk_recording != 0u8 { "Esc でキャンセル、Delete で未設定にします。" } else { "欄をクリックして、割り当てたいキーを押してください。× で未設定にできます。" }, hint_st)
     if s.hk_note.len() > 0u64 {
         v.text("hk_note", s.hk_note, note_st)
     }

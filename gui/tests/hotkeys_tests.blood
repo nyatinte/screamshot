@@ -39,7 +39,8 @@ test "capture hint lists only the shortcuts that are set" {
 test "hover traffic keeps recording while other actions end it" {
     assert !ends_hotkey_recording(.HotkeyRecorded)
     assert !ends_hotkey_recording(.HoverHintEnd)
+    assert !ends_hotkey_recording(.AutoSave)
     assert ends_hotkey_recording(.HotkeyRecordCancel)
-    assert ends_hotkey_recording(.ApplyPrefs)
+    assert ends_hotkey_recording(.ReloadPrefs)
     assert ends_hotkey_recording(.CloseSettings)
 }

@@ -90,7 +90,7 @@ fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, sangu
         .None => {
             s.cfg.annotation.width = v
             s.cfg_dirty = true
-            s.status = "新しい図形の太さを ${v.to_u32()} px にしました（保存するには設定の「適用して保存」）。"
+            s.status = "新しい図形の太さを ${v.to_u32()} px にしました。"
             std.sys.Stdio.eprintln("screamshot[gui]: inspector width=${v.to_u32()} selected=0")
         },
     }
@@ -139,7 +139,7 @@ fn set_inspector_opacity(mut s: GuiState, value: f32) needs { ui.WindowHost, san
                 _ => s.cfg.annotation.opacity = v,
             }
             s.cfg_dirty = true
-            s.status = "新しい${inspector_title(kind)}の不透明度を ${pct}% にしました（保存するには設定の「適用して保存」）。"
+            s.status = "新しい${inspector_title(kind)}の不透明度を ${pct}% にしました。"
             std.sys.Stdio.eprintln("screamshot[gui]: inspector opacity=${pct} selected=0")
         },
     }
@@ -194,7 +194,7 @@ fn set_inspector_strength(mut s: GuiState, value: f32) needs { ui.WindowHost, sa
                 _ => (),
             }
             s.cfg_dirty = true
-            s.status = "新しい${inspector_title(kind)}の強さを ${v.to_u32()} px にしました（保存するには設定の「適用して保存」）。"
+            s.status = "新しい${inspector_title(kind)}の強さを ${v.to_u32()} px にしました。"
             std.sys.Stdio.eprintln("screamshot[gui]: inspector strength=${v.to_u32()} selected=0")
         },
     }
@@ -222,7 +222,7 @@ fn set_inspector_font_size(mut s: GuiState, value: f32) needs { ui.WindowHost, s
         .None => {
             s.cfg.annotation.font_size = v.to_u32()
             s.cfg_dirty = true
-            s.status = "新しいテキストのサイズを ${v.to_u32()} px にしました（保存するには設定の「適用して保存」）。"
+            s.status = "新しいテキストのサイズを ${v.to_u32()} px にしました。"
             std.sys.Stdio.eprintln("screamshot[gui]: inspector font=${v.to_u32()} selected=0")
         },
     }

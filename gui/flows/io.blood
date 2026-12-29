@@ -119,7 +119,7 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
     }
     let guard = if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
         s.cfg.save.format = "png"
-        s.cfg_dirty = true
+        s.cfg_guard_format = "jpeg"
         std.sys.Stdio.eprintln("screamshot[gui]: save alpha_guard=1 format=png")
         true
     } else {
@@ -330,7 +330,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     s.tool = .Select
     let switched = if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
         s.cfg.save.format = "png"
-        s.cfg_dirty = true
+        s.cfg_guard_format = "jpeg"
         true
     } else {
         false

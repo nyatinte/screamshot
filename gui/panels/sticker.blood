@@ -34,7 +34,7 @@ fn sticker_apply(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sa
     let was_jpeg = std.text.ascii_lower_str(s.cfg.save.format) == "jpeg"
     if was_jpeg {
         s.cfg.save.format = "png"
-        s.cfg_dirty = true
+        s.cfg_guard_format = "jpeg"
     }
     s.sticker_bar = true
     s.sticker_active = true

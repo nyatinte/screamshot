@@ -44,7 +44,7 @@ fn set_pref_field(mut s: GuiState, field: u8, value: str) {
     }
     if sanguine.settings.set_value(mut s.cfg, key, value) {
         s.cfg_dirty = true
-        s.status = "設定を更新しました: ${key}。「適用して保存」を押してください。"
+        s.status = ""
     } else {
         s.status = "${key} の値が不正です: '${value}'。"
     }
@@ -70,7 +70,7 @@ fn toggle_pref(mut s: GuiState, field: u8) {
         _ => return,
     }
     s.cfg_dirty = true
-    s.status = "設定を切り替えました。「適用して保存」を押してください。"
+    s.status = ""
 }
 
 
@@ -129,6 +129,7 @@ fn cycle_f64s(v: f64, vals: [f64; 6], n: u64, up: bool) -> f64 {
 fn cycle_pref(mut s: GuiState, field: u8) {
     match field {
         20u8 => {
+            s.cfg_guard_format = ""
             s.cfg.save.format = if s.cfg.save.format == "png" { "jpeg" } else if s.cfg.save.format == "jpeg" { "webp" } else { "png" }
         },
         21u8 => s.cfg.save.jpeg_quality = cycle_u32(s.cfg.save.jpeg_quality, [70u32, 80u32, 85u32, 90u32, 95u32, 100u32], 6u64, true),
@@ -155,31 +156,74 @@ fn cycle_pref(mut s: GuiState, field: u8) {
         _ => return,
     }
     s.cfg_dirty = true
-    s.status = "設定を変更しました。「適用して保存」を押してください。"
+    s.status = ""
 }
 
 
-/// Intro status shown when Preferences opens; the config path is rendered once in the footer.
-pub fn settings_intro_status() -> str {
-    "設定画面です。「適用して保存」で反映されます。"
-}
-
-
-fn apply_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
-    if sanguine.settings.save_config_to(s.cfg, s.cfg_path) {
-        s.cfg_dirty = false
-        let hotkeys_ok = register_hotkeys(s)
-        s.status = if hotkeys_ok { "設定を ${s.cfg_path} に保存しました（ホットキーを再登録済み）。" } else { "設定を ${s.cfg_path} に保存しましたが、一部のグローバルホットキーを登録できませんでした（他アプリと競合している可能性があります）。" }
+fn persist_cfg(mut s: GuiState) -> bool needs { std.sys.Fs } {
+    let want = s.cfg.clone()
+    if s.cfg_guard_format.len() > 0u64 {
+        want.save.format = s.cfg_guard_format.clone()
+    }
+    if want == s.cfg_saved {
+        return true
+    }
+    let exists = std.sys.Fs.exists(s.cfg_path) catch {
+        std.sys.IoError { .. } => return false,
+    }
+    let disk = if exists {
+        match sanguine.settings.try_load_config_from(s.cfg_path) {
+            .Ok(c) => c,
+            .Err(_) => return false,
+        }
     } else {
-        s.status = "設定ファイル ${s.cfg_path} に書き込めませんでした。"
+        want.clone()
+    }
+    sanguine.settings.merge_changes(mut disk, s.cfg_saved, want)
+    if !sanguine.settings.save_config_to(disk, s.cfg_path) {
+        return false
+    }
+    s.cfg_saved = want
+    true
+}
+
+
+fn flush_cfg(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio } {
+    let ok = persist_cfg(mut s)
+    std.sys.Stdio.eprintln("screamshot[gui]: autosave ok=${if ok { "1" } else { "0" }}")
+    if !ok {
+        s.status = "設定を ${s.cfg_path} に保存できませんでした。ファイルの内容と書き込み権限を確認してください。"
+    }
+}
+
+
+fn schedule_autosave(mut s: GuiState) needs { sanguine.SanguineOs } {
+    if !s.cfg_dirty {
+        return
+    }
+    s.cfg_dirty = false
+    s.cfg_pending += 1u32
+    let _ = sanguine.SanguineOs.post_action_delayed(224i32, 600i32)
+}
+
+
+fn autosave_fired(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio } {
+    if s.cfg_pending > 0u32 {
+        s.cfg_pending -= 1u32
+    }
+    if s.cfg_pending == 0u32 {
+        flush_cfg(mut s)
     }
 }
 
 
 fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
+    let _ = persist_cfg(mut s)
     match sanguine.settings.try_load_config_from(s.cfg_path) {
         .Ok(c) => {
+            s.cfg_saved = c.clone()
             s.cfg = c
+            s.cfg_guard_format = ""
             s.cfg_dirty = false
             let hotkeys_ok = register_hotkeys(s)
             s.status = if hotkeys_ok { "${s.cfg_path} から設定を再読み込みしました。" } else { "${s.cfg_path} から設定を再読み込みしましたが、一部のグローバルホットキーを登録できませんでした。" }
@@ -223,7 +267,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.system_symbol("pref_icon", "gearshape.fill", 30.0, 24.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: accent })
             v.col("pref_head_t", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
                 v.text("pref_title", "設定", title_st)
-                v.text("pref_sub", "設定はすべて 1 つの設定ファイルに保存されます。変更は「適用して保存」で反映されます。", sub_st)
+                v.text("pref_sub", "変更はすぐに反映され、自動で保存されます。", sub_st)
             }
         }
         ui.kit.button(mut v, "pref_back_top", "エディタに戻る", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: 8.0 }, .Dark, .CloseSettings)
@@ -320,12 +364,6 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.row("pref_footer", ui.Box { w: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween, h: .Hug }) { mut v =>
         v.row("pref_footer_l", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
             ui.kit.button(mut v, "pref_reload", "ファイルから再読み込み", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: 8.0 }, .Dark, .ReloadPrefs)
-        }
-        v.row("pref_footer_r", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            if s.cfg_dirty {
-                ui.kit.badge(mut v, "pref_dirty", "未保存の変更", .Accent, .Dark)
-            }
-            ui.kit.button(mut v, "pref_apply", "適用して保存", ui.kit.ButtonStyle { kind: .Primary, size: .Sm, radius: 8.0 }, .Dark, .ApplyPrefs)
         }
     }
     v.row("pref_foot_info", ui.Box { w: .Fill, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>

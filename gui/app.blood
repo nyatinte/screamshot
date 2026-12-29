@@ -106,7 +106,8 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     let (cfg, cfg_warn, cfg_path) = load_startup_config(dev)
     let (worker, worker_warn) = prepare_startup_worker()
     let status = startup_status(cfg_warn, worker_warn)
-    let state = GuiState { host, dev_mode: dev, test_mode: test_mode, worker, cfg, cfg_path, status }
+    let cfg_saved = cfg.clone()
+    let state = GuiState { cfg_saved, host, dev_mode: dev, test_mode: test_mode, worker, cfg, cfg_path, status }
     let history_dir = match prepare_recent_dir(dev) {
         .Some(d) => d,
         .None => "",
@@ -157,9 +158,15 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
         }
         draw(s, mut v)
     }, |mut s, move msg, move cmds| {
-        handle_msg(mut s, move msg)
+        if msg is .AutoSave {
+            autosave_fired(mut s)
+        } else {
+            handle_msg(mut s, move msg)
+            schedule_autosave(mut s)
+        }
         move cmds
     })
+    flush_cfg(mut state)
     sync_history_current(mut state)
     let history_saved = persist_history(state)
     std.sys.Stdio.eprintln("screamshot[gui]: history save ok=${if history_saved { "1" } else { "0" }} count=${state.history.len()}")

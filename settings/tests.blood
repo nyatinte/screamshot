@@ -618,18 +618,7 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
     assert set_value(mut cfg, "hotkeys.window", "cmd+alt+f5")
     assert set_value(mut cfg, "hotkeys.scroll", "shift+cmd+space")
     assert cfg == want
-    let keys = ["save.dir", "save.format", "save.jpeg_quality", "save.template", "save.retina_1x",
-        "general.after_capture.show", "general.after_capture.copy", "general.after_capture.save", "general.close_after_export",
-        "general.hide_preview", "general.screenshot_sound", "general.show_splash", "general.fill_cutout_holes", "general.delay_seconds", "general.ocr_strip_newlines", "general.scroll_pan_invert",
-        "general.window_background", "general.window_background_color", "general.window_background_preset",
-        "scroll.max_height", "scroll.step_px", "scroll.settle_ms", "scroll.overlap_min",
-        "annotation.color", "annotation.fill", "annotation.width", "annotation.opacity",
-        "annotation.font_size", "annotation.highlighter_color", "annotation.highlighter_opacity",
-        "annotation.spotlight_opacity", "annotation.blur_radius", "annotation.pixelate_block",
-        "annotation.ruler_color", "annotation.backdrop_enabled", "annotation.backdrop_color",
-        "annotation.backdrop_color2", "annotation.backdrop_margin", "annotation.backdrop_radius",
-        "annotation.backdrop_shadow", "hotkeys.fullscreen", "hotkeys.area", "hotkeys.window",
-        "hotkeys.scroll"]
+    let keys = config_keys()
     let copy = Config.default()
     let i = 0u64
     while i < keys.len() {
@@ -955,4 +944,18 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
             .Ok(_) => assert false,
         }
     }
+}
+
+
+test "merge_changes keeps outside edits and applies only what changed" {
+    let before = Config.default()
+    let after = Config.default()
+    assert set_value(mut after, "annotation.width", "8.0")
+    assert set_value(mut after, "hotkeys.scroll", "")
+    let disk = Config.default()
+    assert set_value(mut disk, "save.jpeg_quality", "70")
+    merge_changes(mut disk, before, after)
+    assert key_eq(disk, "save.jpeg_quality", "70")
+    assert key_eq(disk, "annotation.width", "8.0")
+    assert key_eq(disk, "hotkeys.scroll", "")
 }
