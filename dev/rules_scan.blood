@@ -126,7 +126,7 @@ pub fn file_stem(rel: str) -> str {
 }
 
 pub fn is_skip_dir(name: str) -> bool {
-    name == ".git" || name == ".blood" || name == "dist" || name == ".agents" || name == "docs" || name == "__pycache__"
+    name == ".git" || name == ".blood" || name == "dist" || name == ".agents" || name == "docs" || name == "promo" || name == "__pycache__"
 }
 
 pub fn is_code_suffix(suf: str) -> bool {
@@ -690,7 +690,7 @@ test "paths sort and split like tuples" {
     assert suffix_of(".hidden") == "" && suffix_of("a.") == "" && suffix_of("Makefile") == ""
     assert parent_of("cli/cli.blood") == "cli" && parent_of("main.blood") == "." && base_name("cli/cli.blood") == "cli.blood"
     assert first_component("gui/editor/theme.blood") == "gui" && is_code_suffix(".blood") && !is_code_suffix(".md")
-    assert is_skip_dir("docs") && !is_skip_dir("cli")
+    assert is_skip_dir("docs") && is_skip_dir("promo") && !is_skip_dir("cli")
 }
 
 test "module allowlist and cycle detection" {
