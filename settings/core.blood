@@ -96,9 +96,9 @@ pub struct AnnotationConfig {
     pub ruler_color: str = "#ff3b30"
     /// Draw a backdrop behind the screenshot when exporting. Default false.
     pub backdrop_enabled: bool = false
-    /// Backdrop color (top color when a gradient is used). Default `#ffffff`.
+    /// Backdrop color (top-left color of the diagonal gradient). Default `#ffffff`.
     pub backdrop_color: str = "#ffffff"
-    /// Second gradient color for the backdrop. Default `#e5e7eb`.
+    /// Bottom-right gradient color for the backdrop. Default `#e5e7eb`.
     pub backdrop_color2: str = "#e5e7eb"
     /// Backdrop padding in pixels, 0..=500. Default 32.
     pub backdrop_margin: u32 = 32u32

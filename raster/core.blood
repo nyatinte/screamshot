@@ -257,28 +257,48 @@ fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32, opaque_base:
         fill_span_opaque(mut dst, skip_y1 * stride, w * (h - skip_y1), packed)
         return
     }
-    let denom = if h > 1u64 { (h - 1u64).to_f64() } else { 1.0f64 }
-    let dr = r2.to_f64() - r1.to_f64()
-    let dg = g2.to_f64() - g1.to_f64()
-    let db = b2.to_f64() - b1.to_f64()
-    let r1f = r1.to_f64()
-    let g1f = g1.to_f64()
-    let b1f = b1.to_f64()
+    let dx = (w - 1u64).to_f64()
+    let dy = (h - 1u64).to_f64()
+    let den = dx * dx + dy * dy
+    let unit = 4294967296.0f64 / (if den > 0.0f64 { den } else { 1.0f64 })
+    let from = [r1.to_f64(), g1.to_f64(), b1.to_f64()]
+    let delta = [r2.to_f64() - from[0u64], g2.to_f64() - from[1u64], b2.to_f64() - from[2u64]]
+    let step = [(delta[0u64] * dx * unit).to_i64(), (delta[1u64] * dx * unit).to_i64(), (delta[2u64] * dx * unit).to_i64()]
     let y = 0u64
     while y < h {
-        let t = if h > 1u64 { y.to_f64() / denom } else { 0.0f64 }
-        let rr = (r1f + dr * t).round().to_u8()
-        let gg = (g1f + dg * t).round().to_u8()
-        let bb = (b1f + db * t).round().to_u8()
-        let packed = pack_rgba_le(rr, gg, bb, aa)
-        let row = y * stride
+        let t = y.to_f64() * dy * unit
+        let row = [
+            (from[0u64] * 4294967296.0f64 + delta[0u64] * t).to_i64() + 2147483648i64,
+            (from[1u64] * 4294967296.0f64 + delta[1u64] * t).to_i64() + 2147483648i64,
+            (from[2u64] * 4294967296.0f64 + delta[2u64] * t).to_i64() + 2147483648i64,
+        ]
         if can_skip && y >= skip_y0 && y < skip_y1 {
-            fill_span_opaque(mut dst, row, m, packed)
-            fill_span_opaque(mut dst, row + right_x * 4u64, m, packed)
+            fill_gradient_span(mut dst, y * stride, 0u64, m, row, step, aa)
+            fill_gradient_span(mut dst, y * stride, right_x, w, row, step, aa)
         } else {
-            fill_span_opaque(mut dst, row, w, packed)
+            fill_gradient_span(mut dst, y * stride, 0u64, w, row, step, aa)
         }
         y += 1u64
+    }
+}
+
+
+@overflow(wrap)
+fn fill_gradient_span(mut dst: [u8], row_off: u64, x0: u64, x1: u64, row: [i64; 3], step: [i64; 3], a: u8) {
+    let r = row[0u64] + step[0u64] * x0.to_i64()
+    let g = row[1u64] + step[1u64] * x0.to_i64()
+    let b = row[2u64] + step[2u64] * x0.to_i64()
+    let off = row_off + x0 * 4u64
+    let end = row_off + x1 * 4u64
+    while off < end {
+        dst[off] = (r >> 32i64).to_u8()
+        dst[off + 1u64] = (g >> 32i64).to_u8()
+        dst[off + 2u64] = (b >> 32i64).to_u8()
+        dst[off + 3u64] = a
+        r += step[0u64]
+        g += step[1u64]
+        b += step[2u64]
+        off += 4u64
     }
 }
 
@@ -326,6 +346,20 @@ fn shadow_rect(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius:
 }
 
 
+fn soft_shadow(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64, margin: f64) {
+    let blur = (margin * 0.6f64).max(4.0f64).min(60.0f64)
+    let dy = blur * 0.4f64
+    let layers = blur.ceil().min(24.0f64)
+    let k = layers
+    while k >= 1.0f64 {
+        let t = k / layers
+        let grow = blur * (1.5f64 * t - 0.5f64)
+        shadow_rect(mut out, x0 - grow, y0 - grow + dy, x1 + grow, y1 + grow + dy, (radius + grow).max(0.0f64), 0.4f64 / layers, x0, y0, x1, y1, radius)
+        k -= 1.0f64
+    }
+}
+
+
 @overflow(wrap)
 fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, margin: u32, opaque_base: bool) {
     let bw = base.w.to_i64()
@@ -343,9 +377,7 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
     let ex1 = ex0 + bw.to_f64()
     let ey1 = ey0 + bh.to_f64()
     if bd.shadow {
-        let sh = min_i(max_i(margin.to_i64() / 2i64, 4i64), 16i64).to_f64()
-        shadow_rect(mut out, ex0 - sh * 0.25f64, ey0 + sh, ex1 + sh * 0.25f64, ey1 + sh, radius + sh, 0.12f64, ex0, ey0, ex1, ey1, radius)
-        shadow_rect(mut out, ex0, ey0 + sh * 0.5f64, ex1, ey1 + sh * 0.5f64, radius + sh * 0.3f64, 0.18f64, ex0, ey0, ex1, ey1, radius)
+        soft_shadow(mut out, ex0, ey0, ex1, ey1, radius, margin.to_f64())
     }
     let src: [u8] = base.pixels.view_of()
     let b_stride = base.w.to_u64() * 4u64
