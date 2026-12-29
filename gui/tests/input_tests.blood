@@ -55,3 +55,12 @@ test "inspector opacity follows selection and tool defaults" {
     let shape = GuiState { tool: .Rect }
     assert inspector_opacity_value(shape) == 1.0f32
 }
+
+
+test "backdrop edits become the default for the next capture" {
+    let s = GuiState { backdrop: sanguine.Backdrop { enabled: true, margin: 40u32, radius: 12u32, shadow: false } }
+    remember_backdrop(mut s)
+    assert s.cfg_dirty && !s.cfg.annotation.backdrop_enabled
+    let next = backdrop_from_cfg(s.cfg)
+    assert next.margin == 40u32 && next.radius == 12u32 && !next.shadow
+}

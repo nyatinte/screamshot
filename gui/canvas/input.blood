@@ -379,10 +379,19 @@ fn backdrop_mode(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
 }
 
 
+fn remember_backdrop(mut s: GuiState) {
+    s.cfg.annotation.backdrop_margin = s.backdrop.margin
+    s.cfg.annotation.backdrop_radius = s.backdrop.radius
+    s.cfg.annotation.backdrop_shadow = s.backdrop.shadow
+    s.cfg_dirty = true
+}
+
+
 fn backdrop_margin(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
     if !s.has_base { return }
     let m = s.backdrop.margin.to_i64() + (if up { 8i64 } else { -8i64 })
     s.backdrop.margin = clamp_i(m, 0i64, 500i64).to_u32()
+    remember_backdrop(mut s)
     refresh(mut s)
     s.status = ""
 }
@@ -392,6 +401,7 @@ fn backdrop_radius(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguine.Sa
     if !s.has_base { return }
     let r = s.backdrop.radius.to_i64() + (if up { 4i64 } else { -4i64 })
     s.backdrop.radius = clamp_i(r, 0i64, 200i64).to_u32()
+    remember_backdrop(mut s)
     refresh(mut s)
     s.status = ""
 }
@@ -400,6 +410,7 @@ fn backdrop_radius(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguine.Sa
 fn backdrop_shadow(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     if !s.has_base { return }
     s.backdrop.shadow = !s.backdrop.shadow
+    remember_backdrop(mut s)
     refresh(mut s)
     s.status = ""
 }
