@@ -6,7 +6,7 @@ if [ -z "$INSTALL_DIR" ]; then
   echo "install-app: INSTALL_DIR is empty" >&2
   exit 2
 fi
-scripts/build-app.sh
+scripts/build-app.sh --prod
 mkdir -p "$INSTALL_DIR"
 rm -rf "$INSTALL_DIR/Screamshot.app"
 ditto dist/Screamshot.app "$INSTALL_DIR/Screamshot.app"

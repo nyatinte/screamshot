@@ -939,7 +939,8 @@ static int64_t sg_pin_nsimage(NSImage *img) {
 
 int64_t sg_app_icon_png(uint8_t *out, size_t out_len) {
     @autoreleasepool {
-        NSString *path = [[NSBundle mainBundle] pathForResource:@"icon-1024" ofType:@"png"];
+        NSString *path = [[NSBundle mainBundle] pathForResource:@"icon-1024-dev" ofType:@"png"];
+        if (path == nil) path = [[NSBundle mainBundle] pathForResource:@"icon-1024" ofType:@"png"];
         if (path == nil) return -1;
         NSData *data = [NSData dataWithContentsOfFile:path];
         if (data == nil || data.length == 0u) return -1;

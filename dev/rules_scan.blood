@@ -559,12 +559,17 @@ fn quoted(s: str) -> str {
     out
 }
 
-fn require_plist_string(text: str, key: str, want: str, mut errors: Vec<str>) {
+fn require_plist_string_at(path: str, text: str, key: str, want: str, mut errors: Vec<str>) {
     let (found, is_text, got_text) = plist_lookup(text, key)
     if !found || !is_text || got_text != want {
         let got = if !found { "missing" } else if is_text { quoted(got_text) } else { got_text.clone() }
-        push_err(mut errors, "packaging/Info.plist", 0u64, "${key} must be ${quoted(want)} (got ${got})")
+        push_err(mut errors, path, 0u64, "${key} must be ${quoted(want)} (got ${got})")
     }
+}
+
+
+fn require_plist_string(text: str, key: str, want: str, mut errors: Vec<str>) {
+    require_plist_string_at("packaging/Info.plist", text, key, want, mut errors)
 }
 
 pub fn check_plist(text: str, mut errors: Vec<str>) {
@@ -592,6 +597,48 @@ pub fn check_plist(text: str, mut errors: Vec<str>) {
         push_err(mut errors, "packaging/Info.plist", 0u64, "legacy Sanguine naming in Info.plist")
     }
 }
+
+pub fn check_dev_plist(text: str, mut errors: Vec<str>) {
+    let path = "packaging/Info-dev.plist"
+    let (icon_found, icon_text, icon_value) = plist_lookup(text, "CFBundleIconFile")
+    if !icon_found || !icon_text || icon_value != "AppIcon-Dev" {
+        push_err(mut errors, path, 0u64, "CFBundleIconFile must be AppIcon-Dev")
+    }
+    require_plist_string_at(path, text, "CFBundleDisplayName", "Screamshot Dev", mut errors)
+    require_plist_string_at(path, text, "CFBundleName", "Screamshot Dev", mut errors)
+    require_plist_string_at(path, text, "CFBundleExecutable", "screamshot", mut errors)
+    require_plist_string_at(path, text, "CFBundleIdentifier", "dev.screamshot.app.dev", mut errors)
+    let schemes = plist_schemes(text)
+    if !schemes.contains("screamshot") {
+        push_err(mut errors, path, 0u64, "CFBundleURLSchemes must include screamshot")
+    }
+    let legacy = false
+    for key in "CFBundleDisplayName CFBundleName CFBundleExecutable CFBundleIdentifier".split(" ") {
+        let (found, _, value) = plist_lookup(text, key)
+        if found && ascii_lower_contains(value, "sanguine") { legacy = true }
+    }
+    for s in schemes {
+        if ascii_lower_contains(s, "sanguine") { legacy = true }
+    }
+    if legacy {
+        push_err(mut errors, path, 0u64, "legacy Sanguine naming in Info.plist")
+    }
+}
+
+
+test "dev plist uses Screenshot Dev name and AppIcon-Dev" {
+    let good = "<plist><dict><key>CFBundleIconFile</key><string>AppIcon-Dev</string><key>CFBundleDisplayName</key><string>Screamshot Dev</string><key>CFBundleName</key><string>Screamshot Dev</string><key>CFBundleExecutable</key><string>screamshot</string><key>CFBundleIdentifier</key><string>dev.screamshot.app.dev</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>screamshot</string></array></dict></array></dict></plist>"
+    let ok: Vec<str> = Vec.new()
+    check_dev_plist(good, mut ok)
+    assert ok.len() == 0u64
+    let broken = "<plist><dict><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundleDisplayName</key><string>Screamshot</string><key>CFBundleName</key><string>Screamshot</string><key>CFBundleExecutable</key><string>screamshot</string><key>CFBundleIdentifier</key><string>dev.screamshot.app</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>screamshot</string></array></dict></array></dict></plist>"
+    let errs: Vec<str> = Vec.new()
+    check_dev_plist(broken, mut errs)
+    assert errs.len() == 4u64
+    assert errs[0u64].contains("CFBundleIconFile must be AppIcon-Dev") && errs[1u64].contains("CFBundleDisplayName must be 'Screamshot Dev' (got 'Screamshot')")
+    assert errs[2u64].contains("CFBundleName must be 'Screamshot Dev' (got 'Screamshot')") && errs[3u64].contains("CFBundleIdentifier must be 'dev.screamshot.app.dev' (got 'dev.screamshot.app')")
+}
+
 
 test "comment scanners and strings" {
     let (ci, doc) = find_comment("let s = \"http://x\" // note")

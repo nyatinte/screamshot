@@ -24,8 +24,8 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
 }
 
 
-fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Env, sanguine.SanguineOs } {
-    let bytes = sanguine.app_icon_png()
+fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState, dev: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Env, sanguine.SanguineOs } {
+    let bytes = sanguine.app_icon_png(dev)
     if bytes.len() == 0u64 {
         return false
     }
@@ -129,7 +129,7 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     if logo_font_ok {
         state.logo_face = ui.FACE_USER
     }
-    let logo_ok = load_launcher_logo(mut sh, mut state)
+    let logo_ok = load_launcher_logo(mut sh, mut state, dev)
     std.sys.Stdio.eprintln("screamshot[gui]: logo_font ok=${if logo_font_ok { "1" } else { "0" }} face=Chalkduster")
     std.sys.Stdio.eprintln("screamshot[gui]: launcher_logo ok=${if logo_ok { "1" } else { "0" }}")
     sanguine.SanguineOs.set_ui_host(host)

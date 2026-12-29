@@ -215,24 +215,38 @@ fn check_legacy(files: [str], mut errors: Vec<str>) needs { std.sys.Fs } {
     }
 }
 
-fn check_icon(mut errors: Vec<str>) needs { std.sys.Fs } {
-    let icon_bytes = std.sys.Fs.read("assets/AppIcon.icns") catch { std.sys.IoError => {
-        push_err(mut errors, "assets/AppIcon.icns", 0u64, "missing app icon asset")
+fn check_icon_asset(asset: str, mut errors: Vec<str>) needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read(asset) catch { std.sys.IoError => {
+        push_err(mut errors, asset, 0u64, "missing app icon asset")
         return
     } }
-    if icon_bytes.len() == 0u64 {
-        push_err(mut errors, "assets/AppIcon.icns", 0u64, "missing app icon asset")
-        return
+    if bytes.len() == 0u64 {
+        push_err(mut errors, asset, 0u64, "missing app icon asset")
     }
+}
+
+
+fn check_icon(mut errors: Vec<str>) needs { std.sys.Fs } {
+    check_icon_asset("assets/AppIcon.icns", mut errors)
+    check_icon_asset("assets/AppIcon-Dev.icns", mut errors)
     match read_text_opt("packaging/Info.plist") {
         .None => push_err(mut errors, "packaging/Info.plist", 0u64, "cannot read Info.plist: unreadable or invalid plist"),
         .Some(text) => if text.contains("<plist") && text.contains("</plist>") { check_plist(text, mut errors) } else { push_err(mut errors, "packaging/Info.plist", 0u64, "cannot read Info.plist: unreadable or invalid plist") },
     }
+    match read_text_opt("packaging/Info-dev.plist") {
+        .None => push_err(mut errors, "packaging/Info-dev.plist", 0u64, "cannot read Info-dev.plist: unreadable or invalid plist"),
+        .Some(text) => if text.contains("<plist") && text.contains("</plist>") { check_dev_plist(text, mut errors) } else { push_err(mut errors, "packaging/Info-dev.plist", 0u64, "cannot read Info-dev.plist: unreadable or invalid plist") },
+    }
     match read_text_opt("scripts/build-app.sh") {
-        .Some(build) => if !build.contains("assets/AppIcon.icns") {
-            push_err(mut errors, "scripts/build-app.sh", 0u64, "build-app.sh must ship assets/AppIcon.icns")
+        .Some(build) => {
+            if !build.contains("assets/AppIcon.icns") {
+                push_err(mut errors, "scripts/build-app.sh", 0u64, "build-app.sh must ship assets/AppIcon.icns")
+            }
+            if !build.contains("assets/AppIcon-Dev.icns") {
+                push_err(mut errors, "scripts/build-app.sh", 0u64, "build-app.sh must ship assets/AppIcon-Dev.icns")
+            }
         },
-        .None => push_err(mut errors, "scripts/build-app.sh", 0u64, "build-app.sh must ship assets/AppIcon.icns"),
+        .None => push_err(mut errors, "scripts/build-app.sh", 0u64, "build-app.sh must ship assets/AppIcon.icns and assets/AppIcon-Dev.icns"),
     }
 }
 
@@ -248,7 +262,7 @@ fn color_needle() -> str {
 
 fn emit_rules_report(errors: [str]) -> u8 needs { std.sys.Stdio } {
     if errors.len() == 0u64 {
-        write_out("rules: OK (public API docs only; no narration/TODO comments; icon + CFBundleIconFile present)\n")
+        write_out("rules: OK (public API docs only; no narration/TODO comments; prod/dev icons + CFBundleIconFile present)\n")
         return EXIT_OK
     }
     let limit = if errors.len() > 80u64 { 80u64 } else { errors.len() }
