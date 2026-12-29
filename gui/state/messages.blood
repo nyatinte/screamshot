@@ -74,12 +74,10 @@ pub enum GuiMsg {
     SetInspectorFontSize { value: f32 }
     SetInspectorStrength { value: f32 }
     SetInspectorOpacity { value: f32 }
-    BgToggle
-    BgMode
-    MarginDown
-    MarginUp
-    RadiusDown
-    RadiusUp
+    BackdropOff
+    BackdropPreset { index: u64 }
+    BackdropMargin { index: u64 }
+    BackdropRadius { index: u64 }
     ShadowToggle
     ZoomIn
     ZoomOut

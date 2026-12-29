@@ -44,7 +44,7 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         anchor_x = 42.0 + 41.0 * s.hover_tool.to_f32()
         anchor_y = 66.0
     }
-    let tip_w = 400.0f32
+    let tip_w = if desc.len() > 0u64 { 400.0f32 } else { 140.0f32 }
     let tip_h = 30.0f32
     let tip_x = anchor_x - tip_w * 0.5
     if tip_x < 12.0f32 { tip_x = 12.0f32 }
@@ -92,7 +92,9 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
                         v.text("tt_key", key, tip_key_st)
                     }
                 }
-                v.text("tt_desc", desc, tip_desc_st)
+                if desc.len() > 0u64 {
+                    v.text("tt_desc", desc, tip_desc_st)
+                }
             }
             v.spacer("tt_right", .Fill, .Fill)
         }

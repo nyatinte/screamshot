@@ -59,18 +59,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     }
 
     if s.has_base {
-        v.row("stylebar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
-            v.text("bg_label", "背景", section_st)
-            pill_btn(mut v, "bg", if bg_active(s) { "あり" } else { "なし" }, bg_active(s), .BgToggle)
-            if bg_active(s) {
-                pill_btn(mut v, "bgmode", "モード", false, .BgMode)
-                pill_btn(mut v, "mminus", "余白-", false, .MarginDown)
-                pill_btn(mut v, "mplus", "余白+", false, .MarginUp)
-                pill_btn(mut v, "rminus", "角丸-", false, .RadiusDown)
-                pill_btn(mut v, "rplus", "角丸+", false, .RadiusUp)
-                pill_btn(mut v, "shadow", "影", shadow_active(s), .ShadowToggle)
-            }
-        }
+        backdrop_bar(s, mut v)
 
         let canvas_tip_y = 190.0f32
         v.row("canvasbar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>

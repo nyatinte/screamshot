@@ -63,7 +63,7 @@ fn log_style(s: GuiState) needs { std.sys.Stdio } {
 
 fn log_backdrop(s: GuiState) needs { std.sys.Stdio } {
     let mode = if s.backdrop.mode is .Gradient { "gradient" } else { "solid" }
-    std.sys.Stdio.eprintln("screamshot[gui]: backdrop ok=1 enabled=${s.backdrop.enabled} mode=${mode} margin=${s.backdrop.margin} radius=${s.backdrop.radius} shadow=${s.backdrop.shadow}")
+    std.sys.Stdio.eprintln("screamshot[gui]: backdrop ok=1 enabled=${s.backdrop.enabled} mode=${mode} color=${s.backdrop.color} color2=${s.backdrop.color2} margin=${s.backdrop.margin} radius=${s.backdrop.radius} shadow=${s.backdrop.shadow}")
 }
 
 
@@ -325,34 +325,11 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .SetInspectorStrength { value } => set_inspector_strength(mut s, value),
         .SetInspectorOpacity { value } => set_inspector_opacity(mut s, value),
         .Wheel { dx, dy, zoom, x, y } => wheel_event(mut s, dx, dy, zoom, x, y),
-        .BgToggle => {
-            backdrop_toggle(mut s)
-            log_backdrop(s)
-        },
-        .BgMode => {
-            backdrop_mode(mut s)
-            log_backdrop(s)
-        },
-        .MarginDown => {
-            backdrop_margin(mut s, false)
-            log_backdrop(s)
-        },
-        .MarginUp => {
-            backdrop_margin(mut s, true)
-            log_backdrop(s)
-        },
-        .RadiusDown => {
-            backdrop_radius(mut s, false)
-            log_backdrop(s)
-        },
-        .RadiusUp => {
-            backdrop_radius(mut s, true)
-            log_backdrop(s)
-        },
-        .ShadowToggle => {
-            backdrop_shadow(mut s)
-            log_backdrop(s)
-        },
+        .BackdropOff => handle_backdrop_msg(mut s, .BackdropOff),
+        .BackdropPreset { index } => handle_backdrop_msg(mut s, .BackdropPreset { index }),
+        .BackdropMargin { index } => handle_backdrop_msg(mut s, .BackdropMargin { index }),
+        .BackdropRadius { index } => handle_backdrop_msg(mut s, .BackdropRadius { index }),
+        .ShadowToggle => handle_backdrop_msg(mut s, .ShadowToggle),
         .ZoomIn => {
             zoom_in(mut s)
             log_zoom(s)

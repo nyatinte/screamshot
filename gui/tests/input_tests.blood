@@ -57,10 +57,25 @@ test "inspector opacity follows selection and tool defaults" {
 }
 
 
-test "backdrop edits become the default for the next capture" {
-    let s = GuiState { backdrop: sanguine.Backdrop { enabled: true, margin: 40u32, radius: 12u32, shadow: false } }
-    remember_backdrop(mut s)
+test "a backdrop preset turns the backdrop on and becomes the default for the next capture" {
+    let s = GuiState { backdrop: sanguine.Backdrop { margin: 0u32, radius: 12u32, shadow: false } }
+    for i in 0u64..BACKDROP_PRESET_COUNT {
+        pick_backdrop_preset(mut s, i)
+        assert s.backdrop.enabled && s.backdrop.margin == 64u32
+        assert backdrop_preset_index(s.backdrop) == i
+    }
+    pick_backdrop_preset(mut s, 2u64)
     assert s.cfg_dirty && !s.cfg.annotation.backdrop_enabled
     let next = backdrop_from_cfg(s.cfg)
-    assert next.margin == 40u32 && next.radius == 12u32 && !next.shadow
+    assert backdrop_preset_index(next) == 2u64
+    assert next.margin == 64u32 && next.radius == 12u32 && !next.shadow
+}
+
+
+test "backdrop values outside the presets select nothing" {
+    assert backdrop_preset_index(sanguine.Backdrop { color: "#123456" }) == BACKDROP_CUSTOM
+    assert backdrop_preset_index(sanguine.Backdrop { mode: .Solid, color: "#ffffff", color2: "#e5e7eb" }) == BACKDROP_GRADIENT_COUNT
+    assert backdrop_step_index(24u32, backdrop_margin_step) == BACKDROP_CUSTOM
+    assert backdrop_step_index(128u32, backdrop_margin_step) == 2u64
+    assert backdrop_step_index(0u32, backdrop_radius_step) == 0u64
 }
