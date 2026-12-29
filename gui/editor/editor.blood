@@ -44,10 +44,9 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             pill_hint(mut v, "format_pill", "fmt", format_pill_text(s), false, .CycleFormat, "square.and.arrow.down", "保存形式", "", "保存形式を PNG → JPEG → WebP と切替（透過中は JPEG をスキップ）", 432.0, 116.0)
             if has_base {
                 vsep(mut v, "sep_finish", border)
-                pill_hint(mut v, "addcap_pill_wrap", "addcap_pill", "撮影を追加", false, .AddCapture, "plus.viewfinder", "撮影を追加", "", "全画面を撮って下に連結（長い画面や Before/After に）", 518.0, 116.0)
-                pill_hint(mut v, "cutout_pill_wrap", "cutout_pill", "背景を透明化", true, .RemoveBackground, "scissors", "背景を透明化", "⌘⇧B", "被写体を自動で切り抜いて背景を透明にする", 603.0, 116.0)
-                pill_hint(mut v, "sticker_pill_wrap", "sticker_pill", "ステッカー", s.sticker_active, .StickerApply, "scissors", "ステッカー", "", "白枠と影を付ける（適用中は編集パネルを開く）", 682.0, 116.0)
-                pill_hint(mut v, "optimize_pill_wrap", "optimize_pill", "出力設定", s.opt_open, .OptimizeToggle, "sparkles", "出力設定", "⌘E", "形式・サイズ・画質を選んで保存", 750.0, 116.0)
+                pill_hint(mut v, "cutout_pill_wrap", "cutout_pill", "背景を透明化", true, .RemoveBackground, "scissors", "背景を透明化", "⌘⇧B", "被写体を自動で切り抜いて背景を透明にする", 518.0, 116.0)
+                pill_hint(mut v, "sticker_pill_wrap", "sticker_pill", "ステッカー", s.sticker_active, .StickerApply, "scissors", "ステッカー", "", "白枠と影を付ける（適用中は編集パネルを開く）", 597.0, 116.0)
+                pill_hint(mut v, "optimize_pill_wrap", "optimize_pill", "出力設定", s.opt_open, .OptimizeToggle, "sparkles", "出力設定", "⌘E", "形式・サイズ・画質を選んで保存", 665.0, 116.0)
             }
         }
         v.row("meta", ui.Box { w: .Hug, gap: 5.0, align: .Center, style: chip_st }) { mut v =>

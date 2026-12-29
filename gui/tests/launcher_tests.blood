@@ -1,6 +1,6 @@
 namespace sanguine.gui
 
-test "recent kind labels are derived from capture names" {
+test "recent kind labels are derived from capture names and keep the legacy add-capture label" {
     assert recent_kind_for("クリップボード画像") == "クリップボード"
     assert recent_kind_for("フルスクリーン撮影") == "フルスクリーン"
     assert recent_kind_for("範囲撮影") == "範囲"

@@ -33,8 +33,6 @@ pub enum UrlAction {
     GrabDelayed { seconds: Option<u32> }
     /// `screamshot://grab/repeat`: repeat the previous area capture.
     GrabRepeat
-    /// `screamshot://grab/append`: add another capture to the current canvas.
-    GrabAppend
     /// `screamshot://ocr`: run OCR on the clipboard image.
     Ocr
     /// `screamshot://show`: show the most recent capture.
@@ -121,7 +119,6 @@ fn url_error(kind: UrlErrorKind, message: str) -> UrlError {
 ///   - `grab/delayed` -> `GrabDelayed { seconds: None }` (use the configured default delay)
 ///   - `grab/delayed=N` -> `GrabDelayed { seconds: Some(N) }`, N = digits only, 1..=60
 ///   - `grab/repeat` -> `GrabRepeat`
-///   - `grab/append` -> `GrabAppend`
 ///   - `ocr` -> `Ocr`
 ///   - `show` -> `Show`
 ///   - `settings` -> `Settings`
@@ -230,7 +227,7 @@ fn is_digits(s: str) -> bool {
 fn route_for(host: str, segs: Vec<str>) -> Result<UrlAction, UrlError> {
     if host == "grab" {
         if segs.len() != 1u64 {
-            return .Err(url_error(.UnknownRoute, "grab requires one sub-route: fullscreen, area, window, scrolling, delayed, delayed=N, repeat or append"))
+            return .Err(url_error(.UnknownRoute, "grab requires one sub-route: fullscreen, area, window, scrolling, delayed, delayed=N or repeat"))
         }
         let sub = segs[0u64].clone()
         if sub == "fullscreen" {
@@ -248,9 +245,6 @@ fn route_for(host: str, segs: Vec<str>) -> Result<UrlAction, UrlError> {
         if sub == "repeat" {
             return .Ok(.GrabRepeat)
         }
-        if sub == "append" {
-            return .Ok(.GrabAppend)
-        }
         if sub == "delayed" {
             return .Ok(.GrabDelayed { seconds: .None })
         }
@@ -267,7 +261,7 @@ fn route_for(host: str, segs: Vec<str>) -> Result<UrlAction, UrlError> {
             }
             return .Ok(.GrabDelayed { seconds: .Some(n.to_u32()) })
         }
-        return .Err(url_error(.UnknownRoute, "unknown grab sub-route '${sub}' (expected fullscreen, area, window, scrolling, delayed, delayed=N, repeat or append)"))
+        return .Err(url_error(.UnknownRoute, "unknown grab sub-route '${sub}' (expected fullscreen, area, window, scrolling, delayed, delayed=N or repeat)"))
     }
     if host == "ocr" {
         if segs.len() != 0u64 {
@@ -409,13 +403,13 @@ priv fn err_contains(url: str, kind: UrlErrorKind, part: str) -> bool {
 }
 
 
-test "grab routes: fullscreen, area, window, scrolling, repeat, append" {
+test "grab routes: fullscreen, area, window, scrolling, repeat; append removed" {
     assert action_is("screamshot://grab/fullscreen", .GrabFullscreen)
     assert action_is("screamshot://grab/area", .GrabArea)
     assert action_is("screamshot://grab/window", .GrabWindow)
     assert action_is("screamshot://grab/scrolling", .GrabScrolling)
     assert action_is("screamshot://grab/repeat", .GrabRepeat)
-    assert action_is("screamshot://grab/append", .GrabAppend)
+    assert err_contains("screamshot://grab/append", .UnknownRoute, "unknown grab sub-route 'append'")
     let r = ok("screamshot://grab/area")
     assert r.action == .GrabArea
     assert r.then.len() == 0u64
@@ -520,7 +514,6 @@ test "then works on every route, and an empty query means no then actions" {
     assert then_is("screamshot://grab/delayed=5?then=save", [.Save])
     assert then_is("screamshot://grab/delayed?then=copy", [.Copy])
     assert then_is("screamshot://grab/repeat?then=copy", [.Copy])
-    assert then_is("screamshot://grab/append?then=pin", [.Pin])
     assert then_is("screamshot://ocr?then=copy", [.Copy])
     assert then_is("screamshot://show?then=edit", [.Edit])
     assert then_is("screamshot://settings?then=pin", [.Pin])

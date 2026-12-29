@@ -280,38 +280,6 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, 
 }
 
 
-fn do_add_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
-    if !ensure_worker(mut s) { return false }
-    set_main_visible(false)
-    let shot = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
-        .Ok(sh) => sh,
-        .Err(e) => {
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
-            capture_failed_status(mut s, e, "追加撮影")
-            std.sys.Stdio.eprintln("screamshot[gui]: add_capture ok=0")
-            return false
-        },
-    }
-    switch_to_editor_after_load(mut s)
-    set_main_visible(true)
-    let _ = sanguine.SanguineOs.activate_app()
-    let img = sanguine.shot_to_image(move shot)
-    if !s.has_base {
-        load_new_document(mut s, img, "追加撮影", false)
-    } else {
-        sync_history_current(mut s)
-        append_capture(mut s, img)
-        push_history(mut s, "追加撮影")
-    }
-    s.tool = .Select
-    s.status = ""
-    std.sys.Stdio.eprintln("screamshot[gui]: add_capture ok=1 width=${s.base.w} height=${s.base.h}")
-    queue_capture_sound()
-    true
-}
-
-
 fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs,  ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
     let bytes = match std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") {
         .Some(path) => std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] },

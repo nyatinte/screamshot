@@ -434,7 +434,6 @@ static void sg_add_capture_actions(NSMenu *menu) {
     sg_menu_item(menu, @"スクロール撮影…", 4, nil, 0);
     sg_menu_item(menu, @"遅延撮影", 5, nil, 0);
     sg_menu_item(menu, @"前回の範囲を再撮影", 6, nil, 0);
-    sg_menu_item(menu, @"追加撮影", 18, nil, 0);
     [menu addItem:[NSMenuItem separatorItem]];
     sg_menu_item(menu, @"前の撮影", 7, nil, 0);
     sg_menu_item(menu, @"次の撮影", 8, nil, 0);
@@ -582,7 +581,6 @@ int32_t sg_install_app(void) {
             sg_menu_item(g_status_menu, @"スクロール撮影…", 4, nil, 0);
             sg_menu_item(g_status_menu, @"遅延撮影", 5, nil, 0);
             sg_menu_item(g_status_menu, @"前回の範囲を再撮影", 6, nil, 0);
-            sg_menu_item(g_status_menu, @"追加撮影", 18, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
             sg_menu_item(g_status_menu, @"前の撮影", 7, nil, 0);
             sg_menu_item(g_status_menu, @"次の撮影", 8, nil, 0);

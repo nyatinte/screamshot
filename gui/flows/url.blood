@@ -40,7 +40,6 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
             do_fullscreen(mut s, d, "URL 遅延撮影")
         },
         .GrabRepeat => do_repeat(mut s),
-        .GrabAppend => do_add_capture(mut s),
         .Ocr => {
             let ok = ocr_current(mut s)
             set_main_visible(true)

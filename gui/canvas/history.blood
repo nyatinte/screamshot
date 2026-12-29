@@ -311,35 +311,3 @@ fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.S
     push_undo_entry(mut s, undo_entry)
     s.status = ""
 }
-
-
-fn append_capture(mut s: GuiState, move extra: image.Image) needs { ui.WindowHost, sanguine.SanguineOs } {
-    reset_sticker(mut s)
-    if !s.has_base {
-        optimize_dismiss(mut s)
-        set_base_image(mut s, move extra)
-        s.ops = []
-        s.backdrop = sanguine.Backdrop {}
-        after_canvas_change(mut s)
-        return
-    }
-    let nw = max_u32(s.base.w, extra.w)
-    let nh = s.base.h + extra.h
-    let dst_stride = nw.to_u64() * 4u64
-    let pixels = Vec.zeroed_u8(dst_stride * nh.to_u64())
-    let base_row = s.base.w.to_u64() * 4u64
-    let y: u64 = 0u64
-    while y < s.base.h.to_u64() {
-        std.Vec.copy_from_slice(mut pixels, y * dst_stride, s.base.pixels, y * base_row, base_row)
-        y += 1u64
-    }
-    let extra_row = extra.w.to_u64() * 4u64
-    let base_h = s.base.h.to_u64()
-    let y2: u64 = 0u64
-    while y2 < extra.h.to_u64() {
-        std.Vec.copy_from_slice(mut pixels, (base_h + y2) * dst_stride, extra.pixels, y2 * extra_row, extra_row)
-        y2 += 1u64
-    }
-    set_base_image(mut s, image.Image { w: nw, h: nh, pixels })
-    after_canvas_change(mut s)
-}

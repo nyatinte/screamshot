@@ -229,11 +229,6 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             resize_canvas(mut s, 2.0f64)
             log_transform(s, "resize_double")
         },
-        .AddCapture => {
-            if do_add_capture(mut s) {
-                apply_after_capture(mut s)
-            }
-        },
         .PrevCapture => {
             prev_history(mut s)
             std.sys.Stdio.eprintln("screamshot[gui]: history prev ok=1 index=${s.hist_index} count=${s.history.len()} width=${s.base.w} height=${s.base.h}")
