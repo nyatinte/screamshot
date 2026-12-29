@@ -172,15 +172,20 @@ fn tool_app_dir(dev: bool) -> Option<str> needs { std.sys.Env } {
 }
 
 
+fn mkdir_parents(path: str) needs { std.sys.Fs } {
+    let parent = std.path.parent(path) ?? ""
+    if parent.len() > 0u64 && parent != path && parent != "/" {
+        mkdir_parents(parent)
+    }
+    let _ = mkdir_quiet(path)
+}
+
+
 fn ensure_tool_app_dir(dev: bool) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
         .Some(home) => {
-            let library = std.path.join(home, "Library")
-            let support = std.path.join(library, "Application Support")
-            let app = std.path.join(support, if dev { "Screamshot Dev" } else { "Screamshot" })
-            let _ = mkdir_quiet(library)
-            let _ = mkdir_quiet(support)
-            let _ = mkdir_quiet(app)
+            let app = std.path.join(home, if dev { "Library/Application Support/Screamshot Dev" } else { "Library/Application Support/Screamshot" })
+            mkdir_parents(app)
             .Some(app)
         },
         .None => .None,

@@ -134,3 +134,33 @@ test "tool style defaults come from the annotation config and text label is reme
     assert tool_style(GuiState { tool: .Text, tool_styles: st.tool_styles.clone() }).ann.opacity == 0.25
     assert tool_style(GuiState { tool: .Blur, tool_styles: st.tool_styles.clone() }).ann.blur_radius == 12u32
 }
+
+
+test "tool styles save to the production and dev app support directories" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/home/me")
+        let cfg = sanguine.settings.Config {}
+        let styles = default_tool_styles(cfg.annotation.clone())
+        styles[tool_index(.Rect).to_u64()].ann.width = 7.0
+        styles[tool_index(.Rect).to_u64()].ann.color = "#00aaff"
+        assert save_tool_styles(false, styles.clone())
+        assert std.sys.Fs.exists("/home/me/Library/Application Support/Screamshot/tool-styles.json") ?? false
+        let prod = load_tool_styles(false, cfg.annotation.clone())
+        assert prod[tool_index(.Rect).to_u64()].ann.width == 7.0
+        assert prod[tool_index(.Rect).to_u64()].ann.color == "#00aaff"
+        assert !(std.sys.Fs.exists("/home/me/Library/Application Support/Screamshot Dev/tool-styles.json") ?? false)
+        assert save_tool_styles(true, styles)
+        assert std.sys.Fs.exists("/home/me/Library/Application Support/Screamshot Dev/tool-styles.json") ?? false
+        let dev = load_tool_styles(true, cfg.annotation.clone())
+        assert dev[tool_index(.Rect).to_u64()].ann.width == 7.0
+        assert dev[tool_index(.Rect).to_u64()].ann.color == "#00aaff"
+        match tool_styles_path(false) {
+            .Some(p) => assert p == "/home/me/Library/Application Support/Screamshot/tool-styles.json",
+            .None => assert false,
+        }
+        match tool_styles_path(true) {
+            .Some(p) => assert p == "/home/me/Library/Application Support/Screamshot Dev/tool-styles.json",
+            .None => assert false,
+        }
+    }
+}
