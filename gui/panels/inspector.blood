@@ -46,7 +46,7 @@ fn inspector_title(kind: sanguine.OpKind) -> str {
 
 
 fn inspector_visible(s: GuiState) -> bool {
-    if !s.has_base || s.screen != 0u8 {
+    if !s.has_base || s.screen != 0u8 || s.opt_open {
         return false
     }
     match inspector_kind(s) {
@@ -238,7 +238,7 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         .None => return,
     }
     let th = dark_palette()
-    let bars = (if s.sticker_bar { 38.0f32 } else { 0.0f32 }) + (if s.opt_bar { 38.0f32 } else { 0.0f32 })
+    let bars = if s.sticker_bar { 38.0f32 } else { 0.0f32 }
     let top = 258.0f32 + bars
     let layer_st = v.style(ui.Style { overlay: true, blocks_input: false })
     let panel_st = v.style(ui.Style {

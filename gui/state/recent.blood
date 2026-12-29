@@ -3,7 +3,8 @@ namespace sanguine.gui
 /// Maximum number of recent captures persisted across launches.
 pub const HISTORY_LIMIT: u64 = 8u64
 
-const HISTORY_VERSION: u32 = 1u32
+const HISTORY_VERSION: u32 = 2u32
+const HISTORY_VERSION_LEGACY: u32 = 1u32
 
 
 @derive(std.Json)
@@ -13,6 +14,7 @@ struct StoredEntry {
     h: u32 = 0u32
     slot: u32 = 0u32
     doc: str = ""
+    output_preset: u32 = 255u32
 }
 
 
@@ -109,7 +111,7 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
             let bytes = encode_snapshot(e.snap)
             std.sys.Fs.write_atomic(snap_path, bytes) catch { std.sys.IoError => return false }
             let doc = sanguine.encode_doc(e.ops, e.backdrop)
-            entries.push(StoredEntry { name: e.name.clone(), w: e.w, h: e.h, slot: slot.to_u32(), doc })
+            entries.push(StoredEntry { name: e.name.clone(), w: e.w, h: e.h, slot: slot.to_u32(), doc, output_preset: e.output_preset.to_u32() })
             slot += 1u64
         }
         i += 1u64
@@ -132,7 +134,7 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
     let raw = std.sys.Fs.read(manifest_path) catch { std.sys.IoError => return out }
     let text = std.text.from_utf8(raw) catch { std.Malformed => return out }
     let manifest = std.json.decode<StoredManifest>(text) catch { std.json.Bad => return out }
-    if manifest.version != HISTORY_VERSION {
+    if manifest.version != HISTORY_VERSION && manifest.version != HISTORY_VERSION_LEGACY {
         return out
     }
     let total = manifest.entries.len()
@@ -161,6 +163,7 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
             .Ok(d) => d,
             .Err(_) => continue,
         }
+        let preset = if se.output_preset < 255u32 { se.output_preset.to_u8() } else { 255u8 }
         out.push(HistEntry {
             name: se.name.clone(),
             w: se.w,
@@ -169,6 +172,7 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
             snap,
             ops: doc.ops,
             backdrop: doc.backdrop,
+            output_preset: preset,
         })
     }
     out
@@ -218,6 +222,7 @@ fn test_entry(name: str, r: u8, with_ops: bool) -> HistEntry {
         snap: sanguine.snapshot_encode(img),
         ops,
         backdrop: sanguine.Backdrop { enabled: true, mode: .Solid, color: "#101820", color2: "#202830", margin: 7u32, radius: 4u32, shadow: false },
+        output_preset: 255u8,
     }
 }
 
@@ -277,5 +282,63 @@ test "recent history keeps only the newest 8 entries" {
         let loaded = load_history(root)
         assert loaded.len() == 8u64
         assert loaded[0u64].name == "e1" && loaded[7u64].name == "e8"
+    }
+}
+
+
+@derive(std.Json)
+struct LegacyStoredEntry {
+    name: str = ""
+    w: u32 = 0u32
+    h: u32 = 0u32
+    slot: u32 = 0u32
+    doc: str = ""
+}
+
+
+@derive(std.Json)
+struct LegacyStoredManifest {
+    version: u32 = 0u32
+    entries: Vec<LegacyStoredEntry> = []
+}
+
+
+test "recent history keeps the applied optimization preset across launches" {
+    provide { std.sys.MemFs } {
+        let root = "/recent-test-preset"
+        let entries: Vec<HistEntry> = []
+        let entry = test_entry("最適化済み", 120u8, false)
+        entry.output_preset = 2u8
+        entries.push(entry)
+        assert save_history(root, entries)
+        let loaded = load_history(root)
+        assert loaded.len() == 1u64
+        assert loaded[0u64].output_preset == 2u8
+        let plain = test_entry("通常", 90u8, false)
+        assert plain.output_preset == 255u8
+    }
+}
+
+
+test "recent history accepts legacy manifests without an output preset" {
+    provide { std.sys.MemFs } {
+        let root = "/recent-test-legacy"
+        let entries: Vec<HistEntry> = []
+        let entry = test_entry("旧形式", 140u8, true)
+        entries.push(entry)
+        assert save_history(root, entries)
+        let legacy_entries: Vec<LegacyStoredEntry> = []
+        legacy_entries.push(LegacyStoredEntry {
+            name: "旧形式",
+            w: 24u32,
+            h: 16u32,
+            slot: 0u32,
+            doc: sanguine.encode_doc(entries[0u64].ops, entries[0u64].backdrop),
+        })
+        let manifest = LegacyStoredManifest { version: 1u32, entries: legacy_entries }
+        std.sys.Fs.write_atomic(std.path.join(root, "manifest.json"), std.bytes.of_str(std.json.encode(manifest))) catch { std.sys.IoError => assert false }
+        let loaded = load_history(root)
+        assert loaded.len() == 1u64
+        assert loaded[0u64].name == "旧形式" && loaded[0u64].output_preset == 255u8 && loaded[0u64].ops.len() == 2u64
     }
 }

@@ -424,6 +424,7 @@ fn add_shortcuts(mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods { cmd: true, shift: true }, .Pin)
     v.key(ui.KeyIn.Char { ch: 'o' }, ui.Mods { cmd: true, shift: true }, .Ocr)
     v.key(ui.KeyIn.Char { ch: 'b' }, ui.Mods { cmd: true, shift: true }, .RemoveBackground)
+    v.key(ui.KeyIn.Char { ch: 'e' }, ui.Mods { cmd: true }, .OptimizeToggle)
     v.key(ui.KeyIn.Char { ch: ',' }, ui.Mods { cmd: true }, .ToggleSettings)
     v.key(ui.KeyIn.Char { ch: '=' }, ui.Mods { cmd: true }, .ZoomIn)
     v.key(ui.KeyIn.Char { ch: '-' }, ui.Mods { cmd: true }, .ZoomOut)

@@ -20,3 +20,88 @@ test "image optimization presets cover formats qualities and edge caps" {
     assert optimize_preset_max_edge(4u8) == 1000u32
     assert optimize_preset_max_edge(5u8) == 1600u32
 }
+
+
+test "image optimization preview fit and savings labels stay truthful" {
+    let (w, h) = optimize_fit_size(2400u32, 1600u32, 445.0f32, 250.0f32)
+    assert w > 374.9f32 && w < 375.1f32 && h > 249.9f32 && h < 250.1f32
+    let (w2, h2) = optimize_fit_size(1000u32, 3000u32, 445.0f32, 250.0f32)
+    assert w2 == 83.0f32 && h2 == 250.0f32
+    assert optimize_fit_size(0u32, 10u32, 100.0f32, 100.0f32) == (0.0f32, 0.0f32)
+    assert optimize_savings_label(1000u64, 250u64) == "−75%"
+    assert optimize_savings_label(1000u64, 1000u64) == "±0%"
+    assert optimize_savings_label(1000u64, 1250u64) == "+25%"
+    assert optimize_savings_summary(1000u64, 250u64) == "削減率 −75%"
+    assert optimize_savings_summary(1000u64, 1000u64) == "サイズ変化なし"
+    assert optimize_savings_label(10000u64, 10040u64) == "±0%"
+    assert optimize_savings_summary(1000u64, 1250u64) == "サイズ増 +25%"
+    assert optimize_savings_summary(10000u64, 10040u64) == "サイズほぼ同じ"
+    assert optimize_savings_summary(0u64, 250u64) == "サイズ不明"
+}
+
+test "image optimization detail describes resize and format" {
+    let resized = GuiState { opt_preset: 2u8, opt_before_w: 2400u32, opt_before_h: 1600u32, opt_src_w: 2400u32, opt_src_h: 1600u32, opt_w: 1600u32, opt_h: 1067u32 }
+    assert optimize_action_detail(resized) == "Web/SNS: 長辺 1600px に縮小し JPEG 80 で圧縮します。"
+    let same = GuiState { opt_preset: 2u8, opt_before_w: 900u32, opt_before_h: 600u32, opt_src_w: 900u32, opt_src_h: 600u32, opt_w: 900u32, opt_h: 600u32 }
+    assert optimize_action_detail(same) == "Web/SNS: 原寸のまま JPEG 80 で圧縮します。"
+    let lossless = GuiState { opt_preset: 0u8, opt_before_w: 900u32, opt_before_h: 600u32, opt_src_w: 900u32, opt_src_h: 600u32, opt_w: 900u32, opt_h: 600u32 }
+    assert optimize_action_detail(lossless) == "原寸PNG: 原寸のまま可逆 PNG で保存します。"
+    let alpha = GuiState { opt_preset: 5u8, opt_before_w: 2400u32, opt_before_h: 1600u32, opt_src_w: 2400u32, opt_src_h: 1600u32, opt_w: 1600u32, opt_h: 1067u32 }
+    assert optimize_action_detail(alpha) == "透過WebP: 長辺 1600px に縮小し 可逆 WebP で保存します。"
+    let img = image.Image { w: 1u32, h: 1u32, pixels: [10u8, 20u8, 30u8, 255u8] }
+    let img_hash = optimize_hash_image(img)
+    let applied = GuiState { has_base: true, base: img.clone(), opt_preset: 2u8, opt_output_preset: 2u8, opt_output_bytes: [1u8, 2u8], opt_output_hash: img_hash }
+    assert optimize_action_detail(applied) == "すでにこのプリセットが適用されています。変更はありません。"
+    let other = GuiState { has_base: true, base: img.clone(), opt_preset: 3u8, opt_output_preset: 2u8, opt_output_bytes: [1u8, 2u8], opt_output_hash: img_hash }
+    assert optimize_selection_noop(applied)
+    assert !optimize_selection_noop(other)
+    let edited = GuiState { has_base: true, base: img.clone(), opt_preset: 2u8, opt_output_preset: 2u8, opt_output_bytes: [1u8, 2u8], opt_output_hash: img_hash, ops: [sanguine.AnnOp { kind: .Rect }] }
+    assert optimize_action_detail(edited) == "注釈・背景・ステッカーを統合し、Web/SNS で再圧縮します。"
+    assert !optimize_selection_noop(edited)
+}
+
+test "image optimization As-Is format follows the current save intent" {
+    let cfg = sanguine.settings.Config.default()
+    cfg.save.format = "jpeg"
+    let normal = GuiState { cfg: cfg.clone() }
+    assert optimize_before_format_label(normal) == "JPEG"
+    assert optimize_before_note(normal) == "現在の保存設定で出力"
+    let applied = GuiState { cfg: cfg.clone(), opt_output_preset: 5u8 }
+    assert optimize_before_format_label(applied) == "WebP"
+    assert optimize_before_note(applied) == "適用中の最適化（透過WebP）"
+}
+
+test "image optimization cache reuses bytes only for the unedited applied image" {
+    let img = image.Image { w: 1u32, h: 1u32, pixels: [10u8, 20u8, 30u8, 255u8] }
+    let hash = optimize_hash_image(img)
+    let applied = GuiState { has_base: true, base: img.clone(), opt_output_preset: 2u8, opt_output_bytes: [1u8, 2u8, 3u8], opt_output_hash: hash }
+    assert optimize_output_cache_valid(applied)
+    assert optimize_output_cache_valid(GuiState { has_base: true, base: img.clone(), opt_output_preset: 255u8, opt_output_bytes: [1u8], opt_output_hash: hash }) == false
+    assert optimize_output_cache_valid(GuiState { has_base: true, base: img.clone(), opt_output_preset: 2u8, opt_output_bytes: [], opt_output_hash: hash }) == false
+    assert optimize_output_cache_valid(GuiState { has_base: true, base: img.clone(), opt_output_preset: 2u8, opt_output_bytes: [1u8], opt_output_hash: hash, ops: [sanguine.AnnOp { kind: .Rect }] }) == false
+    assert optimize_output_cache_valid(GuiState { has_base: true, base: img.clone(), opt_output_preset: 2u8, opt_output_bytes: [1u8], opt_output_hash: hash, backdrop: sanguine.Backdrop { enabled: true } }) == false
+    assert optimize_output_cache_valid(GuiState { has_base: true, base: img.clone(), opt_output_preset: 2u8, opt_output_bytes: [1u8], opt_output_hash: hash, sticker_active: true }) == false
+    assert optimize_output_cache_valid(GuiState { has_base: true, base: img.clone(), opt_output_preset: 2u8, opt_output_bytes: [1u8], opt_output_hash: hash + 1u64 }) == false
+    let other = image.Image { w: 1u32, h: 1u32, pixels: [10u8, 20u8, 31u8, 255u8] }
+    assert optimize_hash_image(other) != hash
+    assert optimize_output_cache_valid(GuiState { has_base: true, base: other, opt_output_preset: 2u8, opt_output_bytes: [1u8], opt_output_hash: hash }) == false
+}
+
+
+test "image optimization picks a reducing preset as the default when available" {
+    let sizes: Vec<u64> = [46998u64, 159000u64, 74245u64, 43335u64, 28000u64, 77000u64]
+    assert optimize_pick_default(false, 46998u64, 2u8, sizes) == 3u8
+    let sizes2: Vec<u64> = [46998u64, 159000u64, 74245u64, 40000u64, 45000u64, 77000u64]
+    assert optimize_pick_default(false, 46998u64, 2u8, sizes2) == 3u8
+    assert optimize_pick_default(false, 200000u64, 2u8, sizes) == 2u8
+    assert optimize_pick_default(false, 20000u64, 2u8, sizes) == 0u8
+    let alpha_sizes: Vec<u64> = [14262u64, 40000u64, 40000u64, 30000u64, 20000u64, 13384u64]
+    assert optimize_pick_default(true, 14262u64, 5u8, alpha_sizes) == 5u8
+    let opaque_sizes: Vec<u64> = [14262u64, 40000u64, 30000u64, 20000u64, 15000u64, 9000u64]
+    assert optimize_pick_default(true, 14262u64, 5u8, opaque_sizes) == 5u8
+    let small_sizes: Vec<u64> = [14262u64, 40000u64, 30000u64, 20000u64, 15000u64, 14300u64]
+    assert optimize_pick_default(true, 14262u64, 5u8, small_sizes) == 0u8
+    assert optimize_pick_default(false, 14262u64, 2u8, small_sizes) == 0u8
+    let alpha_sizes2: Vec<u64> = [9000u64, 40000u64, 30000u64, 20000u64, 15000u64, 14300u64]
+    assert optimize_pick_default(true, 14262u64, 5u8, alpha_sizes2) == 0u8
+}

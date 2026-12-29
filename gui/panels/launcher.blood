@@ -38,6 +38,7 @@ fn show_or_reopen(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio } 
 fn hide_to_launcher(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs } {
     sync_history_current(mut s)
     let _ = persist_history(s)
+    optimize_reset_document(mut s)
     s.screen = 2u8
     s.has_base = false
     s.base = image.Image { w: 0u32, h: 0u32, pixels: [] }
@@ -66,7 +67,7 @@ fn restore_recent(mut s: GuiState, index: u64) needs { ui.WindowHost, sanguine.S
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
     restore_history(mut s, index)
-    std.sys.Stdio.eprintln("screamshot[gui]: launcher restore ok=1 index=${index}")
+    std.sys.Stdio.eprintln("screamshot[gui]: launcher restore ok=1 index=${index} preset=${s.opt_output_preset}")
 }
 
 

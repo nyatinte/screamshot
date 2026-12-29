@@ -18,6 +18,7 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
         if s.screen == 0u8 {
             inspector_overlay(s, mut v)
             hover_tooltip_overlay(s, mut v)
+            optimize_modal_overlay(s, mut v)
         }
     }
 }

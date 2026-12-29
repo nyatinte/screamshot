@@ -45,12 +45,21 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 action_icon_btn(mut v, "settings", "設定", "gearshape", .ToggleSettings, 11u8, true)
             }
             v.stack("format_pill", ui.Box { w: .Hug, h: .Hug }) { mut v =>
-                pill_btn(mut v, "fmt", "形式: ${format_pill_label(s.cfg.save.format)}", false, .CycleFormat)
+                pill_btn(mut v, "fmt", format_pill_text(s), false, .CycleFormat)
             }
             if has_base {
                 pill_btn(mut v, "cutout_pill", "背景を透明化", true, .RemoveBackground)
                 pill_btn(mut v, "sticker_pill", "ステッカー", s.sticker_active, .StickerApply)
-                pill_btn(mut v, "optimize_pill", "最適化", s.opt_bar, .OptimizeToggle)
+                v.stack("optimize_pill_wrap", ui.Box { w: .Hug, h: .Hug }) { mut v =>
+                    pill_btn(mut v, "optimize_pill", if optimize_output_active(s) { "最適化済み" } else { "最適化" }, s.opt_open || optimize_output_active(s), .OptimizeToggle)
+                }
+                v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+                    match move ev.kind {
+                        .Move => .Send(GuiMsg.HoverAction { action: 13u8 }),
+                        .Leave => .Send(GuiMsg.HoverActionEnd { action: 13u8 }),
+                        _ => .Pass,
+                    }
+                })
             }
             v.on_input(|move ev| -> ui.Reply<GuiMsg> {
                 match move ev.kind {
@@ -70,10 +79,6 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
 
     if s.has_base && s.sticker_bar {
         sticker_bar(s, mut v)
-    }
-
-    if s.has_base && s.opt_bar {
-        optimize_bar(s, mut v)
     }
 
     if s.has_base {

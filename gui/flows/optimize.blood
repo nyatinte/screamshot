@@ -1,5 +1,10 @@
 namespace sanguine.gui
 
+const OPT_PREVIEW_UPLOAD_W: f32 = 640.0f32
+const OPT_PREVIEW_UPLOAD_H: f32 = 360.0f32
+const OPT_PREVIEW_CHECKER: u32 = 16u32
+
+
 fn optimize_preset_count() -> u64 {
     6u64
 }
@@ -27,6 +32,19 @@ fn optimize_preset_slug(idx: u8) -> str {
         4u8 => "small",
         5u8 => "alpha",
         _ => "opt",
+    }
+}
+
+
+fn optimize_preset_spec(idx: u8) -> str {
+    match idx {
+        0u8 => "PNG・可逆",
+        1u8 => "JPEG 90・原寸",
+        2u8 => "JPEG 80・長辺1600",
+        3u8 => "JPEG 70・長辺1280",
+        4u8 => "JPEG 60・長辺1000",
+        5u8 => "WebP・可逆・長辺1600",
+        _ => "",
     }
 }
 
@@ -100,6 +118,245 @@ fn optimize_size_text(bytes: u64) -> str {
 }
 
 
+fn optimize_fit_size(sw: u32, sh: u32, bw: f32, bh: f32) -> (f32, f32) {
+    if sw == 0u32 || sh == 0u32 || !(bw > 0.0f32) || !(bh > 0.0f32) {
+        return (0.0f32, 0.0f32)
+    }
+    let sx = bw / sw.to_f32()
+    let sy = bh / sh.to_f32()
+    let s = if sx < sy { sx } else { sy }
+    let w = (sw.to_f32() * s).round()
+    let h = (sh.to_f32() * s).round()
+    (if w < 1.0f32 { 1.0f32 } else { w }, if h < 1.0f32 { 1.0f32 } else { h })
+}
+
+
+fn optimize_savings_label(before: u64, after: u64) -> str {
+    if before == 0u64 {
+        return "—"
+    }
+    if after < before {
+        let pct = (before - after) * 100u64 / before
+        if pct == 0u64 { return "±0%" }
+        "−${pct}%"
+    } else if after > before {
+        let pct = (after - before) * 100u64 / before
+        if pct == 0u64 { return "±0%" }
+        "+${pct}%"
+    } else {
+        "±0%"
+    }
+}
+
+
+fn optimize_output_active(s: GuiState) -> bool {
+    s.opt_output_preset < optimize_preset_count().to_u8()
+}
+
+
+fn optimize_output_clear(mut s: GuiState) {
+    s.opt_output_preset = 255u8
+    s.opt_output_bytes = []
+    s.opt_output_hash = 0u64
+}
+
+
+fn optimize_output_restore(mut s: GuiState, preset: u8) {
+    s.opt_output_preset = preset
+    s.opt_output_bytes = []
+    s.opt_output_hash = 0u64
+}
+
+
+fn optimize_savings_summary(before: u64, after: u64) -> str {
+    if before == 0u64 {
+        return "サイズ不明"
+    }
+    if after == before {
+        return "サイズ変化なし"
+    }
+    let label = optimize_savings_label(before, after)
+    if label == "±0%" {
+        return "サイズほぼ同じ"
+    }
+    if after < before {
+        "削減率 ${label}"
+    } else {
+        "サイズ増 ${label}"
+    }
+}
+
+
+fn optimize_before_format_label(s: GuiState) -> str {
+    if optimize_output_active(s) {
+        optimize_format_label(s.opt_output_preset)
+    } else {
+        format_pill_label(s.cfg.save.format)
+    }
+}
+
+
+fn optimize_before_note(s: GuiState) -> str {
+    if optimize_output_active(s) {
+        "適用中の最適化（${optimize_preset_label(s.opt_output_preset)}）"
+    } else {
+        "現在の保存設定で出力"
+    }
+}
+
+
+fn optimize_action_detail(s: GuiState) -> str {
+    if optimize_selection_noop(s) {
+        return "すでにこのプリセットが適用されています。変更はありません。"
+    }
+    let label = optimize_preset_label(s.opt_preset)
+    if optimize_output_active(s) && s.opt_preset == s.opt_output_preset && (s.ops.len() > 0u64 || s.backdrop.enabled || s.sticker_active) {
+        return "注釈・背景・ステッカーを統合し、${label} で再圧縮します。"
+    }
+    let resized = s.opt_src_w != s.opt_w || s.opt_src_h != s.opt_h
+    let fmt = optimize_preset_format(s.opt_preset)
+    let action = if resized {
+        "長辺 ${optimize_preset_max_edge(s.opt_preset)}px に縮小し"
+    } else {
+        "原寸のまま"
+    }
+    match fmt {
+        .Png => "${label}: 原寸のまま可逆 PNG で保存します。",
+        .Jpeg => "${label}: ${action} JPEG ${optimize_preset_quality(s.opt_preset)} で圧縮します。",
+        .Webp => "${label}: ${action} 可逆 WebP で保存します。",
+    }
+}
+
+
+fn optimize_pick_default(transparent: bool, before: u64, fallback: u8, sizes: view Vec<u64>) -> u8 {
+    if before == 0u64 || sizes.len() < optimize_preset_count() {
+        return fallback
+    }
+    let current = sizes[fallback.to_u64()]
+    if current > 0u64 && current <= before {
+        return fallback
+    }
+    if transparent {
+        for c in [5u8, 0u8] {
+            let sz = sizes[c.to_u64()]
+            if sz > 0u64 && sz < before {
+                return c
+            }
+        }
+        if sizes[0u64] > 0u64 {
+            return 0u8
+        }
+        return fallback
+    }
+    for c in [0u8, 1u8, 2u8, 3u8, 4u8] {
+        let sz = sizes[c.to_u64()]
+        if sz > 0u64 && sz < before {
+            return c
+        }
+    }
+    if sizes[0u64] > 0u64 {
+        return 0u8
+    }
+    fallback
+}
+
+
+fn optimize_hash_image(img: view image.Image) -> u64 {
+    let px: [u8] = img.pixels.view_of()
+    let h: u64 = 0xcbf29ce484222325u64
+    h = (h ^ img.w.to_u64()).wrapping_mul(0x100000001b3u64)
+    h = (h ^ img.h.to_u64()).wrapping_mul(0x100000001b3u64)
+    let n = px.len()
+    let off = 0u64
+    while off + 8u64 <= n {
+        let v = std.bytes.load_u64_le(px, off)
+        h = (h ^ v).wrapping_mul(0x100000001b3u64)
+        off += 8u64
+    }
+    while off < n {
+        h = (h ^ px[off].to_u64()).wrapping_mul(0x100000001b3u64)
+        off += 1u64
+    }
+    h
+}
+
+
+fn optimize_output_cache_valid(s: GuiState) -> bool {
+    if !optimize_output_active(s) || s.opt_output_bytes.len() == 0u64 || !s.has_base {
+        return false
+    }
+    if s.ops.len() > 0u64 || s.backdrop.enabled || s.sticker_active {
+        return false
+    }
+    optimize_hash_image(s.base) == s.opt_output_hash
+}
+
+
+fn optimize_selection_noop(s: GuiState) -> bool {
+    optimize_output_active(s) && s.opt_preset == s.opt_output_preset && optimize_output_cache_valid(s)
+}
+
+
+fn optimize_preview_release(mut s: GuiState) needs { ui.WindowHost } {
+    if !s.opt_before_img.is_none() {
+        let _ = ui.WindowHost.release_image(s.host, s.opt_before_img.raw.to_u64())
+        s.opt_before_img = ui.ImageId.none()
+    }
+    if !s.opt_after_img.is_none() {
+        let _ = ui.WindowHost.release_image(s.host, s.opt_after_img.raw.to_u64())
+        s.opt_after_img = ui.ImageId.none()
+    }
+}
+
+
+fn optimize_dismiss(mut s: GuiState) needs { ui.WindowHost } {
+    s.opt_open = false
+    s.opt_measured = false
+    s.opt_before_ready = false
+    s.opt_before_size = 0u64
+    s.opt_before_w = 0u32
+    s.opt_before_h = 0u32
+    s.opt_src_w = 0u32
+    s.opt_src_h = 0u32
+    s.opt_error = ""
+    s.opt_all_ready = false
+    s.opt_sizes = []
+    s.opt_size = 0u64
+    s.opt_w = 0u32
+    s.opt_h = 0u32
+    s.opt_alpha_lost = false
+    optimize_preview_release(mut s)
+}
+
+
+fn optimize_reset_document(mut s: GuiState) needs { ui.WindowHost } {
+    optimize_dismiss(mut s)
+    optimize_output_clear(mut s)
+}
+
+
+fn optimize_preview_upload(host: u64, src: view image.Image) -> Option<ui.ImageId> needs { ui.WindowHost } {
+    let (dw, dh) = optimize_fit_size(src.w, src.h, OPT_PREVIEW_UPLOAD_W, OPT_PREVIEW_UPLOAD_H)
+    let tw = dw.round().max(1.0).to_u32()
+    let th = dh.round().max(1.0).to_u32()
+    let scaled = if tw != src.w || th != src.h {
+        image.resize(src.clone(), tw, th) catch {
+            image.Error.Malformed => return .None,
+            image.Error.Unsupported => return .None,
+            image.Error.PixelLimit { .. } => return .None,
+        }
+    } else {
+        image.Image { w: src.w, h: src.h, pixels: src.pixels.clone() }
+    }
+    sanguine.composite_checkerboard_offset_in_place(mut scaled, OPT_PREVIEW_CHECKER, 0u32, 0u32)
+    let id = ui.WindowHost.image(host, 0u64, scaled.pixels, tw.to_u64(), th.to_u64())
+    if id == 0u64 {
+        return .None
+    }
+    .Some(ui.ImageId { raw: id.to_u32() })
+}
+
+
 fn optimize_encode_img(src: view image.Image, preset: u8) -> Option<(Vec<u8>, u32, u32, bool)> {
     let max_edge = optimize_preset_max_edge(preset)
     let (tw, th) = optimize_target_size(src.w, src.h, max_edge)
@@ -139,49 +396,248 @@ fn optimize_encode(mut s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bo
 }
 
 
-fn optimize_measure(mut s: GuiState, preset: u8) needs { sanguine.SanguineOs, std.sys.Stdio } {
+fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs { sanguine.SanguineOs } {
+    let fmt = format_from_cfg(s.cfg)
+    let quality = s.cfg.save.jpeg_quality
+    if !ensure_flat_ready(mut s) {
+        return .None
+    }
+    if s.cfg.save.retina_1x {
+        let full = if s.render_cache.flat_uses_base { s.base.clone() } else { s.render_cache.flat_img.clone() }
+        let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
+        let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
+        let half = image.resize(full, half_w, half_h) catch {
+            image.Error.Malformed => return .None,
+            image.Error.Unsupported => return .None,
+            image.Error.PixelLimit { .. } => return .None,
+        }
+        let encoded = match sanguine.encode_image(half, fmt, quality) {
+            .Ok(b) => b,
+            .Err(_) => return .None,
+        }
+        .Some((encoded, half.w, half.h))
+    } else if s.render_cache.flat_uses_base {
+        let encoded = match sanguine.encode_image(s.base, fmt, quality) {
+            .Ok(b) => b,
+            .Err(_) => return .None,
+        }
+        .Some((encoded, s.base.w, s.base.h))
+    } else {
+        let encoded = match sanguine.encode_image(s.render_cache.flat_img, fmt, quality) {
+            .Ok(b) => b,
+            .Err(_) => return .None,
+        }
+        .Some((encoded, s.render_cache.flat_img.w, s.render_cache.flat_img.h))
+    }
+}
+
+
+fn optimize_measure_before(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !ensure_flat_ready(mut s) {
+        return false
+    }
+    let encoded: Vec<u8> = []
+    let cached = false
+    let w = 0u32
+    let h = 0u32
+    if optimize_output_active(s) && optimize_output_cache_valid(s) {
+        cached = true
+        w = s.base.w
+        h = s.base.h
+    } else if optimize_output_active(s) {
+        let preset = s.opt_output_preset
+        match optimize_encode(mut s, preset) {
+            .Some(v) => {
+                encoded = v.0
+                w = v.1
+                h = v.2
+            },
+            .None => return false,
+        }
+    } else {
+        match optimize_encode_current(mut s) {
+            .Some(v) => {
+                encoded = v.0
+                w = v.1
+                h = v.2
+            },
+            .None => return false,
+        }
+    }
+    let src_w = if s.render_cache.flat_uses_base { s.base.w } else { s.render_cache.flat_img.w }
+    let src_h = if s.render_cache.flat_uses_base { s.base.h } else { s.render_cache.flat_img.h }
+    let uploaded = if cached {
+        optimize_preview_upload(s.host, s.base)
+    } else {
+        let decoded = match sanguine.decode_image(encoded) {
+            .Ok(img) => img,
+            .Err(_) => return false,
+        }
+        optimize_preview_upload(s.host, decoded)
+    }
+    let id = match uploaded {
+        .Some(v) => v,
+        .None => return false,
+    }
+    let byte_count = if cached { s.opt_output_bytes.len() } else { encoded.len() }
+    if !s.opt_before_img.is_none() {
+        let _ = ui.WindowHost.release_image(s.host, s.opt_before_img.raw.to_u64())
+    }
+    s.opt_before_img = id
+    s.opt_before_w = w
+    s.opt_before_h = h
+    s.opt_src_w = src_w
+    s.opt_src_h = src_h
+    s.opt_before_size = byte_count
+    s.opt_before_ready = true
+    true
+}
+
+
+fn optimize_measure_fail(mut s: GuiState) {
+    s.opt_measured = false
+    s.opt_size = 0u64
+    s.opt_w = 0u32
+    s.opt_h = 0u32
+    s.opt_alpha_lost = false
+    s.opt_error = "このプリセットでは計測できませんでした。別のプリセットを選ぶか、キャンセルしてください。"
+    s.status = "最適化の計算に失敗しました。"
+}
+
+
+fn optimize_measure(mut s: GuiState, preset: u8) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
     s.opt_preset = preset
+    if optimize_output_active(s) && s.opt_output_preset == preset && optimize_output_cache_valid(s) {
+        let uploaded = optimize_preview_upload(s.host, s.base)
+        match uploaded {
+            .Some(id) => {
+                if !s.opt_after_img.is_none() {
+                    let _ = ui.WindowHost.release_image(s.host, s.opt_after_img.raw.to_u64())
+                }
+                s.opt_after_img = id
+                s.opt_measured = true
+                s.opt_size = s.opt_output_bytes.len()
+                s.opt_w = s.base.w
+                s.opt_h = s.base.h
+                s.opt_alpha_lost = false
+                s.opt_error = ""
+                std.sys.Stdio.eprintln("screamshot[gui]: optimize measure preset=${optimize_preset_slug(preset)} format=${sanguine.format_name(optimize_preset_format(preset))} width=${s.base.w} height=${s.base.h} bytes=${s.opt_output_bytes.len()} alpha_lost=0 cached=1")
+                return
+            },
+            .None => (),
+        }
+    }
     match optimize_encode(mut s, preset) {
         .Some(v) => {
+            let decoded = match sanguine.decode_image(v.0) {
+                .Ok(img) => img,
+                .Err(_) => {
+                    optimize_measure_fail(mut s)
+                    std.sys.Stdio.eprintln("screamshot[gui]: optimize measure ok=0 preset=${optimize_preset_slug(preset)} reason=decode")
+                    return
+                },
+            }
+            let uploaded = optimize_preview_upload(s.host, decoded)
+            let id = match uploaded {
+                .Some(found) => found,
+                .None => {
+                    optimize_measure_fail(mut s)
+                    std.sys.Stdio.eprintln("screamshot[gui]: optimize measure ok=0 preset=${optimize_preset_slug(preset)} reason=preview")
+                    return
+                },
+            }
+            if !s.opt_after_img.is_none() {
+                let _ = ui.WindowHost.release_image(s.host, s.opt_after_img.raw.to_u64())
+            }
+            s.opt_after_img = id
             s.opt_measured = true
             s.opt_size = v.0.len()
             s.opt_w = v.1
             s.opt_h = v.2
             s.opt_alpha_lost = v.3
+            s.opt_error = ""
             std.sys.Stdio.eprintln("screamshot[gui]: optimize measure preset=${optimize_preset_slug(preset)} format=${sanguine.format_name(optimize_preset_format(preset))} width=${v.1} height=${v.2} bytes=${v.0.len()} alpha_lost=${if v.3 { "1" } else { "0" }}")
         },
         .None => {
-            s.opt_measured = false
-            s.opt_size = 0u64
-            s.opt_w = 0u32
-            s.opt_h = 0u32
-            s.opt_alpha_lost = false
-            s.status = "最適化の計算に失敗しました。"
+            optimize_measure_fail(mut s)
+            std.sys.Stdio.eprintln("screamshot[gui]: optimize measure ok=0 preset=${optimize_preset_slug(preset)} reason=encode")
         },
     }
 }
 
 
-fn toggle_optimize(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio } {
-    if s.opt_bar {
-        s.opt_bar = false
+fn optimize_close(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio } {
+    if !s.opt_open {
+        return
+    }
+    optimize_dismiss(mut s)
+    s.status = "最適化をキャンセルしました。"
+    std.sys.Stdio.eprintln("screamshot[gui]: optimize close=1 reason=cancel")
+}
+
+
+fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    if s.opt_open {
+        optimize_close(mut s)
         return
     }
     if !s.has_base {
         s.status = "最適化する画像がありません。"
         return
     }
+    if !optimize_measure_before(mut s) {
+        optimize_dismiss(mut s)
+        s.status = "最適化の計測に失敗しました。"
+        std.sys.Stdio.eprintln("screamshot[gui]: optimize open ok=0 reason=before")
+        return
+    }
     let transparent = s.sticker_active || sanguine.has_transparency(s.base)
-    let preset = if transparent { 5u8 } else { 2u8 }
-    s.opt_bar = true
+    let base_preset = if optimize_output_active(s) {
+        s.opt_output_preset
+    } else if transparent {
+        5u8
+    } else {
+        2u8
+    }
+    s.opt_open = true
+    s.opt_error = ""
+    s.hover_tool = -1i64
+    s.hover_action = -1i64
+    let sizes_start = std.perf.now_ns()
+    let sizes: Vec<u64> = []
+    let cached_output = optimize_output_cache_valid(s)
+    let i = 0u64
+    while i < optimize_preset_count() {
+        if cached_output && i.to_u8() == s.opt_output_preset {
+            sizes.push(s.opt_output_bytes.len())
+        } else {
+            match optimize_encode(mut s, i.to_u8()) {
+                .Some(v) => sizes.push(v.0.len()),
+                .None => sizes.push(0u64),
+            }
+        }
+        i += 1u64
+    }
+    s.opt_sizes = sizes
+    s.opt_all_ready = true
+    let sizes_ms = (std.perf.now_ns() - sizes_start) / 1_000_000u64
+    let preset = if optimize_output_active(s) {
+        base_preset
+    } else {
+        optimize_pick_default(transparent, s.opt_before_size, base_preset, s.opt_sizes)
+    }
+    std.sys.Stdio.eprintln("screamshot[gui]: optimize open=1 preset=${optimize_preset_slug(preset)} before=${s.opt_before_w}x${s.opt_before_h} before_bytes=${s.opt_before_size}")
+    std.sys.Stdio.eprintln("screamshot[gui]: optimize sizes count=${s.opt_sizes.len()} ms=${sizes_ms}")
     optimize_measure(mut s, preset)
-    s.status = "最適化のプリセットを選んで保存してください。"
-    std.sys.Stdio.eprintln("screamshot[gui]: optimize open=1 preset=${optimize_preset_slug(preset)}")
+    s.status = "最適化のプリセットを選んで「適用」してください。"
 }
 
 
-fn optimize_select(mut s: GuiState, preset: u8) needs { sanguine.SanguineOs, std.sys.Stdio } {
-    if !s.opt_bar || !s.has_base {
+fn optimize_select(mut s: GuiState, preset: u8) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    if !s.opt_open || !s.has_base || preset >= optimize_preset_count().to_u8() {
+        return
+    }
+    if preset == s.opt_preset && s.opt_measured {
         return
     }
     optimize_measure(mut s, preset)
@@ -191,20 +647,62 @@ fn optimize_select(mut s: GuiState, preset: u8) needs { sanguine.SanguineOs, std
 }
 
 
-fn optimize_save(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
-    if !s.has_base {
-        s.status = "最適化する画像がありません。"
+fn optimize_apply(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+    if !s.opt_open || !s.opt_measured || !s.opt_before_ready || !s.has_base {
         return false
     }
     let preset = s.opt_preset
+    if optimize_selection_noop(s) {
+        s.status = "このプリセットはすでに適用済みです。"
+        return false
+    }
     let (bytes, w, h, alpha_lost) = match optimize_encode(mut s, preset) {
         .Some(v) => v,
         .None => {
             s.status = "最適化に失敗しました。"
-            std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=0 reason=encode")
+            std.sys.Stdio.eprintln("screamshot[gui]: optimize apply ok=0 reason=encode")
             return false
         },
     }
+    let decoded = match sanguine.decode_image(bytes) {
+        .Ok(img) => img,
+        .Err(_) => {
+            s.status = "最適化に失敗しました: エンコード結果を読み込めませんでした。"
+            std.sys.Stdio.eprintln("screamshot[gui]: optimize apply ok=0 reason=decode")
+            return false
+        },
+    }
+    let byte_count = bytes.len()
+    let decoded_hash = optimize_hash_image(decoded)
+    let undo_entry = image_undo_entry(s)
+    sync_history_current(mut s)
+    set_base_image(mut s, move decoded)
+    s.ops = []
+    s.backdrop.enabled = false
+    s.sticker_active = false
+    s.sticker_bar = false
+    s.selected = -1i64
+    s.editing_text = false
+    s.text_caret = 0u64
+    s.drag_kind = 0u8
+    s.crop_pending = false
+    s.zoom = 1.0f64
+    s.pan_x = 0.0f64
+    s.pan_y = 0.0f64
+    s.opt_output_preset = preset
+    s.opt_output_bytes = bytes
+    s.opt_output_hash = decoded_hash
+    optimize_dismiss(mut s)
+    push_undo_entry(mut s, undo_entry)
+    refresh(mut s)
+    let alpha_note = if alpha_lost { "・透過なし" } else { "" }
+    s.status = "最適化を適用しました（未保存）: ${optimize_preset_label(preset)}・${optimize_format_label(preset)} ${w}×${h}・約 ${optimize_size_text(byte_count)}${alpha_note}。⌘S で保存、⌘Z で戻せます。"
+    std.sys.Stdio.eprintln("screamshot[gui]: optimize apply ok=1 preset=${optimize_preset_slug(preset)} format=${sanguine.format_name(optimize_preset_format(preset))} width=${w} height=${h} bytes=${byte_count} alpha_lost=${if alpha_lost { "1" } else { "0" }} undo=1")
+    true
+}
+
+
+fn optimize_default_path(s: GuiState, preset: u8) -> Option<(str, sanguine.OutputFormat)> needs { std.sys.Env, std.sys.Clock } {
     let fmt = optimize_preset_format(preset)
     let dir = abs_path(s.cfg.save.dir)
     let (date, time, unix_ms) = timestamp_parts()
@@ -212,53 +710,84 @@ fn optimize_save(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std
     let name0 = if base.len() == 0u64 { "screamshot-${unix_ms}".clone() } else { base }
     let name = "${name0}-${optimize_preset_slug(preset)}"
     let path = std.path.join(dir, "${name}.${ext_for_format(fmt)}")
-    if !ensure_parent_dir(path) {
-        s.status = "最適化して保存できませんでした: ${path} の保存先フォルダを作成できません。"
-        std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=0 reason=parent")
+    .Some((path, fmt))
+}
+
+
+fn optimize_save_to(mut s: GuiState, path: str) -> bool needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
+    if !s.has_base {
+        s.status = "保存する画像がありません。"
         return false
     }
-    let byte_count = bytes.len()
-    std.sys.Fs.write(path, bytes) catch { std.sys.IoError => {
-        s.status = "最適化して保存できませんでした: ${path} に書き込めません。"
-        std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=0 reason=write")
+    let preset = s.opt_output_preset
+    if preset >= optimize_preset_count().to_u8() {
         return false
-    } }
-    s.opt_bar = true
-    s.opt_preset = preset
-    s.opt_measured = true
-    s.opt_size = byte_count
-    s.opt_w = w
-    s.opt_h = h
-    s.opt_alpha_lost = alpha_lost
-    s.status = "最適化して保存: ${path}（${optimize_format_label(preset)} ${w}×${h}・約 ${optimize_size_text(byte_count)}${if alpha_lost { "・透過なし" } else { "" }}）"
-    std.sys.Stdio.eprintln("screamshot[gui]: optimize ok=1 preset=${optimize_preset_slug(preset)} format=${sanguine.format_name(fmt)} width=${w} height=${h} bytes=${byte_count} path=${path}")
+    }
+    let cached = optimize_output_cache_valid(s)
+    let bytes: Vec<u8> = []
+    let w = 0u32
+    let h = 0u32
+    let alpha_lost = false
+    if cached {
+        w = s.base.w
+        h = s.base.h
+    } else {
+        match optimize_encode(mut s, preset) {
+            .Some(v) => {
+                bytes = v.0
+                w = v.1
+                h = v.2
+                alpha_lost = v.3
+            },
+            .None => {
+                s.status = "保存に失敗しました: エンコードに失敗しました。"
+                std.sys.Stdio.eprintln("screamshot[gui]: save ok=0 reason=encode")
+                return false
+            },
+        }
+    }
+    let byte_count = if cached { s.opt_output_bytes.len() } else { bytes.len() }
+    if !ensure_parent_dir(path) {
+        s.status = "保存に失敗しました: ${path} の保存先フォルダを作成できません。"
+        std.sys.Stdio.eprintln("screamshot[gui]: save ok=0 reason=parent")
+        return false
+    }
+    if cached {
+        std.sys.Fs.write(path, s.opt_output_bytes) catch { std.sys.IoError => {
+            s.status = "保存に失敗しました: ${path} に書き込めません。"
+            std.sys.Stdio.eprintln("screamshot[gui]: save ok=0 reason=write")
+            return false
+        } }
+    } else {
+        std.sys.Fs.write(path, bytes) catch { std.sys.IoError => {
+            s.status = "保存に失敗しました: ${path} に書き込めません。"
+            std.sys.Stdio.eprintln("screamshot[gui]: save ok=0 reason=write")
+            return false
+        } }
+    }
+    let fmt = optimize_preset_format(preset)
+    let alpha_note = if alpha_lost { "・透過なし" } else { "" }
+    s.status = "最適化（${optimize_preset_label(preset)}）で保存: ${path}（${optimize_format_label(preset)} ${w}×${h}・約 ${optimize_size_text(byte_count)}${alpha_note}）"
+    std.sys.Stdio.eprintln("screamshot[gui]: save ok=1 path=${path} bytes=${byte_count} width=${w} height=${h} preset=${optimize_preset_slug(preset)} format=${sanguine.format_name(fmt)} optimized=1 cached=${if cached { "1" } else { "0" }}")
     true
 }
 
 
-fn optimize_bar(s: GuiState, mut v: ui.View<GuiMsg>) {
-    let th = dark_palette()
-    let bar_st = v.style(ui.Style { bg: .Some(th.surface), radius: 10.0, border_w: 1.0, border: .Some(th.border), pad: ui.Insets.xy(8.0, 3.0) })
-    let label_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.dim) })
-    let val_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(th.muted) })
-    v.row("optbar", ui.Box { w: .Fill, gap: 6.0, align: .Center, h: .Fixed { pt: 32.0 }, style: bar_st }) { mut v =>
-        v.system_symbol("opt_icon", "sparkles", 14.0, 12.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
-        v.text("opt_label", "最適化", label_st)
-        let idx = 0u64
-        while idx < optimize_preset_count() {
-            let pi = idx.to_u8()
-            pill_btn(mut v, "opt_p_${idx}", optimize_preset_label(pi), s.opt_preset == pi, .OptimizeSelect { preset: pi })
-            idx += 1u64
-        }
-        vsep(mut v, "opt_sep", th.border)
-        let info = if s.opt_measured {
-            "${optimize_format_label(s.opt_preset)} ${s.opt_w}×${s.opt_h} · 約 ${optimize_size_text(s.opt_size)}${if s.opt_alpha_lost { " · 透過なし" } else { "" }}"
-        } else {
-            "推定 —"
-        }
-        v.text("opt_info", info, val_st)
-        v.spacer("opt_gap", .Fill, .Fill)
-        ui.kit.button(mut v, "opt_save", "保存", ui.kit.ButtonStyle { kind: .Primary, size: .Sm, radius: 7.0 }, .Dark, .OptimizeSave)
-        pill_btn(mut v, "opt_close", "閉じる", false, .OptimizeClose)
+fn optimize_save_applied(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
+    if !s.has_base {
+        s.status = "保存する画像がありません。"
+        return false
     }
+    let preset = s.opt_output_preset
+    if preset >= optimize_preset_count().to_u8() {
+        return false
+    }
+    let pair = match optimize_default_path(s, preset) {
+        .Some(p) => p,
+        .None => {
+            s.status = "保存に失敗しました: HOME が設定されていません。"
+            return false
+        },
+    }
+    optimize_save_to(mut s, pair.0)
 }

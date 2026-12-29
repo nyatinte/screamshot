@@ -91,6 +91,6 @@ pub enum GuiMsg {
     RestoreRecentLatest { offset: u8 }
     OptimizeToggle
     OptimizeSelect { preset: u8 }
-    OptimizeSave
+    OptimizeApply
     OptimizeClose
 }

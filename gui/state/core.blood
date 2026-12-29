@@ -8,13 +8,29 @@ pub struct HistEntry {
     pub snap: sanguine.ImageSnapshot
     pub ops: Vec<sanguine.AnnOp>
     pub backdrop: sanguine.Backdrop
+    pub output_preset: u8 = 255u8
+}
+
+
+pub struct ImageUndoState {
+    pub bar: bool = false
+    pub sticker_active: bool = false
+    pub sticker_color: str = ""
+    pub sticker_width: u32 = 0u32
+    pub sticker_shadow: bool = false
+    pub output_preset: u8 = 255u8
 }
 
 
 pub enum UndoEntry {
     Ops { ops: Vec<sanguine.AnnOp> }
     Sticker { active: bool, color: str, width: u32, shadow: bool }
-    Image { snap: sanguine.ImageSnapshot, ops: Vec<sanguine.AnnOp>, backdrop: sanguine.Backdrop, bar: bool }
+    Image {
+        snap: sanguine.ImageSnapshot
+        ops: Vec<sanguine.AnnOp>
+        backdrop: sanguine.Backdrop
+        state: ImageUndoState
+    }
 }
 
 pub struct GuiState {
@@ -83,13 +99,27 @@ pub struct GuiState {
     pub color_pick_target: u8 = 0u8
     pub logo_face: u8 = 2u8
     pub logo_image: ui.ImageId = ui.ImageId.none()
-    pub opt_bar: bool = false
+    pub opt_open: bool = false
     pub opt_preset: u8 = 2u8
     pub opt_measured: bool = false
     pub opt_size: u64 = 0u64
     pub opt_w: u32 = 0u32
     pub opt_h: u32 = 0u32
     pub opt_alpha_lost: bool = false
+    pub opt_before_ready: bool = false
+    pub opt_before_size: u64 = 0u64
+    pub opt_before_w: u32 = 0u32
+    pub opt_before_h: u32 = 0u32
+    pub opt_src_w: u32 = 0u32
+    pub opt_src_h: u32 = 0u32
+    pub opt_error: str = ""
+    pub opt_all_ready: bool = false
+    pub opt_sizes: Vec<u64> = []
+    pub opt_before_img: ui.ImageId = ui.ImageId.none()
+    pub opt_after_img: ui.ImageId = ui.ImageId.none()
+    pub opt_output_preset: u8 = 255u8
+    pub opt_output_bytes: Vec<u8> = []
+    pub opt_output_hash: u64 = 0u64
 }
 
 

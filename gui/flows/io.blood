@@ -109,6 +109,9 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
 
 
 fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
+    if optimize_output_active(s) {
+        return optimize_save_applied(mut s)
+    }
     let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
@@ -121,7 +124,12 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
 
 
 fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.Mac } {
-    let pair = match default_save_path(s) {
+    let candidate = if optimize_output_active(s) {
+        optimize_default_path(s, s.opt_output_preset)
+    } else {
+        default_save_path(s)
+    }
+    let pair = match candidate {
         .Some(p) => p,
         .None => {
             s.status = "名前を付けて保存に失敗しました: HOME が設定されていません。"
@@ -137,6 +145,9 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
         },
     }
     let fmt = sanguine.format_for_path(path)
+    if optimize_output_active(s) && fmt == optimize_preset_format(s.opt_output_preset) {
+        return optimize_save_to(mut s, path)
+    }
     save_to(mut s, path, fmt, s.cfg.save.jpeg_quality)
 }
 

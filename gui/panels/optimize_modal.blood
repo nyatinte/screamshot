@@ -1,0 +1,386 @@
+namespace sanguine.gui
+
+const OPT_MODAL_W: f32 = 1000.0f32
+const OPT_PRESET_CARD_W: f32 = 152.0f32
+const OPT_PREVIEW_CARD_W: f32 = 469.0f32
+const OPT_PREVIEW_IMG_W: f32 = 445.0f32
+const OPT_PREVIEW_IMG_H: f32 = 250.0f32
+
+
+fn optimize_keycap(mut v: ui.View<GuiMsg>, key: str, label: str) {
+    let th = dark_palette()
+    let cap_st = v.style(ui.Style {
+        bg: .Some(th.chip_bg)
+        border_w: 1.0
+        border: .Some(th.border_strong)
+        radius: 4.0
+        pad: ui.Insets.xy(4.0, 1.0)
+    })
+    let txt_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_SEMIBOLD), color: .Some(th.muted) })
+    v.row(key, ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center, style: cap_st }) { mut v =>
+        v.text("label", label, txt_st)
+    }
+}
+
+
+fn optimize_badge(mut v: ui.View<GuiMsg>, key: str, label: str, accent: bool) {
+    let th = dark_palette()
+    let bg = if accent { th.accent.with_alpha(0.18) } else { th.chip_bg }
+    let border = if accent { th.accent.with_alpha(0.55) } else { th.border }
+    let st = v.style(ui.Style {
+        bg: .Some(bg)
+        border_w: 1.0
+        border: .Some(border)
+        radius: 5.0
+        pad: ui.Insets.xy(6.0, 2.0)
+    })
+    let txt_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_SEMIBOLD), color: .Some(if accent { th.text } else { th.muted }) })
+    v.row(key, ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center, style: st }) { mut v =>
+        v.text("label", label, txt_st)
+    }
+}
+
+
+fn optimize_modal_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
+    if !s.opt_open {
+        return
+    }
+    let th = dark_palette()
+    let layer_st = v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(th.bg.with_alpha(0.72)) })
+    v.stack("optimize_modal", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
+        let backdrop_st = v.style(ui.Style { bg: .Some(ui.Color.clear()), pad: ui.Insets.zero() })
+        v.rect("opt_backdrop", ui.Box { style: backdrop_st, w: .Fill, h: .Fill })
+        v.on_click(.OptimizeClose)
+        v.decorative()
+        v.col("opt_center", ui.Box.fill()) { mut v =>
+            v.spacer("opt_top", .Fill, .Fill)
+            v.row("opt_mid", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .Center }) { mut v =>
+                let panel_st = v.style(ui.Style {
+                    overlay: true
+                    blocks_input: true
+                    bg: .Some(th.surface)
+                    border_w: 1.0
+                    border: .Some(th.border_strong)
+                    radius: 16.0
+                    pad: ui.Insets.all(24.0)
+                    shadow_blur: 40.0
+                    shadow_dy: 18.0
+                    shadow_alpha: 0.55
+                })
+                v.col("opt_panel", ui.Box { w: .Fixed { pt: OPT_MODAL_W }, h: .Hug, gap: 16.0, style: panel_st }) { mut v =>
+                    v.describe_dialog()
+                    v.key(ui.KeyIn.Escape, ui.Mods {}, .OptimizeClose)
+                    v.key(ui.KeyIn.Enter, ui.Mods {}, .OptimizeApply)
+                    v.key(ui.KeyIn.Char { ch: 'e' }, ui.Mods { cmd: true }, .OptimizeClose)
+                    let i = 0u64
+                    while i < optimize_preset_count() {
+                        v.key(ui.KeyIn.Char { ch: 49u32 + i.to_u32() }, ui.Mods {}, .OptimizeSelect { preset: i.to_u8() })
+                        i += 1u64
+                    }
+                    optimize_modal_header(s, mut v)
+                    optimize_presets(s, mut v)
+                    optimize_previews(s, mut v)
+                    if s.opt_error.len() > 0u64 {
+                        optimize_error_banner(s, mut v)
+                    }
+                    optimize_summary(s, mut v)
+                    optimize_footer(s, mut v)
+                }
+            }
+            v.spacer("opt_bottom", .Fill, .Fill)
+        }
+    }
+}
+
+
+fn optimize_modal_header(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let _ = s
+    let th = dark_palette()
+    let icon_box_st = v.style(ui.Style { bg: .Some(th.accent.with_alpha(0.16)), radius: 10.0 })
+    let title_st = v.style(ui.Style { font: ui.Font.sized(20.0, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let sub_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(th.muted) })
+    v.row("opt_head", ui.Box { w: .Fill, gap: 12.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.row("opt_head_l", ui.Box { w: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            v.row("opt_icon_box", ui.Box { w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 40.0 }, align: .Center, justify: .Center, style: icon_box_st }) { mut v =>
+                v.system_symbol("opt_icon", "sparkles", 20.0, 16.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
+            }
+            v.col("opt_head_t", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
+                v.text("opt_title", "画像を最適化", title_st)
+                v.row("opt_sub_row", ui.Box { w: .Hug, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
+                    v.text("opt_sub_1", "適用するとエディタに反映されます（ファイルはまだ保存されません）。", sub_st)
+                    optimize_keycap(mut v, "opt_key_undo", "⌘Z")
+                    v.text("opt_sub_2", "で元に戻せます。", sub_st)
+                }
+            }
+        }
+        ui.kit.icon_button(mut v, "opt_close_x", "閉じる", "xmark", .Md, .Ghost, .Dark, .OptimizeClose)
+    }
+}
+
+
+fn optimize_preset_card(mut v: ui.View<GuiMsg>, idx: u8, selected: bool, size: u64, before: u64) {
+    let th = dark_palette()
+    let label = optimize_preset_label(idx)
+    let spec = optimize_preset_spec(idx)
+    let bg = if selected { th.accent.with_alpha(0.16) } else { th.chip_bg }
+    let border = if selected { th.accent } else { th.border }
+    let hover_bg = if selected { th.accent.with_alpha(0.24) } else { th.hover_bg }
+    let pressed_bg = if selected { th.accent.with_alpha(0.32) } else { th.pressed_bg }
+    let name_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let spec_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(if selected { th.muted } else { th.dim }) })
+    let size_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let delta_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_MEDIUM), color: .Some(if size > 0u64 && before > 0u64 && size > before { th.text } else { th.muted }) })
+    let overlay_st = v.style(ui.Style { pad: ui.Insets.xy(10.0, 8.0) })
+    let size_text = if size > 0u64 { optimize_size_text(size) } else { "—" }
+    let delta_text = if size > 0u64 && before > 0u64 { optimize_savings_label(before, size) } else { "" }
+    v.stack("opt_p_${idx}", ui.Box { w: .Fixed { pt: OPT_PRESET_CARD_W }, h: .Fixed { pt: 72.0 } }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, 0u8)
+            bg: .Some(bg)
+            hover_bg: .Some(hover_bg)
+            pressed_bg: .Some(pressed_bg)
+            radius: 10.0
+            border_w: 1.0
+            border: .Some(border)
+            pad: ui.Insets.zero()
+            focus_for: action_id
+        })
+        v.button_box("action", "${label}（${spec}）", .Fill, .Fill, st, GuiMsg.OptimizeSelect { preset: idx })
+        v.describe(if selected { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+        v.col("overlay", ui.Box { style: overlay_st, w: .Fill, h: .Fill, gap: 2.0, justify: .Center }) { mut v =>
+            v.decorative()
+            v.row("name_row", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+                v.text("name", label, name_st)
+                if selected {
+                    v.system_symbol("check", "checkmark", 12.0, 9.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: th.accent })
+                }
+            }
+            v.text("spec", spec, spec_st)
+            v.row("size_row", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                v.text("size", size_text, size_st)
+                if delta_text.len() > 0u64 {
+                    v.text("delta", delta_text, delta_st)
+                }
+            }
+        }
+    }
+}
+
+
+fn optimize_presets(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let th = dark_palette()
+    let heading_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.dim) })
+    let note_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(th.dim) })
+    v.col("opt_presets", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+        let key_hint = if optimize_selection_noop(s) {
+            "適用済み · 1〜6 で別プリセット · Tab 移動 · Space 実行 · Esc で閉じる"
+        } else {
+            "1〜6 切替 · Tab 移動 · Space 実行 · ↵ 適用 · Esc で閉じる"
+        }
+        v.row("opt_presets_head", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("opt_presets_label", "プリセット（現在比）", heading_st)
+            v.text("opt_presets_note", key_hint, note_st)
+        }
+        v.row("opt_preset_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            let i = 0u64
+            while i < optimize_preset_count() {
+                let size = if s.opt_all_ready && i < s.opt_sizes.len() { s.opt_sizes[i] } else { 0u64 }
+                optimize_preset_card(mut v, i.to_u8(), i.to_u8() == s.opt_preset, size, s.opt_before_size)
+                i += 1u64
+            }
+        }
+    }
+}
+
+
+fn optimize_preview_card(s: GuiState, mut v: ui.View<GuiMsg>, before: bool) {
+    let th = dark_palette()
+    let key = if before { "opt_before" } else { "opt_after" }
+    let title = if before { "現在" } else { "最適化後" }
+    let en = if before { "As-Is" } else { "To-Be" }
+    let fmt = if before { optimize_before_format_label(s) } else { optimize_format_label(s.opt_preset) }
+    let ready = if before { s.opt_before_ready } else { s.opt_measured }
+    let src_w = if before { s.opt_before_w } else { s.opt_w }
+    let src_h = if before { s.opt_before_h } else { s.opt_h }
+    let bytes = if before { s.opt_before_size } else { s.opt_size }
+    let note = if before { optimize_before_note(s) } else { optimize_preset_spec(s.opt_preset) }
+    let img_id = if before { s.opt_before_img } else { s.opt_after_img }
+    let card_st = v.style(ui.Style {
+        bg: .Some(th.chip_bg)
+        radius: 12.0
+        border_w: 1.0
+        border: .Some(th.border)
+        pad: ui.Insets.all(12.0)
+    })
+    let title_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let en_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(th.dim) })
+    let image_area_st = v.style(ui.Style { bg: .Some(th.preview_bg), radius: 8.0 })
+    let placeholder_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(th.muted) })
+    let size_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let note_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(th.dim) })
+    v.col(key, ui.Box { w: .Fixed { pt: OPT_PREVIEW_CARD_W }, h: .Hug, gap: 8.0, style: card_st }) { mut v =>
+        v.row("${key}_head", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.row("${key}_titles", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                v.text("${key}_title", title, title_st)
+                v.text("${key}_en", en, en_st)
+            }
+            optimize_badge(mut v, "${key}_fmt", fmt, !before)
+        }
+        v.row("${key}_img_area", ui.Box { w: .Fill, h: .Fixed { pt: OPT_PREVIEW_IMG_H }, align: .Center, justify: .Center, style: image_area_st }) { mut v =>
+            if ready {
+                let (dw, dh) = optimize_fit_size(src_w, src_h, OPT_PREVIEW_IMG_W, OPT_PREVIEW_IMG_H)
+                v.image("${key}_img", ui.Size { w: dw, h: dh }, img_id)
+            } else {
+                v.text("${key}_placeholder", if s.opt_error.len() > 0u64 { "計測できませんでした" } else { "計測中…" }, placeholder_st)
+            }
+        }
+        v.row("${key}_stats", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
+            if ready {
+                v.text("${key}_size", "${src_w}×${src_h} · ${optimize_size_text(bytes)}", size_st)
+                v.text("${key}_note", note, note_st)
+            } else {
+                v.text("${key}_size_wait", "—", size_st)
+            }
+        }
+    }
+}
+
+
+fn optimize_error_banner(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let th = dark_palette()
+    let st = v.style(ui.Style {
+        bg: .Some(th.accent.with_alpha(0.16))
+        border_w: 1.0
+        border: .Some(th.accent.with_alpha(0.55))
+        radius: 8.0
+        pad: ui.Insets.xy(12.0, 8.0)
+    })
+    let txt_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_MEDIUM), color: .Some(th.text) })
+    v.row("opt_error", ui.Box { w: .Fill, h: .Hug, align: .Center, style: st }) { mut v =>
+        v.text("opt_error_text", s.opt_error, txt_st)
+    }
+}
+
+
+fn optimize_previews(s: GuiState, mut v: ui.View<GuiMsg>) {
+    v.row("opt_previews", ui.Box { w: .Fill, h: .Hug, gap: 14.0, align: .Start }) { mut v =>
+        optimize_preview_card(s, mut v, true)
+        optimize_preview_card(s, mut v, false)
+    }
+}
+
+
+fn optimize_summary(s: GuiState, mut v: ui.View<GuiMsg>) {
+    if !s.opt_before_ready || !s.opt_measured {
+        return
+    }
+    let th = dark_palette()
+    let before = s.opt_before_size
+    let after = s.opt_size
+    let sum_st = v.style(ui.Style {
+        bg: .Some(th.chip_bg)
+        radius: 10.0
+        border_w: 1.0
+        border: .Some(th.border)
+        pad: ui.Insets.xy(14.0, 10.0)
+    })
+    let before_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_MEDIUM), color: .Some(th.muted) })
+    let after_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let detail_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(th.muted) })
+    let arrow_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(th.dim) })
+    let badge_text = if optimize_selection_noop(s) { "適用済み" } else { optimize_savings_summary(before, after) }
+    let detail = optimize_action_detail(s)
+    let fmt = optimize_format_label(s.opt_preset)
+    let badge_accent = !(optimize_selection_noop(s) || before == 0u64 || after == before || badge_text == "サイズほぼ同じ")
+    v.row("opt_summary", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center, justify: .SpaceBetween, style: sum_st }) { mut v =>
+        v.col("opt_sum_l", ui.Box { w: .Hug, h: .Hug, gap: 4.0 }) { mut v =>
+            v.row("opt_sum_line", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.text("opt_sum_before", optimize_size_text(before), before_st)
+                v.system_symbol("opt_sum_arrow", "arrow.right", 13.0, 10.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.dim })
+                v.text("opt_sum_after", optimize_size_text(after), after_st)
+                optimize_badge(mut v, "opt_sum_badge", badge_text, badge_accent)
+            }
+            v.text("opt_sum_detail", detail, detail_st)
+        }
+        v.row("opt_sum_r", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            v.row("opt_sum_fmt", ui.Box { w: .Hug, h: .Hug, align: .Center, gap: 4.0 }) { mut v =>
+                v.text("opt_sum_fmt_label", "保存形式", arrow_st)
+                v.text("opt_sum_fmt_val", fmt, before_st)
+            }
+            if s.opt_alpha_lost {
+                let warn_st = v.style(ui.Style { bg: .Some(th.accent), radius: 5.0, pad: ui.Insets.xy(7.0, 3.0) })
+                let warn_txt_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_SEMIBOLD), color: .Some(th.white) })
+                v.row("opt_sum_warn", ui.Box { w: .Hug, h: .Hug, align: .Center, justify: .Center, style: warn_st }) { mut v =>
+                    v.text("opt_sum_warn_text", "透過なし・残すなら「透過WebP」", warn_txt_st)
+                }
+            }
+        }
+    }
+}
+
+
+fn optimize_apply_button(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let th = dark_palette()
+    let noop = optimize_selection_noop(s)
+    let enabled = s.opt_measured && !noop
+    let label = if noop { "適用済み" } else if s.opt_measured { "適用" } else if s.opt_error.len() > 0u64 { "適用不可" } else { "計測中…" }
+    let bg = if enabled { th.accent } else { th.chip_bg }
+    let fg = if enabled { th.white } else { th.dim }
+    let hover_bg = if enabled { th.accent_hover } else { th.chip_bg }
+    let pressed_bg = if enabled { th.accent_pressed } else { th.chip_bg }
+    let label_st = v.style(ui.Style { font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), color: .Some(fg) })
+    let overlay_st = v.style(ui.Style { pad: ui.Insets.xy(14.0, 12.0) })
+    v.stack("opt_apply_wrap", ui.Box { w: .Fixed { pt: 132.0 }, h: .Fixed { pt: 44.0 } }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, 0u8)
+            bg: .Some(bg)
+            hover_bg: .Some(hover_bg)
+            pressed_bg: .Some(pressed_bg)
+            radius: 10.0
+            pad: ui.Insets.zero()
+            focus_for: action_id
+        })
+        v.button_box("action", label, .Fill, .Fill, st, if enabled { GuiMsg.OptimizeApply } else { GuiMsg.Noop })
+        if !enabled {
+            v.describe(ui.DISABLED, "")
+        }
+        v.row("overlay", ui.Box { style: overlay_st, w: .Fill, h: .Fill, gap: 6.0, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            if enabled {
+                v.system_symbol("check", "checkmark", 14.0, 11.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: th.white })
+            }
+            v.text("label", label, label_st)
+        }
+    }
+}
+
+
+fn optimize_footer(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let th = dark_palette()
+    let fmt = optimize_format_label(s.opt_preset)
+    let hint_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(th.muted) })
+    let hint2_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(th.dim) })
+    let actions_st = v.style(ui.Style {})
+    let cancel_wrap = v.style(ui.Style {})
+    let apply_wrap = v.style(ui.Style {})
+    let _ = actions_st
+    let _ = cancel_wrap
+    let _ = apply_wrap
+    v.row("opt_footer", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.col("opt_hint", ui.Box { w: .Hug, h: .Hug, gap: 2.0 }) { mut v =>
+            v.row("opt_hint_line", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                optimize_keycap(mut v, "opt_key_save", "⌘S")
+                v.text("opt_hint_text", "で保存 — 適用だけではファイルは保存されません（${fmt} のまま）", hint_st)
+            }
+            v.text("opt_hint_keys", "注釈・背景・ステッカーは画像に統合され、あとから個別に編集できなくなります（⌘Z で戻せます）。", hint2_st)
+        }
+        v.row("opt_actions", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            v.row("opt_cancel_wrap", ui.Box { w: .Fixed { pt: 108.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center }) { mut v =>
+                ui.kit.button(mut v, "opt_cancel", "キャンセル", ui.kit.ButtonStyle { kind: .Secondary, size: .Lg, radius: 9.0, fill: true }, .Dark, .OptimizeClose)
+            }
+            optimize_apply_button(s, mut v)
+        }
+    }
+}
