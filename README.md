@@ -5,7 +5,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-15.2%2B-7A1020?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 15.2 以降">
   <img src="https://img.shields.io/badge/Apple_Silicon-arm64-3B2A55?style=for-the-badge" alt="Apple Silicon">
-  <img src="https://img.shields.io/badge/Blood-0.0.25-C8102E?style=for-the-badge" alt="Blood 0.0.25">
+  <img src="https://img.shields.io/badge/Blood-0.0.26-C8102E?style=for-the-badge" alt="Blood 0.0.26">
   <img src="https://img.shields.io/badge/version-1.0.0-E8712B?style=for-the-badge" alt="バージョン 1.0.0">
 </p>
 
@@ -72,7 +72,7 @@
 
 ## インストール
 
-Apple Silicon の Mac と macOS 15.2 以降、Xcode Command Line Tools、[Blood](https://github.com/anomalyco/blood) 0.0.25 が必要です。
+Apple Silicon の Mac と macOS 15.2 以降、Xcode Command Line Tools、[Blood](https://github.com/anomalyco/blood) 0.0.26 が必要です。
 
 ```sh
 gh repo clone nyatinte/screamshot
