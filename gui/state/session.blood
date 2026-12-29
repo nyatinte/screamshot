@@ -128,7 +128,7 @@ fn capture_failed_status(mut s: GuiState, err: sanguine.CaptureError, what: str)
 
 
 fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_ops: bool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
-    optimize_reset_document(mut s)
+    optimize_dismiss(mut s)
     sync_history_current(mut s)
     set_base_image(mut s, move base)
     if !keep_ops {

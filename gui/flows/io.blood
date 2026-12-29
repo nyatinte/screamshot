@@ -114,9 +114,6 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
 
 
 fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
-    if optimize_output_active(s) {
-        return optimize_save_applied(mut s)
-    }
     let guard = if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
         s.cfg.save.format = "png"
         s.cfg_guard_format = "jpeg"
@@ -141,12 +138,7 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
 
 
 fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.Mac } {
-    let candidate = if optimize_output_active(s) {
-        optimize_default_path(s, s.opt_output_preset)
-    } else {
-        default_save_path(s)
-    }
-    let pair = match candidate {
+    let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
             s.status = "名前を付けて保存に失敗しました: HOME が設定されていません。"
@@ -162,9 +154,6 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
         },
     }
     let fmt = sanguine.format_for_path(path)
-    if optimize_output_active(s) && fmt == optimize_preset_format(s.opt_output_preset) {
-        return optimize_save_to(mut s, path)
-    }
     if fmt is .Jpeg && doc_has_transparency(s) {
         s.status = "保存できませんでした: 透過を含む画像は JPEG で保存できません。PNG または WebP を選んでください。"
         std.sys.Stdio.eprintln("screamshot[gui]: save ok=0 reason=jpeg_transparency")

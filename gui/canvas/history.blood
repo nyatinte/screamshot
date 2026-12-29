@@ -24,7 +24,6 @@ fn image_undo_entry(s: GuiState) -> UndoEntry {
             sticker_color: s.sticker_color.clone(),
             sticker_width: s.sticker_width,
             sticker_shadow: s.sticker_shadow,
-            output_preset: s.opt_output_preset,
         },
     }
 }
@@ -46,7 +45,6 @@ fn apply_undo_image(mut s: GuiState, snap: view sanguine.ImageSnapshot, move ops
     s.sticker_hex_draft = s.sticker_color.clone()
     s.sticker_width = state.sticker_width
     s.sticker_shadow = state.sticker_shadow
-    s.opt_output_preset = state.output_preset
     s.selected = -1i64
     s.editing_text = false
     s.drag_kind = 0u8
@@ -87,7 +85,7 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
             push_redo_capped(mut s, image_undo_entry(s))
             apply_undo_image(mut s, snap, ops, backdrop, state)
             s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=image ops=${s.ops.len()} backdrop=${if s.backdrop.enabled { "1" } else { "0" }} sticker=${if s.sticker_active { "1" } else { "0" }} preset=${s.opt_output_preset}")
+            std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=image ops=${s.ops.len()} backdrop=${if s.backdrop.enabled { "1" } else { "0" }} sticker=${if s.sticker_active { "1" } else { "0" }}")
         },
     }
 }
@@ -122,7 +120,7 @@ fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
             push_undo_capped(mut s, image_undo_entry(s))
             apply_undo_image(mut s, snap, ops, backdrop, state)
             s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=image ops=${s.ops.len()} backdrop=${if s.backdrop.enabled { "1" } else { "0" }} sticker=${if s.sticker_active { "1" } else { "0" }} preset=${s.opt_output_preset}")
+            std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=image ops=${s.ops.len()} backdrop=${if s.backdrop.enabled { "1" } else { "0" }} sticker=${if s.sticker_active { "1" } else { "0" }}")
         },
     }
 }
@@ -141,7 +139,6 @@ fn sync_history_current(mut s: GuiState) {
     }
     s.history[idx].ops = s.ops.clone()
     s.history[idx].backdrop = s.backdrop.clone()
-    s.history[idx].output_preset = s.opt_output_preset
 }
 
 
@@ -158,7 +155,6 @@ fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs, st
         snap: sanguine.snapshot_empty(),
         ops: s.ops.clone(),
         backdrop: s.backdrop.clone(),
-        output_preset: 255u8,
         kind,
         created_at_ms: wall_now_ms(),
     })
@@ -176,13 +172,11 @@ fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.Sa
     if idx >= s.history.len() {
         return
     }
-    optimize_reset_document(mut s)
+    optimize_dismiss(mut s)
     let img = sanguine.snapshot_decode(s.history[idx].snap)
     let ops = s.history[idx].ops.clone()
     let backdrop = s.history[idx].backdrop.clone()
-    let output_preset = s.history[idx].output_preset
     set_base_image(mut s, move img)
-    optimize_output_restore(mut s, output_preset)
     s.history[idx].base_gen = s.base_gen
     s.ops = ops
     s.backdrop = backdrop
@@ -322,7 +316,7 @@ fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.S
 fn append_capture(mut s: GuiState, move extra: image.Image) needs { ui.WindowHost, sanguine.SanguineOs } {
     reset_sticker(mut s)
     if !s.has_base {
-        optimize_reset_document(mut s)
+        optimize_dismiss(mut s)
         set_base_image(mut s, move extra)
         s.ops = []
         s.backdrop = sanguine.Backdrop {}

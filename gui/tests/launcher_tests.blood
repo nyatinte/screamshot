@@ -41,17 +41,6 @@ test "recent relative time boundaries" {
     assert recent_relative_time(now, now + 60_000u64) == "たった今"
 }
 
-test "recent optimized labels include preset and format only for presets" {
-    assert recent_optimized_label(0u8) == "出力設定: 原寸PNG（PNG）"
-    assert recent_optimized_label(1u8) == "出力設定: 高画質（JPEG）"
-    assert recent_optimized_label(2u8) == "出力設定: Web/SNS（JPEG）"
-    assert recent_optimized_label(3u8) == "出力設定: 軽量（JPEG）"
-    assert recent_optimized_label(4u8) == "出力設定: 最小（JPEG）"
-    assert recent_optimized_label(5u8) == "出力設定: 透過WebP（WebP）"
-    assert recent_optimized_label(6u8) == ""
-    assert recent_optimized_label(255u8) == ""
-}
-
 test "recent grid rows cover 0..8 entries in two columns" {
     assert recent_grid_rows(0u64) == 0u64
     assert recent_grid_rows(1u64) == 1u64

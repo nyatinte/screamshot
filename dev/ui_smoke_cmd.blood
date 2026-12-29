@@ -411,60 +411,35 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child, log, "preset shortcut did not measure light preset")
     }
     let opt_light_line = ui_smoke_last_line_containing(log, "screamshot[gui]: optimize measure preset=light")
-    let opt_apply_bytes = match ui_smoke_parse_u64_after(opt_light_line, " bytes=") {
+    let opt_measured_bytes = match ui_smoke_parse_u64_after(opt_light_line, " bytes=") {
         .Some(v) => v,
         .None => return ui_smoke_fail(move child, log, "optimize light measure has no bytes: ${opt_light_line}"),
     }
-    let opt_apply_w = match ui_smoke_parse_u64_after(opt_light_line, " width=") {
+    let opt_measured_w = match ui_smoke_parse_u64_after(opt_light_line, " width=") {
         .Some(v) => v,
         .None => return ui_smoke_fail(move child, log, "optimize light measure has no width: ${opt_light_line}"),
     }
-    if opt_apply_w == 0u64 || opt_apply_w > 1280u64 {
+    if opt_measured_w == 0u64 || opt_measured_w > 1280u64 {
         return ui_smoke_fail(move child, log, "optimize light preset was not capped at 1280px: ${opt_light_line}")
     }
-    if opt_apply_bytes == 0u64 {
+    if opt_measured_bytes == 0u64 {
         return ui_smoke_fail(move child, log, "optimize light measure reported zero bytes")
-    }
-    let opt_apply_count = ui_smoke_count_lines(log, "screamshot[gui]: optimize apply ok=1")
-    let _ = ui_smoke_key(test_channel, "return", "")
-    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize apply ok=1", opt_apply_count + 1u64, 15000u64) {
-        return ui_smoke_fail(move child, log, "Enter did not apply the optimize preset")
-    }
-    if ui_smoke_front_guard(front_before, pid, "after the optimize apply") is .Some(message) {
-        return ui_smoke_fail(move child, log, message)
-    }
-    let opt_apply_line = ui_smoke_last_line_containing(log, "screamshot[gui]: optimize apply ok=1")
-    if !opt_apply_line.contains(" preset=light ") {
-        return ui_smoke_fail(move child, log, "optimize applied an unexpected preset: ${opt_apply_line}")
-    }
-    if !opt_apply_line.contains(" bytes=${opt_apply_bytes} ") {
-        return ui_smoke_fail(move child, log, "optimize apply bytes differ from the preview measurement: ${opt_apply_line}")
-    }
-    if !opt_apply_line.contains(" undo=1") {
-        return ui_smoke_fail(move child, log, "optimize apply did not record undo: ${opt_apply_line}")
-    }
-    let opt_undo_count = ui_smoke_count_lines(log, "screamshot[gui]: undo ok=1 kind=image")
-    let _ = ui_smoke_key(test_channel, "z", "cmd")
-    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: undo ok=1 kind=image", opt_undo_count + 1u64, 8000u64) {
-        return ui_smoke_fail(move child, log, "Undo did not revert the optimize apply")
-    }
-    let opt_redo_count = ui_smoke_count_lines(log, "screamshot[gui]: redo ok=1 kind=image")
-    let _ = ui_smoke_key(test_channel, "z", "cmd+shift")
-    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: redo ok=1 kind=image", opt_redo_count + 1u64, 8000u64) {
-        return ui_smoke_fail(move child, log, "Redo did not reapply the optimize result")
     }
     let opt_save_count = ui_smoke_count_lines(log, "screamshot[gui]: save ok=1")
     let opt_hide_count = ui_smoke_count_lines(log, "launcher hide=1")
-    let _ = ui_smoke_key(test_channel, "s", "cmd")
-    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: save ok=1", opt_save_count + 1u64, 10000u64) {
-        return ui_smoke_fail(move child, log, "save after optimize apply did not finish")
+    let _ = ui_smoke_key(test_channel, "return", "")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: save ok=1", opt_save_count + 1u64, 15000u64) {
+        return ui_smoke_fail(move child, log, "Enter did not save the optimize preset")
+    }
+    if ui_smoke_front_guard(front_before, pid, "after the optimize save") is .Some(message) {
+        return ui_smoke_fail(move child, log, message)
     }
     let opt_save_line = ui_smoke_last_line_containing(log, "screamshot[gui]: save ok=1")
-    if !opt_save_line.contains(" optimized=1 cached=1") {
-        return ui_smoke_fail(move child, log, "optimized save did not reuse the applied bytes: ${opt_save_line}")
+    if !opt_save_line.contains(" optimized=1 ") {
+        return ui_smoke_fail(move child, log, "Enter saved without the optimize preset: ${opt_save_line}")
     }
-    if !opt_save_line.contains(" bytes=${opt_apply_bytes} ") {
-        return ui_smoke_fail(move child, log, "optimized save bytes differ from apply bytes: ${opt_save_line}")
+    if !opt_save_line.contains(" bytes=${opt_measured_bytes} ") {
+        return ui_smoke_fail(move child, log, "optimized save bytes differ from the preview measurement: ${opt_save_line}")
     }
     if !opt_save_line.contains(" preset=light ") || !opt_save_line.contains(" format=jpeg ") {
         return ui_smoke_fail(move child, log, "optimized save did not use the light JPEG preset: ${opt_save_line}")
@@ -481,8 +456,8 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child, log, "optimized save reported a path that does not exist: ${opt_save_path}")
     }
     let opt_saved_bytes = std.sys.Fs.read(opt_save_path) catch { std.sys.IoError => return ui_smoke_fail(move child, log, "could not read optimized save: ${opt_save_path}") }
-    if opt_saved_bytes.len() != opt_apply_bytes {
-        return ui_smoke_fail(move child, log, "optimized save file size ${opt_saved_bytes.len()} differs from apply bytes ${opt_apply_bytes}")
+    if opt_saved_bytes.len() != opt_measured_bytes {
+        return ui_smoke_fail(move child, log, "optimized save file size ${opt_saved_bytes.len()} differs from the measured ${opt_measured_bytes}")
     }
     if opt_saved_bytes.len() < 2u64 || opt_saved_bytes[0u64] != 0xFFu8 || opt_saved_bytes[1u64] != 0xD8u8 {
         return ui_smoke_fail(move child, log, "optimized save is not a JPEG: ${opt_save_path}")
@@ -490,7 +465,25 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     if !ui_smoke_wait_count(mut child, mut log, "launcher hide=1", opt_hide_count + 1u64, 5000u64) {
         return ui_smoke_fail(move child, log, "optimized save did not close the editor window")
     }
-    write_out("ui-smoke: optimize OK (light JPEG ${opt_apply_bytes} bytes, cached save, undo/redo, Esc cancel)\n")
+    std.time.sleep(std.time.millis(500i64))
+    let opt_restore_count = ui_smoke_count_lines(log, "screamshot[gui]: launcher restore ok=1")
+    let _ = ui_smoke_channel(test_channel, "action 210\n")
+    std.time.sleep(std.time.millis(800i64))
+    let _ = ui_smoke_key(test_channel, "1", "")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: launcher restore ok=1", opt_restore_count + 1u64, 8000u64) {
+        return ui_smoke_fail(move child, log, "the exported capture could not be reopened")
+    }
+    let _ = ui_smoke_key(test_channel, "e", "cmd")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize open=1", opt_open_count + 3u64, 15000u64) {
+        return ui_smoke_fail(move child, log, "optimize modal did not open on the reopened capture")
+    }
+    let opt_again_line = ui_smoke_last_line_containing(log, "screamshot[gui]: optimize open=1")
+    let opt_size_before = ui_smoke_token_after(opt_open_line, " before=") ?? "missing"
+    let opt_size_after = ui_smoke_token_after(opt_again_line, " before=") ?? "none"
+    if opt_size_before != opt_size_after {
+        return ui_smoke_fail(move child, log, "exporting changed the edited image: ${opt_size_before} -> ${opt_size_after}")
+    }
+    write_out("ui-smoke: optimize OK (light JPEG ${opt_measured_bytes} bytes, one-step save, image unchanged, Esc cancel)\n")
 
     child.abort()
     let history_count = match ui_smoke_history_count(home) {
@@ -544,9 +537,6 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     }
     let history_line = ui_smoke_last_line_containing(log2, "history load ok=1")
     let restore_line = ui_smoke_last_line_containing(log2, "launcher restore ok=1")
-    if !restore_line.contains(" preset=3") {
-        return ui_smoke_fail(move child2, log2, "restart: restored entry lost the applied light preset: ${restore_line}")
-    }
     if ui_smoke_front_guard(front_before, pid2, "after the restart launcher restore") is .Some(message) {
         return ui_smoke_fail(move child2, log2, message)
     }

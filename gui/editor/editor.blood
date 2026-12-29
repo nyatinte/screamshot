@@ -47,7 +47,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 pill_hint(mut v, "addcap_pill_wrap", "addcap_pill", "撮影を追加", false, .AddCapture, "plus.viewfinder", "撮影を追加", "", "全画面を撮って下に連結（長い画面や Before/After に）", 518.0, 116.0)
                 pill_hint(mut v, "cutout_pill_wrap", "cutout_pill", "背景を透明化", true, .RemoveBackground, "scissors", "背景を透明化", "⌘⇧B", "被写体を自動で切り抜いて背景を透明にする", 603.0, 116.0)
                 pill_hint(mut v, "sticker_pill_wrap", "sticker_pill", "ステッカー", s.sticker_active, .StickerApply, "scissors", "ステッカー", "", "白枠と影を付ける（適用中は編集パネルを開く）", 682.0, 116.0)
-                pill_hint(mut v, "optimize_pill_wrap", "optimize_pill", if optimize_output_active(s) { "出力設定済み" } else { "出力設定" }, s.opt_open || optimize_output_active(s), .OptimizeToggle, "sparkles", "出力設定", "⌘E", "出力形式・サイズ・画質を選ぶ（適用後 ⌘S で保存）", 750.0, 116.0)
+                pill_hint(mut v, "optimize_pill_wrap", "optimize_pill", "出力設定", s.opt_open, .OptimizeToggle, "sparkles", "出力設定", "⌘E", "形式・サイズ・画質を選んで保存", 750.0, 116.0)
             }
         }
         v.row("meta", ui.Box { w: .Hug, gap: 5.0, align: .Center, style: chip_st }) { mut v =>

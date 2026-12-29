@@ -67,16 +67,18 @@ fn log_backdrop(s: GuiState) needs { std.sys.Stdio } {
 }
 
 
-fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Fs } {
+fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     match move msg {
         .OptimizeToggle => {
             s.hover_hint_name = ""
             toggle_optimize(mut s)
         },
         .OptimizeSelect { preset } => optimize_select(mut s, preset),
-        .OptimizeApply => {
+        .OptimizeSave => {
             s.hover_hint_name = ""
-            let _ = optimize_apply(mut s)
+            if optimize_save(mut s) && s.cfg.general.close_after_export {
+                hide_to_launcher(mut s)
+            }
         },
         .OptimizeClose => {
             s.hover_hint_name = ""
@@ -403,7 +405,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             toggle_optimize(mut s)
         },
         .OptimizeSelect { preset } => optimize_select(mut s, preset),
-        .OptimizeApply => { let _ = optimize_apply(mut s) },
+        .OptimizeSave => (),
         .OptimizeClose => optimize_close(mut s),
     }
 }
@@ -418,9 +420,6 @@ fn format_pill_label(fmt: str) -> str {
 
 
 fn format_pill_text(s: GuiState) -> str {
-    if optimize_output_active(s) {
-        return "形式: ${optimize_format_label(s.opt_output_preset)}（出力設定）"
-    }
     if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
         return "形式: PNG（透過保持）"
     }
@@ -429,15 +428,6 @@ fn format_pill_text(s: GuiState) -> str {
 
 
 fn cycle_save_format(mut s: GuiState) {
-    let cleared = optimize_output_active(s)
-    if cleared {
-        s.cfg.save.format = match optimize_preset_format(s.opt_output_preset) {
-            .Png => "png",
-            .Jpeg => "jpeg",
-            .Webp => "webp",
-        }
-        optimize_output_clear(mut s)
-    }
     let transparent = doc_has_transparency(s)
     let effective = if format_from_cfg(s.cfg) is .Jpeg && transparent { "png" } else { std.text.ascii_lower_str(s.cfg.save.format) }
     let next = if effective == "png" { "jpeg" } else if effective == "jpeg" { "webp" } else { "png" }

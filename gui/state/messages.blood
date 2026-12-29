@@ -101,6 +101,6 @@ pub enum GuiMsg {
     RecentClearCancel
     OptimizeToggle
     OptimizeSelect { preset: u8 }
-    OptimizeApply
+    OptimizeSave
     OptimizeClose
 }

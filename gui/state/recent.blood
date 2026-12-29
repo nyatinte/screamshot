@@ -15,7 +15,6 @@ struct StoredEntry {
     h: u32 = 0u32
     slot: u32 = 0u32
     doc: str = ""
-    output_preset: u32 = 255u32
     kind: str = ""
     created_at_ms: u64 = 0u64
 }
@@ -117,7 +116,7 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
             let bytes = encode_snapshot(e.snap)
             std.sys.Fs.write_atomic(snap_path, bytes) catch { std.sys.IoError => return false }
             let doc = sanguine.encode_doc(e.ops, e.backdrop)
-            entries.push(StoredEntry { name: e.name.clone(), w: e.w, h: e.h, slot: slot.to_u32(), doc, output_preset: e.output_preset.to_u32(), kind: e.kind.clone(), created_at_ms: e.created_at_ms })
+            entries.push(StoredEntry { name: e.name.clone(), w: e.w, h: e.h, slot: slot.to_u32(), doc, kind: e.kind.clone(), created_at_ms: e.created_at_ms })
             slot += 1u64
         }
         i += 1u64
@@ -178,7 +177,6 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
             .Ok(d) => d,
             .Err(_) => continue,
         }
-        let preset = if se.output_preset < 255u32 { se.output_preset.to_u8() } else { 255u8 }
         let kind = if se.kind.len() > 0u64 { se.kind.clone() } else { recent_kind_for(se.name) }
         out.push(HistEntry {
             name: se.name.clone(),
@@ -188,7 +186,6 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
             snap,
             ops: doc.ops,
             backdrop: doc.backdrop,
-            output_preset: preset,
             kind,
             created_at_ms: se.created_at_ms,
         })
@@ -240,7 +237,6 @@ fn test_entry(name: str, r: u8, with_ops: bool) -> HistEntry {
         snap: sanguine.snapshot_encode(img),
         ops,
         backdrop: sanguine.Backdrop { enabled: true, mode: .Solid, color: "#101820", color2: "#202830", margin: 7u32, radius: 4u32, shadow: false },
-        output_preset: 255u8,
     }
 }
 
@@ -321,24 +317,7 @@ struct LegacyStoredManifest {
 }
 
 
-test "recent history keeps the applied optimization preset across launches" {
-    provide { std.sys.MemFs } {
-        let root = "/recent-test-preset"
-        let entries: Vec<HistEntry> = []
-        let entry = test_entry("出力設定済み", 120u8, false)
-        entry.output_preset = 2u8
-        entries.push(entry)
-        assert save_history(root, entries)
-        let loaded = load_history(root)
-        assert loaded.len() == 1u64
-        assert loaded[0u64].output_preset == 2u8
-        let plain = test_entry("通常", 90u8, false)
-        assert plain.output_preset == 255u8
-    }
-}
-
-
-test "recent history accepts legacy manifests without an output preset" {
+test "recent history accepts version 1 manifests" {
     provide { std.sys.MemFs } {
         let root = "/recent-test-legacy"
         let entries: Vec<HistEntry> = []
@@ -357,7 +336,7 @@ test "recent history accepts legacy manifests without an output preset" {
         std.sys.Fs.write_atomic(std.path.join(root, "manifest.json"), std.bytes.of_str(std.json.encode(manifest))) catch { std.sys.IoError => assert false }
         let loaded = load_history(root)
         assert loaded.len() == 1u64
-        assert loaded[0u64].name == "旧形式" && loaded[0u64].output_preset == 255u8 && loaded[0u64].ops.len() == 2u64
+        assert loaded[0u64].name == "旧形式" && loaded[0u64].ops.len() == 2u64
     }
 }
 
@@ -416,7 +395,6 @@ test "recent history persists kind and creation time and derives them for old ma
         assert old[0u64].name == "フルスクリーン撮影"
         assert old[0u64].kind == "フルスクリーン"
         assert old[0u64].created_at_ms == 0u64
-        assert old[0u64].output_preset == 3u8
     }
 }
 
