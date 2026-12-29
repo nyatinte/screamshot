@@ -5,6 +5,7 @@
 #import <Carbon/Carbon.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <QuartzCore/QuartzCore.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -33,6 +34,8 @@ static char *g_pending_url = NULL;
 static EventHandlerRef g_hotkey_handler = NULL;
 static EventHotKeyRef g_hotkey_refs[5] = { NULL, NULL, NULL, NULL, NULL };
 static NSMutableArray *g_pins = nil;
+static NSInteger g_pin_seq = 0;
+static void sg_close_all_pins(void);
 static int g_picker_active = 0;
 static int32_t g_menu_has_image = 0;
 static int32_t g_menu_can_prev = 0;
@@ -97,6 +100,8 @@ static void sg_test_channel_line(const char *line) {
             (void)blood_ui_post_event(g_ui_host, 4u, 0u, px, py);
             (void)blood_ui_post_event(g_ui_host, 5u, 0u, px, py);
         }
+    } else if (strncmp(line, "pinclose", 8) == 0) {
+        sg_close_all_pins();
     }
 }
 
@@ -648,12 +653,40 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
 }
 
 
+@interface SgPinCloseButton : NSButton
+@end
+@implementation SgPinCloseButton
+- (void)drawRect:(NSRect)dirtyRect {
+    (void)dirtyRect;
+    NSRect circle = NSInsetRect(self.bounds, 1.0, 1.0);
+    [[NSColor colorWithCalibratedWhite:0.0 alpha:(self.isHighlighted ? 0.82 : 0.62)] setFill];
+    [[NSBezierPath bezierPathWithOvalInRect:circle] fill];
+    [[NSColor colorWithCalibratedWhite:1.0 alpha:0.28] setStroke];
+    NSBezierPath *ring = [NSBezierPath bezierPathWithOvalInRect:circle];
+    ring.lineWidth = 1.0;
+    [ring stroke];
+    CGFloat cx = NSMidX(self.bounds);
+    CGFloat cy = NSMidY(self.bounds);
+    CGFloat r = 4.2;
+    NSBezierPath *p = [NSBezierPath bezierPath];
+    p.lineWidth = 1.9;
+    p.lineCapStyle = NSLineCapStyleRound;
+    [p moveToPoint:NSMakePoint(cx - r, cy - r)];
+    [p lineToPoint:NSMakePoint(cx + r, cy + r)];
+    [p moveToPoint:NSMakePoint(cx + r, cy - r)];
+    [p lineToPoint:NSMakePoint(cx - r, cy + r)];
+    [[NSColor whiteColor] setStroke];
+    [p stroke];
+}
+@end
+
 @interface SgPinView : NSView
 @property (nonatomic, strong) NSImage *pinImage;
 @property (nonatomic) NSPoint lastMouse;
 @end
 @implementation SgPinView
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)isOpaque { return NO; }
 - (void)drawRect:(NSRect)dirtyRect {
     (void)dirtyRect;
@@ -663,6 +696,7 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
 }
 - (void)mouseDown:(NSEvent *)event {
     (void)event;
+    [self.window makeFirstResponder:self];
     _lastMouse = [NSEvent mouseLocation];
 }
 - (void)mouseDragged:(NSEvent *)event {
@@ -690,14 +724,88 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
     NSRect nf = NSMakeRect(f.origin.x, f.origin.y + (f.size.height - nh), nw, nh);
     [self.window setFrame:nf display:YES animate:NO];
 }
+- (void)keyDown:(NSEvent *)event {
+    if (event.keyCode == 53u) {
+        [self.window performClose:nil];
+        return;
+    }
+    [super keyDown:event];
+}
+- (void)pinCloseAction:(id)sender {
+    (void)sender;
+    [self.window performClose:nil];
+}
+- (void)pinCloseAllAction:(id)sender {
+    (void)sender;
+    sg_close_all_pins();
+}
+- (NSMenu *)menuForEvent:(NSEvent *)event {
+    (void)event;
+    NSMenu *m = [[NSMenu alloc] initWithTitle:@""];
+    NSMenuItem *close = [[NSMenuItem alloc] initWithTitle:@"閉じる" action:@selector(pinCloseAction:) keyEquivalent:@"w"];
+    close.keyEquivalentModifierMask = NSEventModifierFlagCommand;
+    close.target = self;
+    [m addItem:close];
+    NSMenuItem *all = [[NSMenuItem alloc] initWithTitle:@"すべてのピンを閉じる" action:@selector(pinCloseAllAction:) keyEquivalent:@""];
+    all.target = self;
+    [m addItem:all];
+    return m;
+}
 @end
 
 @interface SgPinWindow : NSWindow
+@property (nonatomic) NSInteger pinId;
+- (void)sg_closePin;
 @end
 @implementation SgPinWindow
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)canBecomeMainWindow { return NO; }
+- (BOOL)isClosable { return YES; }
+- (void)sg_closePin {
+    if (g_pins == nil || ![g_pins containsObject:self]) return;
+    [g_pins removeObject:self];
+    [self orderOut:nil];
+    fprintf(stderr, "screamshot[pin]: close id=%ld remaining=%lu\n", (long)self.pinId, (unsigned long)g_pins.count);
+}
+- (void)performClose:(id)sender {
+    (void)sender;
+    [self sg_closePin];
+}
+- (void)close {
+    [self sg_closePin];
+}
+- (void)keyDown:(NSEvent *)event {
+    if (event.keyCode == 53u) {
+        [self sg_closePin];
+        return;
+    }
+    [super keyDown:event];
+}
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+    if (event.type == NSEventTypeKeyDown) {
+        NSString *chars = event.charactersIgnoringModifiers.lowercaseString;
+        NSEventModifierFlags mods = event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask;
+        if ((mods & NSEventModifierFlagCommand) && [chars isEqualToString:@"w"] &&
+            !(mods & (NSEventModifierFlagShift | NSEventModifierFlagOption | NSEventModifierFlagControl))) {
+            [self sg_closePin];
+            return YES;
+        }
+        if (event.keyCode == 53u && mods == 0) {
+            [self sg_closePin];
+            return YES;
+        }
+    }
+    return [super performKeyEquivalent:event];
+}
 @end
+
+static void sg_close_all_pins(void) {
+    if (g_pins == nil || g_pins.count == 0u) return;
+    NSArray *pins = [g_pins copy];
+    for (NSWindow *w in pins) {
+        if ([w isKindOfClass:[SgPinWindow class]]) [(SgPinWindow *)w sg_closePin];
+    }
+}
 
 static int64_t sg_pin_nsimage(NSImage *img) {
     if (img == nil || img.size.width <= 0.0 || img.size.height <= 0.0) return -1;
@@ -713,9 +821,13 @@ static int64_t sg_pin_nsimage(NSImage *img) {
     CGFloat ox = vf.origin.x + 80.0 + 26.0 * (CGFloat)n;
     CGFloat oy = vf.origin.y + vf.size.height - h - 80.0 - 26.0 * (CGFloat)n;
     SgPinWindow *win = [[SgPinWindow alloc] initWithContentRect:NSMakeRect(ox, oy, w, h)
-                                                      styleMask:NSWindowStyleMaskBorderless
+                                                      styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskClosable
                                                         backing:NSBackingStoreBuffered
                                                           defer:NO];
+    g_pin_seq += 1;
+    win.pinId = g_pin_seq;
+    win.title = [NSString stringWithFormat:@"ピン #%ld", (long)g_pin_seq];
+    if ([win respondsToSelector:@selector(setExcludedFromWindowsMenu:)]) [win setExcludedFromWindowsMenu:NO];
     win.opaque = NO;
     win.backgroundColor = [NSColor clearColor];
     win.hasShadow = YES;
@@ -724,10 +836,24 @@ static int64_t sg_pin_nsimage(NSImage *img) {
     win.releasedWhenClosed = NO;
     SgPinView *view = [[SgPinView alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
     view.pinImage = img;
+    view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [view setAccessibilityLabel:@"ピン留めした画像"];
+    CGFloat b = 24.0;
+    SgPinCloseButton *closeBtn = [[SgPinCloseButton alloc] initWithFrame:NSMakeRect(w - b - 8.0, h - b - 8.0, b, b)];
+    closeBtn.bordered = NO;
+    closeBtn.bezelStyle = NSBezelStyleRegularSquare;
+    closeBtn.title = @"";
+    closeBtn.image = nil;
+    closeBtn.target = view;
+    closeBtn.action = @selector(pinCloseAction:);
+    closeBtn.toolTip = @"閉じる（Esc / ⌘W）";
+    [closeBtn setAccessibilityLabel:@"ピンを閉じる"];
+    closeBtn.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
+    [view addSubview:closeBtn];
     win.contentView = view;
     [win makeKeyAndOrderFront:nil];
     [g_pins addObject:win];
-    return (int64_t)g_pins.count;
+    return (int64_t)g_pin_seq;
 }
 
 int64_t sg_pin_png(const uint8_t *png, size_t png_len) {

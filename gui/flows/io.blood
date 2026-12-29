@@ -228,7 +228,7 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
         sanguine.SanguineOs.pin_rgba(s.render_cache.flat_img.pixels, s.render_cache.flat_img.w, s.render_cache.flat_img.h)
     }
     if id > 0i64 {
-        s.status = "画像をピン留めしました #${id}。ドラッグで移動、スクロールでサイズ変更。"
+        s.status = "画像をピン留めしました #${id}。ドラッグで移動、スクロールでサイズ変更、× / Esc / ⌘W または右クリックで閉じる。"
         std.sys.Stdio.eprintln("screamshot[gui]: pin ok=1 id=${id}")
         true
     } else {
