@@ -110,7 +110,8 @@ pub struct AnnotationConfig {
 
 
 /// Global hotkey strings (`hotkeys.*` keys). Values are parsed by `parse_hotkey`
-/// and stored in canonical form (`format_hotkey`), e.g. `cmd+shift+3`.
+/// and stored in canonical form (`format_hotkey`), e.g. `cmd+shift+3`. An empty string
+/// means the action has no global shortcut.
 @derive(Eq)
 pub struct HotkeysConfig {
     /// Fullscreen capture hotkey. Default `cmd+shift+3`.
@@ -318,6 +319,46 @@ pub fn normalize_hotkey(text: str) -> Option<str> {
         .Some(hk) => .Some(format_hotkey(hk)),
         .None => .None,
     }
+}
+
+
+/// Renders a stored hotkey with macOS symbols in the app's order (`cmd+shift+3` -> `⌘⇧3`).
+/// Returns "" for an unset or invalid hotkey.
+pub fn hotkey_symbols(text: str) -> str {
+    let hk = match parse_hotkey(text) {
+        .Some(h) => h,
+        .None => return "",
+    }
+    let label = match key_label(hk.key_code) {
+        .Some(name) => name,
+        .None => return "",
+    }
+    "${modifier_symbols(hk)}${key_symbol(label)}"
+}
+
+
+/// The hotkey's modifiers as symbols in the app's order: ⌘⇧⌥⌃.
+pub fn modifier_symbols(hk: Hotkey) -> str {
+    let a = if hk.cmd { "⌘" } else { "" }
+    let b = if hk.shift { "⇧" } else { "" }
+    let c = if hk.opt { "⌥" } else { "" }
+    let d = if hk.ctrl { "⌃" } else { "" }
+    "${a}${b}${c}${d}"
+}
+
+
+fn key_symbol(label: str) -> str {
+    if label == "return" { return "↩" }
+    if label == "tab" { return "⇥" }
+    if label == "space" { return "Space" }
+    if label == "delete" { return "⌫" }
+    if label == "forwarddelete" { return "⌦" }
+    if label == "escape" { return "⎋" }
+    if label == "left" { return "←" }
+    if label == "right" { return "→" }
+    if label == "down" { return "↓" }
+    if label == "up" { return "↑" }
+    std.text.ascii_upper_str(label)
 }
 
 

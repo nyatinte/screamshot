@@ -36,6 +36,10 @@ fn carbon_mods(h: sanguine.settings.Hotkey) -> u32 {
 
 
 fn reg_hotkey(slot: i32, text: str) -> bool needs { sanguine.SanguineOs, std.sys.Stdio } {
+    if text.len() == 0u64 {
+        std.sys.Stdio.eprintln("screamshot[gui]: hotkey ok=1 slot=${slot} unset=1")
+        return true
+    }
     match sanguine.settings.parse_hotkey(text) {
         .Some(h) => {
             let rc = sanguine.SanguineOs.register_hotkey(slot, h.key_code, carbon_mods(h))
@@ -55,7 +59,20 @@ fn reg_hotkey(slot: i32, text: str) -> bool needs { sanguine.SanguineOs, std.sys
 }
 
 
+fn unregister_hotkeys() needs { sanguine.SanguineOs } {
+    let slot = 1i32
+    while slot <= 4i32 {
+        let _ = sanguine.SanguineOs.unregister_hotkey(slot)
+        slot += 1i32
+    }
+}
+
+
 fn register_hotkeys(s: GuiState) -> bool needs { sanguine.SanguineOs, std.sys.Stdio } {
+    unregister_hotkeys()
+    if s.test_mode {
+        return true
+    }
     let a = reg_hotkey(1i32, s.cfg.hotkeys.fullscreen)
     let b = reg_hotkey(2i32, s.cfg.hotkeys.area)
     let c = reg_hotkey(3i32, s.cfg.hotkeys.window)

@@ -452,7 +452,7 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             pill_btn(mut v, "launcher_clipboard", "クリップボードから読み込む", false, .LoadClipboard)
         }
         v.col("launcher_hints", ui.Box { w: .Hug, h: .Hug, gap: 2.0, align: .Center }) { mut v =>
-            v.text("launcher_hint1", "⌘⇧3 全画面   ⌘⇧4 範囲   ⌘⇧5 ウインドウ   ⌘⇧6 スクロール", muted_st)
+            v.text("launcher_hint1", capture_hotkey_hint(s.cfg.hotkeys), muted_st)
             v.text("launcher_hint2", "⌘O 画像を開く   ⌘⇧L クリップボード   ⌘, 設定   ·   終了は ⌘Q", dim_st)
             v.text("launcher_hint3", "1〜5 で最近の撮影を開く  ·  ウィンドウを閉じるとランチャーに戻ります", dim_st)
         }

@@ -1,0 +1,277 @@
+namespace sanguine.gui
+
+/// What a key press means while a shortcut is being recorded.
+@derive(Eq)
+pub enum HotkeyInput {
+    Cancel
+    Clear
+    Reject { reason: str }
+    Set { text: str }
+}
+
+
+fn hotkey_field_label(field: u8) -> str {
+    match field {
+        2u8 => "フルスクリーン"
+        3u8 => "範囲"
+        4u8 => "ウィンドウ"
+        5u8 => "スクロール"
+        _ => ""
+    }
+}
+
+
+fn hotkey_field_value(hk: sanguine.settings.HotkeysConfig, field: u8) -> str {
+    match field {
+        2u8 => hk.fullscreen.clone()
+        3u8 => hk.area.clone()
+        4u8 => hk.window.clone()
+        5u8 => hk.scroll.clone()
+        _ => ""
+    }
+}
+
+
+fn capture_hotkey_hint(hk: sanguine.settings.HotkeysConfig) -> str {
+    let parts: Vec<str> = Vec.new<str>()
+    let field = 2u8
+    while field <= 5u8 {
+        let keys = sanguine.settings.hotkey_symbols(hotkey_field_value(hk, field))
+        if keys.len() > 0u64 {
+            let name = if field == 2u8 { "全画面" } else { hotkey_field_label(field) }
+            parts.push("${keys} ${name}")
+        }
+        field += 1u8
+    }
+    if parts.len() == 0u64 {
+        return "撮影ショートカットは未設定です（メニューバーから撮影できます）"
+    }
+    std.text.join(parts, "   ")
+}
+
+
+fn is_function_key(code: u32) -> bool {
+    let codes: [u32; 12] = [122u32, 120u32, 99u32, 118u32, 96u32, 97u32, 98u32, 100u32, 101u32, 109u32, 103u32, 111u32]
+    let i = 0u64
+    while i < 12u64 {
+        if codes[i] == code { return true }
+        i += 1u64
+    }
+    false
+}
+
+
+fn recorded_key(code: u32, mods: u32) -> sanguine.settings.Hotkey {
+    sanguine.settings.Hotkey {
+        key_code: code,
+        cmd: (mods & 0x0100u32) != 0u32,
+        shift: (mods & 0x0200u32) != 0u32,
+        opt: (mods & 0x0800u32) != 0u32,
+        ctrl: (mods & 0x1000u32) != 0u32,
+    }
+}
+
+
+fn classify_hotkey(hk: sanguine.settings.HotkeysConfig, field: u8, code: u32, mods: u32) -> HotkeyInput {
+    if mods == 0u32 {
+        if code == 53u32 { return .Cancel }
+        if code == 51u32 || code == 117u32 { return .Clear }
+    }
+    let key = recorded_key(code, mods)
+    let text = sanguine.settings.format_hotkey(key)
+    if sanguine.settings.parse_hotkey(text) is .None {
+        return .Reject { reason: "このキーはショートカットに使えません。別のキーを押してください。" }
+    }
+    if !key.cmd && !key.opt && !key.ctrl && !is_function_key(code) {
+        return .Reject { reason: "⌘・⌥・⌃ のいずれかと組み合わせて押してください。" }
+    }
+    let other = 2u8
+    while other <= 5u8 {
+        if other != field && hotkey_field_value(hk, other) == text {
+            return .Reject { reason: "${sanguine.settings.hotkey_symbols(text)} は「${hotkey_field_label(other)}」で使用中です。別のキーを押してください。" }
+        }
+        other += 1u8
+    }
+    .Set { text }
+}
+
+
+fn ends_hotkey_recording(msg: GuiMsg) -> bool {
+    match msg {
+        .HotkeyRecorded => false,
+        .HoverHint { .. } => false,
+        .HoverHintEnd => false,
+        .KeyInput { .. } => false,
+        .TextInput { .. } => false,
+        .Wheel { .. } => false,
+        .PlayCaptureSound => false,
+        _ => true,
+    }
+}
+
+
+fn start_hotkey_recording(mut s: GuiState, field: u8) needs { sanguine.SanguineOs, std.sys.Stdio } {
+    if field < 2u8 || field > 5u8 {
+        return
+    }
+    unregister_hotkeys()
+    s.hk_mods = 0u32
+    s.hk_note = ""
+    if sanguine.SanguineOs.hotkey_record(1i32) != 0i32 {
+        let _ = register_hotkeys(s)
+        s.hk_note = "キー入力を受け付けられませんでした。もう一度お試しください。"
+        return
+    }
+    s.hk_recording = field
+    std.sys.Stdio.eprintln("screamshot[gui]: hotkey_record start=1 field=${field}")
+}
+
+
+fn stop_hotkey_recording(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio } {
+    if s.hk_recording == 0u8 {
+        return
+    }
+    let _ = sanguine.SanguineOs.hotkey_record(0i32)
+    s.hk_recording = 0u8
+    s.hk_mods = 0u32
+    s.hk_note = ""
+    let _ = register_hotkeys(s)
+    std.sys.Stdio.eprintln("screamshot[gui]: hotkey_record start=0")
+}
+
+
+fn hotkey_recorded(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs } {
+    if s.hk_recording == 0u8 {
+        return
+    }
+    let packed = sanguine.SanguineOs.take_recorded_hotkey()
+    let kind = packed >> 32u64
+    let mods = ((packed >> 8u64) & 0xffffu64).to_u32()
+    if kind == 1u64 {
+        s.hk_mods = mods
+        return
+    }
+    if kind != 2u64 {
+        return
+    }
+    let field = s.hk_recording
+    match classify_hotkey(s.cfg.hotkeys, field, (packed & 0xffu64).to_u32(), mods) {
+        .Cancel => stop_hotkey_recording(mut s),
+        .Clear => {
+            stop_hotkey_recording(mut s)
+            store_hotkey(mut s, field, "")
+        },
+        .Reject { reason } => {
+            s.hk_note = reason
+        },
+        .Set { text } => {
+            stop_hotkey_recording(mut s)
+            store_hotkey(mut s, field, text)
+        },
+    }
+}
+
+
+fn save_hotkeys(s: GuiState) -> bool needs { std.sys.Fs } {
+    let exists = std.sys.Fs.exists(s.cfg_path) catch {
+        std.sys.IoError { .. } => return false,
+    }
+    let disk = if exists {
+        match sanguine.settings.try_load_config_from(s.cfg_path) {
+            .Ok(c) => c,
+            .Err(_) => return false,
+        }
+    } else {
+        s.cfg.clone()
+    }
+    disk.hotkeys = s.cfg.hotkeys.clone()
+    sanguine.settings.save_config_to(disk, s.cfg_path)
+}
+
+
+fn store_hotkey(mut s: GuiState, field: u8, text: str) needs { sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs } {
+    let key = match pref_key(field) {
+        .Some(k) => k,
+        .None => return,
+    }
+    if !sanguine.settings.set_value(mut s.cfg, key, text) {
+        return
+    }
+    let saved = save_hotkeys(s)
+    let registered = register_hotkeys(s)
+    let name = hotkey_field_label(field)
+    let done = if text.len() == 0u64 { "「${name}」のショートカットを未設定にしました。" } else { "「${name}」を ${sanguine.settings.hotkey_symbols(text)} に設定しました。" }
+    s.hk_note = if !saved {
+        s.cfg_dirty = true
+        "${done}ただし設定ファイルに保存できませんでした。"
+    } else if !registered {
+        "${done}ただし一部のショートカットを登録できませんでした（他のアプリと競合している可能性があります）。"
+    } else {
+        done
+    }
+    std.sys.Stdio.eprintln("screamshot[gui]: hotkey_set key=${key} value=${text} saved=${if saved { "1" } else { "0" }}")
+}
+
+
+fn hotkey_row(s: GuiState, mut v: ui.View<GuiMsg>, field: u8) {
+    let th = dark_palette()
+    let name = hotkey_field_label(field)
+    let recording = s.hk_recording == field
+    let keys = sanguine.settings.hotkey_symbols(hotkey_field_value(s.cfg.hotkeys, field))
+    let held = sanguine.settings.modifier_symbols(recorded_key(0u32, s.hk_mods))
+    let shown = if recording { if held.len() > 0u64 { "${held}…" } else { "キーを押してください" } } else if keys.len() > 0u64 { keys.clone() } else { "未設定" }
+    let strong = held.len() > 0u64 && recording || !recording && keys.len() > 0u64
+    let label_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(th.text) })
+    let value_st = v.style(ui.Style { font: ui.Font.sized(13.0, if strong { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }), color: .Some(if strong { th.text } else { th.muted }) })
+    v.row("hk_row_${field}", ui.Box { w: .Fill, h: .Fixed { pt: 44.0 }, gap: 8.0, align: .Center }) { mut v =>
+        v.text("name", name, label_st)
+        v.spacer("gap", .Fill, .Fill)
+        v.stack("rec", ui.Box { w: .Fixed { pt: 190.0 }, h: .Fixed { pt: 32.0 } }) { mut v =>
+            let action_id = v.scope_id().child("action")
+            let st = v.style(ui.Style {
+                font: ui.Font.sized(0.0, 0u8)
+                bg: .Some(th.field_bg)
+                hover_bg: .Some(th.hover_bg)
+                pressed_bg: .Some(th.pressed_bg)
+                radius: 7.0
+                border_w: if recording { 2.0 } else { 1.0 }
+                border: .Some(if recording { th.accent } else { th.border_strong })
+                focus_for: action_id
+            })
+            v.button_box("action", "${name}のショートカット: ${shown}", .Fill, .Fill, st, GuiMsg.HotkeyRecord { field })
+            v.col("overlay", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                v.decorative()
+                v.text("value", shown, value_st)
+            }
+        }
+        v.stack("clear", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 } }) { mut v =>
+            if keys.len() > 0u64 {
+                let action_id = v.scope_id().child("action")
+                let st = v.style(ui.Style { font: ui.Font.sized(0.0, 0u8), bg: .Some(ui.Color.clear()), hover_bg: .Some(th.hover_bg), pressed_bg: .Some(th.pressed_bg), radius: 6.0, pad: ui.Insets.zero(), focus_for: action_id })
+                v.button_box("action", "${name}のショートカットを未設定にする", .Fill, .Fill, st, GuiMsg.HotkeyClear { field })
+                v.col("overlay", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                    v.decorative()
+                    v.system_symbol("icon", "xmark.circle.fill", 16.0, 13.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.dim })
+                }
+            }
+        }
+    }
+}
+
+
+fn hotkeys_tab(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let th = dark_palette()
+    let section_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.dim) })
+    let hint_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(th.muted) })
+    let note_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_MEDIUM), color: .Some(th.text) })
+    v.text("hk_h", "グローバル撮影ショートカット", section_st)
+    let field = 2u8
+    while field <= 5u8 {
+        hotkey_row(s, mut v, field)
+        field += 1u8
+    }
+    v.text("hk_hint", if s.hk_recording != 0u8 { "Esc でキャンセル、Delete で未設定にします。" } else { "欄をクリックして、割り当てたいキーを押してください。× で未設定にできます。変更はすぐに保存されます。" }, hint_st)
+    if s.hk_note.len() > 0u64 {
+        v.text("hk_note", s.hk_note, note_st)
+    }
+}

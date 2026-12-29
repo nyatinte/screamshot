@@ -1,0 +1,45 @@
+namespace sanguine.gui
+
+fn hk_rejects(hk: sanguine.settings.HotkeysConfig, field: u8, code: u32, mods: u32, part: str) -> bool {
+    match classify_hotkey(hk, field, code, mods) {
+        .Reject { reason } => reason.contains(part),
+        _ => false,
+    }
+}
+
+
+test "recorded keys set, clear, cancel or are rejected" {
+    let hk = sanguine.settings.HotkeysConfig {}
+    assert classify_hotkey(hk, 3u8, 21u32, 0x0300u32) == HotkeyInput.Set { text: "cmd+shift+4" }
+    assert classify_hotkey(hk, 3u8, 0u32, 0x1800u32) == HotkeyInput.Set { text: "opt+ctrl+a" }
+    assert classify_hotkey(hk, 3u8, 96u32, 0u32) == HotkeyInput.Set { text: "f5" }
+    assert classify_hotkey(hk, 3u8, 53u32, 0u32) == HotkeyInput.Cancel
+    assert classify_hotkey(hk, 3u8, 51u32, 0u32) == HotkeyInput.Clear
+    assert classify_hotkey(hk, 3u8, 117u32, 0u32) == HotkeyInput.Clear
+    assert classify_hotkey(hk, 3u8, 51u32, 0x0100u32) == HotkeyInput.Set { text: "cmd+delete" }
+    assert hk_rejects(hk, 3u8, 0u32, 0u32, "組み合わせて")
+    assert hk_rejects(hk, 3u8, 0u32, 0x0200u32, "組み合わせて")
+    assert hk_rejects(hk, 3u8, 93u32, 0x0100u32, "使えません")
+    assert hk_rejects(hk, 3u8, 20u32, 0x0300u32, "フルスクリーン")
+}
+
+
+test "capture hint lists only the shortcuts that are set" {
+    let hk = sanguine.settings.HotkeysConfig {}
+    assert capture_hotkey_hint(hk) == "⌘⇧3 全画面   ⌘⇧4 範囲   ⌘⇧5 ウィンドウ   ⌘⇧6 スクロール"
+    hk.window = ""
+    hk.scroll = ""
+    assert capture_hotkey_hint(hk) == "⌘⇧3 全画面   ⌘⇧4 範囲"
+    hk.fullscreen = ""
+    hk.area = ""
+    assert capture_hotkey_hint(hk).contains("未設定")
+}
+
+
+test "hover traffic keeps recording while other actions end it" {
+    assert !ends_hotkey_recording(.HotkeyRecorded)
+    assert !ends_hotkey_recording(.HoverHintEnd)
+    assert ends_hotkey_recording(.HotkeyRecordCancel)
+    assert ends_hotkey_recording(.ApplyPrefs)
+    assert ends_hotkey_recording(.CloseSettings)
+}

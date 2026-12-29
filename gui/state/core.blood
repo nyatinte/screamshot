@@ -101,6 +101,12 @@ pub struct GuiState {
     pub launcher_now_ms: u64 = 0u64
     pub screen: u8 = 0u8
     pub prefs_tab: u8 = 0u8
+    /// Preferences field (2-5) whose shortcut is being recorded; 0 when idle.
+    pub hk_recording: u8 = 0u8
+    /// Carbon modifiers currently held while recording, for the live preview.
+    pub hk_mods: u32 = 0u32
+    /// Inline message under the shortcut list.
+    pub hk_note: str = ""
     pub status: str = ""
     pub ocr_text: str = ""
     pub sticker_bar: bool = false

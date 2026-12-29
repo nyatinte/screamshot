@@ -87,6 +87,9 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         handle_optimize_msg(mut s, move msg)
         return
     }
+    if s.hk_recording != 0u8 && ends_hotkey_recording(msg) {
+        stop_hotkey_recording(mut s)
+    }
     match move msg {
         .Capture => {
             if do_fullscreen(mut s, 0u32, "フルスクリーン撮影") {
@@ -207,6 +210,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .ToggleSettings => {
             s.screen = 1u8
             s.prefs_tab = 0u8
+            s.hk_note = ""
             s.status = settings_intro_status()
             sanguine.SanguineOs.resize_window(700u32, 680u32)
             set_main_visible(true)
@@ -232,6 +236,13 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .SetField { field, value } => set_pref_field(mut s, field, value),
         .PrefToggle { field } => toggle_pref(mut s, field),
         .PrefCycle { field } => cycle_pref(mut s, field),
+        .HotkeyRecord { field } => start_hotkey_recording(mut s, field),
+        .HotkeyClear { field } => {
+            stop_hotkey_recording(mut s)
+            store_hotkey(mut s, field, "")
+        },
+        .HotkeyRecorded => hotkey_recorded(mut s),
+        .HotkeyRecordCancel => (),
         .ApplyPrefs => apply_prefs(mut s),
         .ReloadPrefs => reload_prefs(mut s),
         .Tool { tool } => {

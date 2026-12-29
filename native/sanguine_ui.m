@@ -6,6 +6,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <QuartzCore/QuartzCore.h>
+#import <objc/runtime.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -78,6 +79,13 @@ static void sg_test_channel_line(const char *line) {
         long mods = 0;
         if (sscanf(line + 4, "%ld %ld", &code, &mods) == 2) {
             (void)blood_ui_post_event(g_ui_host, 7u, (uint64_t)mods, (int64_t)code, 0);
+        }
+    } else if (strncmp(line, "nskey ", 6) == 0) {
+        long code = 0;
+        long flags = 0;
+        if (sscanf(line + 6, "%ld %ld", &code, &flags) == 2) {
+            NSEvent *ev = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:(NSEventModifierFlags)flags timestamp:0 windowNumber:0 context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:(unsigned short)code];
+            if (ev != nil) [NSApp postEvent:ev atStart:NO];
         }
     } else if (strncmp(line, "action ", 7) == 0) {
         long action = 0;
@@ -624,16 +632,89 @@ static OSStatus sg_hotkey_cb(EventHandlerCallRef next, EventRef event, void *use
     return noErr;
 }
 
+int32_t sg_unregister_hotkey(int32_t slot) {
+    if (slot < 1 || slot > 4) return 1;
+    if (g_hotkey_refs[slot] != NULL) {
+        UnregisterEventHotKey(g_hotkey_refs[slot]);
+        g_hotkey_refs[slot] = NULL;
+    }
+    return 0;
+}
+
+static BOOL g_recording = NO;
+static IMP g_next_event_imp = NULL;
+static id g_record_resign_observer = nil;
+static uint64_t g_record_key = 0u;
+static uint64_t g_record_mods = 0u;
+
+static uint64_t sg_carbon_mods(NSEventModifierFlags f) {
+    uint64_t m = 0u;
+    if (f & NSEventModifierFlagCommand) m |= cmdKey;
+    if (f & NSEventModifierFlagShift) m |= shiftKey;
+    if (f & NSEventModifierFlagOption) m |= optionKey;
+    if (f & NSEventModifierFlagControl) m |= controlKey;
+    return m;
+}
+
+static NSEvent *sg_record_event(NSEvent *event) {
+    if (event.type == NSEventTypeLeftMouseDown || event.type == NSEventTypeRightMouseDown) {
+        sg_post_action(223);
+        return event;
+    }
+    uint64_t mods = sg_carbon_mods(event.modifierFlags) << 8;
+    if (event.type == NSEventTypeKeyDown) {
+        if (event.isARepeat) return nil;
+        g_record_key = ((uint64_t)2u << 32) | mods | (uint64_t)(event.keyCode & 0xffu);
+    } else if (event.type == NSEventTypeFlagsChanged) {
+        g_record_mods = ((uint64_t)1u << 32) | mods;
+    } else {
+        return event.type == NSEventTypeKeyUp ? nil : event;
+    }
+    sg_post_action(222);
+    return nil;
+}
+
+static NSEvent *sg_next_event(id self, SEL cmd, NSEventMask mask, NSDate *until, NSRunLoopMode mode, BOOL dequeue) {
+    NSEvent *event = ((NSEvent *(*)(id, SEL, NSEventMask, NSDate *, NSRunLoopMode, BOOL))g_next_event_imp)(self, cmd, mask, until, mode, dequeue);
+    return g_recording && dequeue && event != nil ? sg_record_event(event) : event;
+}
+
+int32_t sg_hotkey_record(int32_t enabled) {
+    g_record_key = 0u;
+    g_record_mods = 0u;
+    g_recording = NO;
+    if (g_record_resign_observer != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver:g_record_resign_observer];
+        g_record_resign_observer = nil;
+    }
+    if (!enabled) return 0;
+    if (g_next_event_imp == NULL) {
+        Method m = class_getInstanceMethod([NSApplication class], @selector(nextEventMatchingMask:untilDate:inMode:dequeue:));
+        if (m == NULL) return 1;
+        g_next_event_imp = method_setImplementation(m, (IMP)sg_next_event);
+    }
+    g_recording = YES;
+    g_record_resign_observer = [[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationDidResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        (void)note;
+        sg_post_action(223);
+    }];
+    return 0;
+}
+
+uint64_t sg_take_recorded_hotkey(void) {
+    uint64_t v = g_record_key != 0u ? g_record_key : g_record_mods;
+    if (g_record_key != 0u) g_record_key = 0u;
+    else g_record_mods = 0u;
+    return v;
+}
+
 int32_t sg_register_hotkey(int32_t slot, uint32_t key_code, uint32_t carbon_mods) {
     if (slot < 1 || slot > 4) return 1;
     if (g_hotkey_handler == NULL) {
         EventTypeSpec spec = { kEventClassKeyboard, kEventHotKeyPressed };
         if (InstallApplicationEventHandler(sg_hotkey_cb, 1, &spec, NULL, &g_hotkey_handler) != noErr) return 1;
     }
-    if (g_hotkey_refs[slot] != NULL) {
-        UnregisterEventHotKey(g_hotkey_refs[slot]);
-        g_hotkey_refs[slot] = NULL;
-    }
+    (void)sg_unregister_hotkey(slot);
     EventHotKeyID hkid = { 'SgHK', (UInt32)slot };
     if (RegisterEventHotKey((UInt32)key_code, (UInt32)carbon_mods, hkid, GetApplicationEventTarget(), 0, &g_hotkey_refs[slot]) != noErr) {
         return 1;

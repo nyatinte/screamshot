@@ -179,3 +179,29 @@ test "format_hotkey and normalize_hotkey produce canonical spellings" {
     assert normalize_hotkey("bogus") is .None
     assert normalize_hotkey("") is .None
 }
+
+
+test "hotkey_symbols renders macOS symbols and is empty for unset hotkeys" {
+    assert hotkey_symbols("cmd+shift+3") == "⌘⇧3"
+    assert hotkey_symbols("cmd+shift+opt+ctrl+a") == "⌘⇧⌥⌃A"
+    assert hotkey_symbols("opt+space") == "⌥Space"
+    assert hotkey_symbols("f5") == "F5"
+    assert hotkey_symbols("cmd+left") == "⌘←"
+    assert hotkey_symbols("") == ""
+    assert hotkey_symbols("bogus") == ""
+}
+
+
+test "unset hotkeys survive a render and parse round trip" {
+    let cfg = Config.default()
+    assert set_value(mut cfg, "hotkeys.window", "")
+    assert set_value(mut cfg, "hotkeys.scroll", "")
+    let back = match parse_config(render_config(cfg)) {
+        .Ok(c) => c,
+        .Err(_) => Config.default(),
+    }
+    assert back.hotkeys.fullscreen == "cmd+shift+3"
+    assert back.hotkeys.area == "cmd+shift+4"
+    assert back.hotkeys.window == ""
+    assert back.hotkeys.scroll == ""
+}

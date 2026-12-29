@@ -480,4 +480,6 @@ fn add_shortcuts(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.key(ui.KeyIn.Hotkey { id: 211u32 }, ui.Mods {}, .HideToLauncher)
     v.key(ui.KeyIn.Hotkey { id: 220u32 }, ui.Mods {}, .ColorPicked)
     v.key(ui.KeyIn.Hotkey { id: 221u32 }, ui.Mods {}, .PlayCaptureSound)
+    v.key(ui.KeyIn.Hotkey { id: 222u32 }, ui.Mods {}, .HotkeyRecorded)
+    v.key(ui.KeyIn.Hotkey { id: 223u32 }, ui.Mods {}, .HotkeyRecordCancel)
 }

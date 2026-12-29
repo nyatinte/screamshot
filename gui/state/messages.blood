@@ -48,6 +48,10 @@ pub enum GuiMsg {
     SetField { field: u8, value: str }
     PrefToggle { field: u8 }
     PrefCycle { field: u8 }
+    HotkeyRecord { field: u8 }
+    HotkeyClear { field: u8 }
+    HotkeyRecorded
+    HotkeyRecordCancel
     ApplyPrefs
     ReloadPrefs
     Tool { tool: Tool }

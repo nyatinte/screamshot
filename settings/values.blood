@@ -125,7 +125,7 @@ fn color_error(value: str) -> str {
 
 
 fn hotkey_error(value: str) -> str {
-    "must be a hotkey such as 'cmd+shift+3' (got '${value}')"
+    "must be a hotkey such as 'cmd+shift+3', or empty for no shortcut (got '${value}')"
 }
 
 
@@ -267,7 +267,7 @@ pub fn get_value(cfg: Config, key: str) -> Option<str> {
 ///   `annotation.spotlight_opacity`: 0.0..=1.0; `annotation.font_size`: 4..=400;
 ///   `annotation.blur_radius`: 1..=100; `annotation.pixelate_block`: 1..=200;
 ///   `annotation.backdrop_margin`: 0..=500; `annotation.backdrop_radius`: 0..=200;
-/// - `hotkeys.*`: must satisfy `parse_hotkey`, stored in canonical `format_hotkey` form.
+/// - `hotkeys.*`: empty (no shortcut), or must satisfy `parse_hotkey` and is stored in canonical `format_hotkey` form.
 ///
 /// Returns `true` when the value was accepted and applied, `false` for an unknown key
 /// or an invalid value; on `false` the configuration is left unchanged.
@@ -682,41 +682,29 @@ fn Config.set_annotation(mut cfg: Config, key: str, value: str) -> Option<str> {
 
 
 fn Config.set_hotkeys(mut cfg: Config, key: str, value: str) -> Option<str> {
-    if key == "hotkeys.fullscreen" {
+    let next = if value.trim().len() == 0u64 {
+        ""
+    } else {
         match normalize_hotkey(value) {
-            .Some(h) => {
-                cfg.hotkeys.fullscreen = h
-                return .None
-            },
+            .Some(h) => h,
             .None => return .Some(hotkey_error(value)),
         }
+    }
+    if key == "hotkeys.fullscreen" {
+        cfg.hotkeys.fullscreen = next
+        return .None
     }
     if key == "hotkeys.area" {
-        match normalize_hotkey(value) {
-            .Some(h) => {
-                cfg.hotkeys.area = h
-                return .None
-            },
-            .None => return .Some(hotkey_error(value)),
-        }
+        cfg.hotkeys.area = next
+        return .None
     }
     if key == "hotkeys.window" {
-        match normalize_hotkey(value) {
-            .Some(h) => {
-                cfg.hotkeys.window = h
-                return .None
-            },
-            .None => return .Some(hotkey_error(value)),
-        }
+        cfg.hotkeys.window = next
+        return .None
     }
     if key == "hotkeys.scroll" {
-        match normalize_hotkey(value) {
-            .Some(h) => {
-                cfg.hotkeys.scroll = h
-                return .None
-            },
-            .None => return .Some(hotkey_error(value)),
-        }
+        cfg.hotkeys.scroll = next
+        return .None
     }
     .Some("unknown key '${key}'")
 }

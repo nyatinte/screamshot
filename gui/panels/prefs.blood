@@ -260,24 +260,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             ui.kit.switch(mut v, "g_sound", "撮影時にスクリーンショット音を鳴らす", s.cfg.general.screenshot_sound, .PrefToggle { field: 21u8 }, .Dark)
             ui.kit.switch(mut v, "g_scroll_inv", "2本指スクロールの移動方向を逆にする", s.cfg.general.scroll_pan_invert, .PrefToggle { field: 27u8 }, .Dark)
         } else if s.prefs_tab == 1u8 {
-            v.text("hk_h", "グローバル撮影ショートカット", section_st)
-            v.col("hk1", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
-                v.text("hk1_l", "フルスクリーン", label_st)
-                v.field("hk1_f", "", s.cfg.hotkeys.fullscreen, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 2u8, value: move value })
-            }
-            v.col("hk2", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
-                v.text("hk2_l", "範囲", label_st)
-                v.field("hk2_f", "", s.cfg.hotkeys.area, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 3u8, value: move value })
-            }
-            v.col("hk3", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
-                v.text("hk3_l", "ウィンドウ", label_st)
-                v.field("hk3_f", "", s.cfg.hotkeys.window, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 4u8, value: move value })
-            }
-            v.col("hk4", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
-                v.text("hk4_l", "スクロール", label_st)
-                v.field("hk4_f", "", s.cfg.hotkeys.scroll, ui.FieldSpec { w: .Fixed { pt: 460.0 }, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 5u8, value: move value })
-            }
-            v.text("hk_hint", "形式: 修飾キー + キー（例: cmd+shift+3, cmd+shift+4, opt+f1）。修飾キー: cmd, shift, opt, ctrl。設定は config.toml を直接編集するか、この画面で変更できます。", hint_st)
+            hotkeys_tab(s, mut v)
         } else if s.prefs_tab == 2u8 {
             v.text("sv_h", "保存先と形式", section_st)
             v.col("sv1", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
