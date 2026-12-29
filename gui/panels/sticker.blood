@@ -55,7 +55,7 @@ fn sticker_remove(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, s
     }
     record_sticker_undo(mut s)
     s.sticker_active = false
-    s.sticker_bar = true
+    s.sticker_bar = false
     refresh(mut s)
     s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: sticker ok=1 removed=1")
@@ -149,21 +149,6 @@ fn sticker_close_btn(mut v: ui.View<GuiMsg>) {
             v.decorative()
             v.system_symbol("icon", "xmark", icon_box, 11.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: th.dim })
         }
-    }
-}
-
-fn sticker_cta_bar(s: GuiState, mut v: ui.View<GuiMsg>) {
-    let th = dark_palette()
-    let bar_st = v.style(ui.Style { bg: .Some(th.surface), radius: 10.0, border_w: 1.0, border: .Some(th.border), pad: ui.Insets.xy(8.0, 3.0) })
-    let label_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.dim) })
-    let val_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_MEDIUM), color: .Some(th.muted) })
-    v.row("stickerbar", ui.Box { w: .Fill, gap: 6.0, align: .Center, h: .Fixed { pt: 32.0 }, style: bar_st }) { mut v =>
-        v.system_symbol("sticker_icon", "scissors", 14.0, 12.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
-        v.text("sticker_msg", "背景を透明化しました", val_st)
-        ui.kit.button(mut v, "sticker_cta", "ステッカーにする", ui.kit.ButtonStyle { kind: .Primary, size: .Sm, radius: 7.0 }, .Dark, .StickerApply)
-        v.text("sticker_hint", "白枠 12px・あとで色と幅を変更できます", label_st)
-        v.spacer("sticker_gap0", .Fill, .Fill)
-        pill_btn(mut v, "sticker_dismiss_cta", "閉じる", false, .StickerDismiss)
     }
 }
 

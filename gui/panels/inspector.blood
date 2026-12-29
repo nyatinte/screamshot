@@ -352,8 +352,7 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         .Some(k) => k,
         .None => sanguine.OpKind.Rect,
     }
-    let bars = if s.sticker_bar && !s.sticker_active { 38.0f32 } else { 0.0f32 }
-    let top = 258.0f32 + bars
+    let top = 258.0f32
     let layer_st = v.style(ui.Style { overlay: true, blocks_input: false })
     v.col("inspector_layer", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
         v.spacer("insp_top", .Fill, .Fixed { pt: top })

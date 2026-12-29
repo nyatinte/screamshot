@@ -58,23 +58,21 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     }
     }
 
-    if s.has_base && s.sticker_bar && !s.sticker_active {
-        sticker_cta_bar(s, mut v)
-    }
-
     if s.has_base {
         v.row("stylebar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
             v.text("bg_label", "背景", section_st)
             pill_btn(mut v, "bg", if bg_active(s) { "あり" } else { "なし" }, bg_active(s), .BgToggle)
-            pill_btn(mut v, "bgmode", "モード", false, .BgMode)
-            pill_btn(mut v, "mminus", "余白-", false, .MarginDown)
-            pill_btn(mut v, "mplus", "余白+", false, .MarginUp)
-            pill_btn(mut v, "rminus", "角丸-", false, .RadiusDown)
-            pill_btn(mut v, "rplus", "角丸+", false, .RadiusUp)
-            pill_btn(mut v, "shadow", "影", shadow_active(s), .ShadowToggle)
+            if bg_active(s) {
+                pill_btn(mut v, "bgmode", "モード", false, .BgMode)
+                pill_btn(mut v, "mminus", "余白-", false, .MarginDown)
+                pill_btn(mut v, "mplus", "余白+", false, .MarginUp)
+                pill_btn(mut v, "rminus", "角丸-", false, .RadiusDown)
+                pill_btn(mut v, "rplus", "角丸+", false, .RadiusUp)
+                pill_btn(mut v, "shadow", "影", shadow_active(s), .ShadowToggle)
+            }
         }
 
-        let canvas_tip_y = if s.sticker_bar && !s.sticker_active { 228.0f32 } else { 190.0f32 }
+        let canvas_tip_y = 190.0f32
         v.row("canvasbar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
             v.text("rotate_label", "変形", section_st)
             canvas_icon_btn(mut v, "rotccw", "rotate.left", "", "左回転", "", "画像を反時計回りに 90° 回転", .RotateCcw, 28.0, 55.0, canvas_tip_y)
