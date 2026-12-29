@@ -1,0 +1,77 @@
+namespace sanguine
+
+fn opt_bench_image(w: u32, h: u32) -> image.Image {
+    let ww = w.to_u64()
+    let hh = h.to_u64()
+    let pixels = Vec.zeroed_u8(ww * hh * 4u64)
+    let y = 0u64
+    while y < hh {
+        let x = 0u64
+        while x < ww {
+            let i = (y * ww + x) * 4u64
+            pixels[i] = ((x * 255u64) / ww).to_u8()
+            pixels[i + 1u64] = ((y * 255u64) / hh).to_u8()
+            pixels[i + 2u64] = ((x + y) & 255u64).to_u8()
+            pixels[i + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    image.Image { w, h, pixels: move pixels }
+}
+
+
+/// Fits a 3420x2214 output image into the 445x250 preview viewport.
+pub fn bench_optimize_preview_fit_3420(mut b: std.perf.Bencher) -> u64 {
+    let src = opt_bench_image(3420u32, 2214u32)
+    let acc = 0u64
+    while b.step() {
+        let out = gui.optimize_render_preview(src, 1.0f32, 0.5f32, 0.5f32)
+        let n = out.pixels.len()
+        acc = acc.wrapping_add(out.w.to_u64() ^ (out.h.to_u64() << 32u64))
+        acc = acc.wrapping_add(out.pixels[0u64].to_u64() ^ (out.pixels[n / 2u64].to_u64() << 8u64))
+    }
+    acc
+}
+
+
+/// Renders a 3420x2214 preview at 100% source pixels (1:1 nearest sampling).
+pub fn bench_optimize_preview_zoom_100_3420(mut b: std.perf.Bencher) -> u64 {
+    let src = opt_bench_image(3420u32, 2214u32)
+    let rel = 1.0f32 / gui.optimize_fit_zoom(3420u32, 2214u32)
+    let acc = 0u64
+    while b.step() {
+        let out = gui.optimize_render_preview(src, rel, 0.5f32, 0.5f32)
+        let n = out.pixels.len()
+        acc = acc.wrapping_add(out.pixels[0u64].to_u64() ^ (out.pixels[n / 2u64].to_u64() << 8u64))
+    }
+    acc
+}
+
+
+/// Renders a 3420x2214 preview at 50% source pixels (bilinear downsampling).
+pub fn bench_optimize_preview_zoom_50_3420(mut b: std.perf.Bencher) -> u64 {
+    let src = opt_bench_image(3420u32, 2214u32)
+    let rel = 0.5f32 / gui.optimize_fit_zoom(3420u32, 2214u32)
+    let acc = 0u64
+    while b.step() {
+        let out = gui.optimize_render_preview(src, rel, 0.5f32, 0.5f32)
+        let n = out.pixels.len()
+        acc = acc.wrapping_add(out.pixels[0u64].to_u64() ^ (out.pixels[n / 2u64].to_u64() << 8u64))
+    }
+    acc
+}
+
+
+/// Renders a 3420x2214 preview at 200% source pixels (nearest sampling).
+pub fn bench_optimize_preview_zoom_200_3420(mut b: std.perf.Bencher) -> u64 {
+    let src = opt_bench_image(3420u32, 2214u32)
+    let rel = 2.0f32 / gui.optimize_fit_zoom(3420u32, 2214u32)
+    let acc = 0u64
+    while b.step() {
+        let out = gui.optimize_render_preview(src, rel, 0.5f32, 0.5f32)
+        let n = out.pixels.len()
+        acc = acc.wrapping_add(out.pixels[0u64].to_u64() ^ (out.pixels[n / 2u64].to_u64() << 8u64))
+    }
+    acc
+}

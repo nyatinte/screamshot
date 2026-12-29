@@ -181,7 +181,7 @@ fn optimize_preview_card(s: GuiState, mut v: ui.View<GuiMsg>, before: bool) {
         pad: ui.Insets.all(12.0)
     })
     let title_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
-    let image_area_st = v.style(ui.Style { bg: .Some(th.preview_bg), radius: 8.0 })
+    let image_area_st = v.style(ui.Style { bg: .Some(th.preview_bg), radius: 8.0, clip_children: true })
     let placeholder_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_REGULAR), color: .Some(th.muted) })
     let size_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
     let note_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(th.dim) })
@@ -190,14 +190,25 @@ fn optimize_preview_card(s: GuiState, mut v: ui.View<GuiMsg>, before: bool) {
             v.text("${key}_title", title, title_st)
             optimize_badge(mut v, "${key}_fmt", fmt, !before)
         }
-        v.row("${key}_img_area", ui.Box { w: .Fill, h: .Fixed { pt: OPT_PREVIEW_IMG_H }, align: .Center, justify: .Center, style: image_area_st }) { mut v =>
+        v.stack("${key}_img_area", ui.Box { w: .Fill, h: .Fixed { pt: OPT_PREVIEW_IMG_H }, align: .Center, justify: .Center, style: image_area_st }) { mut v =>
             if ready {
-                let (dw, dh) = optimize_fit_size(src_w, src_h, OPT_PREVIEW_IMG_W, OPT_PREVIEW_IMG_H)
-                v.image("${key}_img", ui.Size { w: dw, h: dh }, img_id)
+                v.image("${key}_img", ui.Size { w: OPT_PREVIEW_IMG_W, h: OPT_PREVIEW_IMG_H }, img_id)
             } else {
                 v.text("${key}_placeholder", if s.opt_error.len() > 0u64 { "計測できませんでした" } else { "計測中…" }, placeholder_st)
             }
         }
+        v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+            let x = ev.x
+            let y = ev.y
+            match move ev.kind {
+                .Down { clicks, .. } => .Send(GuiMsg.OptimizePreviewPointer { before, phase: 0u8, x, y, clicks }),
+                .Move => .Send(GuiMsg.OptimizePreviewPointer { before, phase: 1u8, x, y, clicks: 0u32 }),
+                .Up { .. } => .Send(GuiMsg.OptimizePreviewPointer { before, phase: 2u8, x, y, clicks: 0u32 }),
+                .Cancel => .Send(GuiMsg.OptimizePreviewPointer { before, phase: 3u8, x: 0.0, y: 0.0, clicks: 0u32 }),
+                .Wheel { dy, .. } => .Send(GuiMsg.OptimizePreviewWheel { before, x, y, dy }),
+                _ => .Pass,
+            }
+        })
         v.row("${key}_stats", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
             if ready {
                 v.text("${key}_size", "${src_w}×${src_h} · ${optimize_size_text(bytes)}", size_st)
@@ -227,9 +238,23 @@ fn optimize_error_banner(s: GuiState, mut v: ui.View<GuiMsg>) {
 
 
 fn optimize_previews(s: GuiState, mut v: ui.View<GuiMsg>) {
-    v.row("opt_previews", ui.Box { w: .Fill, h: .Hug, gap: 14.0, align: .Start }) { mut v =>
-        optimize_preview_card(s, mut v, true)
-        optimize_preview_card(s, mut v, false)
+    let th = dark_palette()
+    let hint_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(th.dim) })
+    let zoom_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    v.col("opt_previews", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+        v.row("opt_preview_tools", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("opt_preview_hint", "ドラッグで移動・スクロールで拡大・ダブルクリックで全体", hint_st)
+            v.row("opt_preview_controls", ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "opt_zoom_out", "−", false, .OptimizeZoomOut)
+                v.text("opt_zoom_label", optimize_zoom_label(s), zoom_st)
+                pill_btn(mut v, "opt_zoom_in", "＋", false, .OptimizeZoomIn)
+                pill_btn(mut v, "opt_zoom_fit", "全体", false, .OptimizeZoomReset)
+            }
+        }
+        v.row("opt_previews_row", ui.Box { w: .Fill, h: .Hug, gap: 14.0, align: .Start }) { mut v =>
+            optimize_preview_card(s, mut v, true)
+            optimize_preview_card(s, mut v, false)
+        }
     }
 }
 

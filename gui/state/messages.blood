@@ -100,4 +100,9 @@ pub enum GuiMsg {
     OptimizeSelect { preset: u8 }
     OptimizeSave
     OptimizeClose
+    OptimizeZoomIn
+    OptimizeZoomOut
+    OptimizeZoomReset
+    OptimizePreviewWheel { before: bool, x: f32, y: f32, dy: f32 }
+    OptimizePreviewPointer { before: bool, phase: u8, x: f32, y: f32, clicks: u32 }
 }

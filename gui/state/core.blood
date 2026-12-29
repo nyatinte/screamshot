@@ -140,6 +140,19 @@ pub struct GuiState {
     pub opt_sizes: Vec<u64> = []
     pub opt_before_img: ui.ImageId = ui.ImageId.none()
     pub opt_after_img: ui.ImageId = ui.ImageId.none()
+    /// Preview magnification relative to fit (1.0 = whole image shown in both cards).
+    pub opt_zoom: f32 = 1.0f32
+    /// Normalized source-space center shown in the previews (0.5, 0.5 = image center).
+    pub opt_cx: f32 = 0.5f32
+    pub opt_cy: f32 = 0.5f32
+    /// Pointer drag in progress inside one of the previews.
+    pub opt_drag_active: bool = false
+    pub opt_drag_x: f32 = 0.0f32
+    pub opt_drag_y: f32 = 0.0f32
+    pub opt_drag_before: bool = false
+    /// Full decoded preview images kept for zoom/pan re-rendering.
+    pub opt_before_src: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    pub opt_after_src: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
 }
 
 

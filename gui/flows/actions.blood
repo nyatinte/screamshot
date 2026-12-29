@@ -84,6 +84,38 @@ fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost,
             s.hover_hint_name = ""
             optimize_close(mut s)
         },
+        .OptimizeZoomIn => {
+            if optimize_preview_zoom_step(mut s, 1.25f32) {
+                optimize_refresh_previews(mut s)
+                optimize_zoom_log(s)
+            }
+        },
+        .OptimizeZoomOut => {
+            if optimize_preview_zoom_step(mut s, 0.8f32) {
+                optimize_refresh_previews(mut s)
+                optimize_zoom_log(s)
+            }
+        },
+        .OptimizeZoomReset => {
+            if optimize_preview_reset(mut s) {
+                optimize_refresh_previews(mut s)
+            }
+            optimize_zoom_log(s)
+        },
+        .OptimizePreviewWheel { before, x, y, dy } => {
+            if optimize_preview_wheel(mut s, before, x, y, dy) {
+                optimize_refresh_previews(mut s)
+                optimize_zoom_log(s)
+            }
+        },
+        .OptimizePreviewPointer { before, phase, x, y, clicks } => {
+            if optimize_preview_pointer(mut s, before, phase, x, y, clicks) {
+                optimize_refresh_previews(mut s)
+            }
+            if phase == 0u8 || phase == 2u8 {
+                optimize_zoom_log(s)
+            }
+        },
         .HideToLauncher => hide_to_launcher(mut s),
         .PlayCaptureSound => play_capture_sound(s),
         _ => (),
@@ -377,6 +409,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .OptimizeSelect { preset } => optimize_select(mut s, preset),
         .OptimizeSave => (),
         .OptimizeClose => optimize_close(mut s),
+        .OptimizeZoomIn | .OptimizeZoomOut | .OptimizeZoomReset | .OptimizePreviewWheel { .. } | .OptimizePreviewPointer { .. } => (),
     }
 }
 

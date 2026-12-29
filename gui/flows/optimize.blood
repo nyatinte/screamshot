@@ -1,8 +1,13 @@
 namespace sanguine.gui
 
-const OPT_PREVIEW_UPLOAD_W: f32 = 640.0f32
-const OPT_PREVIEW_UPLOAD_H: f32 = 360.0f32
-const OPT_PREVIEW_CHECKER: u32 = 16u32
+const OPT_PREVIEW_VIEW_W: f32 = 445.0f32
+const OPT_PREVIEW_VIEW_H: f32 = 250.0f32
+const OPT_PREVIEW_RENDER_SCALE: f32 = 2.0f32
+const OPT_PREVIEW_PHYS_W: u32 = 890u32
+const OPT_PREVIEW_PHYS_H: u32 = 500u32
+const OPT_PREVIEW_CHECKER_PHYS: u64 = 16u64
+const OPT_PREVIEW_MAX_REL: f32 = 32.0f32
+const OPT_PREVIEW_MIN_REL_MAX: f32 = 8.0f32
 
 
 fn optimize_preset_count() -> u64 {
@@ -131,6 +136,222 @@ fn optimize_fit_size(sw: u32, sh: u32, bw: f32, bh: f32) -> (f32, f32) {
 }
 
 
+fn optimize_zoom_label(s: GuiState) -> str {
+    let rel = if s.opt_zoom < 1.0f32 { 1.0f32 } else { s.opt_zoom }
+    let tenths = (rel * 10.0f32).round().to_u32()
+    if tenths % 10u32 == 0u32 {
+        "${tenths / 10u32}.0×"
+    } else {
+        "${tenths / 10u32}.${tenths % 10u32}×"
+    }
+}
+
+
+fn optimize_pane_dims(s: GuiState, before: bool) -> (u32, u32) {
+    if before {
+        (s.opt_before_w, s.opt_before_h)
+    } else {
+        (s.opt_w, s.opt_h)
+    }
+}
+
+
+/// Fit magnification (logical points per source pixel) that shows the whole image inside the preview viewport.
+pub fn optimize_fit_zoom(sw: u32, sh: u32) -> f32 {
+    if sw == 0u32 || sh == 0u32 {
+        return 1.0f32
+    }
+    let fx = OPT_PREVIEW_VIEW_W / sw.to_f32()
+    let fy = OPT_PREVIEW_VIEW_H / sh.to_f32()
+    if fx < fy { fx } else { fy }
+}
+
+
+fn optimize_zoom_limits(s: GuiState) -> (f32, f32) {
+    let f1 = if s.opt_before_ready && s.opt_before_w > 0u32 && s.opt_before_h > 0u32 { optimize_fit_zoom(s.opt_before_w, s.opt_before_h) } else { 1.0f32 }
+    let f2 = if s.opt_measured && s.opt_w > 0u32 && s.opt_h > 0u32 { optimize_fit_zoom(s.opt_w, s.opt_h) } else { f1 }
+    let fmin = if f1 < f2 { f1 } else { f2 }
+    let max_rel = OPT_PREVIEW_MIN_REL_MAX
+    if fmin > 0.0f32 {
+        let need = 2.0f32 / fmin
+        if need > max_rel { max_rel = need }
+    }
+    if max_rel > OPT_PREVIEW_MAX_REL { max_rel = OPT_PREVIEW_MAX_REL }
+    (if fmin > 0.0f32 { fmin } else { 1.0f32 }, if max_rel < 1.0f32 { 1.0f32 } else { max_rel })
+}
+
+
+fn optimize_clamp_center(s: GuiState, zoom_rel: f32, cx: f32, cy: f32) -> (f32, f32) {
+    let hx = 0.0f32
+    let hy = 0.0f32
+    let rel = if zoom_rel < 1.0f32 { 1.0f32 } else { zoom_rel }
+    if s.opt_before_ready && s.opt_before_w > 0u32 && s.opt_before_h > 0u32 {
+        let z = optimize_fit_zoom(s.opt_before_w, s.opt_before_h) * rel
+        if z > 0.0f32 {
+            let ax = (OPT_PREVIEW_VIEW_W * 0.5f32) / (z * s.opt_before_w.to_f32())
+            let ay = (OPT_PREVIEW_VIEW_H * 0.5f32) / (z * s.opt_before_h.to_f32())
+            if ax > hx { hx = ax }
+            if ay > hy { hy = ay }
+        }
+    }
+    if s.opt_measured && s.opt_w > 0u32 && s.opt_h > 0u32 {
+        let z = optimize_fit_zoom(s.opt_w, s.opt_h) * rel
+        if z > 0.0f32 {
+            let ax = (OPT_PREVIEW_VIEW_W * 0.5f32) / (z * s.opt_w.to_f32())
+            let ay = (OPT_PREVIEW_VIEW_H * 0.5f32) / (z * s.opt_h.to_f32())
+            if ax > hx { hx = ax }
+            if ay > hy { hy = ay }
+        }
+    }
+    let x = if hx >= 0.5f32 { 0.5f32 } else { clamp_f(cx.to_f64(), hx.to_f64(), (1.0f32 - hx).to_f64()).to_f32() }
+    let y = if hy >= 0.5f32 { 0.5f32 } else { clamp_f(cy.to_f64(), hy.to_f64(), (1.0f32 - hy).to_f64()).to_f32() }
+    (x, y)
+}
+
+
+fn optimize_preview_reset(mut s: GuiState) -> bool {
+    let changed = s.opt_zoom != 1.0f32 || s.opt_cx != 0.5f32 || s.opt_cy != 0.5f32 || s.opt_drag_active
+    s.opt_zoom = 1.0f32
+    s.opt_cx = 0.5f32
+    s.opt_cy = 0.5f32
+    s.opt_drag_active = false
+    s.opt_drag_x = 0.0f32
+    s.opt_drag_y = 0.0f32
+    s.opt_drag_before = false
+    changed
+}
+
+
+fn optimize_preview_zoom_at(mut s: GuiState, before: bool, x: f32, y: f32, factor: f32) -> bool {
+    if !s.opt_open || !(factor > 0.0f32) {
+        return false
+    }
+    let (_, max_rel) = optimize_zoom_limits(s)
+    let rel0 = clamp_f(s.opt_zoom.to_f64(), 1.0f64, max_rel.to_f64()).to_f32()
+    let rel1 = clamp_f((rel0 * factor).to_f64(), 1.0f64, max_rel.to_f64()).to_f32()
+    if rel1 <= 1.0001f32 {
+        return optimize_preview_reset(mut s)
+    }
+    if (rel1 - rel0).abs() < 0.0001f32 {
+        return false
+    }
+    let (sw, sh) = optimize_pane_dims(s, before)
+    let (sw2, sh2) = if sw > 0u32 && sh > 0u32 {
+        (sw, sh)
+    } else {
+        let (bw, bh) = optimize_pane_dims(s, true)
+        let (aw, ah) = optimize_pane_dims(s, false)
+        if bw > 0u32 && bh > 0u32 { (bw, bh) } else { (aw, ah) }
+    }
+    if sw2 == 0u32 || sh2 == 0u32 {
+        return false
+    }
+    let fit = optimize_fit_zoom(sw2, sh2)
+    let hw = OPT_PREVIEW_VIEW_W * 0.5f32
+    let hh = OPT_PREVIEW_VIEW_H * 0.5f32
+    let z0 = fit * rel0
+    let nx = s.opt_cx + (x - hw) / (z0 * sw2.to_f32())
+    let ny = s.opt_cy + (y - hh) / (z0 * sh2.to_f32())
+    s.opt_zoom = rel1
+    let z1 = fit * rel1
+    let cx = nx - (x - hw) / (z1 * sw2.to_f32())
+    let cy = ny - (y - hh) / (z1 * sh2.to_f32())
+    let (cx2, cy2) = optimize_clamp_center(s, rel1, cx, cy)
+    s.opt_cx = cx2
+    s.opt_cy = cy2
+    true
+}
+
+
+fn optimize_preview_zoom_step(mut s: GuiState, factor: f32) -> bool {
+    let use_before = s.opt_before_ready
+    optimize_preview_zoom_at(mut s, use_before, OPT_PREVIEW_VIEW_W * 0.5f32, OPT_PREVIEW_VIEW_H * 0.5f32, factor)
+}
+
+
+fn optimize_preview_pan_by(mut s: GuiState, before: bool, dx: f32, dy: f32) -> bool {
+    if !s.opt_open || s.opt_zoom <= 1.0001f32 {
+        return false
+    }
+    let (sw, sh) = optimize_pane_dims(s, before)
+    let (sw2, sh2) = if sw > 0u32 && sh > 0u32 {
+        (sw, sh)
+    } else {
+        let (bw, bh) = optimize_pane_dims(s, true)
+        (bw, bh)
+    }
+    if sw2 == 0u32 || sh2 == 0u32 {
+        return false
+    }
+    let z = optimize_fit_zoom(sw2, sh2) * s.opt_zoom
+    if z <= 0.0f32 {
+        return false
+    }
+    let nx = s.opt_cx - dx / (z * sw2.to_f32())
+    let ny = s.opt_cy - dy / (z * sh2.to_f32())
+    let (cx, cy) = optimize_clamp_center(s, s.opt_zoom, nx, ny)
+    if (cx - s.opt_cx).abs() < 0.00001f32 && (cy - s.opt_cy).abs() < 0.00001f32 {
+        return false
+    }
+    s.opt_cx = cx
+    s.opt_cy = cy
+    true
+}
+
+
+fn optimize_preview_pointer(mut s: GuiState, before: bool, phase: u8, x: f32, y: f32, clicks: u32) -> bool {
+    match phase {
+        0u8 => {
+            if clicks >= 2u32 {
+                s.opt_drag_active = false
+                return optimize_preview_reset(mut s)
+            }
+            if s.opt_zoom > 1.0001f32 {
+                s.opt_drag_active = true
+                s.opt_drag_x = x
+                s.opt_drag_y = y
+                s.opt_drag_before = before
+            } else {
+                s.opt_drag_active = false
+            }
+            false
+        },
+        1u8 => {
+            if !s.opt_drag_active {
+                return false
+            }
+            let dx = x - s.opt_drag_x
+            let dy = y - s.opt_drag_y
+            s.opt_drag_x = x
+            s.opt_drag_y = y
+            if dx.abs() < 0.01f32 && dy.abs() < 0.01f32 {
+                return false
+            }
+            optimize_preview_pan_by(mut s, s.opt_drag_before, dx, dy)
+        },
+        2u8 | 3u8 => {
+            s.opt_drag_active = false
+            false
+        },
+        _ => false,
+    }
+}
+
+
+fn optimize_preview_wheel(mut s: GuiState, before: bool, x: f32, y: f32, dy: f32) -> bool {
+    if !s.opt_open || dy.abs() < 0.001f32 {
+        return false
+    }
+    let factor = clamp_f(1.0f64 + dy.to_f64() * 0.005f64, 0.5f64, 2.0f64).to_f32()
+    optimize_preview_zoom_at(mut s, before, x, y, factor)
+}
+
+
+fn optimize_zoom_log(s: GuiState) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("screamshot[gui]: optimize view zoom=${optimize_zoom_label(s)} rel=${s.opt_zoom} cx=${s.opt_cx} cy=${s.opt_cy}")
+}
+
+
 fn optimize_savings_label(before: u64, after: u64) -> str {
     if before == 0u64 {
         return "—"
@@ -191,6 +412,8 @@ fn optimize_preview_release(mut s: GuiState) needs { ui.WindowHost } {
         let _ = ui.WindowHost.release_image(s.host, s.opt_after_img.raw.to_u64())
         s.opt_after_img = ui.ImageId.none()
     }
+    s.opt_before_src = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    s.opt_after_src = image.Image { w: 0u32, h: 0u32, pixels: [] }
 }
 
 
@@ -208,29 +431,208 @@ fn optimize_dismiss(mut s: GuiState) needs { ui.WindowHost } {
     s.opt_w = 0u32
     s.opt_h = 0u32
     s.opt_alpha_lost = false
+    s.opt_zoom = 1.0f32
+    s.opt_cx = 0.5f32
+    s.opt_cy = 0.5f32
+    s.opt_drag_active = false
+    s.opt_drag_x = 0.0f32
+    s.opt_drag_y = 0.0f32
+    s.opt_drag_before = false
     optimize_preview_release(mut s)
 }
 
 
-fn optimize_preview_upload(host: u64, src: view image.Image) -> Option<ui.ImageId> needs { ui.WindowHost } {
-    let (dw, dh) = optimize_fit_size(src.w, src.h, OPT_PREVIEW_UPLOAD_W, OPT_PREVIEW_UPLOAD_H)
-    let tw = dw.round().max(1.0).to_u32()
-    let th = dh.round().max(1.0).to_u32()
-    let scaled = if tw != src.w || th != src.h {
-        image.resize(src.clone(), tw, th) catch {
-            image.Error.Malformed => return .None,
-            image.Error.Unsupported => return .None,
-            image.Error.PixelLimit { .. } => return .None,
-        }
+@inline(always)
+fn optimize_preview_bg() -> (u8, u8, u8) {
+    let r = ((RGB_PREVIEW >> 16u32) & 0xffu32).to_u8()
+    let g = ((RGB_PREVIEW >> 8u32) & 0xffu32).to_u8()
+    let b = (RGB_PREVIEW & 0xffu32).to_u8()
+    (r, g, b)
+}
+
+
+@inline(always)
+fn optimize_checker_rgb(ox: u64, oy: u64) -> (u8, u8, u8) {
+    let cell = OPT_PREVIEW_CHECKER_PHYS
+    if ((ox / cell) + (oy / cell)) % 2u64 == 0u64 {
+        (0xf4u8, 0xf4u8, 0xf6u8)
     } else {
-        image.Image { w: src.w, h: src.h, pixels: src.pixels.clone() }
+        (0xc8u8, 0xc8u8, 0xd0u8)
     }
-    sanguine.composite_checkerboard_offset_in_place(mut scaled, OPT_PREVIEW_CHECKER, 0u32, 0u32)
-    let id = ui.WindowHost.image(host, 0u64, scaled.pixels, tw.to_u64(), th.to_u64())
+}
+
+
+@inline(always)
+fn optimize_src_rgba(sp: [u8], sw: u32, sx: u32, sy: u32) -> (u8, u8, u8, u8) {
+    let i = (sy.to_u64() * sw.to_u64() + sx.to_u64()) * 4u64
+    (sp[i], sp[i + 1u64], sp[i + 2u64], sp[i + 3u64])
+}
+
+
+@inline(always)
+fn optimize_over_checker(mut dst: [u8], at: u64, r: u8, g: u8, b: u8, a: u8, ox: u64, oy: u64) {
+    if a == 255u8 {
+        dst[at] = r
+        dst[at + 1u64] = g
+        dst[at + 2u64] = b
+        dst[at + 3u64] = 255u8
+        return
+    }
+    let (cr, cg, cb) = optimize_checker_rgb(ox, oy)
+    let af = a.to_f64() / 255.0f64
+    let inv = 1.0f64 - af
+    dst[at] = (r.to_f64() * af + cr.to_f64() * inv + 0.5f64).to_u8()
+    dst[at + 1u64] = (g.to_f64() * af + cg.to_f64() * inv + 0.5f64).to_u8()
+    dst[at + 2u64] = (b.to_f64() * af + cb.to_f64() * inv + 0.5f64).to_u8()
+    dst[at + 3u64] = 255u8
+}
+
+
+/// Renders the zoomed and panned preview viewport (2x for Retina) from the full decoded source image.
+pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy: f32) -> image.Image {
+    let out_w = OPT_PREVIEW_PHYS_W
+    let out_h = OPT_PREVIEW_PHYS_H
+    let px = Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64)
+    let (bg_r, bg_g, bg_b) = optimize_preview_bg()
+    let total = out_w.to_u64() * out_h.to_u64()
+    let bi = 0u64
+    while bi < total {
+        let i = bi * 4u64
+        px[i] = bg_r
+        px[i + 1u64] = bg_g
+        px[i + 2u64] = bg_b
+        px[i + 3u64] = 255u8
+        bi += 1u64
+    }
+    if src.w == 0u32 || src.h == 0u32 {
+        return image.Image { w: out_w, h: out_h, pixels: px }
+    }
+    let rel = if zoom_rel < 1.0f32 { 1.0f32 } else { zoom_rel }
+    if rel <= 1.0001f32 {
+        let (fw, fh) = optimize_fit_size(src.w, src.h, OPT_PREVIEW_VIEW_W, OPT_PREVIEW_VIEW_H)
+        let pw = (fw * OPT_PREVIEW_RENDER_SCALE).round().max(1.0f32).to_u32()
+        let ph = (fh * OPT_PREVIEW_RENDER_SCALE).round().max(1.0f32).to_u32()
+        let resized = image.resize(src, pw, ph) catch {
+            image.Error.Malformed => return image.Image { w: out_w, h: out_h, pixels: px },
+            image.Error.Unsupported => return image.Image { w: out_w, h: out_h, pixels: px },
+            image.Error.PixelLimit { .. } => return image.Image { w: out_w, h: out_h, pixels: px },
+        }
+        let rp: [u8] = resized.pixels.view_of()
+        let dst: [u8] = px.view_of_mut()
+        let x0 = (out_w - pw) / 2u32
+        let y0 = (out_h - ph) / 2u32
+        let iy = 0u64
+        while iy < ph.to_u64() {
+            let ix = 0u64
+            while ix < pw.to_u64() {
+                let ox = x0.to_u64() + ix
+                let oy = y0.to_u64() + iy
+                let (r, g, b, a) = optimize_src_rgba(rp, pw, ix.to_u32(), iy.to_u32())
+                optimize_over_checker(mut dst, (oy * out_w.to_u64() + ox) * 4u64, r, g, b, a, ox, oy)
+                ix += 1u64
+            }
+            iy += 1u64
+        }
+        return image.Image { w: out_w, h: out_h, pixels: px }
+    }
+    let sp: [u8] = src.pixels.view_of()
+    let dst: [u8] = px.view_of_mut()
+    let sw = src.w
+    let sw64 = src.w.to_f64()
+    let sh64 = src.h.to_f64()
+    let fit = optimize_fit_zoom(src.w, src.h).to_f64()
+    let z = fit * rel.to_f64()
+    let hw = (OPT_PREVIEW_VIEW_W * 0.5f32).to_f64()
+    let hh = (OPT_PREVIEW_VIEW_H * 0.5f32).to_f64()
+    let scale = OPT_PREVIEW_RENDER_SCALE.to_f64()
+    let cx64 = cx.to_f64()
+    let cy64 = cy.to_f64()
+    let nearest = z >= 1.0f64
+    let oy = 0u64
+    while oy < out_h.to_u64() {
+        let ly = (oy.to_f64() + 0.5f64) / scale
+        let iy = cy64 * sh64 + (ly - hh) / z
+        let ox = 0u64
+        while ox < out_w.to_u64() {
+            let lx = (ox.to_f64() + 0.5f64) / scale
+            let ix = cx64 * sw64 + (lx - hw) / z
+            if ix >= 0.0f64 && ix < sw64 && iy >= 0.0f64 && iy < sh64 {
+                let at = (oy * out_w.to_u64() + ox) * 4u64
+                if nearest {
+                    let sx = clamp_i(ix.floor().to_i64(), 0i64, src.w.to_i64() - 1i64).to_u32()
+                    let sy = clamp_i(iy.floor().to_i64(), 0i64, src.h.to_i64() - 1i64).to_u32()
+                    let (r, g, b, a) = optimize_src_rgba(sp, sw, sx, sy)
+                    optimize_over_checker(mut dst, at, r, g, b, a, ox, oy)
+                } else {
+                    let u = ix - 0.5f64
+                    let v = iy - 0.5f64
+                    let x0f = u.floor()
+                    let y0f = v.floor()
+                    let tx = u - x0f
+                    let ty = v - y0f
+                    let xa = clamp_i(x0f.to_i64(), 0i64, src.w.to_i64() - 1i64).to_u32()
+                    let xb = clamp_i(x0f.to_i64() + 1i64, 0i64, src.w.to_i64() - 1i64).to_u32()
+                    let ya = clamp_i(y0f.to_i64(), 0i64, src.h.to_i64() - 1i64).to_u32()
+                    let yb = clamp_i(y0f.to_i64() + 1i64, 0i64, src.h.to_i64() - 1i64).to_u32()
+                    let (r00, g00, b00, a00) = optimize_src_rgba(sp, sw, xa, ya)
+                    let (r10, g10, b10, a10) = optimize_src_rgba(sp, sw, xb, ya)
+                    let (r01, g01, b01, a01) = optimize_src_rgba(sp, sw, xa, yb)
+                    let (r11, g11, b11, a11) = optimize_src_rgba(sp, sw, xb, yb)
+                    let w00 = (1.0f64 - tx) * (1.0f64 - ty)
+                    let w10 = tx * (1.0f64 - ty)
+                    let w01 = (1.0f64 - tx) * ty
+                    let w11 = tx * ty
+                    let r = (r00.to_f64() * w00 + r10.to_f64() * w10 + r01.to_f64() * w01 + r11.to_f64() * w11 + 0.5f64).to_u8()
+                    let g = (g00.to_f64() * w00 + g10.to_f64() * w10 + g01.to_f64() * w01 + g11.to_f64() * w11 + 0.5f64).to_u8()
+                    let b = (b00.to_f64() * w00 + b10.to_f64() * w10 + b01.to_f64() * w01 + b11.to_f64() * w11 + 0.5f64).to_u8()
+                    let a = (a00.to_f64() * w00 + a10.to_f64() * w10 + a01.to_f64() * w01 + a11.to_f64() * w11 + 0.5f64).to_u8()
+                    optimize_over_checker(mut dst, at, r, g, b, a, ox, oy)
+                }
+            }
+            ox += 1u64
+        }
+        oy += 1u64
+    }
+    image.Image { w: out_w, h: out_h, pixels: px }
+}
+
+
+fn optimize_preview_upload_view(host: u64, src: view image.Image, zoom_rel: f32, cx: f32, cy: f32) -> Option<ui.ImageId> needs { ui.WindowHost } {
+    let view = optimize_render_preview(src, zoom_rel, cx, cy)
+    let id = ui.WindowHost.image(host, 0u64, view.pixels, view.w.to_u64(), view.h.to_u64())
     if id == 0u64 {
         return .None
     }
     .Some(ui.ImageId { raw: id.to_u32() })
+}
+
+
+fn optimize_refresh_previews(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio } {
+    if !s.opt_open {
+        return
+    }
+    if s.opt_before_ready && s.opt_before_src.w > 0u32 {
+        match optimize_preview_upload_view(s.host, s.opt_before_src, s.opt_zoom, s.opt_cx, s.opt_cy) {
+            .Some(id) => {
+                if !s.opt_before_img.is_none() {
+                    let _ = ui.WindowHost.release_image(s.host, s.opt_before_img.raw.to_u64())
+                }
+                s.opt_before_img = id
+            },
+            .None => std.sys.Stdio.eprintln("screamshot[gui]: optimize preview refresh ok=0 before=1"),
+        }
+    }
+    if s.opt_measured && s.opt_after_src.w > 0u32 {
+        match optimize_preview_upload_view(s.host, s.opt_after_src, s.opt_zoom, s.opt_cx, s.opt_cy) {
+            .Some(id) => {
+                if !s.opt_after_img.is_none() {
+                    let _ = ui.WindowHost.release_image(s.host, s.opt_after_img.raw.to_u64())
+                }
+                s.opt_after_img = id
+            },
+            .None => std.sys.Stdio.eprintln("screamshot[gui]: optimize preview refresh ok=0 before=0"),
+        }
+    }
 }
 
 
@@ -321,7 +723,7 @@ fn optimize_measure_before(mut s: GuiState) -> bool needs { ui.WindowHost, sangu
         .Ok(img) => img,
         .Err(_) => return false,
     }
-    let uploaded = optimize_preview_upload(s.host, decoded)
+    let uploaded = optimize_preview_upload_view(s.host, decoded, s.opt_zoom, s.opt_cx, s.opt_cy)
     let id = match uploaded {
         .Some(v) => v,
         .None => return false,
@@ -330,6 +732,7 @@ fn optimize_measure_before(mut s: GuiState) -> bool needs { ui.WindowHost, sangu
         let _ = ui.WindowHost.release_image(s.host, s.opt_before_img.raw.to_u64())
     }
     s.opt_before_img = id
+    s.opt_before_src = decoded
     s.opt_before_w = w
     s.opt_before_h = h
     s.opt_before_size = encoded.len()
@@ -361,7 +764,12 @@ fn optimize_measure(mut s: GuiState, preset: u8) needs { ui.WindowHost, sanguine
                     return
                 },
             }
-            let uploaded = optimize_preview_upload(s.host, decoded)
+            s.opt_w = v.1
+            s.opt_h = v.2
+            let (cx, cy) = optimize_clamp_center(s, s.opt_zoom, s.opt_cx, s.opt_cy)
+            s.opt_cx = cx
+            s.opt_cy = cy
+            let uploaded = optimize_preview_upload_view(s.host, decoded, s.opt_zoom, s.opt_cx, s.opt_cy)
             let id = match uploaded {
                 .Some(found) => found,
                 .None => {
@@ -374,10 +782,9 @@ fn optimize_measure(mut s: GuiState, preset: u8) needs { ui.WindowHost, sanguine
                 let _ = ui.WindowHost.release_image(s.host, s.opt_after_img.raw.to_u64())
             }
             s.opt_after_img = id
+            s.opt_after_src = decoded
             s.opt_measured = true
             s.opt_size = v.0.len()
-            s.opt_w = v.1
-            s.opt_h = v.2
             s.opt_alpha_lost = v.3
             s.opt_error = ""
             std.sys.Stdio.eprintln("screamshot[gui]: optimize measure preset=${optimize_preset_slug(preset)} format=${sanguine.format_name(optimize_preset_format(preset))} width=${v.1} height=${v.2} bytes=${v.0.len()} alpha_lost=${if v.3 { "1" } else { "0" }}")
@@ -409,6 +816,13 @@ fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, 
         s.status = "出力設定の対象画像がありません。"
         return
     }
+    s.opt_zoom = 1.0f32
+    s.opt_cx = 0.5f32
+    s.opt_cy = 0.5f32
+    s.opt_drag_active = false
+    s.opt_drag_x = 0.0f32
+    s.opt_drag_y = 0.0f32
+    s.opt_drag_before = false
     if !optimize_measure_before(mut s) {
         optimize_dismiss(mut s)
         s.status = "出力設定の計測に失敗しました。"
