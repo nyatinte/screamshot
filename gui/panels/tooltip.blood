@@ -32,7 +32,7 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         name = a_name
         key = a_key
         desc = a_desc
-        let slot = if s.hover_action >= 8i64 { s.hover_action - 1i64 } else { s.hover_action }
+        let slot = if s.hover_action >= 8i64 { s.hover_action - 3i64 } else if s.hover_action >= 2i64 { s.hover_action - 2i64 } else { 0i64 }
         anchor_x = 42.0 + 41.0 * slot.to_f32()
         anchor_y = 116.0
     } else {

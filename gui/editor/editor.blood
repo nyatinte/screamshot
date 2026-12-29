@@ -31,8 +31,6 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             let can_redo = s.redo_stack.len() > 0u64
             let has_selection = s.selected >= 0i64
             v.row("file_dock", ui.Box { w: .Hug, gap: 1.0, align: .Center, style: dock_st }) { mut v =>
-                action_icon_btn(mut v, "open", "画像を開く", "folder", .Open, 0u8, true)
-                action_icon_btn(mut v, "loadclip", "クリップボードから読み込む", "doc.on.clipboard", .LoadClipboard, 1u8, true)
                 action_icon_btn(mut v, "save", "保存", "square.and.arrow.down", .Save, 2u8, has_base)
                 action_icon_btn(mut v, "saveas", "名前を付けて保存", "square.and.arrow.down.on.square", .SaveAs, 3u8, has_base)
                 action_icon_btn(mut v, "copy", "クリップボードにコピー", "doc.on.doc", .Copy, 4u8, has_base)
@@ -43,13 +41,13 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 action_icon_btn(mut v, "del", "選択中の注釈を削除", "trash", .Delete, 10u8, has_selection)
                 action_icon_btn(mut v, "settings", "設定", "gearshape", .ToggleSettings, 11u8, true)
             }
-            pill_hint(mut v, "format_pill", "fmt", format_pill_text(s), false, .CycleFormat, "square.and.arrow.down", "保存形式", "", "保存形式を PNG → JPEG → WebP と切替（透過中は JPEG をスキップ）", 508.0, 116.0)
+            pill_hint(mut v, "format_pill", "fmt", format_pill_text(s), false, .CycleFormat, "square.and.arrow.down", "保存形式", "", "保存形式を PNG → JPEG → WebP と切替（透過中は JPEG をスキップ）", 432.0, 116.0)
             if has_base {
                 vsep(mut v, "sep_finish", border)
-                pill_hint(mut v, "addcap_pill_wrap", "addcap_pill", "撮影を追加", false, .AddCapture, "plus.viewfinder", "撮影を追加", "", "全画面を撮って下に連結（長い画面や Before/After に）", 598.0, 116.0)
-                pill_hint(mut v, "cutout_pill_wrap", "cutout_pill", "背景を透明化", true, .RemoveBackground, "scissors", "背景を透明化", "⌘⇧B", "被写体を自動で切り抜いて背景を透明にする", 699.0, 116.0)
-                pill_hint(mut v, "sticker_pill_wrap", "sticker_pill", "ステッカー", s.sticker_active, .StickerApply, "scissors", "ステッカー", "", "白枠と影を付ける（適用中は編集パネルを開く）", 774.0, 116.0)
-                pill_hint(mut v, "optimize_pill_wrap", "optimize_pill", if optimize_output_active(s) { "出力設定済み" } else { "出力設定" }, s.opt_open || optimize_output_active(s), .OptimizeToggle, "sparkles", "出力設定", "⌘E", "出力形式・サイズ・画質を選ぶ（適用後 ⌘S で保存）", 842.0, 116.0)
+                pill_hint(mut v, "addcap_pill_wrap", "addcap_pill", "撮影を追加", false, .AddCapture, "plus.viewfinder", "撮影を追加", "", "全画面を撮って下に連結（長い画面や Before/After に）", 518.0, 116.0)
+                pill_hint(mut v, "cutout_pill_wrap", "cutout_pill", "背景を透明化", true, .RemoveBackground, "scissors", "背景を透明化", "⌘⇧B", "被写体を自動で切り抜いて背景を透明にする", 603.0, 116.0)
+                pill_hint(mut v, "sticker_pill_wrap", "sticker_pill", "ステッカー", s.sticker_active, .StickerApply, "scissors", "ステッカー", "", "白枠と影を付ける（適用中は編集パネルを開く）", 682.0, 116.0)
+                pill_hint(mut v, "optimize_pill_wrap", "optimize_pill", if optimize_output_active(s) { "出力設定済み" } else { "出力設定" }, s.opt_open || optimize_output_active(s), .OptimizeToggle, "sparkles", "出力設定", "⌘E", "出力形式・サイズ・画質を選ぶ（適用後 ⌘S で保存）", 750.0, 116.0)
             }
         }
         v.row("meta", ui.Box { w: .Hug, gap: 5.0, align: .Center, style: chip_st }) { mut v =>
@@ -78,15 +76,11 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
 
         let canvas_tip_y = if s.sticker_bar && !s.sticker_active { 228.0f32 } else { 190.0f32 }
         v.row("canvasbar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 28.0 } }) { mut v =>
-            v.text("canvas_label", "履歴", section_st)
-            pill_btn(mut v, "prev", "前へ", false, .PrevCapture)
-            pill_btn(mut v, "next", "次へ", false, .NextCapture)
-            vsep(mut v, "sep_canvas", border)
             v.text("rotate_label", "変形", section_st)
-            canvas_icon_btn(mut v, "rotccw", "rotate.left", "", "左回転", "", "画像を反時計回りに 90° 回転", .RotateCcw, 28.0, 161.0, canvas_tip_y)
-            canvas_icon_btn(mut v, "rotcw", "rotate.right", "", "右回転", "", "画像を時計回りに 90° 回転", .RotateCw, 28.0, 185.0, canvas_tip_y)
-            canvas_icon_btn(mut v, "half", "arrow.down.right.and.arrow.up.left", "50%", "半分", "", "画像を 50% に縮小", .ResizeHalf, 44.0, 217.0, canvas_tip_y)
-            canvas_icon_btn(mut v, "double", "arrow.up.left.and.arrow.down.right", "200%", "2倍", "", "画像を 200% に拡大", .ResizeDouble, 50.0, 271.0, canvas_tip_y)
+            canvas_icon_btn(mut v, "rotccw", "rotate.left", "", "左回転", "", "画像を反時計回りに 90° 回転", .RotateCcw, 28.0, 55.0, canvas_tip_y)
+            canvas_icon_btn(mut v, "rotcw", "rotate.right", "", "右回転", "", "画像を時計回りに 90° 回転", .RotateCw, 28.0, 85.0, canvas_tip_y)
+            canvas_icon_btn(mut v, "half", "arrow.down.right.and.arrow.up.left", "50%", "半分", "", "画像を 50% に縮小", .ResizeHalf, 44.0, 123.0, canvas_tip_y)
+            canvas_icon_btn(mut v, "double", "arrow.up.left.and.arrow.down.right", "200%", "2倍", "", "画像を 200% に拡大", .ResizeDouble, 50.0, 172.0, canvas_tip_y)
             vsep(mut v, "sep_zoom", border)
             v.text("zoom_label", "ズーム", section_st)
             pill_btn(mut v, "zout", "縮小", false, .ZoomOut)
