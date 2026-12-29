@@ -68,7 +68,9 @@ test "image optimization As-Is format follows the current save intent" {
     assert optimize_before_note(normal) == "現在の保存設定で出力"
     let applied = GuiState { cfg: cfg.clone(), opt_output_preset: 5u8 }
     assert optimize_before_format_label(applied) == "WebP"
-    assert optimize_before_note(applied) == "適用中の最適化（透過WebP）"
+    assert optimize_before_note(applied) == "適用中の出力設定（透過WebP）"
+    assert format_pill_text(GuiState { opt_output_preset: 2u8 }) == "形式: JPEG（出力設定）"
+    assert format_pill_text(GuiState { opt_output_preset: 5u8 }) == "形式: WebP（出力設定）"
 }
 
 test "image optimization cache reuses bytes only for the unedited applied image" {

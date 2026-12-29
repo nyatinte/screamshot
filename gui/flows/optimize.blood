@@ -198,7 +198,7 @@ fn optimize_before_format_label(s: GuiState) -> str {
 
 fn optimize_before_note(s: GuiState) -> str {
     if optimize_output_active(s) {
-        "適用中の最適化（${optimize_preset_label(s.opt_output_preset)}）"
+        "適用中の出力設定（${optimize_preset_label(s.opt_output_preset)}）"
     } else {
         "現在の保存設定で出力"
     }
@@ -501,7 +501,7 @@ fn optimize_measure_fail(mut s: GuiState) {
     s.opt_h = 0u32
     s.opt_alpha_lost = false
     s.opt_error = "このプリセットでは計測できませんでした。別のプリセットを選ぶか、キャンセルしてください。"
-    s.status = "最適化の計算に失敗しました。"
+    s.status = "出力設定の計算に失敗しました。"
 }
 
 
@@ -571,7 +571,7 @@ fn optimize_close(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio } {
         return
     }
     optimize_dismiss(mut s)
-    s.status = "最適化をキャンセルしました。"
+    s.status = "出力設定をキャンセルしました。"
     std.sys.Stdio.eprintln("screamshot[gui]: optimize close=1 reason=cancel")
 }
 
@@ -582,12 +582,12 @@ fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, 
         return
     }
     if !s.has_base {
-        s.status = "最適化する画像がありません。"
+        s.status = "出力設定の対象画像がありません。"
         return
     }
     if !optimize_measure_before(mut s) {
         optimize_dismiss(mut s)
-        s.status = "最適化の計測に失敗しました。"
+        s.status = "出力設定の計測に失敗しました。"
         std.sys.Stdio.eprintln("screamshot[gui]: optimize open ok=0 reason=before")
         return
     }
@@ -629,7 +629,7 @@ fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, 
     std.sys.Stdio.eprintln("screamshot[gui]: optimize open=1 preset=${optimize_preset_slug(preset)} before=${s.opt_before_w}x${s.opt_before_h} before_bytes=${s.opt_before_size}")
     std.sys.Stdio.eprintln("screamshot[gui]: optimize sizes count=${s.opt_sizes.len()} ms=${sizes_ms}")
     optimize_measure(mut s, preset)
-    s.status = "最適化のプリセットを選んで「適用」してください。"
+    s.status = "出力設定のプリセットを選んで「適用」してください。"
 }
 
 
@@ -642,7 +642,7 @@ fn optimize_select(mut s: GuiState, preset: u8) needs { ui.WindowHost, sanguine.
     }
     optimize_measure(mut s, preset)
     if s.opt_measured {
-        s.status = "最適化: ${optimize_preset_label(preset)}（${optimize_format_label(preset)} ${s.opt_w}×${s.opt_h}・約 ${optimize_size_text(s.opt_size)}${if s.opt_alpha_lost { "・透過なし" } else { "" }}）"
+        s.status = "出力設定: ${optimize_preset_label(preset)}（${optimize_format_label(preset)} ${s.opt_w}×${s.opt_h}・約 ${optimize_size_text(s.opt_size)}${if s.opt_alpha_lost { "・透過なし" } else { "" }}）"
     }
 }
 
@@ -659,7 +659,7 @@ fn optimize_apply(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.Sangu
     let (bytes, w, h, alpha_lost) = match optimize_encode(mut s, preset) {
         .Some(v) => v,
         .None => {
-            s.status = "最適化に失敗しました。"
+            s.status = "出力設定に失敗しました。"
             std.sys.Stdio.eprintln("screamshot[gui]: optimize apply ok=0 reason=encode")
             return false
         },
@@ -667,7 +667,7 @@ fn optimize_apply(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.Sangu
     let decoded = match sanguine.decode_image(bytes) {
         .Ok(img) => img,
         .Err(_) => {
-            s.status = "最適化に失敗しました: エンコード結果を読み込めませんでした。"
+            s.status = "出力設定に失敗しました: エンコード結果を読み込めませんでした。"
             std.sys.Stdio.eprintln("screamshot[gui]: optimize apply ok=0 reason=decode")
             return false
         },
@@ -696,7 +696,7 @@ fn optimize_apply(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.Sangu
     push_undo_entry(mut s, undo_entry)
     refresh(mut s)
     let alpha_note = if alpha_lost { "・透過なし" } else { "" }
-    s.status = "最適化を適用しました（未保存）: ${optimize_preset_label(preset)}・${optimize_format_label(preset)} ${w}×${h}・約 ${optimize_size_text(byte_count)}${alpha_note}。⌘S で保存、⌘Z で戻せます。"
+    s.status = "出力設定を適用しました（未保存）: ${optimize_preset_label(preset)}・${optimize_format_label(preset)} ${w}×${h}・約 ${optimize_size_text(byte_count)}${alpha_note}。⌘S で保存、⌘Z で戻せます。"
     std.sys.Stdio.eprintln("screamshot[gui]: optimize apply ok=1 preset=${optimize_preset_slug(preset)} format=${sanguine.format_name(optimize_preset_format(preset))} width=${w} height=${h} bytes=${byte_count} alpha_lost=${if alpha_lost { "1" } else { "0" }} undo=1")
     true
 }
@@ -767,7 +767,7 @@ fn optimize_save_to(mut s: GuiState, path: str) -> bool needs { std.sys.Fs, std.
     }
     let fmt = optimize_preset_format(preset)
     let alpha_note = if alpha_lost { "・透過なし" } else { "" }
-    s.status = "最適化（${optimize_preset_label(preset)}）で保存: ${path}（${optimize_format_label(preset)} ${w}×${h}・約 ${optimize_size_text(byte_count)}${alpha_note}）"
+    s.status = "出力設定（${optimize_preset_label(preset)}）で保存: ${path}（${optimize_format_label(preset)} ${w}×${h}・約 ${optimize_size_text(byte_count)}${alpha_note}）"
     std.sys.Stdio.eprintln("screamshot[gui]: save ok=1 path=${path} bytes=${byte_count} width=${w} height=${h} preset=${optimize_preset_slug(preset)} format=${sanguine.format_name(fmt)} optimized=1 cached=${if cached { "1" } else { "0" }}")
     true
 }

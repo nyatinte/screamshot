@@ -76,3 +76,39 @@ fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, mo
         }
     })
 }
+
+
+
+fn canvas_icon_btn(mut v: ui.View<GuiMsg>, key: str, symbol: str, visible_label: str, name: str, shortcut: str, desc: str, move msg: GuiMsg, btn_w: f32, anchor_x: f32, anchor_y: f32) {
+    let th = dark_palette()
+    let h = 28.0f32
+    let clear = ui.Color.clear()
+    let label_st = v.style(ui.Style { font: ui.Font.sized(9.5, ui.FACE_SEMIBOLD), color: .Some(th.icon_fg) })
+    v.stack(key, ui.Box { w: .Fixed { pt: btn_w }, h: .Fixed { pt: h } }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let action_st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, 0u8)
+            bg: .Some(clear)
+            hover_bg: .Some(th.hover_bg)
+            pressed_bg: .Some(th.pressed_bg)
+            radius: 7.0
+            pad: ui.Insets.zero()
+            focus_for: action_id
+        })
+        v.button_box("action", name.clone(), .Fill, .Fill, action_st, move msg)
+        v.row("overlay", ui.Box { w: .Fill, h: .Fill, gap: 3.0, align: .Center, justify: .Center }) { mut v =>
+            v.decorative()
+            v.system_symbol("icon", symbol.clone(), 16.0, 13.5, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.icon_fg })
+            if visible_label.len() > 0u64 {
+                v.text("label", visible_label.clone(), label_st)
+            }
+        }
+    }
+    v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+        match move ev.kind {
+            .Move => .Send(GuiMsg.HoverHint { x: anchor_x, y: anchor_y, sym: symbol.clone(), name: name.clone(), key: shortcut.clone(), desc: desc.clone() }),
+            .Leave => .Send(GuiMsg.HoverHintEnd),
+            _ => .Pass,
+        }
+    })
+}

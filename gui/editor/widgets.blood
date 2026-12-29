@@ -6,6 +6,20 @@ fn pill_btn(mut v: ui.View<GuiMsg>, key: str, label: str, emphasis: bool, move m
 }
 
 
+fn pill_hint(mut v: ui.View<GuiMsg>, wrap_key: str, key: str, label: str, emphasis: bool, move msg: GuiMsg, sym: str, name: str, shortcut: str, desc: str, anchor_x: f32, anchor_y: f32) {
+    v.stack(wrap_key, ui.Box { w: .Hug, h: .Hug }) { mut v =>
+        pill_btn(mut v, key, label, emphasis, move msg)
+        v.on_input(|move ev| -> ui.Reply<GuiMsg> {
+            match move ev.kind {
+                .Move => .Send(GuiMsg.HoverHint { x: anchor_x, y: anchor_y, sym: sym.clone(), name: name.clone(), key: shortcut.clone(), desc: desc.clone() }),
+                .Leave => .Send(GuiMsg.HoverHintEnd),
+                _ => .Pass,
+            }
+        })
+    }
+}
+
+
 fn vsep(mut v: ui.View<GuiMsg>, key: str, color: ui.Color) {
     let st = v.style(ui.Style { bg: .Some(color) })
     v.col(key, ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: 16.0 }, style: st }) { mut v =>

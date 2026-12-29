@@ -325,7 +325,7 @@ test "recent history keeps the applied optimization preset across launches" {
     provide { std.sys.MemFs } {
         let root = "/recent-test-preset"
         let entries: Vec<HistEntry> = []
-        let entry = test_entry("最適化済み", 120u8, false)
+        let entry = test_entry("出力設定済み", 120u8, false)
         entry.output_preset = 2u8
         entries.push(entry)
         assert save_history(root, entries)

@@ -105,7 +105,7 @@ fn optimize_modal_header(s: GuiState, mut v: ui.View<GuiMsg>) {
                 v.system_symbol("opt_icon", "sparkles", 20.0, 16.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
             }
             v.col("opt_head_t", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
-                v.text("opt_title", "画像を最適化", title_st)
+                v.text("opt_title", "画像の出力設定", title_st)
                 v.row("opt_sub_row", ui.Box { w: .Hug, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
                     v.text("opt_sub_1", "適用するとエディタに反映されます（ファイルはまだ保存されません）。", sub_st)
                     optimize_keycap(mut v, "opt_key_undo", "⌘Z")
@@ -197,7 +197,7 @@ fn optimize_presets(s: GuiState, mut v: ui.View<GuiMsg>) {
 fn optimize_preview_card(s: GuiState, mut v: ui.View<GuiMsg>, before: bool) {
     let th = dark_palette()
     let key = if before { "opt_before" } else { "opt_after" }
-    let title = if before { "現在" } else { "最適化後" }
+    let title = if before { "現在" } else { "設定後" }
     let en = if before { "As-Is" } else { "To-Be" }
     let fmt = if before { optimize_before_format_label(s) } else { optimize_format_label(s.opt_preset) }
     let ready = if before { s.opt_before_ready } else { s.opt_measured }

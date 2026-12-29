@@ -42,12 +42,12 @@ test "recent relative time boundaries" {
 }
 
 test "recent optimized labels include preset and format only for presets" {
-    assert recent_optimized_label(0u8) == "最適化: 原寸PNG（PNG）"
-    assert recent_optimized_label(1u8) == "最適化: 高画質（JPEG）"
-    assert recent_optimized_label(2u8) == "最適化: Web/SNS（JPEG）"
-    assert recent_optimized_label(3u8) == "最適化: 軽量（JPEG）"
-    assert recent_optimized_label(4u8) == "最適化: 最小（JPEG）"
-    assert recent_optimized_label(5u8) == "最適化: 透過WebP（WebP）"
+    assert recent_optimized_label(0u8) == "出力設定: 原寸PNG（PNG）"
+    assert recent_optimized_label(1u8) == "出力設定: 高画質（JPEG）"
+    assert recent_optimized_label(2u8) == "出力設定: Web/SNS（JPEG）"
+    assert recent_optimized_label(3u8) == "出力設定: 軽量（JPEG）"
+    assert recent_optimized_label(4u8) == "出力設定: 最小（JPEG）"
+    assert recent_optimized_label(5u8) == "出力設定: 透過WebP（WebP）"
     assert recent_optimized_label(6u8) == ""
     assert recent_optimized_label(255u8) == ""
 }

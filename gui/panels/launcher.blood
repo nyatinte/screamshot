@@ -81,7 +81,7 @@ fn recent_optimized_label(preset: u8) -> str {
     if preset > 5u8 {
         return ""
     }
-    "最適化: ${optimize_preset_label(preset)}（${optimize_format_label(preset)}）"
+    "出力設定: ${optimize_preset_label(preset)}（${optimize_format_label(preset)}）"
 }
 
 

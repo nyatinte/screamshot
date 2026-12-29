@@ -55,6 +55,8 @@ pub enum GuiMsg {
     HoverToolEnd { tool: Tool }
     HoverAction { action: u8 }
     HoverActionEnd { action: u8 }
+    HoverHint { x: f32, y: f32, sym: str, name: str, key: str, desc: str }
+    HoverHintEnd
     ShortcutTool { tool: Tool }
     ColorCycle
     SetColor { color: str }

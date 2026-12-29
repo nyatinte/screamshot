@@ -42,6 +42,12 @@ pub struct GuiState {
     pub worker: str = ""
     pub hover_tool: i64 = -1i64
     pub hover_action: i64 = -1i64
+    pub hover_hint_x: f32 = 0.0f32
+    pub hover_hint_y: f32 = 0.0f32
+    pub hover_hint_sym: str = ""
+    pub hover_hint_name: str = ""
+    pub hover_hint_key: str = ""
+    pub hover_hint_desc: str = ""
     pub cfg: sanguine.settings.Config = sanguine.settings.Config {}
     pub cfg_path: str = ""
     pub cfg_dirty: bool = false

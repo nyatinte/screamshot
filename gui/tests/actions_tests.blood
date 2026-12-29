@@ -22,6 +22,8 @@ test "action_help covers all toolbar actions and color swatches" {
     assert action_help(10i64).2 == "⌫"
     assert action_help(11i64).2 == "⌘,"
     assert action_help(12i64).2 == ""
+    assert action_help(13i64).1 == "出力設定"
+    assert action_help(13i64).2 == "⌘E"
     let j = 20i64
     while j < 29i64 {
         assert action_help(j).1.starts_with("色: ")

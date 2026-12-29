@@ -15,7 +15,7 @@ fn action_help(action: i64) -> (str, str, str, str) {
         10i64 => ("trash", "削除", "⌫", "選択中の注釈を削除")
         11i64 => ("gearshape", "設定", "⌘,", "設定を開く")
         12i64 => ("square.and.arrow.down", "保存形式", "", "保存形式を PNG → JPEG → WebP と切替")
-        13i64 => ("sparkles", "最適化", "⌘E", "画像を最適化（モーダルを開く）")
+        13i64 => ("sparkles", "出力設定", "⌘E", "出力形式・サイズ・画質を選ぶ（モーダルを開く）")
         20i64 => ("circle.fill", "色: 赤", "", "色を赤にする")
         21i64 => ("circle.fill", "色: オレンジ", "", "色をオレンジにする")
         22i64 => ("circle.fill", "色: 黄", "", "色を黄にする")
@@ -62,10 +62,19 @@ fn log_backdrop(s: GuiState) needs { std.sys.Stdio } {
 
 fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Fs } {
     match move msg {
-        .OptimizeToggle => toggle_optimize(mut s),
+        .OptimizeToggle => {
+            s.hover_hint_name = ""
+            toggle_optimize(mut s)
+        },
         .OptimizeSelect { preset } => optimize_select(mut s, preset),
-        .OptimizeApply => { let _ = optimize_apply(mut s) },
-        .OptimizeClose => optimize_close(mut s),
+        .OptimizeApply => {
+            s.hover_hint_name = ""
+            let _ = optimize_apply(mut s)
+        },
+        .OptimizeClose => {
+            s.hover_hint_name = ""
+            optimize_close(mut s)
+        },
         .HideToLauncher => hide_to_launcher(mut s),
         .PlayCaptureSound => play_capture_sound(s),
         _ => (),
@@ -231,6 +240,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         },
         .HoverTool { tool } => {
             s.hover_action = -1i64
+            s.hover_hint_name = ""
             s.hover_tool = tool_index(tool)
         },
         .HoverToolEnd { tool } => {
@@ -240,12 +250,26 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         },
         .HoverAction { action } => {
             s.hover_tool = -1i64
+            s.hover_hint_name = ""
             s.hover_action = action.to_i64()
         },
         .HoverActionEnd { action } => {
             if s.hover_action == action.to_i64() {
                 s.hover_action = -1i64
             }
+        },
+        .HoverHint { x, y, sym, name, key, desc } => {
+            s.hover_tool = -1i64
+            s.hover_action = -1i64
+            s.hover_hint_x = x
+            s.hover_hint_y = y
+            s.hover_hint_sym = sym.clone()
+            s.hover_hint_name = name.clone()
+            s.hover_hint_key = key.clone()
+            s.hover_hint_desc = desc.clone()
+        },
+        .HoverHintEnd => {
+            s.hover_hint_name = ""
         },
         .ShortcutTool { tool } => {
             if s.screen == 0u8 {
@@ -362,7 +386,10 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .RecentClearRequest => recent_clear_request(mut s),
         .RecentClearConfirm => recent_clear_confirm(mut s),
         .RecentClearCancel => recent_clear_cancel(mut s),
-        .OptimizeToggle => toggle_optimize(mut s),
+        .OptimizeToggle => {
+            s.hover_hint_name = ""
+            toggle_optimize(mut s)
+        },
         .OptimizeSelect { preset } => optimize_select(mut s, preset),
         .OptimizeApply => { let _ = optimize_apply(mut s) },
         .OptimizeClose => optimize_close(mut s),
@@ -380,7 +407,7 @@ fn format_pill_label(fmt: str) -> str {
 
 fn format_pill_text(s: GuiState) -> str {
     if optimize_output_active(s) {
-        return "形式: ${optimize_format_label(s.opt_output_preset)}（最適化）"
+        return "形式: ${optimize_format_label(s.opt_output_preset)}（出力設定）"
     }
     if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
         return "形式: PNG（透過保持）"
@@ -405,7 +432,7 @@ fn cycle_save_format(mut s: GuiState) {
     let skipped_jpeg = next == "jpeg" && transparent
     s.cfg.save.format = if skipped_jpeg { "webp" } else { next }
     s.cfg_dirty = true
-    let note = if cleared { "最適化の出力設定を解除し、" } else { "" }
+    let note = if cleared { "出力設定を解除し、" } else { "" }
     let alpha_note = if skipped_jpeg { "透過を含む画像のため JPEG は選べません。" } else { "" }
     s.status = "${note}${alpha_note}保存形式を ${format_pill_label(s.cfg.save.format)} に変更しました（拡張子: .${ext_for_format(format_from_cfg(s.cfg))}）。「適用して保存」で設定ファイルに書き込みます。"
 }
