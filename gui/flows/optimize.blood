@@ -571,7 +571,7 @@ fn optimize_close(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio } {
         return
     }
     optimize_dismiss(mut s)
-    s.status = "出力設定をキャンセルしました。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: optimize close=1 reason=cancel")
 }
 
@@ -629,7 +629,7 @@ fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, 
     std.sys.Stdio.eprintln("screamshot[gui]: optimize open=1 preset=${optimize_preset_slug(preset)} before=${s.opt_before_w}x${s.opt_before_h} before_bytes=${s.opt_before_size}")
     std.sys.Stdio.eprintln("screamshot[gui]: optimize sizes count=${s.opt_sizes.len()} ms=${sizes_ms}")
     optimize_measure(mut s, preset)
-    s.status = "出力設定のプリセットを選んで「適用」してください。"
+    s.status = ""
 }
 
 
@@ -642,7 +642,7 @@ fn optimize_select(mut s: GuiState, preset: u8) needs { ui.WindowHost, sanguine.
     }
     optimize_measure(mut s, preset)
     if s.opt_measured {
-        s.status = "出力設定: ${optimize_preset_label(preset)}（${optimize_format_label(preset)} ${s.opt_w}×${s.opt_h}・約 ${optimize_size_text(s.opt_size)}${if s.opt_alpha_lost { "・透過なし" } else { "" }}）"
+        s.status = ""
     }
 }
 

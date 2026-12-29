@@ -13,7 +13,7 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
             .End => end_text_caret(mut s),
             .Escape => {
                 s.editing_text = false
-                s.status = "テキストを確定しました（Enter で改行）。"
+                s.status = ""
             },
             _ => (),
         }
@@ -37,7 +37,7 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
             .Escape => {
                 if s.crop_pending {
                     s.crop_pending = false
-                    s.status = "切り抜き範囲をクリアしました。もう一度ドラッグするか、Esc で選択ツールに戻ります。"
+                    s.status = ""
                     refresh(mut s)
                     return
                 }
@@ -52,14 +52,14 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
                     s.crop_x = (s.crop_x + dx).max(0.0f64).min(max_x)
                     s.crop_y = (s.crop_y + dy).max(0.0f64).min(max_y)
                     refresh(mut s)
-                    s.status = "切り抜き: ${s.crop_w.round().to_u64()} × ${s.crop_h.round().to_u64()} px — Enter で適用、Esc でキャンセル。"
+                    s.status = "切り抜き: ${s.crop_w.round().to_u64()} × ${s.crop_h.round().to_u64()} px · Enter で確定"
                     return
                 }
             },
             .Backspace | .Delete => {
                 if s.crop_pending {
                     s.crop_pending = false
-                    s.status = "切り抜き範囲をクリアしました。"
+                    s.status = ""
                     refresh(mut s)
                     return
                 }
@@ -71,7 +71,7 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
         .Escape => {
             s.selected = -1i64
             s.tool = .Select
-            s.status = "ツール: 選択。"
+            s.status = ""
             refresh(mut s)
         },
         .Backspace | .Delete => delete_selected(mut s),
@@ -89,7 +89,7 @@ fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, sang
     begin_undo(mut s)
     s.ops[idx] = sanguine.translate(s.ops[idx].clone(), dx, dy)
     refresh(mut s)
-    s.status = "注釈を ${dx.to_i64()}, ${dy.to_i64()} px 微調整しました。"
+    s.status = ""
 }
 
 
@@ -168,16 +168,12 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sangui
             remember_color(mut s, tool, hex.clone())
             persist_tool_styles(s)
             refresh(mut s)
-            s.status = if s.ops[idx].kind is .Text && s.ops[idx].fill.len() > 0u64 {
-                "テキストの背景色を ${hex} に変更しました。"
-            } else {
-                "選択中の注釈の色を ${hex} に変更しました。"
-            }
+            s.status = ""
         },
         .None => {
             remember_color(mut s, s.tool, hex.clone())
             persist_tool_styles(s)
-            s.status = "このツールの色を ${hex} にしました（保存しました）。"
+            s.status = ""
         },
     }
 }
@@ -188,7 +184,7 @@ fn open_color_picker(mut s: GuiState, target: u8) needs { sanguine.SanguineOs, s
     let rgba = sanguine.parse_color(initial) ?? 0xff3b30ffu32
     let rc = sanguine.SanguineOs.open_color_panel(rgba)
     s.color_pick_target = target
-    s.status = if target == 1u8 { "カラーパネルで枠色を選択してください。" } else { "カラーパネルで色を選択してください。" }
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: color_panel open=1 target=${target} rc=${rc}")
 }
 
@@ -267,7 +263,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
             }
             persist_tool_styles(s)
             refresh(mut s)
-            s.status = "選択中の注釈を更新しました。"
+            s.status = ""
         },
         .None => {
             match which {
@@ -298,7 +294,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
                 _ => (),
             }
             persist_tool_styles(s)
-            s.status = "このツールの既定スタイルを更新しました（保存しました）。"
+            s.status = ""
         },
     }
 }
@@ -326,11 +322,7 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.
                 remember_color(mut s, .Text, label_color)
                 persist_tool_styles(s)
                 refresh(mut s)
-                s.status = if on {
-                    "テキストの背景を有効にしました（背景色は選択色、文字は白）。"
-                } else {
-                    "テキストの背景を透明にしました。"
-                }
+                s.status = ""
                 std.sys.Stdio.eprintln("screamshot[gui]: text_bg on=${if on { "1" } else { "0" }} selected=1")
                 return
             }
@@ -348,25 +340,21 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.
             remember_fill(mut s, tool_for_op_kind(s.ops[idx].kind), s.ops[idx].fill.len() > 0u64)
             persist_tool_styles(s)
             refresh(mut s)
-            s.status = "選択中の注釈の塗りを切り替えました。"
+            s.status = ""
         },
         .None => {
             if s.tool is .Text {
                 let next = !tool_style(s).text_label
                 remember_fill(mut s, .Text, next)
                 persist_tool_styles(s)
-                s.status = if s.text_label {
-                    "新しいテキスト: 背景あり（背景色は選択色、文字は白）。"
-                } else {
-                    "新しいテキスト: 背景透明。"
-                }
+                s.status = ""
                 std.sys.Stdio.eprintln("screamshot[gui]: text_bg on=${if s.text_label { "1" } else { "0" }} selected=0")
                 return
             }
             let next = !tool_style(s).ann.fill
             remember_fill(mut s, s.tool, next)
             persist_tool_styles(s)
-            s.status = "このツールの塗りを切り替えました（保存しました）。"
+            s.status = ""
         },
     }
 }
@@ -379,7 +367,7 @@ fn backdrop_toggle(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
         s.backdrop.margin = 24u32
     }
     refresh(mut s)
-    s.status = if s.backdrop.enabled { "背景を有効にしました。" } else { "背景を無効にしました。" }
+    s.status = ""
 }
 
 
@@ -387,7 +375,7 @@ fn backdrop_mode(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     if !s.has_base { return }
     s.backdrop.mode = if s.backdrop.mode is .Gradient { .Solid } else { .Gradient }
     refresh(mut s)
-    s.status = if s.backdrop.mode is .Gradient { "背景: グラデーション。" } else { "背景: 単色。" }
+    s.status = ""
 }
 
 
@@ -396,7 +384,7 @@ fn backdrop_margin(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguine.Sa
     let m = s.backdrop.margin.to_i64() + (if up { 8i64 } else { -8i64 })
     s.backdrop.margin = clamp_i(m, 0i64, 500i64).to_u32()
     refresh(mut s)
-    s.status = "背景の余白: ${s.backdrop.margin} px。"
+    s.status = ""
 }
 
 
@@ -405,7 +393,7 @@ fn backdrop_radius(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguine.Sa
     let r = s.backdrop.radius.to_i64() + (if up { 4i64 } else { -4i64 })
     s.backdrop.radius = clamp_i(r, 0i64, 200i64).to_u32()
     refresh(mut s)
-    s.status = "背景の角丸: ${s.backdrop.radius} px。"
+    s.status = ""
 }
 
 
@@ -413,7 +401,7 @@ fn backdrop_shadow(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
     if !s.has_base { return }
     s.backdrop.shadow = !s.backdrop.shadow
     refresh(mut s)
-    s.status = if s.backdrop.shadow { "背景の影: オン。" } else { "背景の影: オフ。" }
+    s.status = ""
 }
 
 
@@ -428,7 +416,7 @@ fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.Sang
         s.drag_kind = 0u8
         refresh_overlay(mut s)
     }
-    s.status = "ツール: ${tool_name(tool)} (${tool_shortcut(tool)})。${tool_hint(tool)}"
+    s.status = ""
 }
 
 

@@ -133,8 +133,6 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             if save_default(mut s) {
                 if s.cfg.general.close_after_export {
                     hide_to_launcher(mut s)
-                } else {
-                    s.status = "${s.status}（エディタは開いたままです）"
                 }
             }
         },
@@ -142,8 +140,6 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             if save_as(mut s) {
                 if s.cfg.general.close_after_export {
                     hide_to_launcher(mut s)
-                } else {
-                    s.status = "${s.status}（エディタは開いたままです）"
                 }
             }
         },
@@ -151,8 +147,6 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             if copy_current(mut s) {
                 if s.cfg.general.close_after_export {
                     hide_to_launcher(mut s)
-                } else {
-                    s.status = "${s.status}（エディタは開いたままです）"
                 }
             }
         },
@@ -228,10 +222,10 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             if s.has_base {
                 s.screen = 0u8
                 sanguine.SanguineOs.resize_window(1400u32, 900u32)
-                s.status = "エディタに戻りました。"
+                s.status = ""
             } else {
                 show_launcher(mut s)
-                s.status = "ランチャーに戻りました。"
+                s.status = ""
             }
             std.sys.Stdio.eprintln("screamshot[gui]: settings open=0")
         },
@@ -451,7 +445,5 @@ fn cycle_save_format(mut s: GuiState) {
     s.cfg.save.format = if skipped_jpeg { "webp" } else { next }
     s.cfg_guard_format = ""
     s.cfg_dirty = true
-    let note = if cleared { "出力設定を解除し、" } else { "" }
-    let alpha_note = if skipped_jpeg { "透過を含む画像のため JPEG は選べません。" } else { "" }
-    s.status = "${note}${alpha_note}保存形式を ${format_pill_label(s.cfg.save.format)} に変更しました（拡張子: .${ext_for_format(format_from_cfg(s.cfg))}）。"
+    s.status = if skipped_jpeg { "透過を含む画像のため JPEG は選べません。WebP にしました。" } else { "" }
 }

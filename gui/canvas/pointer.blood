@@ -132,7 +132,7 @@ fn delete_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
     s.editing_text = false
     s.drag_kind = 0u8
     refresh(mut s)
-    s.status = "注釈を削除しました。"
+    s.status = ""
 }
 
 
@@ -148,7 +148,7 @@ fn bring_front(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
     s.ops.push(op)
     s.selected = s.ops.len().to_i64() - 1i64
     refresh(mut s)
-    s.status = "注釈を最前面に移動しました。"
+    s.status = ""
 }
 
 
@@ -159,7 +159,7 @@ fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineO
     s.ops.push(op)
     s.selected = s.ops.len().to_i64() - 1i64
     refresh(mut s)
-    s.status = "注釈を複製しました。"
+    s.status = ""
 }
 
 
@@ -182,7 +182,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.pan_x = s.drag_pan_x
             s.pan_y = s.drag_pan_y
             s.drag_kind = 0u8
-            s.status = "パンをキャンセルしました。"
+            s.status = ""
             refresh_overlay(mut s)
             return
         }
@@ -203,7 +203,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.drag_undo_started = false
         }
         s.drag_kind = 0u8
-        s.status = "ドラッグをキャンセルしました。"
+        s.status = ""
         refresh(mut s)
         std.sys.Stdio.eprintln("screamshot[gui]: pointer ok=1 action=cancel")
         return
@@ -247,7 +247,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 s.drag_start_y = by
                 s.editing_text = false
                 refresh_overlay(mut s)
-                s.status = "${tool_name(s.tool)}注釈を選択しました（ドラッグで移動、右下ハンドルでリサイズ）。"
+                s.status = ""
                 std.sys.Stdio.eprintln("screamshot[gui]: select ok=1 index=${hit}")
             } else {
                 s.selected = -1i64
@@ -258,7 +258,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 s.drag_pan_x = s.pan_x
                 s.drag_pan_y = s.pan_y
                 refresh_overlay(mut s)
-                s.status = "選択: ドラッグで表示を移動（2本指スクロール / ピンチでズーム）。"
+                s.status = ""
                 std.sys.Stdio.eprintln("screamshot[gui]: select ok=1 index=-1")
             }
             return
@@ -273,9 +273,9 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 remember_annotation_color_all(mut s, hex.clone())
                 persist_tool_styles(s)
                 let _ = copy_text(hex)
-                s.status = "${hex} を取得しました（クリップボードにコピー、各ツールの注釈色も更新）。"
+                s.status = "${hex} をコピーしました"
             } else {
-                s.status = "スポイト: 画像内をクリックしてください。"
+                s.status = ""
             }
             return
         }
@@ -287,7 +287,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.drag_start_y = by
             s.crop_pending = false
             refresh_overlay(mut s)
-            s.status = "切り抜き: 範囲をドラッグして Enter で適用（Esc でキャンセル）。"
+            s.status = ""
             return
         }
         if s.tool is .Text {
@@ -304,7 +304,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 s.drag_start_y = by
                 s.editing_text = false
                 refresh_overlay(mut s)
-                s.status = "テキスト: クリックで編集、ドラッグで移動。"
+                s.status = ""
                 return
             }
             begin_undo(mut s)
@@ -317,7 +317,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             update_text_bounds(mut s.ops[idx])
             s.drag_kind = 0u8
             refresh(mut s)
-            s.status = "入力してください（Enter で改行、Esc で確定）。"
+            s.status = ""
             return
         }
         begin_undo(mut s)
@@ -332,7 +332,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         s.drag_start_y = by
         s.editing_text = false
         refresh(mut s)
-        s.status = "${tool_name(s.tool)}を描画中: ドラッグでサイズを決めます。"
+        s.status = ""
         return
     }
     if phase == 1u8 {
@@ -343,10 +343,10 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 let i = (bi_y.to_u64() * s.base.w.to_u64() + bi_x.to_u64()) * 4u64
                 let rgba = (s.base.pixels[i].to_u32() << 24u32) | (s.base.pixels[i + 1u64].to_u32() << 16u32) | (s.base.pixels[i + 2u64].to_u32() << 8u32) | s.base.pixels[i + 3u64].to_u32()
                 let hex = sanguine.format_color(rgba, false)
-                s.status = "スポイト: ${hex}（クリックで取得）"
+                s.status = "${hex}"
                 refresh_overlay(mut s)
             } else {
-                s.status = "スポイト: 画像内をクリックしてください。"
+                s.status = ""
                 refresh_overlay(mut s)
             }
             return
@@ -357,7 +357,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.pan_x = s.drag_pan_x - dx
             s.pan_y = s.drag_pan_y - dy
             refresh_overlay(mut s)
-            s.status = "パン中。"
+            s.status = ""
             return
         }
         if s.drag_kind == 1u8 {
@@ -403,7 +403,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.crop_pending = w >= 4.0f64 && h >= 4.0f64
             if s.crop_pending {
                 refresh_overlay(mut s)
-                s.status = "切り抜き: ${w.round().to_u64()} × ${h.round().to_u64()} px — Enter で適用、Esc でキャンセル。"
+                s.status = "切り抜き: ${w.round().to_u64()} × ${h.round().to_u64()} px · Enter で確定"
             } else {
                 s.status = "切り抜き: 幅・高さとも 4 px 以上の範囲をドラッグしてください。"
             }
@@ -423,7 +423,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             }
             s.ops[idx] = sanguine.translate(s.drag_start_op.clone(), dx, dy)
             refresh(mut s)
-            s.status = "注釈を ${dx.round().to_i64()}, ${dy.round().to_i64()} px 移動しました。"
+            s.status = ""
             return
         }
         if s.drag_kind == 3u8 {
@@ -439,7 +439,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             }
             s.ops[idx] = sanguine.resize_op(s.drag_start_op.clone(), b.0, b.1, b.2, b.3, b.0, b.1, nw, nh)
             refresh(mut s)
-            s.status = "注釈を ${nw.round().to_u64()} × ${nh.round().to_u64()} px にリサイズしました。"
+            s.status = ""
             return
         }
         return
@@ -447,7 +447,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
     if phase == 2u8 {
         if s.drag_kind == 5u8 {
             s.drag_kind = 0u8
-            s.status = "パンしました。"
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: pointer ok=1 action=pan x=${s.pan_x.round().to_i64()} y=${s.pan_y.round().to_i64()}")
             return
         }
@@ -473,7 +473,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 refresh(mut s)
             }
             s.drag_kind = 0u8
-            s.status = "${tool_name(s.tool)}の注釈を追加しました。"
+            s.status = ""
             return
         }
         if s.drag_kind == 4u8 {
@@ -491,7 +491,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             if w >= 4.0f64 && h >= 4.0f64 {
                 s.crop_pending = true
                 refresh_overlay(mut s)
-                s.status = "切り抜き: ${w.round().to_u64()} × ${h.round().to_u64()} px — Enter で適用、Esc でキャンセル。"
+                s.status = "切り抜き: ${w.round().to_u64()} × ${h.round().to_u64()} px · Enter で確定"
                 std.sys.Stdio.eprintln("screamshot[gui]: crop_select ok=1 x=${x0.round().to_i64()} y=${y0.round().to_i64()} w=${w.round().to_u64()} h=${h.round().to_u64()}")
             } else {
                 s.crop_pending = false
@@ -510,11 +510,11 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 s.text_caret = text_caret_for_click(s.ops[idx], bx, by)
                 s.editing_text = true
                 refresh_overlay(mut s)
-                s.status = "クリックした文字の位置から入力。←→で移動、Esc で確定。"
+                s.status = ""
                 std.sys.Stdio.eprintln("screamshot[gui]: text_edit ok=1 index=${idx} caret=${s.text_caret}")
                 return
             }
-            s.status = if moved { "注釈を移動しました。" } else { "注釈を選択しました（ドラッグで移動、右下ハンドルでリサイズ）。" }
+            s.status = ""
             if moved && idx < s.ops.len() {
                 std.sys.Stdio.eprintln("screamshot[gui]: pointer ok=1 action=move index=${idx} x=${s.ops[idx].x.round().to_i64()} y=${s.ops[idx].y.round().to_i64()}")
             } else {
@@ -527,7 +527,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             let idx = s.drag_index
             s.drag_kind = 0u8
             s.drag_undo_started = false
-            s.status = if resized { "注釈をリサイズしました。" } else { "注釈を選択しました（ドラッグで移動、右下ハンドルでリサイズ）。" }
+            s.status = ""
             if resized && idx < s.ops.len() {
                 std.sys.Stdio.eprintln("screamshot[gui]: pointer ok=1 action=resize index=${idx} w=${s.ops[idx].w.round().to_u64()} h=${s.ops[idx].h.round().to_u64()}")
             } else {
@@ -571,10 +571,7 @@ fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHos
         s.pan_y = py
     }
     refresh(mut s)
-    let fit = sanguine.fit_scale(s.out_w, s.out_h)
-    let pct = (s.zoom * fit * 100.0f64).round().to_u64()
-    let fit_pct = (fit * 100.0f64).round().to_u64()
-    s.status = "ズーム: ${pct}%（全体表示 = ${fit_pct}%、100% = 1:1）。ドラッグ / 2本指スクロールで移動できます。"
+    s.status = ""
 }
 
 
@@ -598,7 +595,7 @@ fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs {
     s.pan_y = cy * scale - ay
     refresh_overlay(mut s)
     let pct = (s.zoom * fit * 100.0f64).round().to_u64()
-    s.status = "ズーム: ${pct}%（ピンチ / ⌘+スクロール）。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=zoom zoom_pct=${pct} anchor=${ax.to_u64()},${ay.to_u64()}")
 }
 
@@ -620,7 +617,7 @@ fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) ne
         s.pan_y = s.pan_y + dy.to_f64()
     }
     refresh(mut s)
-    s.status = "表示を移動しました（2本指スクロール）。"
+    s.status = ""
     let inv = if s.cfg.general.scroll_pan_invert { 1u8 } else { 0u8 }
     std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=pan dx=${dx.round().to_i64()} dy=${dy.round().to_i64()} pan=${s.pan_x.round().to_i64()},${s.pan_y.round().to_i64()} invert=${inv}")
 }

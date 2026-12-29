@@ -9,7 +9,6 @@ pub fn blur_spec() -> ToolSpec {
         symbol: "aqi.medium"
         shortcut: "B"
         tip: "ドラッグでぼかす"
-        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
         color: .Annotation
     }
 }

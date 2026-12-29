@@ -9,7 +9,6 @@ pub fn ruler_spec() -> ToolSpec {
         symbol: "ruler"
         shortcut: "U"
         tip: "ドラッグで長さを計測"
-        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
         color: .Ruler
     }
 }

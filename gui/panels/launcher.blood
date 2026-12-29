@@ -250,7 +250,7 @@ fn recent_delete(mut s: GuiState, index: u64) needs { ui.WindowHost, sanguine.Sa
     let saved = persist_history(s)
     refresh_launcher_thumbs(mut s)
     sync_menu_state(s)
-    s.status = "履歴を1件削除しました（残り ${s.history.len()} 件）。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: launcher delete ok=1 index=${index} count=${s.history.len()} saved=${if saved { "1" } else { "0" }}")
 }
 
@@ -260,7 +260,7 @@ fn recent_clear_request(mut s: GuiState) {
         return
     }
     s.launcher_clear_confirm = true
-    s.status = "「すべて消去」の確認待ちです。キャンセルするには Esc を押します。"
+    s.status = ""
 }
 
 
@@ -269,7 +269,7 @@ fn recent_clear_cancel(mut s: GuiState) {
         return
     }
     s.launcher_clear_confirm = false
-    s.status = "履歴の消去をキャンセルしました。"
+    s.status = ""
 }
 
 
@@ -283,7 +283,7 @@ fn recent_clear_confirm(mut s: GuiState) needs { ui.WindowHost, sanguine.Sanguin
     clear_launcher_thumbs(mut s)
     let saved = persist_history(s)
     sync_menu_state(s)
-    s.status = "履歴をすべて消去しました。保存済みの画像ファイルは消えていません。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: launcher clear ok=1 count=0 saved=${if saved { "1" } else { "0" }}")
 }
 

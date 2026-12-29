@@ -9,7 +9,6 @@ pub fn ellipse_spec() -> ToolSpec {
         symbol: "circle"
         shortcut: "E"
         tip: "ドラッグで楕円を描画"
-        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
         color: .Annotation
     }
 }

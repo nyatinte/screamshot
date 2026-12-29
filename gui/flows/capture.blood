@@ -61,7 +61,7 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sangu
     load_new_document(mut s, img, name, false)
     let t_load = std.perf.now_ns()
     s.tool = .Select
-    s.status = "${s.base.w}x${s.base.h} px を撮影しました。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: capture_fullscreen ok=1 width=${w} height=${h} ms=${cap_ms}")
     std.sys.Stdio.eprintln("screamshot[gui]: capture_timing hide_ms=${ms_between(t_start, t_hide)} cap_ms=${ms_between(t0, t_cap)} show_ms=${ms_between(t_cap, t_show)} load_ms=${ms_between(t_show, t_load)} total_ms=${ms_between(t_start, t_load)}")
     queue_capture_sound()
@@ -88,7 +88,7 @@ fn do_repeat(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sangu
     let img = sanguine.shot_to_image(move shot)
     load_new_document(mut s, img, "再撮影", false)
     s.tool = .Select
-    s.status = "前回の範囲を再撮影しました（${s.base.w}x${s.base.h} px）。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: capture_repeat ok=1 width=${s.base.w} height=${s.base.h}")
     queue_capture_sound()
     true
@@ -137,7 +137,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
         .None => {
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
-            s.status = if mode == 1i32 { "ウィンドウ撮影をキャンセルしました。" } else { "範囲撮影をキャンセルしました。" }
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=0 mode=${mode}")
             false
         },
@@ -226,21 +226,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
                 }
                 load_new_document(mut s, img, name, false)
                 s.tool = .Select
-                if chosen_mode == 1i32 {
-                    if win_bg == "wallpaper" && wp_source == "image" {
-                        s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: wallpaper / 画像）。"
-                    } else if win_bg == "wallpaper" && wp_source == "fill" {
-                        s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: wallpaper / デスクトップ色）。"
-                    } else if win_bg == "wallpaper" {
-                        s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: wallpaper / 透過フォールバック）。"
-                    } else if win_bg == "gradient" {
-                        s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: gradient / ${preset}）。"
-                    } else {
-                        s.status = "ウィンドウを ${s.base.w}x${s.base.h} px で撮影しました（背景: ${win_bg}）。"
-                    }
-                } else {
-                    s.status = "画面から ${s.base.w}x${s.base.h} px を撮影しました。"
-                }
+                s.status = ""
                 std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=1 mode=${chosen_mode} width=${s.base.w} height=${s.base.h} px=${r.0},${r.1}${if target_window { " window_id=${window_id}" } else { "" }}")
                 if chosen_mode == 1i32 {
                     if win_bg == "wallpaper" {
@@ -263,7 +249,7 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, 
     let path = match sanguine.open_panel() {
         .Some(chosen) => chosen,
         .None => {
-            s.status = "開くのをキャンセルしました。"
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: open ok=0")
             return false
         },
@@ -286,7 +272,7 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, 
     load_new_document(mut s, img, name, false)
     switch_to_editor_after_load(mut s)
     s.tool = .Select
-    s.status = "${path} を開きました（${s.base.w}x${s.base.h} px）。"
+    s.status = ""
     set_main_visible(true)
     let _ = sanguine.SanguineOs.activate_app()
     std.sys.Stdio.eprintln("screamshot[gui]: open ok=1 width=${s.base.w} height=${s.base.h}")
@@ -319,7 +305,7 @@ fn do_add_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, 
         push_history(mut s, "追加撮影")
     }
     s.tool = .Select
-    s.status = "現在のキャンバスの下に撮影を追加しました（${s.base.w}x${s.base.h} px）。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: add_capture ok=1 width=${s.base.w} height=${s.base.h}")
     queue_capture_sound()
     true
@@ -345,7 +331,7 @@ fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs,  ui.WindowH
     }
     load_new_document(mut s, img, "クリップボード画像", false)
     s.tool = .Select
-    s.status = "クリップボードの画像を読み込みました（${s.base.w}x${s.base.h} px）。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=1 width=${s.base.w} height=${s.base.h}")
     true
 }
@@ -386,7 +372,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
         .None => {
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
-            s.status = "スクロール撮影をキャンセルしました。"
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=cancel")
             return false
         },
@@ -595,13 +581,13 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
             if n_total <= 1u64 {
                 s.status = "スクロール撮影は完了しましたが、スクロールを検出できませんでした（アクセシビリティ権限でスクロールイベントを送れるか確認してください）。"
             } else if stop_reason == "no_overlap" || up_stop == "no_overlap" {
-                s.status = "スクロール撮影を停止しました: 次のフレームが重なりませんでした（固定ヘッダまたはスクロール量が大きすぎる可能性があります）。${n_total} フレームを結合 → ${s.base.w}x${s.base.h} px。"
+                s.status = "スクロール撮影を停止しました: 次のフレームが重なりませんでした（固定ヘッダまたはスクロール量が大きすぎる可能性があります）。"
             } else if stop_reason == "cap" || up_stop == "cap" || st.h >= s.cfg.scroll.max_height {
-                s.status = "スクロール撮影が scroll.max_height = ${s.cfg.scroll.max_height} px に達しました。${n_total} フレーム（下 ${n_down} / 上 ${n_up}）を結合 → ${s.base.w}x${s.base.h} px。"
+                s.status = "スクロール撮影が上限の ${s.cfg.scroll.max_height} px に達しました。"
             } else if up_stop == "return" {
-                s.status = "スクロール撮影（下方向のみ）: ${n_total} フレームを結合 → ${s.base.w}x${s.base.h} px（元の位置へ戻れなかったため上方向はスキップ）。"
+                s.status = "下方向だけ撮影しました（元の位置へ戻れませんでした）。"
             } else {
-                s.status = "スクロール撮影（上下）: ${n_total} フレーム（下 ${n_down} / 上 ${n_up}）を結合 → ${s.base.w}x${s.base.h} px。"
+                s.status = ""
             }
             true
         },

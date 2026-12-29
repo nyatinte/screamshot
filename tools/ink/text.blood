@@ -9,7 +9,6 @@ pub fn text_spec() -> ToolSpec {
         symbol: "textformat"
         shortcut: "T"
         tip: "クリックでテキストを入力"
-        hint: "画像上をクリックして入力します（Enter で改行、Esc で確定）。"
         color: .Annotation
     }
 }

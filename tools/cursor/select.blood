@@ -9,7 +9,6 @@ pub fn select_spec() -> ToolSpec {
         symbol: "cursorarrow"
         shortcut: "V"
         tip: "クリックで選択、ドラッグで移動・リサイズ"
-        hint: "注釈をクリックして選択。ドラッグで移動、右下のハンドルでリサイズ、矢印キーで 1px（Shift で 10px）微調整できます。"
         color: .Annotation
     }
 }

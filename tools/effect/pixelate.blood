@@ -9,7 +9,6 @@ pub fn pixelate_spec() -> ToolSpec {
         symbol: "square.grid.3x3.fill"
         shortcut: "M"
         tip: "ドラッグでモザイク"
-        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
         color: .Annotation
     }
 }

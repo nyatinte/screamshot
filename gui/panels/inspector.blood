@@ -86,17 +86,16 @@ fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, sangu
             remember_width(mut s, tool_for_op_kind(s.ops[idx].kind), v)
             persist_tool_styles(s)
             refresh(mut s)
-            s.status = "太さを ${v.to_u32()} px にしました。"
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: inspector width=${v.to_u32()} selected=1")
         },
         .None => {
-            let kind = match inspector_kind(s) {
-                .Some(k) => k,
-                .None => return,
+            if inspector_kind(s) is .None {
+                return
             }
             remember_width(mut s, s.tool, v)
             persist_tool_styles(s)
-            s.status = "新しい${inspector_title(kind)}の太さを ${v.to_u32()} px にしました（このツールの設定として保存）。"
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: inspector width=${v.to_u32()} selected=0")
         },
     }
@@ -140,13 +139,13 @@ fn set_inspector_opacity(mut s: GuiState, value: f32) needs { ui.WindowHost, san
             remember_opacity(mut s, tool_for_op_kind(s.ops[idx].kind), v)
             persist_tool_styles(s)
             refresh(mut s)
-            s.status = "不透明度を ${pct}% にしました。"
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: inspector opacity=${pct} selected=1")
         },
         .None => {
             remember_opacity(mut s, s.tool, v)
             persist_tool_styles(s)
-            s.status = "新しい${inspector_title(kind)}の不透明度を ${pct}% にしました（このツールの設定として保存）。"
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: inspector opacity=${pct} selected=0")
         },
     }
@@ -193,13 +192,13 @@ fn set_inspector_strength(mut s: GuiState, value: f32) needs { ui.WindowHost, sa
             remember_strength(mut s, tool_for_op_kind(kind), v.to_u32())
             persist_tool_styles(s)
             refresh(mut s)
-            s.status = "強さを ${v.to_u32()} px にしました。"
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: inspector strength=${v.to_u32()} selected=1")
         },
         .None => {
             remember_strength(mut s, s.tool, v.to_u32())
             persist_tool_styles(s)
-            s.status = "新しい${inspector_title(kind)}の強さを ${v.to_u32()} px にしました（このツールの設定として保存）。"
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: inspector strength=${v.to_u32()} selected=0")
         },
     }
@@ -223,17 +222,16 @@ fn set_inspector_font_size(mut s: GuiState, value: f32) needs { ui.WindowHost, s
             remember_font(mut s, tool_for_op_kind(s.ops[idx].kind), v.to_u32())
             persist_tool_styles(s)
             refresh(mut s)
-            s.status = "サイズを ${v.to_u32()} px にしました。"
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: inspector font=${v.to_u32()} selected=1")
         },
         .None => {
-            let kind = match inspector_kind(s) {
-                .Some(k) => k,
-                .None => return,
+            if inspector_kind(s) is .None {
+                return
             }
             remember_font(mut s, s.tool, v.to_u32())
             persist_tool_styles(s)
-            s.status = "新しい${inspector_title(kind)}のサイズを ${v.to_u32()} px にしました（このツールの設定として保存）。"
+            s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: inspector font=${v.to_u32()} selected=0")
         },
     }

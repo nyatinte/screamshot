@@ -21,10 +21,11 @@ fn sticker_apply(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sa
         s.sticker_bar = true
         s.sticker_hex_draft = s.sticker_color.clone()
         refresh(mut s)
-        s.status = "ステッカーを編集中です。右のパネルで枠色・枠幅・影を変更できます。"
+        s.status = ""
         sticker_log_state(s)
         return
     }
+    s.status = ""
     if !sanguine.has_transparency(s.base) {
         if !cutout_current(mut s) {
             return
@@ -40,11 +41,9 @@ fn sticker_apply(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sa
     s.sticker_active = true
     s.sticker_hex_draft = s.sticker_color.clone()
     refresh(mut s)
-    let shadow_text = if s.sticker_shadow { "ON" } else { "OFF" }
-    let fmt_note = if was_jpeg { "JPEG では透過が保てないため保存形式を PNG に切り替えました。" } else { "" }
-    s.status = "${fmt_note}ステッカーにしました（枠 ${s.sticker_color} / ${s.sticker_width}px / 影 ${shadow_text}）。PNG / WebP で保存すると透過が保たれます。"
     std.sys.Stdio.eprintln("screamshot[gui]: sticker ok=1")
     if was_jpeg {
+        s.status = "透過を保つため保存形式を PNG に切り替えました。"
         std.sys.Stdio.eprintln("screamshot[gui]: sticker format=png")
     }
     sticker_log_state(s)
@@ -58,7 +57,7 @@ fn sticker_remove(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, s
     s.sticker_active = false
     s.sticker_bar = true
     refresh(mut s)
-    s.status = "枠を外しました（背景の透過はそのまま）。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: sticker ok=1 removed=1")
     sticker_log_state(s)
 }
@@ -66,7 +65,7 @@ fn sticker_remove(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, s
 fn sticker_dismiss(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
     s.sticker_bar = false
     refresh(mut s)
-    s.status = "ステッカーの編集パネルを閉じました（枠は残っています）。アクションバーの「ステッカー」から再表示できます。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: sticker bar=0")
 }
 
@@ -89,7 +88,7 @@ fn set_sticker_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sanguine.
     s.sticker_active = true
     s.sticker_bar = true
     refresh(mut s)
-    s.status = "枠色を ${s.sticker_color} にしました。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: sticker ok=1 color=${s.sticker_color}")
 }
 
@@ -103,7 +102,7 @@ fn sticker_cycle_width(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguin
     s.sticker_active = true
     s.sticker_bar = true
     refresh(mut s)
-    s.status = "枠幅を ${s.sticker_width}px にしました。"
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: sticker ok=1 width=${s.sticker_width}")
 }
 
@@ -113,7 +112,7 @@ fn sticker_toggle_shadow(mut s: GuiState) needs { ui.WindowHost, sanguine.Sangui
     s.sticker_active = true
     s.sticker_bar = true
     refresh(mut s)
-    s.status = if s.sticker_shadow { "ステッカーの影を ON にしました。" } else { "ステッカーの影を OFF にしました。" }
+    s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: sticker ok=1 shadow=${if s.sticker_shadow { "1" } else { "0" }}")
 }
 

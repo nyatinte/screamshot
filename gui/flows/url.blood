@@ -51,7 +51,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
             s.screen = 0u8
             s.tool = .Select
             show_or_reopen(mut s)
-            s.status = "Screamshot の準備ができました。"
+            s.status = ""
             true
         },
         .Settings => {
@@ -59,7 +59,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
             sanguine.SanguineOs.resize_window(700u32, 680u32)
             set_main_visible(true)
             let _ = sanguine.SanguineOs.activate_app()
-            s.status = "URL から設定を開きました。"
+            s.status = ""
             true
         },
         .LoadClipboard => {

@@ -134,7 +134,7 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
     }
     let ok = save_to(mut s, pair.0, pair.1, s.cfg.save.jpeg_quality)
     if ok && guard {
-        s.status = "透過を保つため PNG で保存しました（JPEG では透過が失われるため、保存形式を PNG に切り替えました）: ${pair.0}"
+        s.status = "透過を保つため PNG で保存しました: ${pair.0}"
     }
     ok
 }
@@ -157,7 +157,7 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
     let path = match sanguine.save_panel(name) {
         .Some(chosen) => chosen,
         .None => {
-            s.status = "名前を付けて保存をキャンセルしました。"
+            s.status = ""
             return false
         },
     }
@@ -206,7 +206,7 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguin
         .None => sanguine.copy_png_to_clipboard(png),
     }
     if copied {
-        s.status = "注釈付き PNG（${n} バイト）をクリップボードにコピーしました。"
+        s.status = "コピーしました"
         std.sys.Stdio.eprintln("screamshot[gui]: copy ok=1 bytes=${n}")
         true
     } else {
@@ -228,7 +228,7 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
         sanguine.SanguineOs.pin_rgba(s.render_cache.flat_img.pixels, s.render_cache.flat_img.w, s.render_cache.flat_img.h)
     }
     if id > 0i64 {
-        s.status = "画像をピン留めしました #${id}。ドラッグで移動、スクロールでサイズ変更、× / Esc / ⌘W または右クリックで閉じる。"
+        s.status = ""
         std.sys.Stdio.eprintln("screamshot[gui]: pin ok=1 id=${id}")
         true
     } else {
@@ -335,9 +335,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     } else {
         false
     }
-    let fill_note = if cut.filled > 0u32 { "、内部の透過 ${cut.filled} px を補完" } else { "" }
-    let fmt_note = if switched { "JPEG では透過が保てないため保存形式を PNG に切り替えました。" } else { "" }
-    s.status = "${fmt_note}背景を透明化しました（${s.base.w}x${s.base.h} px、被写体を切り出し${fill_note}）。PNG / WebP で保存すると透過が保たれます。"
+    s.status = if switched { "透過を保つため保存形式を PNG に切り替えました。" } else { "" }
     let fill_setting = if s.cfg.general.fill_cutout_holes { "1" } else { "0" }
     std.sys.Stdio.eprintln("screamshot[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy} undo=1 holes=${cut.filled} fill=${fill_setting}")
     true

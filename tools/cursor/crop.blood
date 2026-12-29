@@ -9,7 +9,6 @@ pub fn crop_spec() -> ToolSpec {
         symbol: "crop"
         shortcut: "C"
         tip: "ドラッグ → Enter で切り抜き"
-        hint: "領域をドラッグして Enter で切り抜きます（Esc でキャンセル、矢印で 1px、Shift で 10px 微調整）。"
         color: .Annotation
     }
 }

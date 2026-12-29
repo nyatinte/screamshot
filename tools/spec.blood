@@ -21,7 +21,6 @@ pub struct ToolSpec {
     pub symbol: str
     pub shortcut: str
     pub tip: str
-    pub hint: str
     pub color: ColorSlot
 }
 
@@ -79,11 +78,6 @@ pub fn tool_shortcut(t: Tool) -> str {
 pub fn tool_tip(t: Tool) -> str {
     let sp = tool_spec(t)
     sp.tip.clone()
-}
-
-pub fn tool_hint(t: Tool) -> str {
-    let sp = tool_spec(t)
-    sp.hint.clone()
 }
 
 pub fn tool_color_slot(t: Tool) -> ColorSlot {

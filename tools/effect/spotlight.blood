@@ -9,7 +9,6 @@ pub fn spotlight_spec() -> ToolSpec {
         symbol: "sun.max"
         shortcut: "S"
         tip: "ドラッグで周囲を暗く"
-        hint: "画像上をドラッグして描画します。ツールを選んでからドラッグしてください。"
         color: .Annotation
     }
 }
