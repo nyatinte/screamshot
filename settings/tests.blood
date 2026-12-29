@@ -36,6 +36,7 @@ fn sample_toml() -> str {
     b.push_line("general.hide_preview = true")
     b.push_line("general.screenshot_sound = false")
     b.push_line("general.show_splash = true")
+    b.push_line("general.launch_at_login = true")
     b.push_line("general.fill_cutout_holes = false")
     b.push_line("general.delay_seconds = 5")
     b.push_line("general.ocr_strip_newlines = true")
@@ -88,6 +89,7 @@ test "defaults: every key has the documented default" {
     assert cfg.general.delay_seconds == 3u32
     assert !cfg.general.ocr_strip_newlines
     assert !cfg.general.scroll_pan_invert
+    assert !cfg.general.launch_at_login
     assert cfg.general.window_background == "trim"
     assert cfg.general.window_background_color == "#ffffff"
     assert cfg.general.window_background_preset == "sunset"
@@ -135,6 +137,7 @@ test "get_value: logical form of every default key and unknown keys" {
     assert key_eq(cfg, "general.delay_seconds", "3")
     assert key_eq(cfg, "general.ocr_strip_newlines", "false")
     assert key_eq(cfg, "general.scroll_pan_invert", "false")
+    assert key_eq(cfg, "general.launch_at_login", "false")
     assert key_eq(cfg, "general.window_background", "trim")
     assert key_eq(cfg, "general.window_background_color", "#ffffff")
     assert key_eq(cfg, "general.window_background_preset", "sunset")
@@ -189,6 +192,7 @@ test "parse_config: all keys from a full TOML document" {
     assert key_eq(cfg, "general.hide_preview", "true")
     assert key_eq(cfg, "general.screenshot_sound", "false")
     assert key_eq(cfg, "general.show_splash", "true")
+    assert key_eq(cfg, "general.launch_at_login", "true")
     assert key_eq(cfg, "general.fill_cutout_holes", "false")
     assert key_eq(cfg, "general.delay_seconds", "5")
     assert key_eq(cfg, "general.ocr_strip_newlines", "true")
@@ -586,6 +590,7 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
     assert set_value(mut cfg, "general.hide_preview", "true")
     assert set_value(mut cfg, "general.screenshot_sound", "false")
     assert set_value(mut cfg, "general.show_splash", "true")
+    assert set_value(mut cfg, "general.launch_at_login", "true")
     assert set_value(mut cfg, "general.fill_cutout_holes", "false")
     assert set_value(mut cfg, "general.delay_seconds", "5")
     assert set_value(mut cfg, "general.ocr_strip_newlines", "true")
@@ -629,11 +634,11 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
         i += 1u64
     }
     assert copy == want
-    assert keys.len() == 44u64
+    assert keys.len() == 45u64
 }
 
 
-test "render_config: canonical TOML with section comments and all 44 keys" {
+test "render_config: canonical TOML with section comments and all 45 keys" {
     let out = render_config(Config.default())
     assert out.starts_with("# Screamshot configuration")
     assert out.ends_with("\n")
@@ -654,6 +659,7 @@ test "render_config: canonical TOML with section comments and all 44 keys" {
     assert out.contains("general.hide_preview = false\n")
     assert out.contains("general.screenshot_sound = true\n")
     assert out.contains("general.show_splash = false\n")
+    assert out.contains("general.launch_at_login = false\n")
     assert out.contains("general.fill_cutout_holes = true\n")
     assert out.contains("general.delay_seconds = 3\n")
     assert out.contains("general.ocr_strip_newlines = false\n")
@@ -698,7 +704,7 @@ test "render_config: canonical TOML with section comments and all 44 keys" {
         prev = l.clone()
         count += 1u64
     }
-    assert count == 44u64
+    assert count == 45u64
 }
 
 

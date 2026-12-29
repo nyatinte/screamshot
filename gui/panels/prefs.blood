@@ -54,6 +54,7 @@ fn set_pref_field(mut s: GuiState, field: u8, value: str) {
 fn toggle_pref(mut s: GuiState, field: u8) {
     match field {
         28u8 => s.cfg.general.close_after_export = !s.cfg.general.close_after_export,
+        29u8 => s.cfg.general.launch_at_login = !s.cfg.general.launch_at_login,
         10u8 => toggle_opens_editor(mut s.cfg),
         11u8 => s.cfg.general.after_capture_copy = !s.cfg.general.after_capture_copy,
         12u8 => s.cfg.general.after_capture_save = !s.cfg.general.after_capture_save,
@@ -279,7 +280,14 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 }
             }
             v.text("gen_h3", "起動・サウンド・スクロール", section_st)
-            ui.kit.switch(mut v, "g_splash", "起動時にランチャーを表示", s.cfg.general.show_splash, .PrefToggle { field: 19u8 }, .Dark)
+            v.row("gen_start_pair", ui.Box { w: .Fill, h: .Hug, gap: 0.0, align: .Center }) { mut v =>
+                v.col("gen_login_col", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                    ui.kit.switch(mut v, "g_login", "ログイン時に起動", s.cfg.general.launch_at_login, .PrefToggle { field: 29u8 }, .Dark)
+                }
+                v.col("gen_splash_col", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                    ui.kit.switch(mut v, "g_splash", "起動時にランチャーを表示", s.cfg.general.show_splash, .PrefToggle { field: 19u8 }, .Dark)
+                }
+            }
             ui.kit.switch(mut v, "g_sound", "撮影時にスクリーンショット音を鳴らす", s.cfg.general.screenshot_sound, .PrefToggle { field: 21u8 }, .Dark)
             ui.kit.switch(mut v, "g_scroll_inv", "2本指スクロールの移動方向を逆にする", s.cfg.general.scroll_pan_invert, .PrefToggle { field: 27u8 }, .Dark)
         } else if s.prefs_tab == 1u8 {

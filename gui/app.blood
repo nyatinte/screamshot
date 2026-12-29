@@ -89,7 +89,7 @@ fn prepare_startup_worker() -> (str, str) needs { sanguine.SanguineOs } {
 }
 
 
-pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
+pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
     let dev = sanguine.SanguineOs.is_dev_profile() == 1i32
     let test_mode = sanguine.SanguineOs.is_test_mode() == 1i32
     let title = if dev { "Screamshot Dev" } else { "Screamshot" }
@@ -119,6 +119,10 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     }
     state.history_dir = history_dir
     state.tool_styles = load_tool_styles(dev, state.cfg.annotation.clone())
+    let login_ok = sync_launch_at_login(state)
+    if !login_ok && state.cfg.general.launch_at_login && state.status.len() == 0u64 {
+        state.status = "ログイン時の起動を設定できませんでした。アプリバンドルから起動した場合のみ設定できます。"
+    }
     let text_ti = tool_index(.Text).to_u64()
     if text_ti < state.tool_styles.len() {
         state.text_label = state.tool_styles[text_ti].text_label

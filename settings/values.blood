@@ -185,6 +185,7 @@ fn key_kind(key: str) -> Option<ValueKind> {
     if key == "general.hide_preview" { return .Some(.Bool) }
     if key == "general.screenshot_sound" { return .Some(.Bool) }
     if key == "general.show_splash" { return .Some(.Bool) }
+    if key == "general.launch_at_login" { return .Some(.Bool) }
     if key == "general.fill_cutout_holes" { return .Some(.Bool) }
     if key == "general.ocr_strip_newlines" { return .Some(.Bool) }
     if key == "general.scroll_pan_invert" { return .Some(.Bool) }
@@ -212,6 +213,7 @@ pub fn get_value(cfg: Config, key: str) -> Option<str> {
     if key == "general.hide_preview" { return .Some(bool_text(cfg.general.hide_preview)) }
     if key == "general.screenshot_sound" { return .Some(bool_text(cfg.general.screenshot_sound)) }
     if key == "general.show_splash" { return .Some(bool_text(cfg.general.show_splash)) }
+    if key == "general.launch_at_login" { return .Some(bool_text(cfg.general.launch_at_login)) }
     if key == "general.fill_cutout_holes" { return .Some(bool_text(cfg.general.fill_cutout_holes)) }
     if key == "general.delay_seconds" { return .Some(std.text.show(cfg.general.delay_seconds.to_u64())) }
     if key == "general.ocr_strip_newlines" { return .Some(bool_text(cfg.general.ocr_strip_newlines)) }
@@ -421,6 +423,15 @@ fn Config.set_general(mut cfg: Config, key: str, value: str) -> Option<str> {
         match bool_in(value) {
             .Some(b) => {
                 cfg.general.show_splash = b
+                return .None
+            },
+            .None => return .Some("must be true or false (got '${value}')"),
+        }
+    }
+    if key == "general.launch_at_login" {
+        match bool_in(value) {
+            .Some(b) => {
+                cfg.general.launch_at_login = b
                 return .None
             },
             .None => return .Some("must be true or false (got '${value}')"),
@@ -741,7 +752,7 @@ fn is_valid_key(key: str) -> bool {
 pub fn config_keys() -> Vec<str> {
     ["save.dir", "save.format", "save.jpeg_quality", "save.template", "save.retina_1x",
         "general.after_capture.show", "general.after_capture.copy", "general.after_capture.save", "general.close_after_export",
-        "general.hide_preview", "general.screenshot_sound", "general.show_splash", "general.fill_cutout_holes", "general.delay_seconds", "general.ocr_strip_newlines", "general.scroll_pan_invert",
+        "general.hide_preview", "general.screenshot_sound", "general.show_splash", "general.launch_at_login", "general.fill_cutout_holes", "general.delay_seconds", "general.ocr_strip_newlines", "general.scroll_pan_invert",
         "general.window_background", "general.window_background_color", "general.window_background_preset",
         "scroll.max_height", "scroll.step_px", "scroll.settle_ms", "scroll.overlap_min",
         "annotation.color", "annotation.fill", "annotation.width", "annotation.opacity",

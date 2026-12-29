@@ -37,6 +37,8 @@ pub struct GeneralConfig {
     pub screenshot_sound: bool = true
     /// Show the launcher (splash) window at launch instead of starting resident. Default false.
     pub show_splash: bool = false
+    /// Register a per-user LaunchAgent so Screamshot starts at login. Default false.
+    pub launch_at_login: bool = false
     /// Fill transparent holes enclosed inside the detected subject after cutout. Default true.
     pub fill_cutout_holes: bool = true
     /// Invert two-finger scroll panning direction. Default false (image follows scroll; true restores the pre-2026-12-28 direction).

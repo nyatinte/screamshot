@@ -123,7 +123,7 @@ fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost,
 }
 
 
-fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
     if s.opt_open {
         handle_optimize_msg(mut s, move msg)
         return
@@ -258,7 +258,18 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             }
         },
         .SetField { field, value } => set_pref_field(mut s, field, value),
-        .PrefToggle { field } => toggle_pref(mut s, field),
+        .PrefToggle { field } => {
+            toggle_pref(mut s, field)
+            if field == 29u8 {
+                if sync_launch_at_login(s) {
+                    s.status = ""
+                } else if s.cfg.general.launch_at_login {
+                    s.status = "ログイン時の起動を設定できませんでした。アプリバンドルから起動した場合のみ設定できます。"
+                } else {
+                    s.status = ""
+                }
+            }
+        },
         .PrefCycle { field } => cycle_pref(mut s, field),
         .HotkeyRecord { field } => start_hotkey_recording(mut s, field),
         .HotkeyClear { field } => {

@@ -120,7 +120,7 @@ test "pref toggle field 28 flips general.close_after_export and marks the config
     assert !s.cfg.general.after_capture_show
     assert s.cfg.general.close_after_export
     let untouched = GuiState {}
-    toggle_pref(mut untouched, 29u8)
+    toggle_pref(mut untouched, 30u8)
     assert untouched.cfg.general.close_after_export
     assert !untouched.cfg_dirty
 }
@@ -144,4 +144,69 @@ test "pref toggle field 28 is not a text-field pref_key and toggles do not alias
     assert on.cfg.general.fill_cutout_holes
     assert on.cfg.general.show_splash == false
     assert on.cfg.general.scroll_pan_invert == false
+}
+
+
+test "pref toggle field 29 flips general.launch_at_login and marks the config dirty" {
+    let s = GuiState {}
+    assert !s.cfg.general.launch_at_login
+    assert !s.cfg_dirty
+    toggle_pref(mut s, 29u8)
+    assert s.cfg.general.launch_at_login
+    assert s.cfg_dirty
+    toggle_pref(mut s, 29u8)
+    assert !s.cfg.general.launch_at_login
+    assert s.cfg.general.close_after_export
+    assert !s.cfg.general.show_splash
+    match pref_key(29u8) {
+        .Some(_) => assert false,
+        .None => assert true,
+    }
+}
+
+
+test "launch at login plist opens the app bundle at load" {
+    assert launch_at_login_label(false) == "dev.screamshot.app"
+    assert launch_at_login_label(true) == "dev.screamshot.app.dev"
+    assert launch_at_login_plist_path("/Users/me", false) == "/Users/me/Library/LaunchAgents/dev.screamshot.app.plist"
+    assert launch_at_login_plist_path("/Users/me", true) == "/Users/me/Library/LaunchAgents/dev.screamshot.app.dev.plist"
+    let pl = launch_at_login_plist("dev.screamshot.app", "/Applications/Screamshot.app")
+    assert pl.contains("<key>Label</key>\n  <string>dev.screamshot.app</string>")
+    assert pl.contains("<string>/usr/bin/open</string>")
+    assert pl.contains("<string>-g</string>")
+    assert pl.contains("<string>-a</string>")
+    assert pl.contains("<string>/Applications/Screamshot.app</string>")
+    assert pl.contains("<key>RunAtLoad</key>\n  <true/>")
+    let escaped = launch_at_login_plist("dev.screamshot.app", "/tmp/A & B <x>.app")
+    assert escaped.contains("<string>/tmp/A &amp; B &lt;x&gt;.app</string>")
+    assert launch_at_login_xml_escape("a&b<c>d") == "a&amp;b&lt;c&gt;d"
+}
+
+
+test "launch at login files: enable writes the agent, disable removes it, and a missing bundle is rejected" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/home/me")
+        let path = launch_at_login_plist_path("/home/me", false)
+        assert launch_at_login_sync_files(false, false, "")
+        assert !(std.sys.Fs.exists(path) ?? true)
+        assert !launch_at_login_sync_files(false, true, "")
+        assert !(std.sys.Fs.exists(path) ?? false)
+        assert !launch_at_login_sync_files(false, true, "/tmp/screamshot-bin")
+        assert !(std.sys.Fs.exists(path) ?? false)
+        assert launch_at_login_sync_files(false, true, "/Applications/Screamshot.app")
+        assert std.sys.Fs.exists(path) ?? false
+        let text = std.sys.Fs.read_text(path) ?? ""
+        assert text.contains("<string>dev.screamshot.app</string>")
+        assert text.contains("<string>/Applications/Screamshot.app</string>")
+        assert text.contains("<key>RunAtLoad</key>")
+        assert launch_at_login_sync_files(true, true, "/Applications/Screamshot Dev.app")
+        let dev_path = launch_at_login_plist_path("/home/me", true)
+        assert std.sys.Fs.exists(dev_path) ?? false
+        let dev_text = std.sys.Fs.read_text(dev_path) ?? ""
+        assert dev_text.contains("<string>dev.screamshot.app.dev</string>")
+        assert launch_at_login_sync_files(false, false, "")
+        assert !(std.sys.Fs.exists(path) ?? true)
+        assert (std.sys.Fs.read_text(path) catch { std.sys.IoError => "gone", std.Malformed => "gone" }) == "gone"
+        assert std.sys.Fs.exists(dev_path) ?? false
+    }
 }
