@@ -399,8 +399,8 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
     let stop_reason = "limit"
     let prev_h = down_stitcher.h
     let last_pixels = first_pixels.clone()
-    let down_limit = s.cfg.scroll.max_height / step_px + 32u32
-    while step_i < down_limit {
+    let max_frames = s.cfg.scroll.max_height / step_px + 32u32
+    while step_i < max_frames {
         if !sanguine.CaptureSession.scroll_by(step_px.to_i32()) {
             stop_reason = "scroll"
             break
@@ -455,7 +455,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
         let up_active = down_moved == 0u32
         let return_last = first_pixels.clone()
         let return_same = 0u32
-        let step_limit = if down_moved == 0u32 { 32u32 } else { down_moved + 40u32 }
+        let step_limit = if down_moved == 0u32 { max_frames } else { down_moved + max_frames }
         let up_i = 0u32
         while up_i < step_limit {
             if !sanguine.CaptureSession.scroll_by(-(step_px.to_i32())) {
@@ -499,7 +499,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
                 }
                 up_frames.push(candidate)
                 prev_top = sanguine.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels }
-                if up_frames.len() >= 32u64 {
+                if up_frames.len() >= max_frames.to_u64() {
                     up_stop = "limit"
                     break
                 }
@@ -510,7 +510,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
                     break
                 }
             }
-            if up_active && up_frames.len() >= 32u64 {
+            if up_active && up_frames.len() >= max_frames.to_u64() {
                 up_stop = "limit"
                 break
             }

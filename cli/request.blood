@@ -581,7 +581,10 @@ fn validate_backdrop(c: std.json.Cursor, field: str) -> Result<str, RequestError
                 } else if key == "mode" || key == "color" || key == "color2" {
                     let _ = expect_str(f.value, path)?
                 } else if key == "margin" || key == "radius" {
-                    let _ = expect_u64(f.value, path)?
+                    let n = expect_u64(f.value, path)?
+                    if n > 1024u64 {
+                        return .Err(rerr("backdrop.${key} must be <= 1024", path))
+                    }
                 } else {
                     return .Err(rerr("unknown backdrop field '${key}'", path))
                 }
@@ -875,7 +878,6 @@ test "request examples parse" {
     }
 }
 
-
 test "a request is exactly one JSON object" {
     let one = "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/a.png\"},\"output\":{\"path\":\"/tmp/b.png\"}}"
     assert parse_request(std.bytes.of_str(" ${one} \n")) is .Ok(_)
@@ -886,7 +888,13 @@ test "a request is exactly one JSON object" {
         }
     }
 }
-
+test "backdrop margin beyond u32 is rejected by name" {
+    let base = "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/a.png\"},\"op\":{\"kind\":\"annotate\",\"ops\":[],\"backdrop\":{\"margin\":4294967296}},\"output\":{\"path\":\"/tmp/b.png\"}}"
+    match parse_request(std.bytes.of_str(base)) {
+        .Err(e) => assert e.message == "backdrop.margin must be <= 1024" && e.field == "op.backdrop.margin",
+        .Ok(_) => assert false,
+    }
+}
 
 test "unknown keys and type errors carry a field" {
     let base = "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/a.png\"},\"op\":{\"kind\":\"annotate\",\"ops\":[{\"op\":\"rect\",\"x\":1,\"y\":2,\"w\":3,\"h\":4,\"colr\":\"#fff\"}]},\"output\":{\"path\":\"/tmp/b.png\"}}"
