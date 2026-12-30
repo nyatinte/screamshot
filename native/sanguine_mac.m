@@ -1117,6 +1117,8 @@ int32_t sg_worker_shm_read(uint8_t *pixels, size_t pixels_len) {
         return 1;
     }
     memcpy(pixels, g_warm_shm, g_warm_last_bytes);
+    (void)madvise(g_warm_shm, SG_SHM_CAPACITY, MADV_FREE_REUSABLE);
+    g_warm_last_bytes = 0u;
     return 0;
 }
 

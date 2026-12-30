@@ -201,6 +201,7 @@ fn hide_to_launcher(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.s
     s.crop_pending = false
     refresh(mut s)
     set_main_visible(false)
+    sanguine.AppShell.resize_window(720u32, 560u32)
     std.sys.Stdio.eprintln("screamshot[gui]: launcher hide=1 recent=${s.history.len()}")
 }
 
