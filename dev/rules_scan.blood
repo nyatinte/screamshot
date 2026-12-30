@@ -2,6 +2,8 @@ namespace screamshot.dev
 
 const OLD_NAME_HEAD: str = "sang"
 const OLD_NAME_TAIL: str = "uine"
+const README_IMAGE_MAX_BYTES: u64 = 150000u64
+const README_MOVIE_MAX_BYTES: u64 = 600000u64
 
 pub struct ModEdge {
     pub from: str
@@ -268,6 +270,13 @@ pub fn scan_os_boundary(path: str, lines: [str], mut errors: Vec<str>) {
         }
         i += 1u64
     }
+}
+
+pub fn check_readme_image(rel: str, bytes: u64, mut errors: Vec<str>) {
+    if !rel.starts_with("assets/readme/") || base_name(rel).starts_with(".") { return }
+    if suffix_of(rel) != ".webp" { push_err(mut errors, rel, 0u64, "README images must be WebP") }
+    let limit = if base_name(rel) == "movie.webp" { README_MOVIE_MAX_BYTES } else { README_IMAGE_MAX_BYTES }
+    if bytes > limit { push_err(mut errors, rel, 0u64, "README image is ${bytes} bytes (>${limit}); compress it") }
 }
 
 pub fn scan_docs(files: [str], mut errors: Vec<str>) {
@@ -550,6 +559,17 @@ test "every comment is rejected" {
     let serrs: Vec<str> = Vec.new()
     scan_hash_shell("a.sh", ["#!/bin/bash", "# comment", "echo \"# not\"", "echo hi # trailing", "echo a#b"], mut serrs)
     assert serrs.len() == 2u64 && serrs[0u64].contains("a.sh:2: shell comment") && serrs[1u64].contains("a.sh:4: shell comment")
+}
+
+test "readme images are small webp files" {
+    let errs: Vec<str> = Vec.new()
+    check_readme_image("assets/readme/hero.webp", 150000u64, mut errs)
+    check_readme_image("assets/readme/movie.webp", 600000u64, mut errs)
+    check_readme_image("assets/icon-1024.png", 900000u64, mut errs)
+    assert errs.len() == 0u64
+    check_readme_image("assets/readme/hero.jpg", 10u64, mut errs)
+    check_readme_image("assets/readme/en/hero.webp", 150001u64, mut errs)
+    assert errs.len() == 2u64 && errs[0u64].contains("must be WebP") && errs[1u64].contains("compress it")
 }
 
 test "docs hold only the listed documents" {

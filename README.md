@@ -24,20 +24,20 @@
 
 ## できること
 
-<img src="assets/readme/sticker.jpg" alt="ステッカーにする。縁の色も太さも影も、あとから何度でも変えられる" width="100%">
+<img src="assets/readme/sticker.webp" alt="ステッカーにする。縁の色も太さも影も、あとから何度でも変えられる" width="100%">
 
 <table>
   <tr>
-    <td width="50%"><img src="assets/readme/capture.jpg" alt="撮る。全画面、範囲、ウインドウ、スクロール"></td>
-    <td width="50%"><img src="assets/readme/scroll.jpg" alt="スクロールして撮る。長いページもつないで1枚にする"></td>
+    <td width="50%"><img src="assets/readme/capture.webp" alt="撮る。全画面、範囲、ウインドウ、スクロール"></td>
+    <td width="50%"><img src="assets/readme/scroll.webp" alt="スクロールして撮る。長いページもつないで1枚にする"></td>
   </tr>
   <tr>
-    <td><img src="assets/readme/annotate.jpg" alt="描く。注釈は何度でも直せる"></td>
-    <td><img src="assets/readme/hide.jpg" alt="隠す。モザイクとぼかし"></td>
+    <td><img src="assets/readme/annotate.webp" alt="描く。注釈は何度でも直せる"></td>
+    <td><img src="assets/readme/hide.webp" alt="隠す。モザイクとぼかし"></td>
   </tr>
   <tr>
-    <td><img src="assets/readme/read.jpg" alt="読み取る。画像の文字とQRコードをテキストにする"></td>
-    <td><img src="assets/readme/finish.jpg" alt="整える。背景、角丸、影を付けてPNG、JPEG、WebPで保存する"></td>
+    <td><img src="assets/readme/read.webp" alt="読み取る。画像の文字とQRコードをテキストにする"></td>
+    <td><img src="assets/readme/finish.webp" alt="整える。背景、角丸、影を付けてPNG、JPEG、WebPで保存する"></td>
   </tr>
 </table>
 
@@ -45,8 +45,8 @@
 
 <table>
   <tr>
-    <td width="50%"><img src="assets/readme/inspector.jpg" alt="エディタ。右のパネルで矢印の太さと色を選ぶ"></td>
-    <td width="50%"><img src="assets/readme/optimize.jpg" alt="出力設定。形式ごとの容量と画質を見比べて、コピーか書き出しを選ぶ"></td>
+    <td width="50%"><img src="assets/readme/inspector.webp" alt="エディタ。右のパネルで矢印の太さと色を選ぶ"></td>
+    <td width="50%"><img src="assets/readme/optimize.webp" alt="出力設定。形式ごとの容量と画質を見比べて、コピーか書き出しを選ぶ"></td>
   </tr>
   <tr>
     <td align="center">エディタ</td>
