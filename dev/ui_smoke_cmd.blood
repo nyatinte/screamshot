@@ -499,7 +499,29 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     if opt_size_before != opt_size_after {
         return ui_smoke_fail(move child, log, "exporting changed the edited image: ${opt_size_before} -> ${opt_size_after}")
     }
-    write_out("ui-smoke: optimize OK (light JPEG ${opt_measured_bytes} bytes, one-step save, image unchanged, Esc cancel)\n")
+    let _ = ui_smoke_key(test_channel, "4", "")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize measure preset=light", opt_light_count + 2u64, 20000u64) {
+        return ui_smoke_fail(move child, log, "could not select the light preset before copying")
+    }
+    let opt_copy_count = ui_smoke_count_lines(log, "screamshot[gui]: copy ok=1 preset=light")
+    let opt_copy_hide_count = ui_smoke_count_lines(log, "launcher hide=1")
+    let _ = ui_smoke_key(test_channel, "c", "cmd")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: copy ok=1 preset=light", opt_copy_count + 1u64, 15000u64) {
+        return ui_smoke_fail(move child, log, "Cmd+C did not copy the optimized image")
+    }
+    let opt_clip_bytes = std.sys.Fs.read(test_clipboard) catch { std.sys.IoError => return ui_smoke_fail(move child, log, "could not read the optimized clipboard image") }
+    let opt_clip = match sanguine.decode_image(opt_clip_bytes) {
+        .Ok(img) => img,
+        .Err(_) => return ui_smoke_fail(move child, log, "the optimized clipboard image is not decodable"),
+    }
+    let opt_copy_line = ui_smoke_last_line_containing(log, "screamshot[gui]: copy ok=1 preset=light")
+    if !opt_light_line.contains(" width=${opt_clip.w} height=${opt_clip.h} ") {
+        return ui_smoke_fail(move child, log, "the clipboard image is ${opt_clip.w}x${opt_clip.h}, not the previewed size: ${opt_copy_line}")
+    }
+    if !ui_smoke_wait_count(mut child, mut log, "launcher hide=1", opt_copy_hide_count + 1u64, 5000u64) {
+        return ui_smoke_fail(move child, log, "copying the optimized image did not close the editor window")
+    }
+    write_out("ui-smoke: optimize OK (light JPEG ${opt_measured_bytes} bytes, one-step save, copy ${opt_clip.w}x${opt_clip.h}, image unchanged, Esc back)\n")
 
     child.abort()
     let history_count = match ui_smoke_history_count(home) {

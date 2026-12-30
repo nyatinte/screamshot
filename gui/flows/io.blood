@@ -227,15 +227,7 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Desktop
         }
     }
     let n = png.len()
-    let copied = match std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") {
-        .Some(path) => {
-            let ok = true
-            std.sys.Fs.write(path, png) catch { std.sys.IoError { .. } => { ok = false } }
-            ok
-        },
-        .None => sanguine.Desktop.set_clipboard_image(png),
-    }
-    if copied {
+    if put_clipboard_png(png) {
         s.status = "コピーしました"
         std.sys.Stdio.eprintln("screamshot[gui]: copy ok=1 bytes=${n}")
         true
@@ -243,6 +235,18 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Desktop
         s.status = "コピーに失敗しました: クリップボードに PNG を書き込めませんでした。"
         std.sys.Stdio.eprintln("screamshot[gui]: copy ok=0")
         false
+    }
+}
+
+
+fn put_clipboard_png(move png: Vec<u8>) -> bool needs { sanguine.Desktop, std.sys.Fs, std.sys.Env } {
+    match std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") {
+        .Some(path) => {
+            let ok = true
+            std.sys.Fs.write(path, png) catch { std.sys.IoError { .. } => { ok = false } }
+            ok
+        },
+        .None => sanguine.Desktop.set_clipboard_image(png),
     }
 }
 

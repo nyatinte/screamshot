@@ -74,9 +74,15 @@ fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost,
             toggle_optimize(mut s)
         },
         .OptimizeSelect { preset } => optimize_select(mut s, preset),
-        .OptimizeSave => {
+        .OptimizeSave | .Save => {
             s.hover_hint_name = ""
             if optimize_save(mut s) && s.cfg.general.close_after_export {
+                hide_to_launcher(mut s)
+            }
+        },
+        .OptimizeCopy | .Copy => {
+            s.hover_hint_name = ""
+            if optimize_copy(mut s) && s.cfg.general.close_after_export {
                 hide_to_launcher(mut s)
             }
         },
@@ -414,7 +420,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             toggle_optimize(mut s)
         },
         .OptimizeSelect { preset } => optimize_select(mut s, preset),
-        .OptimizeSave => (),
+        .OptimizeSave | .OptimizeCopy => (),
         .OptimizeClose => optimize_close(mut s),
         .OptimizeZoomIn | .OptimizeZoomOut | .OptimizeZoomReset | .OptimizePreviewWheel { .. } | .OptimizePreviewPointer { .. } => (),
     }

@@ -99,6 +99,7 @@ pub enum GuiMsg {
     OptimizeToggle
     OptimizeSelect { preset: u8 }
     OptimizeSave
+    OptimizeCopy
     OptimizeClose
     OptimizeZoomIn
     OptimizeZoomOut

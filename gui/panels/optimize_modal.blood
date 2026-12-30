@@ -55,6 +55,8 @@ fn optimize_modal_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
                     v.describe_dialog()
                     v.key(ui.KeyIn.Escape, ui.Mods {}, .OptimizeClose)
                     v.key(ui.KeyIn.Enter, ui.Mods {}, .OptimizeSave)
+                    v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods { cmd: true }, .OptimizeSave)
+                    v.key(ui.KeyIn.Char { ch: 'c' }, ui.Mods { cmd: true }, .OptimizeCopy)
                     v.key(ui.KeyIn.Char { ch: 'e' }, ui.Mods { cmd: true }, .OptimizeClose)
                     let i = 0u64
                     while i < optimize_preset_count() {
@@ -166,7 +168,7 @@ fn optimize_preview_card(s: GuiState, mut v: ui.View<GuiMsg>, before: bool) {
     let th = dark_palette()
     let key = if before { "opt_before" } else { "opt_after" }
     let title = if before { "現在" } else { "設定後" }
-    let fmt = if before { sanguine.format_name(save_format(s)) } else { optimize_format_label(s.opt_preset) }
+    let fmt = if before { format_pill_label(sanguine.format_name(save_format(s))) } else { optimize_format_label(s.opt_preset) }
     let ready = if before { s.opt_before_ready } else { s.opt_measured }
     let src_w = if before { s.opt_before_w } else { s.opt_w }
     let src_h = if before { s.opt_before_h } else { s.opt_h }
@@ -259,36 +261,35 @@ fn optimize_previews(s: GuiState, mut v: ui.View<GuiMsg>) {
 }
 
 
-fn optimize_save_button(s: GuiState, mut v: ui.View<GuiMsg>) {
+priv fn optimize_action_button(mut v: ui.View<GuiMsg>, key: str, label: str, icon: str, width: f32, primary: bool, enabled: bool, move msg: GuiMsg) {
     let th = dark_palette()
-    let enabled = s.opt_measured
-    let label = if enabled { "保存" } else if s.opt_error.len() > 0u64 { "保存不可" } else { "計測中…" }
-    let bg = if enabled { th.accent } else { th.chip_bg }
-    let fg = if enabled { th.white } else { th.dim }
-    let hover_bg = if enabled { th.accent_hover } else { th.chip_bg }
-    let pressed_bg = if enabled { th.accent_pressed } else { th.chip_bg }
+    let strong = primary && enabled
+    let bg = if strong { th.accent } else { th.chip_bg }
+    let fg = if strong { th.white } else if enabled { th.text } else { th.dim }
+    let hover_bg = if strong { th.accent_hover } else if enabled { th.border_strong } else { th.chip_bg }
+    let pressed_bg = if strong { th.accent_pressed } else if enabled { th.border } else { th.chip_bg }
     let label_st = v.style(ui.Style { font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD), color: .Some(fg) })
     let overlay_st = v.style(ui.Style { pad: ui.Insets.xy(14.0, 12.0) })
-    v.stack("opt_save_wrap", ui.Box { w: .Fixed { pt: 132.0 }, h: .Fixed { pt: 44.0 } }) { mut v =>
+    v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 44.0 } }) { mut v =>
         let action_id = v.scope_id().child("action")
         let st = v.style(ui.Style {
             font: ui.Font.sized(0.0, 0u8)
             bg: .Some(bg)
             hover_bg: .Some(hover_bg)
             pressed_bg: .Some(pressed_bg)
+            border_w: if strong { 0.0 } else { 1.0 }
+            border: .Some(if enabled { th.border_strong } else { th.border })
             radius: 10.0
             pad: ui.Insets.zero()
             focus_for: action_id
         })
-        v.button_box("action", label, .Fill, .Fill, st, if enabled { GuiMsg.OptimizeSave } else { GuiMsg.Noop })
+        v.button_box("action", label, .Fill, .Fill, st, if enabled { msg } else { GuiMsg.Noop })
         if !enabled {
             v.describe(ui.DISABLED, "")
         }
-        v.row("overlay", ui.Box { style: overlay_st, w: .Fill, h: .Fill, gap: 6.0, align: .Center, justify: .Center }) { mut v =>
+        v.row("overlay", ui.Box { style: overlay_st, w: .Fill, h: .Fill, gap: 7.0, align: .Center, justify: .Center }) { mut v =>
             v.decorative()
-            if enabled {
-                v.system_symbol("check", "checkmark", 14.0, 11.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: th.white })
-            }
+            v.system_symbol("icon", icon, 15.0, 12.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: fg })
             v.text("label", label, label_st)
         }
     }
@@ -306,9 +307,8 @@ fn optimize_footer(s: GuiState, mut v: ui.View<GuiMsg>) {
             }
         }
         v.spacer("opt_footer_gap", .Fill, .Fixed { pt: 1.0 })
-        v.row("opt_cancel_wrap", ui.Box { w: .Fixed { pt: 108.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center }) { mut v =>
-            ui.kit.button(mut v, "opt_cancel", "キャンセル", ui.kit.ButtonStyle { kind: .Secondary, size: .Lg, radius: 9.0, fill: true }, .Dark, .OptimizeClose)
-        }
-        optimize_save_button(s, mut v)
+        optimize_action_button(mut v, "opt_back", "エディタに戻る", "chevron.left", 160.0, false, true, .OptimizeClose)
+        optimize_action_button(mut v, "opt_copy", "クリップボードにコピー", "doc.on.doc", 218.0, false, s.opt_measured, .OptimizeCopy)
+        optimize_action_button(mut v, "opt_export", "ファイルに書き出す", "square.and.arrow.down", 190.0, true, s.opt_measured, .OptimizeSave)
     }
 }
