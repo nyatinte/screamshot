@@ -33,18 +33,13 @@ fn sticker_apply(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision
         }
     }
     record_sticker_undo(mut s)
-    let was_jpeg = std.text.ascii_lower_str(s.cfg.save.format) == "jpeg"
-    if was_jpeg {
-        s.cfg.save.format = "png"
-        s.cfg_guard_format = "jpeg"
-    }
     s.sticker_bar = true
     s.sticker_active = true
     s.sticker_hex_draft = s.sticker_color.clone()
     refresh(mut s)
     std.sys.Stdio.eprintln("screamshot[gui]: sticker ok=1")
-    if was_jpeg {
-        s.status = "透過を保つため保存形式を PNG に切り替えました。"
+    if jpeg_would_lose_alpha(s) {
+        s.status = ALPHA_GUARD_NOTE
         std.sys.Stdio.eprintln("screamshot[gui]: sticker format=png")
     }
     sticker_log_state(s)

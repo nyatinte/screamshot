@@ -84,9 +84,6 @@ pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) ->
     if rc == 3i32 {
         return .Err(.PermissionDenied)
     }
-    if rc == 4i32 {
-        return .Err(.NoLastArea)
-    }
     worker_capture_file_fallback(worker, mode, x, y, w, h)
 }
 
@@ -103,7 +100,7 @@ fn worker_fail(code: u8, msg: str) -> u8 needs { std.sys.Stdio } {
 }
 
 /// Hidden `__capture-worker-daemon` persistent capture loop. args: req_fd rep_fd shm_name.
-pub fn run_worker_daemon(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, CaptureSys } {
+pub fn run_worker_daemon(args: [str]) -> u8 needs { std.sys.Stdio, CaptureSys } {
     if args.len() < 3u64 {
         return worker_fail(1u8, "usage: __capture-worker-daemon <req_fd> <rep_fd> <shm_name>")
     }
@@ -120,24 +117,13 @@ pub fn run_worker_daemon(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, s
         let y = std.f64.from_bits(std.bytes.load_u64_le(req_buf, 16))
         let w = std.f64.from_bits(std.bytes.load_u64_le(req_buf, 24))
         let h = std.f64.from_bits(std.bytes.load_u64_le(req_buf, 32))
-        if mode_id == 4u32 {
-            match load_last_area() {
-                .Some(r) => {
-                    let _ = CaptureSys.daemon_capture_reply(mode_id, 0.0, 0.0, 0.0, 0.0, r.0, r.1, r.2, r.3)
-                },
-                .None => {
-                    let _ = CaptureSys.daemon_reply_err(4i32)
-                },
-            }
-        } else {
-            let _ = CaptureSys.daemon_capture_reply(mode_id, x, y, w, h, 0u32, 0u32, 0u32, 0u32)
-        }
+        let _ = CaptureSys.daemon_capture_reply(mode_id, x, y, w, h)
     }
     0u8
 }
 
 /// Hidden `__capture-worker` entry point. args: mode out_path [x y w h].
-pub fn run_worker_command(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, CaptureSys } {
+pub fn run_worker_command(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, CaptureSys } {
     if args.len() < 2u64 {
         return worker_fail(1u8, "usage: __capture-worker <fullscreen|fullscreenall|region|area|repeat> <out.raw> [x y w h]")
     }
@@ -174,16 +160,10 @@ pub fn run_worker_command(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, 
         px_x = ca.px_x
         px_y = ca.px_y
         ca.shot
-    } else if mode == "area" {
+    } else if mode == "area" || mode == "repeat" {
         sanguine.capture_screen_rect(x, y, w, h) catch {
             sanguine.CaptureError.PermissionDenied => return worker_fail(3u8, "permission_denied"),
             sanguine.CaptureError.NoLastArea => return worker_fail(1u8, "capture_failed"),
-            sanguine.CaptureError.Failed => return worker_fail(1u8, "capture_failed"),
-        }
-    } else if mode == "repeat" {
-        sanguine.capture_last_area() catch {
-            sanguine.CaptureError.PermissionDenied => return worker_fail(3u8, "permission_denied"),
-            sanguine.CaptureError.NoLastArea => return worker_fail(1u8, "no_last_area"),
             sanguine.CaptureError.Failed => return worker_fail(1u8, "capture_failed"),
         }
     } else {

@@ -54,8 +54,6 @@ pub struct GuiState {
     pub cfg_pending: u32 = 0u32
     /// Settings as last read from or written to the config file.
     pub cfg_saved: sanguine.settings.Config = sanguine.settings.Config {}
-    /// The user's save format while transparency temporarily forces PNG; "" otherwise.
-    pub cfg_guard_format: str = ""
     pub has_base: bool = false
     pub base_gen: u64 = 0u64
     pub base: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
@@ -88,6 +86,13 @@ pub struct GuiState {
     pub cursor_x: f32 = 0.0
     pub cursor_y: f32 = 0.0
     pub cursor_inside: bool = false
+    pub recent_deleted_ms: u64 = 0
+    pub hotkeys_ok: bool = true
+    pub window_color_draft: str = ""
+    pub slider_undo_field: u8 = 0
+    pub slider_undo_op: i64 = -1
+    pub slider_undo_depth: u64 = 0
+    pub slider_undo_ms: u64 = 0
     pub undo_stack: Vec<UndoEntry> = []
     pub redo_stack: Vec<UndoEntry> = []
     pub drag_kind: u8 = 0u8
@@ -95,7 +100,6 @@ pub struct GuiState {
     pub drag_start_x: f64 = 0.0
     pub drag_start_y: f64 = 0.0
     pub drag_start_op: sanguine.AnnOp = sanguine.AnnOp {}
-    pub drag_undo_ops: Vec<sanguine.AnnOp> = []
     pub drag_undo_started: bool = false
     pub drag_pan_x: f64 = 0.0f64
     pub drag_pan_y: f64 = 0.0f64
@@ -327,7 +331,7 @@ fn trim_image_stack(mut stack: Vec<UndoEntry>) {
         let j = 0u64
         while j < stack.len() {
             if stack[j] is .Image {
-                stack.remove(j) catch { NotFound => return }
+                stack = stack.slice(j + 1u64, stack.len())
                 return
             }
             j += 1u64
@@ -358,4 +362,22 @@ fn push_undo_entry(mut s: GuiState, move entry: UndoEntry) {
 
 fn begin_undo(mut s: GuiState) {
     push_undo_entry(mut s, UndoEntry.Ops { ops: s.ops.clone() })
+}
+
+fn begin_drag_undo(mut s: GuiState) {
+    push_undo_capped(mut s, UndoEntry.Ops { ops: s.ops.clone() })
+}
+
+const SLIDER_UNDO_GAP_MS: u64 = 800
+
+fn begin_slider_undo(mut s: GuiState, field: u8) {
+    let now = now_ms()
+    let same = s.slider_undo_field == field && s.slider_undo_op == s.selected && s.slider_undo_depth == s.undo_stack.len() && s.redo_stack.len() == 0u64
+    if !same || s.undo_stack.len() == 0u64 || now - s.slider_undo_ms > SLIDER_UNDO_GAP_MS {
+        begin_undo(mut s)
+    }
+    s.slider_undo_field = field
+    s.slider_undo_op = s.selected
+    s.slider_undo_depth = s.undo_stack.len()
+    s.slider_undo_ms = now
 }

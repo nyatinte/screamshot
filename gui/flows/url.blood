@@ -14,7 +14,7 @@ fn take_pending_url() -> Option<str> needs { sanguine.AppShell } {
 }
 
 
-fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
+fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
     let url = match take_pending_url() {
         .Some(u) => u,
         .None => return,
@@ -47,8 +47,10 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision, s
             ok
         },
         .Show => {
-            s.screen = 0u8
-            s.tool = .Select
+            if s.screen != 1u8 {
+                s.screen = 0u8
+                s.tool = .Select
+            }
             show_or_reopen(mut s)
             s.status = ""
             true
@@ -88,6 +90,10 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision, s
     }
     if req.action is .Settings && n == 0u64 {
         std.sys.Stdio.eprintln("screamshot[gui]: url ok=1 action=settings")
+        return
+    }
+    if req.action is .Show && n == 0u64 {
+        std.sys.Stdio.eprintln("screamshot[gui]: url ok=1 action=show")
         return
     }
     if n == 0u64 || edit_seen {

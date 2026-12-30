@@ -1,5 +1,6 @@
 namespace sanguine.gui
 
+const DOUBLE_CLICK_MS: u64 = 500
 const RECENT_CARD_H: f32 = 70.0f32
 const RECENT_THUMB_W: u32 = 96u32
 const RECENT_THUMB_H: u32 = 54u32
@@ -236,6 +237,11 @@ fn recent_delete(mut s: GuiState, index: u64) needs { ui.WindowHost, std.sys.Std
     if s.screen != 2u8 || index >= s.history.len() {
         return
     }
+    let now = now_ms()
+    if now - s.recent_deleted_ms < DOUBLE_CLICK_MS {
+        return
+    }
+    s.recent_deleted_ms = now
     s.history.remove(index) catch { NotFound => return }
     s.hist_index = recent_index_after_delete(s.hist_index, index, s.history.len())
     s.launcher_clear_confirm = false

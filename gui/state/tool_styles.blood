@@ -163,10 +163,7 @@ pub fn remember_fill(mut s: GuiState, tool: Tool, on: bool) {
 pub fn remember_annotation_color_all(mut s: GuiState, hex: str) {
     ensure_tool_styles(mut s)
     for t in all_tools() {
-        let i = tool_index(t).to_u64()
-        if !(t is .Spotlight) && i < s.tool_styles.len() {
-            s.tool_styles[i].ann.color = hex.clone()
-        }
+        if !(t is .Spotlight) { remember_color(mut s, t, hex) }
     }
 }
 

@@ -49,3 +49,31 @@ test "cycling the save format never selects JPEG for a transparent document" {
     assert opaque.cfg.save.format == "jpeg"
     assert !opaque.status.contains("JPEG は選べません")
 }
+
+test "an opaque backdrop keeps JPEG and the setting is never rewritten" {
+    let s = guard_state(128u8, "jpeg")
+    assert save_format(s) is .Png
+    s.backdrop.enabled = true
+    s.backdrop.color = "#ffffff"
+    assert save_format(s) is .Jpeg
+    s.backdrop.color = "#ffffff80"
+    assert save_format(s) is .Png
+    s.backdrop.color = "#ffffff"
+    s.backdrop.color2 = "#00000080"
+    s.backdrop.mode = .Gradient
+    assert save_format(s) is .Png
+    assert s.cfg.save.format == "jpeg"
+}
+
+test "saving twice in one second does not reuse a file name" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/out.d") catch { std.sys.IoError => assert false }
+        assert unused_path("/out.d/shot.png") == "/out.d/shot.png"
+        std.sys.write_text("/out.d/shot.png", "1") catch { std.sys.IoError => assert false }
+        assert unused_path("/out.d/shot.png") == "/out.d/shot-2.png"
+        std.sys.write_text("/out.d/shot-2.png", "2") catch { std.sys.IoError => assert false }
+        assert unused_path("/out.d/shot.png") == "/out.d/shot-3.png"
+        std.sys.write_text("/out.d/noext", "1") catch { std.sys.IoError => assert false }
+        assert unused_path("/out.d/noext") == "/out.d/noext-2"
+    }
+}

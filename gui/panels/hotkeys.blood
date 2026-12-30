@@ -119,7 +119,7 @@ fn start_hotkey_recording(mut s: GuiState, field: u8) needs { std.sys.Stdio, san
     s.hk_mods = 0u32
     s.hk_note = ""
     if sanguine.AppShell.hotkey_record(1i32) != 0i32 {
-        let _ = register_hotkeys(s)
+        let _ = register_hotkeys(mut s)
         s.hk_note = "キー入力を受け付けられませんでした。もう一度お試しください。"
         return
     }
@@ -136,7 +136,7 @@ fn stop_hotkey_recording(mut s: GuiState) needs { std.sys.Stdio, sanguine.AppShe
     s.hk_recording = 0u8
     s.hk_mods = 0u32
     s.hk_note = ""
-    let _ = register_hotkeys(s)
+    let _ = register_hotkeys(mut s)
     std.sys.Stdio.eprintln("screamshot[gui]: hotkey_record start=0")
 }
 
@@ -182,7 +182,7 @@ fn store_hotkey(mut s: GuiState, field: u8, text: str) needs { std.sys.Stdio, st
         return
     }
     let saved = persist_cfg(mut s)
-    let registered = register_hotkeys(s)
+    let registered = register_hotkeys(mut s)
     s.hk_note = if !saved {
         "設定ファイルに保存できませんでした。"
     } else if !registered {

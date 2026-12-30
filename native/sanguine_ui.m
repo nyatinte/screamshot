@@ -28,6 +28,8 @@ extern void blood_ui_set_logical_size(uint64_t host, uint32_t w_pt, uint32_t h_p
 static CGDirectDisplayID sg_ui_cursor_display(void);
 extern uint64_t sg_display_pixels(uint32_t display_id);
 
+static void sg_set_min_size(uint32_t w_pt, uint32_t h_pt);
+
 static uint64_t g_ui_host = 0u;
 static NSStatusItem *g_status_item = nil;
 static NSMenu *g_status_menu = nil;
@@ -285,11 +287,13 @@ static void sg_install_magnify_monitor(void) {
 
 void sg_set_ui_host(uint64_t host) {
     g_ui_host = host;
+    sg_set_min_size(1400u, 900u);
     sg_install_magnify_monitor();
 }
 
 void sg_resize_window(uint32_t w_pt, uint32_t h_pt) {
     if (g_ui_host != 0u) {
+        sg_set_min_size(w_pt, h_pt);
         blood_ui_set_logical_size(g_ui_host, w_pt, h_pt);
         (void)blood_ui_post_event(g_ui_host, 2u, 0u, (int64_t)w_pt * 16, (int64_t)h_pt * 16);
     }
@@ -301,6 +305,14 @@ static NSWindow *sg_main_window(void) {
         if (w.title != nil && [w.title hasPrefix:@"Screamshot"]) return w;
     }
     return nil;
+}
+
+static const CGFloat SG_EDITOR_MIN_W = 1060.0;
+static const CGFloat SG_EDITOR_MIN_H = 600.0;
+
+static void sg_set_min_size(uint32_t w_pt, uint32_t h_pt) {
+    NSWindow *w = sg_main_window();
+    if (w != nil) w.contentMinSize = NSMakeSize(MIN((CGFloat)w_pt, SG_EDITOR_MIN_W), MIN((CGFloat)h_pt, SG_EDITOR_MIN_H));
 }
 
 static NSUInteger g_pull_generation = 0u;
@@ -986,6 +998,7 @@ static int64_t sg_pin_nsimage(NSImage *img) {
     win.level = NSStatusWindowLevel;
     win.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
     win.releasedWhenClosed = NO;
+    win.canHide = NO;
     SgPinView *view = [[SgPinView alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
     view.pinImage = img;
     view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -1090,13 +1103,9 @@ static pid_t sg_window_pid_at_point(CGPoint p) {
     return found;
 }
 
-int32_t sg_scroll_prepare_px(double px, double py, double img_w, double img_h) {
+int32_t sg_scroll_prepare(double x, double y) {
     @autoreleasepool {
-        CGDirectDisplayID did = sg_ui_cursor_display();
-        CGRect db = CGDisplayBounds(did);
-        double sx = (db.size.width > 0.0 && img_w > 0.0) ? (double)img_w / db.size.width : 1.0;
-        double sy = (db.size.height > 0.0 && img_h > 0.0) ? (double)img_h / db.size.height : 1.0;
-        CGPoint p = CGPointMake(db.origin.x + px / sx, db.origin.y + py / sy);
+        CGPoint p = CGPointMake(x, y);
         CGWarpMouseCursorPosition(p);
         pid_t pid = sg_window_pid_at_point(p);
         [NSApp hide:nil];
@@ -1583,7 +1592,7 @@ int32_t sg_pick_region(int32_t mode, uint8_t *out, size_t out_len) {
         [view refreshWindowHover];
         void (^refocus)(NSNotification *) = ^(NSNotification *note) {
             (void)note;
-            if (!g_picker_active) return;
+            if (!g_picker_active || g_test_picker_view != view) return;
             [win orderFrontRegardless];
             [win makeKeyWindow];
             [[view pickerCursor] set];

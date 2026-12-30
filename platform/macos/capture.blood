@@ -166,18 +166,3 @@ fn capture_sized(take: CaptureCall) -> Result<Shot, CaptureError> needs { Captur
     }
     .Err(.Failed)
 }
-
-/// Captures the full display under the cursor and crops the persisted last area (pixels).
-pub fn capture_last_area() -> Shot needs { CaptureSys, std.sys.Fs, std.sys.Env } fails { CaptureError } {
-    let rect = match load_last_area() {
-        .Some(r) => r
-        .None => fail .NoLastArea,
-    }
-    let full = capture_fullscreen() catch { e => fail e }
-    let img = shot_to_image(move full)
-    if rect.0 + rect.2 > img.w || rect.1 + rect.3 > img.h {
-        fail .NoLastArea
-    }
-    let cropped = crop_image(img, rect.0, rect.1, rect.2, rect.3)
-    Shot { rgba: cropped.pixels, width: cropped.w, height: cropped.h }
-}

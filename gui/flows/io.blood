@@ -1,5 +1,8 @@
 namespace sanguine.gui
 
+const ALPHA_GUARD_NOTE: str = "透過を保つため、この画像は PNG で保存します。"
+
+
 fn timestamp_parts() -> (str, str, u64) needs { std.sys.Clock } {
     let wall = std.time.wall_ns()
     let unix_ms = if wall > 0i64 { (wall / 1_000_000i64).to_u64() } else { 0u64 }
@@ -32,13 +35,54 @@ fn ensure_parent_dir(path: str) -> bool needs { std.sys.Fs } {
 }
 
 
+fn backdrop_is_opaque(bd: sanguine.Backdrop) -> bool {
+    let solid = ((sanguine.parse_color(bd.color) ?? 0u32) & 0xffu32) == 0xffu32
+    if bd.mode is .Gradient {
+        solid && ((sanguine.parse_color(bd.color2) ?? 0u32) & 0xffu32) == 0xffu32
+    } else {
+        solid
+    }
+}
+
+
 fn doc_has_transparency(s: GuiState) -> bool {
+    if s.backdrop.enabled && backdrop_is_opaque(s.backdrop) {
+        return false
+    }
     s.sticker_active || sanguine.has_transparency(s.base)
 }
 
 
+fn jpeg_would_lose_alpha(s: GuiState) -> bool {
+    format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s)
+}
+
+
+fn save_format(s: GuiState) -> sanguine.OutputFormat {
+    if jpeg_would_lose_alpha(s) { .Png } else { format_from_cfg(s.cfg) }
+}
+
+
+fn unused_path(path: str) -> str needs { std.sys.Fs } {
+    let ext = std.path.extension(path) ?? ""
+    let stem = if ext.len() > 0u64 { path[0u64..path.len() - ext.len() - 1u64].clone() } else { path.clone() }
+    let tail = if ext.len() > 0u64 { ".${ext}" } else { "" }
+    let candidate = path.clone()
+    let n = 2u32
+    while n < 1000u32 {
+        let taken = std.sys.Fs.exists(candidate) catch { std.sys.IoError => false }
+        if !taken {
+            return candidate
+        }
+        candidate = "${stem}-${n}${tail}"
+        n += 1u32
+    }
+    candidate
+}
+
+
 fn default_save_path(s: GuiState) -> Option<(str, sanguine.OutputFormat)> needs { std.sys.Env, std.sys.Clock } {
-    let fmt = format_from_cfg(s.cfg)
+    let fmt = save_format(s)
     let dir = abs_path(s.cfg.save.dir)
     let (date, time, unix_ms) = timestamp_parts()
     let base = sanguine.settings.render_template(s.cfg.save.template, date, time, unix_ms)
@@ -114,13 +158,9 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
 
 
 fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.TextRaster } {
-    let guard = if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
-        s.cfg.save.format = "png"
-        s.cfg_guard_format = "jpeg"
+    let guard = jpeg_would_lose_alpha(s)
+    if guard {
         std.sys.Stdio.eprintln("screamshot[gui]: save alpha_guard=1 format=png")
-        true
-    } else {
-        false
     }
     let pair = match default_save_path(s) {
         .Some(p) => p,
@@ -129,9 +169,10 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
             return false
         },
     }
-    let ok = save_to(mut s, pair.0, pair.1, s.cfg.save.jpeg_quality)
+    let path = unused_path(pair.0)
+    let ok = save_to(mut s, path, pair.1, s.cfg.save.jpeg_quality)
     if ok && guard {
-        s.status = "透過を保つため PNG で保存しました: ${pair.0}"
+        s.status = "透過を保つため PNG で保存しました: ${path}"
     }
     ok
 }
@@ -315,14 +356,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     after_canvas_change(mut s)
     push_undo_entry(mut s, undo_entry)
     s.tool = .Select
-    let switched = if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
-        s.cfg.save.format = "png"
-        s.cfg_guard_format = "jpeg"
-        true
-    } else {
-        false
-    }
-    s.status = if switched { "透過を保つため保存形式を PNG に切り替えました。" } else { "" }
+    s.status = if jpeg_would_lose_alpha(s) { ALPHA_GUARD_NOTE } else { "" }
     let fill_setting = if s.cfg.general.fill_cutout_holes { "1" } else { "0" }
     std.sys.Stdio.eprintln("screamshot[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy} undo=1 holes=${cut.filled} fill=${fill_setting}")
     true

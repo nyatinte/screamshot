@@ -31,16 +31,26 @@ pub struct Shot {
 }
 
 
-fn last_area_path() -> Option<str> needs { std.sys.Env } {
+/// The last picked area in global display points, top-left origin.
+@derive(Copy, Eq)
+pub struct ScreenArea {
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+}
+
+
+fn last_area_path(dev: bool) -> Option<str> needs { std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
-        .Some(home) => .Some(std.path.join(home, ".config/screamshot/last-area")),
+        .Some(home) => .Some(std.path.join(home, ".config/${if dev { "screamshot-dev" } else { "screamshot" }}/last-area")),
         .None => .None,
     }
 }
 
-/// Persists the last area selection in display pixels for `capture --repeat` / URL repeat.
-pub fn save_last_area(x: u32, y: u32, w: u32, h: u32) -> bool needs { std.sys.Fs, std.sys.Env } {
-    let path = match last_area_path() {
+/// Persists the last area selection for "repeat last area", separately for the dev profile.
+pub fn save_last_area(area: ScreenArea, dev: bool) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let path = match last_area_path(dev) {
         .Some(p) => p,
         .None => return false,
     }
@@ -49,29 +59,35 @@ pub fn save_last_area(x: u32, y: u32, w: u32, h: u32) -> bool needs { std.sys.Fs
     if !dir_exists {
         std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError => return false }
     }
-    let text = "${x},${y},${w},${h}\n"
+    let text = "points ${area.x} ${area.y} ${area.w} ${area.h}\n"
     std.sys.write_text(path, text) catch { std.sys.IoError => return false }
     true
 }
 
-pub fn load_last_area() -> Option<(u32, u32, u32, u32)> needs { std.sys.Fs, std.sys.Env } {
-    let path = last_area_path() ?? return .None
+/// Reads the area saved by `save_last_area`. Files from before areas were stored in points are ignored.
+pub fn load_last_area(dev: bool) -> Option<ScreenArea> needs { std.sys.Fs, std.sys.Env } {
+    let path = last_area_path(dev) ?? return .None
     let text = std.sys.Fs.read_text(path) catch {
         std.sys.IoError => return .None,
         std.Malformed => return .None,
     }
-    let parts = text.trim().split(",")
-    if parts.len() != 4u64 {
+    let parts = text.trim().split(" ")
+    if parts.len() != 5u64 || parts[0u64] != "points" {
         return .None
     }
-    let x = std.num.parse_u64(parts[0u64].trim()) catch { std.Malformed => return .None, std.Overflow => return .None }
-    let y = std.num.parse_u64(parts[1u64].trim()) catch { std.Malformed => return .None, std.Overflow => return .None }
-    let w = std.num.parse_u64(parts[2u64].trim()) catch { std.Malformed => return .None, std.Overflow => return .None }
-    let h = std.num.parse_u64(parts[3u64].trim()) catch { std.Malformed => return .None, std.Overflow => return .None }
-    if w == 0u64 || h == 0u64 || x > 65535u64 || y > 65535u64 || w > 65535u64 || h > 65535u64 {
+    let v: [f64; 4] = [0.0f64; 4]
+    let i = 0u64
+    while i < 4u64 {
+        v[i] = std.num.parse_f64(parts[i + 1u64]) catch { std.Malformed => return .None }
+        if !v[i].is_finite() {
+            return .None
+        }
+        i += 1u64
+    }
+    if v[2u64] <= 0.0f64 || v[3u64] <= 0.0f64 {
         return .None
     }
-    .Some((x.to_u32(), y.to_u32(), w.to_u32(), h.to_u32()))
+    .Some(ScreenArea { x: v[0u64], y: v[1u64], w: v[2u64], h: v[3u64] })
 }
 
 priv fn rgba_to_image(move rgba: Vec<u8>, w: u32, h: u32) -> image.Image {
@@ -175,4 +191,18 @@ pub fn crop_image(base: view image.Image, x: u32, y: u32, w: u32, h: u32) -> ima
         yy += 1u64
     }
     image.Image { w, h, pixels: std.bytes.Bytes.into_vec(move out) }
+}
+
+
+test "the last area keeps its display position and is separate for the dev profile" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/h")
+        let left = ScreenArea { x: -1619.5, y: 41.0, w: 328.0, h: 211.5 }
+        assert load_last_area(false).is_none()
+        assert save_last_area(left, false)
+        assert load_last_area(false) == Option.Some(left)
+        assert load_last_area(true).is_none()
+        std.sys.write_text("/h/.config/screamshot/last-area", "10,20,300,200\n") catch { std.sys.IoError => assert false }
+        assert load_last_area(false).is_none()
+    }
 }

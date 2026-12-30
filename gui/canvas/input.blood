@@ -14,9 +14,13 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
             .Escape => {
                 s.editing_text = false
                 s.status = ""
+                refresh_overlay(mut s)
             },
             _ => (),
         }
+        return
+    }
+    if key is .Escape && cancel_drag(mut s) {
         return
     }
     if key is .Char { ch } {
@@ -149,7 +153,7 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sy
                 s.status = "選択中の注釈は色変更に対応していません。"
                 return
             }
-            begin_undo(mut s)
+            let before = s.ops.clone()
             if s.ops[idx].kind is .Text {
                 if s.ops[idx].fill.len() > 0u64 {
                     s.ops[idx].fill = hex.clone()
@@ -163,6 +167,9 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sy
                     let c = sanguine.parse_color(hex) ?? 0xff3b30ffu32
                     s.ops[idx].fill = sanguine.format_color(sanguine.with_alpha(c, 0x55u8), true)
                 }
+            }
+            if s.ops[idx].color != before[idx].color || s.ops[idx].fill != before[idx].fill {
+                push_undo_entry(mut s, UndoEntry.Ops { ops: before })
             }
             let tool = tool_for_op_kind(s.ops[idx].kind)
             remember_color(mut s, tool, hex)
@@ -360,7 +367,9 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs
 }
 
 
-fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.TextRaster } {
+fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+    let _ = cancel_drag(mut s)
+    let was_editing = s.editing_text
     let had_crop = s.crop_pending
     let was_picker = s.tool is .Picker
     s.tool = tool
@@ -368,14 +377,15 @@ fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.Text
     s.crop_pending = false
     if !(tool is .Select) || had_crop || was_picker {
         s.selected = -1i64
-        s.drag_kind = 0u8
+        refresh_overlay(mut s)
+    } else if was_editing {
         refresh_overlay(mut s)
     }
     s.status = ""
 }
 
 
-fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHost, sanguine.TextRaster } {
+fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     match shortcut_tool(ch) {
         .Some(t) => {
             select_tool(mut s, t)

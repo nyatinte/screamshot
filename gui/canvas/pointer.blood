@@ -164,6 +164,33 @@ fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell,
 }
 
 
+fn cancel_drag(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+    let kind = s.drag_kind
+    if kind == 0u8 {
+        return false
+    }
+    s.drag_kind = 0u8
+    s.status = ""
+    if kind == 5u8 {
+        s.pan_x = s.drag_pan_x
+        s.pan_y = s.drag_pan_y
+    } else if kind == 4u8 {
+        s.crop_pending = false
+    } else if kind == 1u8 || s.drag_undo_started {
+        match s.undo_stack.pop() catch { NotFound => return true } {
+            .Ops { ops } => s.ops = ops,
+            _ => (),
+        }
+        if kind == 1u8 {
+            s.selected = -1i64
+        }
+    }
+    s.drag_undo_started = false
+    refresh(mut s)
+    true
+}
+
+
 fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.TextRaster, sanguine.AppShell } {
     if !s.has_base {
         return
@@ -179,34 +206,9 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
     s.cursor_y = y
     s.cursor_inside = x >= 0.0f32 && y >= 0.0f32 && x <= s.view_w && y <= s.view_h
     if phase == 3u8 {
-        if s.drag_kind == 5u8 {
-            s.pan_x = s.drag_pan_x
-            s.pan_y = s.drag_pan_y
-            s.drag_kind = 0u8
-            s.status = ""
-            refresh_overlay(mut s)
-            return
+        if cancel_drag(mut s) {
+            std.sys.Stdio.eprintln("screamshot[gui]: pointer ok=1 action=cancel")
         }
-        if s.drag_kind == 4u8 {
-            s.crop_pending = false
-        }
-        if s.drag_kind == 1u8 {
-            s.ops.pop() catch { NotFound => return }
-            s.undo_stack.pop() catch { NotFound => return }
-            s.selected = -1i64
-        } else if s.drag_kind == 2u8 || s.drag_kind == 3u8 {
-            if s.drag_undo_started {
-                s.ops = s.drag_undo_ops.clone()
-                if s.undo_stack.len() > 0u64 {
-                    s.undo_stack = s.undo_stack.slice(0u64, s.undo_stack.len() - 1u64)
-                }
-            }
-            s.drag_undo_started = false
-        }
-        s.drag_kind = 0u8
-        s.status = ""
-        refresh(mut s)
-        std.sys.Stdio.eprintln("screamshot[gui]: pointer ok=1 action=cancel")
         return
     }
     let (ox, oy) = to_output(s, x, y)
@@ -215,7 +217,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         if s.editing_text {
             s.editing_text = false
         }
-        if s.selected >= 0i64 {
+        if s.tool is .Select && s.selected >= 0i64 {
             let idx = s.selected.to_u64()
             if idx < s.ops.len() {
                 let b = sanguine.bounds(s.ops[idx])
@@ -225,8 +227,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                     s.drag_kind = 3u8
                     s.drag_index = idx
                     s.drag_start_op = s.ops[idx].clone()
-                    s.drag_undo_ops = s.ops.clone()
-                    s.drag_undo_started = false
+                        s.drag_undo_started = false
                     s.drag_start_x = bx
                     s.drag_start_y = by
                     s.editing_text = false
@@ -242,7 +243,6 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 s.drag_kind = 2u8
                 s.drag_index = idx
                 s.drag_start_op = s.ops[idx].clone()
-                s.drag_undo_ops = s.ops.clone()
                 s.drag_undo_started = false
                 s.drag_start_x = bx
                 s.drag_start_y = by
@@ -299,7 +299,6 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 s.drag_kind = 2u8
                 s.drag_index = idx
                 s.drag_start_op = s.ops[idx].clone()
-                s.drag_undo_ops = s.ops.clone()
                 s.drag_undo_started = false
                 s.drag_start_x = bx
                 s.drag_start_y = by
@@ -321,7 +320,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.status = ""
             return
         }
-        begin_undo(mut s)
+        begin_drag_undo(mut s)
         let op = default_op_for(tool_style(s), s.tool, bx, by)
         s.ops.push(op)
         let idx = s.ops.len() - 1u64
@@ -419,7 +418,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 let text_click = s.tool is .Text && s.ops[idx].kind is .Text
                 let threshold = if text_click { 3.0f64 } else { 0.5f64 }
                 if dx.abs() + dy.abs() < threshold { return }
-                begin_undo(mut s)
+                begin_drag_undo(mut s)
                 s.drag_undo_started = true
             }
             s.ops[idx] = sanguine.translate(s.drag_start_op.clone(), dx, dy)
@@ -435,7 +434,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             let nh = (by - b.1).max(4.0f64)
             if !s.drag_undo_started {
                 if (nw - b.2).abs() + (nh - b.3).abs() < 0.5f64 { return }
-                begin_undo(mut s)
+                begin_drag_undo(mut s)
                 s.drag_undo_started = true
             }
             s.ops[idx] = sanguine.resize_op(s.drag_start_op.clone(), b.0, b.1, b.2, b.3, b.0, b.1, nw, nh)
@@ -469,6 +468,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                     s.selected = -1i64
                     std.sys.Stdio.eprintln("screamshot[gui]: draw ok=0 reason=too_small")
                 } else {
+                    s.redo_stack.clear()
                     std.sys.Stdio.eprintln("screamshot[gui]: draw ok=1 kind=${tool_name(s.tool)} index=${idx}")
                 }
                 refresh(mut s)
@@ -504,6 +504,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         }
         if s.drag_kind == 2u8 {
             let moved = s.drag_undo_started
+            if moved { s.redo_stack.clear() }
             let idx = s.drag_index
             s.drag_kind = 0u8
             s.drag_undo_started = false
@@ -525,6 +526,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         }
         if s.drag_kind == 3u8 {
             let resized = s.drag_undo_started
+            if resized { s.redo_stack.clear() }
             let idx = s.drag_index
             s.drag_kind = 0u8
             s.drag_undo_started = false
@@ -560,7 +562,7 @@ fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHos
     }
     let cx = old.crop_x.to_f64() + old.view_w / (2.0f64 * old.scale)
     let cy = old.crop_y.to_f64() + old.view_h / (2.0f64 * old.scale)
-    let z = sanguine.clamp_zoom(new_zoom)
+    let z = sanguine.clamp_zoom(new_zoom, sanguine.fit_scale(s.out_w, s.out_h))
     if reset_pan {
         s.zoom = z
         s.pan_x = 0.0f64
@@ -588,7 +590,7 @@ fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs {
     let ay = clamp_f(anchor_y, 0.0f64, old.view_h)
     let cx = old.crop_x.to_f64() + ax / old.scale
     let cy = old.crop_y.to_f64() + ay / old.scale
-    let z = sanguine.clamp_zoom(new_zoom)
+    let z = sanguine.clamp_zoom(new_zoom, sanguine.fit_scale(s.out_w, s.out_h))
     let fit = sanguine.fit_scale(s.out_w, s.out_h)
     let scale = fit * z
     s.zoom = z

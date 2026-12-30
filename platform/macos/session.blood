@@ -74,11 +74,9 @@ pub layer CaptureSession.MacOs(): CaptureSession needs { CaptureSys, std.sys.Fs 
     fn screen() -> Result<Shot, CaptureError> { worker_shot(worker, "fullscreenall", 0.0, 0.0, 0.0, 0.0) }
     fn screen_without_app() -> Result<Shot, CaptureError> { worker_shot(worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) }
     fn scroll_frame() -> Result<Shot, CaptureError> { worker_shot(worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) }
-    fn last_area() -> Result<Shot, CaptureError> { worker_shot(worker, "repeat", 0.0, 0.0, 0.0, 0.0) }
+    fn area_without_app(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> { worker_shot(worker, "repeat", x, y, w, h) }
     fn area(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> { worker_shot(worker, "area", x, y, w, h) }
-    fn scroll_target(x: f64, y: f64, display_w: f64, display_h: f64) -> bool {
-        CaptureSys.scroll_prepare_px(x, y, display_w, display_h) == 0i32
-    }
+    fn scroll_target(x: f64, y: f64) -> bool { CaptureSys.scroll_prepare(x, y) == 0i32 }
     fn scroll_by(pixels: i32) -> bool { CaptureSys.scroll_by_pixels(pixels) == 0i32 }
 }
 

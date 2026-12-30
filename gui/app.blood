@@ -133,7 +133,7 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     if test_mode {
         std.sys.Stdio.eprintln("screamshot[gui]: hotkey skipped=1 reason=test_mode")
     } else {
-        let _ = register_hotkeys(state)
+        let _ = register_hotkeys(mut state)
     }
     set_main_visible(false)
     let warm_ok = !test_mode && sanguine.CaptureSession.warm()

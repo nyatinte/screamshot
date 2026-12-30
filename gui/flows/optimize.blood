@@ -674,7 +674,7 @@ fn optimize_encode(mut s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bo
 
 
 fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs { sanguine.TextRaster } {
-    let fmt = format_from_cfg(s.cfg)
+    let fmt = save_format(s)
     let quality = s.cfg.save.jpeg_quality
     if !ensure_flat_ready(mut s) {
         return .None
@@ -764,6 +764,10 @@ fn optimize_measure(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.
             }
             s.opt_w = v.1
             s.opt_h = v.2
+            let seen = (s.opt_zoom, s.opt_cx, s.opt_cy)
+            s.opt_measured = true
+            let (_, max_rel) = optimize_zoom_limits(s)
+            if s.opt_zoom > max_rel { s.opt_zoom = max_rel }
             let (cx, cy) = optimize_clamp_center(s, s.opt_zoom, s.opt_cx, s.opt_cy)
             s.opt_cx = cx
             s.opt_cy = cy
@@ -781,10 +785,12 @@ fn optimize_measure(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.
             }
             s.opt_after_img = id
             s.opt_after_src = decoded
-            s.opt_measured = true
             s.opt_size = v.0.len()
             s.opt_alpha_lost = v.3
             s.opt_error = ""
+            if (s.opt_zoom, s.opt_cx, s.opt_cy) != seen {
+                optimize_refresh_previews(mut s)
+            }
             std.sys.Stdio.eprintln("screamshot[gui]: optimize measure preset=${optimize_preset_slug(preset)} format=${sanguine.format_name(optimize_preset_format(preset))} width=${v.1} height=${v.2} bytes=${v.0.len()} alpha_lost=${if v.3 { "1" } else { "0" }}")
         },
         .None => {
@@ -810,6 +816,9 @@ fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sangui
         optimize_close(mut s)
         return
     }
+    if s.screen != 0u8 {
+        return
+    }
     if !s.has_base {
         s.status = "出力設定の対象画像がありません。"
         return
@@ -827,7 +836,7 @@ fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sangui
         std.sys.Stdio.eprintln("screamshot[gui]: optimize open ok=0 reason=before")
         return
     }
-    let transparent = s.sticker_active || sanguine.has_transparency(s.base)
+    let transparent = doc_has_transparency(s)
     let base_preset = if transparent { 5u8 } else { 2u8 }
     s.opt_open = true
     s.opt_error = ""
@@ -891,7 +900,7 @@ fn optimize_save(mut s: GuiState) -> bool needs { ui.WindowHost, std.sys.Stdio, 
             return false
         },
     }
-    let path = optimize_save_path(s, preset)
+    let path = unused_path(optimize_save_path(s, preset))
     if !ensure_parent_dir(path) {
         optimize_save_fail(mut s, "保存に失敗しました: ${path} の保存先フォルダを作成できません。", "parent")
         return false

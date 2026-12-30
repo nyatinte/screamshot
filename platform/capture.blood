@@ -62,12 +62,12 @@ pub service CaptureSession {
     fn screen_without_app() -> Result<Shot, CaptureError>
     /// One frame of a scrolling capture.
     fn scroll_frame() -> Result<Shot, CaptureError>
-    /// The area saved by `save_last_area`.
-    fn last_area() -> Result<Shot, CaptureError>
+    /// A rectangle in global display points, once this app's windows are gone from the screen.
+    fn area_without_app(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError>
     /// A rectangle in global display points, including every visible window.
     fn area(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError>
-    /// Targets the window under a display pixel for `scroll_by`.
-    fn scroll_target(x: f64, y: f64, display_w: f64, display_h: f64) -> bool
+    /// Targets the window under a global display point for `scroll_by`.
+    fn scroll_target(x: f64, y: f64) -> bool
     /// Scrolls the targeted window; positive `pixels` scrolls down.
     fn scroll_by(pixels: i32) -> bool
 }

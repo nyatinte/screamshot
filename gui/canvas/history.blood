@@ -57,6 +57,7 @@ fn apply_undo_image(mut s: GuiState, snap: view sanguine.ImageSnapshot, move ops
 
 
 fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+    if cancel_drag(mut s) { return }
     let prev = s.undo_stack.pop() catch { NotFound => return }
     match prev {
         .Ops { ops } => {
@@ -99,6 +100,7 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell
 
 
 fn redo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+    if cancel_drag(mut s) { return }
     let next = s.redo_stack.pop() catch { NotFound => return }
     match next {
         .Ops { ops } => {
@@ -156,11 +158,7 @@ fn sync_history_current(mut s: GuiState) {
 }
 
 
-fn push_history(mut s: GuiState, move name: str) needs { std.sys.Fs, std.sys.Clock, sanguine.AppShell } {
-    if s.history.len() > 0u64 && s.hist_index + 1u64 < s.history.len() {
-        s.history = s.history.slice(0u64, s.hist_index + 1u64)
-    }
-    let kind = recent_kind_for(name)
+fn push_history(mut s: GuiState, move name: str, move kind: str) needs { std.sys.Fs, std.sys.Clock, sanguine.AppShell } {
     s.history.push(HistEntry {
         name,
         w: s.base.w,

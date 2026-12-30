@@ -96,3 +96,51 @@ test "resizing the image scales the backdrop and sticker but not the defaults fo
     for _ in 0u64..5u64 { scale_canvas_styles(mut s, 2.0) }
     assert s.backdrop.margin == 1024u32 && s.sticker_width == sanguine.STICKER_MAX_WIDTH
 }
+
+
+fn undo_ops(width: f64) -> UndoEntry {
+    UndoEntry.Ops { ops: [sanguine.AnnOp { kind: .Rect, width }] }
+}
+
+fn undo_image() -> UndoEntry {
+    UndoEntry.Image { snap: sanguine.snapshot_empty(), ops: [], backdrop: sanguine.Backdrop {}, state: ImageUndoState {} }
+}
+
+test "a drag keeps redo until it is committed, other edits clear it" {
+    let s = GuiState { redo_stack: [undo_ops(1.0)] }
+    begin_drag_undo(mut s)
+    assert s.undo_stack.len() == 1u64 && s.redo_stack.len() == 1u64
+    begin_undo(mut s)
+    assert s.undo_stack.len() == 2u64 && s.redo_stack.len() == 0u64
+}
+
+test "one slider drag is one undo step" {
+    let s = GuiState { selected: 0i64, ops: [sanguine.AnnOp { kind: .Rect }] }
+    for _ in 0..20 {
+        begin_slider_undo(mut s, 1u8)
+    }
+    assert s.undo_stack.len() == 1u64
+    begin_slider_undo(mut s, 2u8)
+    assert s.undo_stack.len() == 2u64
+    begin_undo(mut s)
+    begin_slider_undo(mut s, 2u8)
+    assert s.undo_stack.len() == 4u64
+    s.slider_undo_ms = now_ms() - SLIDER_UNDO_GAP_MS - 1u64
+    begin_slider_undo(mut s, 2u8)
+    assert s.undo_stack.len() == 5u64
+}
+
+test "dropping the oldest image snapshot also drops the edits that need it" {
+    let stack: Vec<UndoEntry> = []
+    stack.push(undo_ops(1.0))
+    let i = 0u64
+    while i < 8u64 {
+        stack.push(undo_image())
+        i += 1u64
+    }
+    stack.push(undo_ops(2.0))
+    stack.push(undo_image())
+    trim_image_stack(mut stack)
+    assert stack.len() == 8u64 + 1u64
+    assert stack[0u64] is .Image
+}

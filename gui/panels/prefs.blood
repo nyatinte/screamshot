@@ -42,9 +42,15 @@ fn set_pref_field(mut s: GuiState, field: u8, value: str) {
         .Some(k) => k,
         .None => return,
     }
+    let typing_color = key == "general.window_background_color"
+    if typing_color {
+        s.window_color_draft = value.clone()
+    }
     if sanguine.settings.set_value(mut s.cfg, key, value) {
         s.cfg_dirty = true
         s.status = ""
+    } else if typing_color {
+        s.status = "背景色は #rrggbb の形で入力してください。"
     } else {
         s.status = "${key} の値が不正です: '${value}'。"
     }
@@ -101,7 +107,6 @@ fn cycle_u32(v: u32, vals: [u32; 6], n: u64, up: bool) -> u32 {
 fn cycle_pref(mut s: GuiState, field: u8) {
     match field {
         20u8 => {
-            s.cfg_guard_format = ""
             s.cfg.save.format = if s.cfg.save.format == "png" { "jpeg" } else if s.cfg.save.format == "jpeg" { "webp" } else { "png" }
         },
         21u8 => s.cfg.save.jpeg_quality = cycle_u32(s.cfg.save.jpeg_quality, [70u32, 80u32, 85u32, 90u32, 95u32, 100u32], 6u64, true),
@@ -116,9 +121,6 @@ fn cycle_pref(mut s: GuiState, field: u8) {
 
 fn persist_cfg(mut s: GuiState) -> bool needs { std.sys.Fs } {
     let want = s.cfg.clone()
-    if s.cfg_guard_format.len() > 0u64 {
-        want.save.format = s.cfg_guard_format.clone()
-    }
     if want == s.cfg_saved {
         return true
     }
@@ -182,7 +184,7 @@ fn toggle_opens_editor(mut cfg: sanguine.settings.Config) {
 }
 
 
-fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.AppShell } {
+fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, sanguine.AppShell } {
     let exists = std.sys.Fs.exists(s.cfg_path) catch { std.sys.IoError => false }
     if !exists {
         return
@@ -190,13 +192,17 @@ fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.App
     let _ = persist_cfg(mut s)
     match sanguine.settings.try_load_config_from(s.cfg_path) {
         .Ok(c) => {
+            let login_changed = c.general.launch_at_login != s.cfg.general.launch_at_login
             let hotkeys_changed = c.hotkeys != s.cfg.hotkeys
             s.cfg_saved = c.clone()
             s.cfg = c
-            s.cfg_guard_format = ""
             s.cfg_dirty = false
-            if hotkeys_changed && !register_hotkeys(s) {
-                s.status = "一部のショートカットを登録できませんでした（他のアプリと競合している可能性があります）。"
+            s.window_color_draft = s.cfg.general.window_background_color.clone()
+            if login_changed {
+                let _ = sync_launch_at_login(s)
+            }
+            if hotkeys_changed {
+                let _ = register_hotkeys(mut s)
             }
         },
         .Err(e) => {
@@ -206,12 +212,16 @@ fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.App
 }
 
 
-fn open_settings(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.AppShell } {
+fn open_settings(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, sanguine.AppShell } {
     s.screen = 1u8
     s.prefs_tab = 0u8
     s.hk_note = ""
     s.status = ""
+    s.window_color_draft = s.cfg.general.window_background_color.clone()
     reload_prefs(mut s)
+    if !s.hotkeys_ok && s.status.len() == 0u64 {
+        s.status = "一部のショートカットを登録できませんでした（他のアプリと競合している可能性があります）。"
+    }
     sanguine.AppShell.resize_window(700u32, 680u32)
     set_main_visible(true)
     let _ = sanguine.AppShell.activate_app()
@@ -273,7 +283,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 ui.kit.segments(mut v, "g_win_bg", ["切り抜き", "壁紙", "透過", "単色", "グラデ"], window_bg_index(s.cfg.general.window_background), 324.0, .Dark, |i| GuiMsg.SetField { field: 6u8, value: window_bg_value(i) })
                 if s.cfg.general.window_background == "solid" {
                     v.text("gen_win_bg_color_l", "背景色", label_st)
-                    v.field("g_win_bg_color", "", s.cfg.general.window_background_color, ui.FieldSpec { w: .Fixed { pt: 96.0 }, h: .Fixed { pt: 32.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 7u8, value: move value })
+                    v.field("g_win_bg_color", "", s.window_color_draft, ui.FieldSpec { w: .Fixed { pt: 96.0 }, h: .Fixed { pt: 32.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 7u8, value: move value })
                 } else if s.cfg.general.window_background == "gradient" {
                     v.text("gen_win_bg_preset_l", "プリセット", label_st)
                     pill_btn(mut v, "g_win_bg_preset", gradient_preset_label(s.cfg.general.window_background_preset), false, .PrefCycle { field: 8u8 })

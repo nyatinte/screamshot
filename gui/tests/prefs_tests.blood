@@ -82,7 +82,7 @@ test "the editor switch reflects and clears the legacy hide_preview flag" {
 }
 
 
-test "auto-save writes changes, keeps hand edits and skips the temporary PNG switch" {
+test "auto-save writes changes, and keeps hand edits" {
     provide { std.sys.MemFs } {
         let path = "/cfg/config.toml"
         std.sys.Fs.make_dir_all("/cfg") catch { std.sys.IoError => assert false }
@@ -91,8 +91,6 @@ test "auto-save writes changes, keeps hand edits and skips the temporary PNG swi
         s.cfg.save.format = "jpeg"
         s.cfg_saved = s.cfg.clone()
         toggle_pref(mut s, 28u8)
-        s.cfg.save.format = "png"
-        s.cfg_guard_format = "jpeg"
         assert persist_cfg(mut s)
         let text = std.sys.Fs.read_text(path) catch { std.sys.IoError => "unreadable", std.Malformed => "unreadable" }
         assert text.contains("general.close_after_export = false")

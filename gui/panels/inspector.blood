@@ -81,7 +81,7 @@ fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, std.s
                 s.status = "選択中の注釈は太さの変更に対応していません。"
                 return
             }
-            begin_undo(mut s)
+            begin_slider_undo(mut s, 1u8)
             s.ops[idx].width = v
             remember_width(mut s, tool_for_op_kind(s.ops[idx].kind), v)
             persist_tool_styles(s)
@@ -134,7 +134,7 @@ fn set_inspector_opacity(mut s: GuiState, value: f32) needs { ui.WindowHost, std
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
-            begin_undo(mut s)
+            begin_slider_undo(mut s, 2u8)
             s.ops[idx].opacity = v
             remember_opacity(mut s, tool_for_op_kind(s.ops[idx].kind), v)
             persist_tool_styles(s)
@@ -183,7 +183,7 @@ fn set_inspector_strength(mut s: GuiState, value: f32) needs { ui.WindowHost, st
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
-            begin_undo(mut s)
+            begin_slider_undo(mut s, 3u8)
             match kind {
                 .Blur => s.ops[idx].radius = v,
                 .Pixelate => s.ops[idx].block = v,
@@ -214,7 +214,7 @@ fn set_inspector_font_size(mut s: GuiState, value: f32) needs { ui.WindowHost, s
                 s.status = "選択中の注釈はサイズの変更に対応していません。"
                 return
             }
-            begin_undo(mut s)
+            begin_slider_undo(mut s, 4u8)
             s.ops[idx].font_size = v
             if s.ops[idx].kind is .Text {
                 sanguine.fit_text_bounds(mut s.ops[idx])

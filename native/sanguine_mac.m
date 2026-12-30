@@ -1187,8 +1187,7 @@ static void sg_wait_for_hidden_parent(void) {
 }
 
 /// Captures directly into mapped shared memory and sends the reply header (zero intermediate copy).
-int32_t sg_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, double h,
-                                uint32_t crop_x, uint32_t crop_y, uint32_t crop_w, uint32_t crop_h) {
+int32_t sg_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, double h) {
     if (g_daemon_shm == NULL) return sg_daemon_reply_err(1);
     uint8_t meta[16];
     memset(meta, 0, sizeof(meta));
@@ -1196,11 +1195,11 @@ int32_t sg_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, 
     g_capture_include_parent = (mode_id == 5u) ? 1 : 0;
     int32_t st = 2;
     if (mode_id != 5u && mode_id != 6u) sg_wait_for_hidden_parent();
-    if (mode_id == 1u || mode_id == 2u || mode_id == 4u || mode_id == 5u) {
+    if (mode_id == 1u || mode_id == 2u || mode_id == 5u) {
         st = sg_capture_fullscreen(g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
     } else if (mode_id == 3u) {
         st = sg_capture_region(x, y, w, h, g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
-    } else if (mode_id == 6u) {
+    } else if (mode_id == 4u || mode_id == 6u) {
         st = sg_capture_screen_rect(x, y, w, h, g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
     }
     g_capture_include_parent = 0;
@@ -1211,22 +1210,6 @@ int32_t sg_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, 
     memcpy(&gh, meta + 4u, 4u);
     memcpy(&px_x, meta + 8u, 4u);
     memcpy(&px_y, meta + 12u, 4u);
-    if (mode_id == 4u) {
-        if (crop_w == 0u || crop_h == 0u || crop_x + crop_w > gw || crop_y + crop_h > gh) {
-            return sg_daemon_reply_err(4);
-        }
-        size_t src_stride = (size_t)gw * 4u;
-        size_t dst_stride = (size_t)crop_w * 4u;
-        for (size_t ry = 0u; ry < (size_t)crop_h; ry++) {
-            const uint8_t *srow = g_daemon_shm + ((size_t)crop_y + ry) * src_stride + (size_t)crop_x * 4u;
-            uint8_t *drow = g_daemon_shm + ry * dst_stride;
-            if (drow != srow) memmove(drow, srow, dst_stride);
-        }
-        gw = crop_w;
-        gh = crop_h;
-        px_x = crop_x;
-        px_y = crop_y;
-    }
     SgWorkerRep rep = { 0, gw, gh, px_x, px_y, 0u };
     return sg_daemon_send_reply(rep);
 }

@@ -227,6 +227,10 @@ test "a spotlight dims with its own color, black until changed" {
     assert current_color_hex(st) == "#000000"
     st.tool = .Rect
     assert current_color_hex(st) == "#973eb5"
+    st.tool = .Highlight
+    assert current_color_hex(st) == "#973eb5"
+    st.tool = .Ruler
+    assert current_color_hex(st) == "#973eb5"
     remember_color(mut st, .Spotlight, "#0a84ff")
     st.tool = .Spotlight
     assert default_op_for(tool_style(st), .Spotlight, 0.0, 0.0).color == "#0a84ff"
