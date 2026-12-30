@@ -22,7 +22,9 @@ TAG="v$VERSION"
 NOTES="docs/releases/$TAG.md"
 IDENTITY=${SCREAMSHOT_SIGN_IDENTITY:-"Screamshot Local Signing"}
 grep -qF "version: \"$VERSION\"" package.blood || fail "package.blood is not $VERSION"
-grep -qF "version-$VERSION-" README.md || fail "the README badge is not $VERSION"
+for readme in README.md README.en.md; do
+  grep -qF "version-$VERSION-" "$readme" || fail "the $readme badge is not $VERSION"
+done
 for plist in packaging/Info.plist packaging/Info-dev.plist; do
   [ "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$VERSION" ] || fail "$plist is not $VERSION"
 done

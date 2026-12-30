@@ -58,6 +58,9 @@ else
   cp -R packaging/ja.lproj "$OUT/Contents/Resources/ja.lproj"
   cp -R packaging/en.lproj "$OUT/Contents/Resources/en.lproj"
 fi
+rm -rf "$OUT/Contents/Resources/licenses"
+cp -R licenses "$OUT/Contents/Resources/licenses"
+cp LICENSE "$OUT/Contents/Resources/licenses/LICENSE"
 SIGN_IDENTITY=${SCREAMSHOT_SIGN_IDENTITY:-"Screamshot Local Signing"}
 SIGN_KEYCHAIN=${SCREAMSHOT_SIGN_KEYCHAIN:-"$HOME/Library/Keychains/login.keychain-db"}
 signed=0

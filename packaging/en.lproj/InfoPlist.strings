@@ -1,4 +1,4 @@
 /* Screamshot: English localization marker. */
 CFBundleDisplayName = "Screamshot";
 CFBundleName = "Screamshot";
-NSHumanReadableCopyright = "Screamshot — macOS screenshot & annotation tool";
+NSHumanReadableCopyright = "Copyright © 2026 NakamuraTakumi (nyatinte). MIT License.";

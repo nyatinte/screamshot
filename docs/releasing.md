@@ -2,7 +2,7 @@
 
 配布先は GitHub Releases。リポジトリが非公開の間は、招待した GitHub アカウントだけがダウンロードできる。
 
-1. バージョンを上げる。対象は `core/version.blood`、`package.blood`、`packaging/Info.plist`、`packaging/Info-dev.plist`、`README.md` のバッジ、`docs/details.md`。`CFBundleVersion` もリリースごとに 1 増やす。
+1. バージョンを上げる。対象は `core/version.blood`、`package.blood`、`packaging/Info.plist`、`packaging/Info-dev.plist`、`README.md` と `README.en.md` のバッジ、`docs/details.md`。`CFBundleVersion` もリリースごとに 1 増やす。
 2. `docs/releases/v<バージョン>.md` にリリースノートを書く。この内容がそのままリリースページに載る。
 3. `scripts/release.sh` を実行する。チェックとテストを通し、`dist/release/` に DMG、ZIP、`SHA256SUMS.txt` を作る。DMG と ZIP は中身を取り出し、署名、arm64、`--version` を確かめる。
 4. GUI を変えたときは `screamshot-dev ui-smoke` も通す。
