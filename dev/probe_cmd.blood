@@ -124,14 +124,8 @@ fn send_key_hid(code: u16, flags: u64) needs { std.sys.Clock, screamshot.Mac } {
 
 
 pub fn probe_keyto(pid: i32, key: str, mods: str) -> bool needs { std.sys.Clock, screamshot.Mac } {
-    let code = match probe_key_code(key) {
-        .Some(found) => found,
-        .None => return false,
-    }
-    let flags = match modifier_flags(mods) {
-        .Some(bits) => bits,
-        .None => return false,
-    }
+    let code = probe_key_code(key) ?? return false
+    let flags = modifier_flags(mods) ?? return false
     send_key_to_pid(pid, code, flags)
     true
 }
@@ -191,14 +185,8 @@ pub fn probe_move_channel(channel: str, x: f64, y: f64) -> bool needs { std.sys.
 
 
 pub fn probe_keyto_channel(channel: str, key: str, mods: str) -> bool needs { std.sys.Clock, screamshot.AppShell } {
-    let code = match ui_key_code(key) {
-        .Some(v) => v,
-        .None => return false,
-    }
-    let flags = match modifier_flags(mods) {
-        .Some(bits) => bits,
-        .None => return false,
-    }
+    let code = ui_key_code(key) ?? return false
+    let flags = modifier_flags(mods) ?? return false
     let msg = "key ${code} ${ui_mod_bits(flags)}\n"
     let path_bytes = std.bytes.of_str(channel)
     let msg_bytes = std.bytes.of_str(msg)
@@ -209,14 +197,8 @@ pub fn probe_keyto_channel(channel: str, key: str, mods: str) -> bool needs { st
 
 
 pub fn probe_hotkey(key: str, mods: str) -> bool needs { std.sys.Clock, screamshot.Mac } {
-    let code = match probe_key_code(key) {
-        .Some(found) => found,
-        .None => return false,
-    }
-    let flags = match modifier_flags(mods) {
-        .Some(bits) => bits,
-        .None => return false,
-    }
+    let code = probe_key_code(key) ?? return false
+    let flags = modifier_flags(mods) ?? return false
     send_key_hid(code, flags)
     true
 }
@@ -309,14 +291,8 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, scream
         if args.len() < 4u64 {
             return probe_usage_error("${action} <channel> <x> <y>")
         }
-        let x = match parse_number(args[2]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("x must be a number"),
-        }
-        let y = match parse_number(args[3]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("y must be a number"),
-        }
+        let x = parse_number(args[2]) ?? return probe_usage_error("x must be a number")
+        let y = parse_number(args[3]) ?? return probe_usage_error("y must be a number")
         let ok = if action == "testclick" { probe_click_channel(args[1], x, y) } else { probe_move_channel(args[1], x, y) }
         if !ok {
             return probe_runtime_error("${action} failed to reach the test channel")
@@ -327,10 +303,7 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, scream
         if args.len() < 2u64 {
             return probe_usage_error("activate <pid>")
         }
-        let pid = match parse_pid(args[1]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("activate <pid>: pid must be a positive integer"),
-        }
+        let pid = parse_pid(args[1]) ?? return probe_usage_error("activate <pid>: pid must be a positive integer")
         probe_activate(pid)
         return EXIT_OK
     }
@@ -338,10 +311,7 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, scream
         if args.len() < 2u64 {
             return probe_usage_error("focus <pid>")
         }
-        let pid = match parse_pid(args[1]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("focus <pid>: pid must be a positive integer"),
-        }
+        let pid = parse_pid(args[1]) ?? return probe_usage_error("focus <pid>: pid must be a positive integer")
         if focus_pid(pid) {
             return EXIT_OK
         }
@@ -351,14 +321,8 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, scream
         if args.len() < 3u64 {
             return probe_usage_error("click <x> <y>")
         }
-        let x = match parse_number(args[1]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("x: expected number"),
-        }
-        let y = match parse_number(args[2]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("y: expected number"),
-        }
+        let x = parse_number(args[1]) ?? return probe_usage_error("x: expected number")
+        let y = parse_number(args[2]) ?? return probe_usage_error("y: expected number")
         send_click(x, y)
         return EXIT_OK
     }
@@ -366,14 +330,8 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, scream
         if args.len() < 3u64 {
             return probe_usage_error("move <x> <y>")
         }
-        let x = match parse_number(args[1]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("x: expected number"),
-        }
-        let y = match parse_number(args[2]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("y: expected number"),
-        }
+        let x = parse_number(args[1]) ?? return probe_usage_error("x: expected number")
+        let y = parse_number(args[2]) ?? return probe_usage_error("y: expected number")
         send_move(x, y)
         return EXIT_OK
     }
@@ -381,22 +339,10 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, scream
         if args.len() < 5u64 {
             return probe_usage_error("drag <x1> <y1> <x2> <y2>")
         }
-        let x1 = match parse_number(args[1]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("x1: expected number"),
-        }
-        let y1 = match parse_number(args[2]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("y1: expected number"),
-        }
-        let x2 = match parse_number(args[3]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("x2: expected number"),
-        }
-        let y2 = match parse_number(args[4]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("y2: expected number"),
-        }
+        let x1 = parse_number(args[1]) ?? return probe_usage_error("x1: expected number")
+        let y1 = parse_number(args[2]) ?? return probe_usage_error("y1: expected number")
+        let x2 = parse_number(args[3]) ?? return probe_usage_error("x2: expected number")
+        let y2 = parse_number(args[4]) ?? return probe_usage_error("y2: expected number")
         send_drag(x1, y1, x2, y2)
         return EXIT_OK
     }
@@ -404,19 +350,10 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, scream
         if args.len() < 3u64 {
             return probe_usage_error("keyto <pid> <key> [mods]")
         }
-        let pid = match parse_pid(args[1]) {
-            .Some(v) => v,
-            .None => return probe_usage_error("keyto <pid> <key> [mods]: pid must be a positive integer"),
-        }
-        let code = match probe_key_code(args[2]) {
-            .Some(found) => found,
-            .None => return probe_usage_error("unknown key ${args[2]}"),
-        }
+        let pid = parse_pid(args[1]) ?? return probe_usage_error("keyto <pid> <key> [mods]: pid must be a positive integer")
+        let code = probe_key_code(args[2]) ?? return probe_usage_error("unknown key ${args[2]}")
         let mods = if args.len() > 3u64 { args[3] } else { "" }
-        let flags = match modifier_flags(mods) {
-            .Some(bits) => bits,
-            .None => return probe_usage_error("mods accepts cmd, shift, opt and ctrl separated by +"),
-        }
+        let flags = modifier_flags(mods) ?? return probe_usage_error("mods accepts cmd, shift, opt and ctrl separated by +")
         send_key_to_pid(pid, code, flags)
         return EXIT_OK
     }
@@ -424,15 +361,9 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, scream
         if args.len() < 2u64 {
             return probe_usage_error("hotkey <key> [mods]")
         }
-        let code = match probe_key_code(args[1]) {
-            .Some(found) => found,
-            .None => return probe_usage_error("unknown key ${args[1]}"),
-        }
+        let code = probe_key_code(args[1]) ?? return probe_usage_error("unknown key ${args[1]}")
         let mods = if args.len() > 2u64 { args[2] } else { "" }
-        let flags = match modifier_flags(mods) {
-            .Some(bits) => bits,
-            .None => return probe_usage_error("mods accepts cmd, shift, opt and ctrl separated by +"),
-        }
+        let flags = modifier_flags(mods) ?? return probe_usage_error("mods accepts cmd, shift, opt and ctrl separated by +")
         send_key_hid(code, flags)
         return EXIT_OK
     }
@@ -440,18 +371,12 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, scream
         if args.len() < 2u64 {
             return probe_usage_error("scroll <pixels> [mods]")
         }
-        let v = match parse_number(args[1]) {
-            .Some(found) => found,
-            .None => return probe_usage_error("pixels: expected number"),
-        }
+        let v = parse_number(args[1]) ?? return probe_usage_error("pixels: expected number")
         if !(v > -2147483649.0f64) || !(v < 2147483648.0f64) {
             return probe_usage_error("pixels: out of range")
         }
         let mods = if args.len() > 2u64 { args[2] } else { "" }
-        let flags = match modifier_flags(mods) {
-            .Some(bits) => bits,
-            .None => return probe_usage_error("mods accepts cmd, shift, opt and ctrl separated by +"),
-        }
+        let flags = modifier_flags(mods) ?? return probe_usage_error("mods accepts cmd, shift, opt and ctrl separated by +")
         screamshot.post_scroll_event(v.to_i32(), flags)
         std.time.sleep(std.time.millis(120i64))
         return EXIT_OK
@@ -476,7 +401,7 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, scream
 
 
 pub fn run_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, screamshot.Mac, std.sys.Env, screamshot.AppShell } {
-    if args.len() == 0u64 {
+    if args.is_empty() {
         return probe_usage_error("missing command")
     }
     if args[0u64] == "--help" || args[0u64] == "-h" {

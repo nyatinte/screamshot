@@ -3,7 +3,7 @@ namespace screamshot.devtool
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
     provide { screamshot.AppShell, screamshot.ScreamshotVision, screamshot.Mac } {
         let args = std.os.args()
-        if args.len() == 0u64 {
+        if args.is_empty() {
             screamshot.dev.write_out(screamshot.dev.dev_help())
             return screamshot.dev.EXIT_USAGE
         }

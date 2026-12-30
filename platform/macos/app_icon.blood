@@ -8,11 +8,11 @@ pub fn app_icon_png(dev: bool) -> Vec<u8> needs { std.sys.Fs, std.sys.Env, AppSh
     }
     names.push("icon-1024.png")
     let candidates: Vec<str> = []
-    if args.len() > 0u64 {
+    if !args.is_empty() {
         let exe = args[0u64].clone()
         let macos = std.path.parent(exe) ?? ""
-        let contents = if macos.len() > 0u64 { std.path.parent(macos) ?? "" } else { "" }
-        if contents.len() > 0u64 {
+        let contents = if !macos.is_empty() { std.path.parent(macos) ?? "" } else { "" }
+        if !contents.is_empty() {
             for name in names.clone() {
                 candidates.push(std.path.join(contents, "Resources/${name}"))
             }
@@ -23,7 +23,7 @@ pub fn app_icon_png(dev: bool) -> Vec<u8> needs { std.sys.Fs, std.sys.Env, AppSh
     }
     for path in candidates {
         let data = std.sys.Fs.read(path) catch { std.sys.IoError => continue }
-        if data.len() > 0u64 {
+        if !data.is_empty() {
             return data
         }
     }

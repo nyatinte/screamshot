@@ -56,14 +56,12 @@ pub fn transparent_only_in_corners(img: view image.Image) -> bool {
     if !span_opaque(px, reach * stride, (h - reach) * stride) {
         return false
     }
-    let i = 0u64
-    while i < reach {
+    for i in 0..reach {
         for y in [i, h - 1u64 - i] {
             if !span_opaque(px, y * stride + reach * 4u64, (y + 1u64) * stride - reach * 4u64) {
                 return false
             }
         }
-        i += 1u64
     }
     true
 }
@@ -102,8 +100,7 @@ pub fn composite_over_backing(mut img: image.Image, backing: Backing, tile: u32,
     let stride = w * 4u64
     let oxu = ox.to_u64()
     let oyu = oy.to_u64()
-    let y = 0u64
-    while y < h {
+    for y in 0..h {
         let ty = (y + oyu) / t
         let row = y * stride
         let x = 0u64
@@ -144,7 +141,6 @@ pub fn composite_over_backing(mut img: image.Image, backing: Backing, tile: u32,
             let left = w - x
             seg_len = if t < left { t } else { left }
         }
-        y += 1u64
     }
 }
 
@@ -193,13 +189,11 @@ test "checkerboard: opaque pixels stay unchanged and semi-transparent pixels ble
 test "rounded window corners get the plain backing, cutouts keep the checkerboard" {
     let w = 40u64
     let window = checker_test_img(40u32, 40u32, Vec.zeroed_u8(w * w * 4u64))
-    let i = 0u64
-    while i < w * w {
+    for i in 0..w * w {
         let x = i % w
         let y = i / w
         let corner = (x < 3u64 || x >= w - 3u64) && (y < 3u64 || y >= w - 3u64)
         window.pixels[i * 4u64 + 3u64] = if corner { 0u8 } else { 255u8 }
-        i += 1u64
     }
     assert has_transparency(window) && transparent_only_in_corners(window)
     let plain = backing_for(window, 0x08080au32)

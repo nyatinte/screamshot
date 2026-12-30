@@ -9,7 +9,7 @@ test "tool registry: all 14 tools have unique indices, shortcuts, hints and colo
         assert tool_from_index(i.to_i64()) == t
         let sp = tool_spec(t)
         assert sp.index.to_u64() == i
-        assert sp.name.len() > 0u64 && sp.symbol.len() > 0u64 && sp.tip.len() > 0u64
+        assert !sp.name.is_empty() && !sp.symbol.is_empty() && !sp.tip.is_empty()
         let key = sp.shortcut.clone()
         assert key.len() == 1u64
         let b = key.byte(0u64)
@@ -22,10 +22,8 @@ test "tool registry: all 14 tools have unique indices, shortcuts, hints and colo
             .Some(x) => assert x == t,
             .None => assert false,
         }
-        let j = i + 1u64
-        while j < tools.len() {
+        for j in i + 1u64..tools.len() {
             assert tool_spec(tools[j]).shortcut != key
-            j += 1u64
         }
     }
     assert tool_shortcut(.Rect) == "R"

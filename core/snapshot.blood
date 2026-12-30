@@ -28,7 +28,7 @@ pub fn snapshot_encode(img: view image.Image) -> ImageSnapshot {
         image.Error.Unsupported => return ImageSnapshot { w: img.w, h: img.h, compressed: false, data: img.pixels.clone() },
         image.Error.PixelLimit { .. } => return ImageSnapshot { w: img.w, h: img.h, compressed: false, data: img.pixels.clone() },
     }
-    if encoded.len() > 0u64 && encoded.len() < expected {
+    if !encoded.is_empty() && encoded.len() < expected {
         let tight = encoded.slice(0u64, encoded.len())
         ImageSnapshot { w: img.w, h: img.h, compressed: true, data: move tight }
     } else {
@@ -55,10 +55,8 @@ test "snapshot_encode round-trips losslessly and shrinks desktop screenshots" {
     let w = 256u32
     let h = 192u32
     let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
-    let y = 0u32
-    while y < h {
-        let x = 0u32
-        while x < w {
+    for y in 0..h {
+        for x in 0..w {
             let off = (y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
             if y < 32u32 {
                 px[off] = 30u8
@@ -76,9 +74,7 @@ test "snapshot_encode round-trips losslessly and shrinks desktop screenshots" {
                 px[off + 2u64] = 42u8
                 px[off + 3u64] = 255u8
             }
-            x += 1u32
         }
-        y += 1u32
     }
     let orig = image.Image { w, h, pixels: move px }
     let snap = snapshot_encode(orig)
@@ -95,7 +91,7 @@ test "snapshot_encode round-trips losslessly and shrinks desktop screenshots" {
 test "snapshot_empty reports empty and decodes to zero dimensions" {
     let empty = snapshot_empty()
     assert snapshot_is_empty(empty)
-    assert empty.data.len() == 0u64
+    assert empty.data.is_empty()
     let img = snapshot_decode(empty)
     assert img.w == 0u32 && img.h == 0u32 && img.pixels.is_empty()
 }

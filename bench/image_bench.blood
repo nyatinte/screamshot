@@ -8,19 +8,15 @@ fn synthetic_ppm(w: u32, h: u32) -> Vec<u8> {
     b.push_str(" ")
     b.push_u64(h.to_u64())
     b.push_str("\n255\n")
-    let y: u32 = 0
-    while y < h {
-        let x: u32 = 0
-        while x < w {
+    for y in 0..h {
+        for x in 0..w {
             let r: u8 = ((x * 255u32) / w).to_u8()
             let g: u8 = ((y * 255u32) / h).to_u8()
             let bl: u8 = ((x ^ y) & 255u32).to_u8()
             b.push_byte(r)
             b.push_byte(g)
             b.push_byte(bl)
-            x += 1
         }
-        y += 1
     }
     std.bytes.Bytes.into_vec(move b)
 }

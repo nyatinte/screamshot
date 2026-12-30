@@ -625,13 +625,11 @@ test "set_value then get_value roundtrip for every sample key; get(sample) feeds
     assert cfg == want
     let keys = config_keys()
     let copy = Config.default()
-    let i = 0u64
-    while i < keys.len() {
+    for i in 0..keys.len() {
         let k = keys[i]
         let v = get_value(want, k) ?? ""
-        assert v.len() > 0u64
+        assert !v.is_empty()
         assert set_value(mut copy, k, v)
-        i += 1u64
     }
     assert copy == want
     assert keys.len() == 45u64
@@ -697,7 +695,7 @@ test "render_config: canonical TOML with section comments and all 45 keys" {
     let prev = ""
     for raw in lines {
         let l = raw.trim()
-        if l.len() == 0u64 || l.starts_with("#") {
+        if l.is_empty() || l.starts_with("#") {
             continue
         }
         assert l != prev

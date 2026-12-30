@@ -5,7 +5,7 @@ fn draw_rect_shape(mut img: image.Image, op: AnnOp, margin: f64) {
     let ay = margin + op.y
     let ax1 = ax + op.w
     let ay1 = ay + op.h
-    if op.fill.len() > 0u64 {
+    if !op.fill.is_empty() {
         if parse_color(op.fill) is .Some(fc) {
             fill_box(mut img, ax, ay, ax1, ay1, fc, op.opacity)
         }
@@ -34,7 +34,7 @@ fn draw_ellipse_shape(mut img: image.Image, op: AnnOp, margin: f64) {
         return
     }
     let halfw = op.width * 0.5f64
-    let fill_rgba: Option<u32> = if op.fill.len() > 0u64 { parse_color(op.fill) } else { Option<u32>.None }
+    let fill_rgba: Option<u32> = if !op.fill.is_empty() { parse_color(op.fill) } else { Option<u32>.None }
     let stroke_rgba = parse_color(op.color)
     let ia = a - halfw
     let ib = b - halfw
@@ -60,8 +60,7 @@ fn draw_ellipse_shape(mut img: image.Image, op: AnnOp, margin: f64) {
     let inv_ib = if can_stroke { 1.0f64 / ib } else { 0.0f64 }
     let stride = img.w.to_u64() * 4u64
     let dst: [u8] = img.pixels.view_of_mut()
-    let y = y0
-    while y < y1 {
+    for y in y0..y1 {
         let py = y.to_f64() + 0.5f64
         let ny = (py - cy) * inv_b
         let orem = 1.0f64 - ny * ny
@@ -97,7 +96,6 @@ fn draw_ellipse_shape(mut img: image.Image, op: AnnOp, margin: f64) {
                 }
             }
         }
-        y += 1i64
     }
 }
 
@@ -145,8 +143,7 @@ fn stroke_segment(mut img: image.Image, sx: f64, sy: f64, ex: f64, ey: f64, rgba
     let inv_vy = if use_slab { 1.0f64 / vy } else { 0.0f64 }
     let stride = img.w.to_u64() * 4u64
     let dst: [u8] = img.pixels.view_of_mut()
-    let y = y0
-    while y < y1 {
+    for y in y0..y1 {
         let py = y.to_f64() + 0.5f64
         let rx0 = bx0
         let rx1 = bx1
@@ -188,7 +185,6 @@ fn stroke_segment(mut img: image.Image, sx: f64, sy: f64, ex: f64, ey: f64, rgba
                 dot += vx
             }
         }
-        y += 1i64
     }
 }
 
@@ -222,8 +218,7 @@ fn draw_triangle(mut img: image.Image, ax: f64, ay: f64, bx: f64, by: f64, cx: f
     let e2y = -(ay - cy) * inv_area
     let stride = img.w.to_u64() * 4u64
     let dst: [u8] = img.pixels.view_of_mut()
-    let y = miny
-    while y < maxy {
+    for y in miny..maxy {
         let py = y.to_f64() + 0.5f64
         let px0 = minx.to_f64() + 0.5f64
         let w0 = e0x * (py - ay) + e0y * (px0 - ax)
@@ -231,8 +226,7 @@ fn draw_triangle(mut img: image.Image, ax: f64, ay: f64, bx: f64, by: f64, cx: f
         let w2 = e2x * (py - cy) + e2y * (px0 - cx)
         let first = -1i64
         let last = -1i64
-        let x = minx
-        while x < maxx {
+        for x in minx..maxx {
             if w0 >= 0.0f64 && w1 >= 0.0f64 && w2 >= 0.0f64 {
                 if first < 0i64 { first = x }
                 last = x + 1i64
@@ -242,12 +236,10 @@ fn draw_triangle(mut img: image.Image, ax: f64, ay: f64, bx: f64, by: f64, cx: f
             w0 += e0y
             w1 += e1y
             w2 += e2y
-            x += 1i64
         }
         if first >= 0i64 && last > first {
             fill_span_blend(mut dst, y.to_u64() * stride + first.to_u64() * 4u64, (last - first).to_u64(), r, g, b, sa)
         }
-        y += 1i64
     }
 }
 
@@ -274,10 +266,7 @@ fn draw_arrow_head(mut img: image.Image, sx: f64, sy: f64, ex: f64, ey: f64, rgb
 
 
 fn draw_line_shape(mut img: image.Image, op: AnnOp, margin: f64, is_arrow: bool) {
-    let col = match parse_color(op.color) {
-        .Some(c) => c,
-        .None => return,
-    }
+    let col = parse_color(op.color) ?? return
     let sx = margin + op.x
     let sy = margin + op.y
     let ex = margin + op.x + op.w
@@ -365,29 +354,25 @@ fn blit_text_bitmap(mut img: image.Image, tb: view TextBitmap, ax: i64, ay: i64)
     let dst: [u8] = img.pixels.view_of_mut()
     let s_stride = tb.w.to_u64() * 4u64
     let d_stride = img.w.to_u64() * 4u64
-    let yy = sy0
-    while yy < sy1 {
+    for yy in sy0..sy1 {
         let srow = yy.to_u64() * s_stride
         let drow = (ay + yy).to_u64() * d_stride
-        let xx = sx0
-        while xx < sx1 {
+        for xx in sx0..sx1 {
             let si = srow + xx.to_u64() * 4u64
             let sa = src[si + 3u64].to_u32()
             if sa > 0u32 {
                 blend_premul_unchecked(mut dst, drow + (ax + xx).to_u64() * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa)
             }
-            xx += 1i64
         }
-        yy += 1i64
     }
 }
 
 
 fn draw_text_op(mut img: image.Image, op: AnnOp, margin: f64) needs { TextRaster } {
-    if op.text.len() == 0u64 {
+    if op.text.is_empty() {
         return
     }
-    let has_bg = op.fill.len() > 0u64
+    let has_bg = !op.fill.is_empty()
     let pad_x = if has_bg { TEXT_BG_PAD_X } else { 0.0f64 }
     let pad_y = if has_bg { TEXT_BG_PAD_Y } else { 0.0f64 }
     if has_bg {
@@ -408,7 +393,7 @@ fn draw_text_op(mut img: image.Image, op: AnnOp, margin: f64) needs { TextRaster
     let i: u64 = 0u64
     for line in lines {
         let by = ay + (line_h * i.to_f64()).round().to_i64()
-        if line.len() > 0u64 {
+        if !line.is_empty() {
             if text_bitmap(line, op.font_size, rgba) is .Some(tb) {
                 blit_text_bitmap(mut img, tb, ax, by)
             }
@@ -422,16 +407,11 @@ fn draw_freehand(mut img: image.Image, op: AnnOp, margin: f64) {
     if op.points.len() < 2u64 {
         return
     }
-    let col = match parse_color(op.color) {
-        .Some(c) => c,
-        .None => return,
-    }
-    let i: u64 = 1u64
-    while i < op.points.len() {
+    let col = parse_color(op.color) ?? return
+    for i in 1..op.points.len() {
         let a = op.points[i - 1u64]
         let b = op.points[i]
         stroke_segment(mut img, margin + a.x, margin + a.y, margin + b.x, margin + b.y, col, op.width, op.opacity)
-        i += 1u64
     }
 }
 

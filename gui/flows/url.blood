@@ -15,10 +15,7 @@ fn take_pending_url() -> Option<str> needs { screamshot.AppShell } {
 
 
 fn handle_url(mut s: GuiState) needs { ui.WindowHost, screamshot.ScreamshotVision, screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
-    let url = match take_pending_url() {
-        .Some(u) => u,
-        .None => return,
-    }
+    let url = take_pending_url() ?? return
     let req = match screamshot.url.parse_url(url) {
         .Ok(r) => r,
         .Err(e) => {
@@ -78,15 +75,13 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, screamshot.ScreamshotVisio
     }
     let edit_seen = false
     let n = then.len()
-    let i: u64 = 0u64
-    while i < n {
+    for i in 0..n {
         match then[i] {
             .Copy => { let _ = copy_current(mut s) }
             .Save => { let _ = save_default(mut s) }
             .Pin => { let _ = pin_current(mut s) }
             .Edit => { edit_seen = true }
         }
-        i += 1u64
     }
     if req.action is .Settings && n == 0u64 {
         std.sys.Stdio.eprintln("screamshot[gui]: url ok=1 action=settings")

@@ -111,13 +111,11 @@ pub fn encode_png_quick(img: view image.Image, scale: f64) -> Result<Vec<u8>, En
         return .Err(.EncodeFailed)
     }
     let raw = Vec.zeroed_u8(stride * rows)
-    let y = 0u64
-    while y < rows {
+    for y in 0..rows {
         let src = img.pixels[y * row..(y + 1u64) * row]
         raw[y * stride] = PNG_FILTER_SUB
         let dst = raw.slice_mut(y * stride + 1u64, (y + 1u64) * stride)
         if opaque { sub_filter_rgb(src, mut dst) } else { sub_filter_rgba(src, mut dst) }
-        y += 1u64
     }
     let packed = Vec.with_capacity<u8>(raw.len() / 4u64 + 64u64)
     let _ = std.compress.deflate.deflate_zlib_level_into(raw.view_of(), PNG_QUICK_LEVEL, mut packed)

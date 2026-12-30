@@ -23,7 +23,7 @@ pub struct TextBitmap {
 
 
 pub fn text_bitmap(text: str, font_size: f64, rgba: u32) -> Option<TextBitmap> needs { TextRaster } {
-    if text.len() == 0u64 || font_size <= 0.0 {
+    if text.is_empty() || font_size <= 0.0 {
         return .Some(TextBitmap { w: 0u32, h: 0u32, pixels: [] })
     }
     let bytes = std.bytes.of_str(text)
@@ -126,10 +126,8 @@ fn fill_box(mut img: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, rgba: u32,
     let stride = img.w.to_u64() * 4u64
     let x_byte = sx0.to_u64() * 4u64
     let dst: [u8] = img.pixels.view_of_mut()
-    let y = sy0
-    while y < sy1 {
+    for y in sy0..sy1 {
         fill_span_blend(mut dst, y.to_u64() * stride + x_byte, count, r, g, b, sa)
-        y += 1i64
     }
 }
 
@@ -180,8 +178,7 @@ fn fill_rounded_box(mut img: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, rg
     let (r, g, b, _) = color_channels(rgba)
     let stride = img.w.to_u64() * 4u64
     let dst: [u8] = img.pixels.view_of_mut()
-    let py = iy0
-    while py < iy1 {
+    for py in iy0..iy1 {
         let (lx, rx) = rounded_row_span(py.to_f64() + 0.5f64, x0, y0, x1, y1, radius)
         if lx < rx {
             let sx0 = clamp_i((lx - 0.5f64).ceil().to_i64(), 0i64, cw)
@@ -190,7 +187,6 @@ fn fill_rounded_box(mut img: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, rg
                 fill_span_blend(mut dst, py.to_u64() * stride + sx0.to_u64() * 4u64, (sx1 - sx0).to_u64(), r, g, b, sa)
             }
         }
-        py += 1i64
     }
 }
 
@@ -243,12 +239,10 @@ fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32, opaque_base:
             return
         }
         fill_span_opaque(mut dst, 0u64, w * skip_y0, packed)
-        let y = skip_y0
-        while y < skip_y1 {
+        for y in skip_y0..skip_y1 {
             let row = y * stride
             fill_span_opaque(mut dst, row, m, packed)
             fill_span_opaque(mut dst, row + right_x * 4u64, m, packed)
-            y += 1u64
         }
         fill_span_opaque(mut dst, skip_y1 * stride, w * (h - skip_y1), packed)
         return
@@ -260,8 +254,7 @@ fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32, opaque_base:
     let from = [r1.to_f64(), g1.to_f64(), b1.to_f64()]
     let delta = [r2.to_f64() - from[0u64], g2.to_f64() - from[1u64], b2.to_f64() - from[2u64]]
     let step = [(delta[0u64] * dx * unit).to_i64(), (delta[1u64] * dx * unit).to_i64(), (delta[2u64] * dx * unit).to_i64()]
-    let y = 0u64
-    while y < h {
+    for y in 0..h {
         let t = y.to_f64() * dy * unit
         let row = [
             (from[0u64] * 4294967296.0f64 + delta[0u64] * t).to_i64() + 2147483648i64,
@@ -274,7 +267,6 @@ fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32, opaque_base:
         } else {
             fill_gradient_span(mut dst, y * stride, 0u64, w, row, step, aa)
         }
-        y += 1u64
     }
 }
 
@@ -314,8 +306,7 @@ fn shadow_rect(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius:
     }
     let stride = out.w.to_u64() * 4u64
     let dst: [u8] = out.pixels.view_of_mut()
-    let y = iy0
-    while y < iy1 {
+    for y in iy0..iy1 {
         let cy = y.to_f64() + 0.5f64
         let (sl, sr) = rounded_row_span(cy, x0, y0, x1, y1, radius)
         if sl < sr {
@@ -337,7 +328,6 @@ fn shadow_rect(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius:
                 }
             }
         }
-        y += 1i64
     }
 }
 
@@ -380,8 +370,7 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
     let o_stride = out.w.to_u64() * 4u64
     let oxu = ox.to_u64()
     let oyu = oy.to_u64()
-    let y = 0i64
-    while y < bh {
+    for y in 0..bh {
         let py = oy + y
         let (lx, rx) = rounded_row_span(py.to_f64() + 0.5f64, ex0, ey0, ex1, ey1, radius)
         if lx < rx {
@@ -395,8 +384,7 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
                     std.Vec.copy_from_slice(mut out.pixels, d_off, src, s_off, n_px * 4u64)
                 } else {
                     let dst: [u8] = out.pixels.view_of_mut()
-                    let k = 0u64
-                    while k < n_px {
+                    for k in 0..n_px {
                         let si = s_off + k * 4u64
                         let sa = src[si + 3u64].to_u32()
                         if sa == 255u32 {
@@ -408,12 +396,10 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
                         } else if sa > 0u32 {
                             blend_px_unchecked(mut dst, d_off + k * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa)
                         }
-                        k += 1u64
                     }
                 }
             }
         }
-        y += 1i64
     }
 }
 
@@ -531,18 +517,14 @@ pub fn rotate_image_cw(base: view image.Image) -> image.Image {
         let tx = 0u64
         while tx < bw {
             let x_end = if tx + tile < bw { tx + tile } else { bw }
-            let y = ty
-            while y < y_end {
+            for y in ty..y_end {
                 let s_row = y * bw * 4u64
                 let dx = bh - 1u64 - y
                 let d_col = dx * 4u64
-                let x = tx
-                while x < x_end {
+                for x in tx..x_end {
                     let px = std.bytes.load_u32_le(src, s_row + x * 4u64)
                     std.bytes.store_u32_le_slice(mut dst, x * nwu * 4u64 + d_col, px)
-                    x += 1u64
                 }
-                y += 1u64
             }
             tx += tile
         }
@@ -569,18 +551,14 @@ pub fn rotate_image_ccw(base: view image.Image) -> image.Image {
         let tx = 0u64
         while tx < bw {
             let x_end = if tx + tile < bw { tx + tile } else { bw }
-            let y = ty
-            while y < y_end {
+            for y in ty..y_end {
                 let s_row = y * bw * 4u64
                 let d_col = y * 4u64
-                let x = tx
-                while x < x_end {
+                for x in tx..x_end {
                     let px = std.bytes.load_u32_le(src, s_row + x * 4u64)
                     let dy = bw - 1u64 - x
                     std.bytes.store_u32_le_slice(mut dst, dy * nwu * 4u64 + d_col, px)
-                    x += 1u64
                 }
-                y += 1u64
             }
             tx += tile
         }
@@ -643,7 +621,7 @@ pub fn apply_canvas(doc: view Doc, move base: image.Image) -> Result<(image.Imag
 pub fn load_assets(doc: view Doc) -> Result<Assets, OpsError> needs { std.sys.Fs } {
     let assets = new_assets()
     for op in doc.ops {
-        if op.kind is .Overlay && op.src.len() > 0u64 {
+        if op.kind is .Overlay && !op.src.is_empty() {
             if assets.overlays.contains(op.src) {
                 continue
             }
@@ -661,7 +639,7 @@ pub fn load_assets(doc: view Doc) -> Result<Assets, OpsError> needs { std.sys.Fs
 
 
 pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { TextRaster } {
-    if text.len() == 0u64 || font_size <= 0.0f64 {
+    if text.is_empty() || font_size <= 0.0f64 {
         return (0.0f64, 0.0f64)
     }
     let lines = text.split("\n")
@@ -669,7 +647,7 @@ pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { TextRaster 
     let empty: [u8; 0] = []
     let i: u64 = 0u64
     for line in lines {
-        if line.len() > 0u64 {
+        if !line.is_empty() {
             let bytes = std.bytes.of_str(line)
             let meta: [u8; 8] = [0u8; 8]
             let need = TextRaster.text_render(bytes, font_size, 0xffffffffu32, mut empty, mut meta)
@@ -687,7 +665,7 @@ pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { TextRaster 
 
 pub fn fit_text_bounds(mut op: AnnOp) needs { TextRaster } {
     let (w, h) = measure_text(op.text, op.font_size)
-    if op.fill.len() > 0u64 {
+    if !op.fill.is_empty() {
         let content_w = if w > 0.0f64 { w } else { op.font_size * 0.5f64 }
         let content_h = if h > 0.0f64 { h } else { op.font_size * 1.25f64 }
         op.w = content_w + TEXT_BG_PAD_X * 2.0f64
@@ -745,7 +723,7 @@ pub fn draw_selection_overlay_offset(mut img: image.Image, margin: f64, ox: f64,
     let y = margin + b.1 - oy
     let w = b.2
     let h = b.3
-    if op.kind is .Text && op.text.len() == 0u64 && op.fill.len() > 0u64 {
+    if op.kind is .Text && op.text.is_empty() && !op.fill.is_empty() {
         let bg = parse_color(op.fill) ?? 0xff3b30ffu32
         fill_rounded_box(mut img, x, y, x + w, y + h, bg, op.opacity, TEXT_BG_RADIUS)
         if w > TEXT_BG_PAD_X * 2.0f64 + 2.0f64 && h > TEXT_BG_PAD_Y * 2.0f64 + 2.0f64 {

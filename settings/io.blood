@@ -1,12 +1,10 @@
 namespace screamshot.settings
 
 fn strip_trailing_comment(s: str) -> str {
-    let i = 0u64
-    while i < s.len() {
+    for i in 0..s.len() {
         if s.byte(i) == '#' {
             return s[0..i].trim()
         }
-        i += 1u64
     }
     s.trim()
 }
@@ -69,7 +67,7 @@ pub fn parse_config(text: str) -> Result<Config, ConfigError> {
         let lineno = (idx + 1u64).to_u32()
         let line = lines[idx].trim()
         idx += 1u64
-        if line.len() == 0u64 || line.starts_with("#") {
+        if line.is_empty() || line.starts_with("#") {
             continue
         }
         if line.starts_with("[") {
@@ -80,17 +78,14 @@ pub fn parse_config(text: str) -> Result<Config, ConfigError> {
         }
         let key = pair.before.trim()
         let rhs = pair.after.trim()
-        if key.len() == 0u64 {
+        if key.is_empty() {
             return .Err(config_error(.Syntax, lineno, "", "missing key before '='"))
         }
         if !is_valid_key(key) {
             return .Err(config_error(.Syntax, lineno, key, "invalid key (keys are lowercase dotted names like 'save.dir')"))
         }
-        let kind = match key_kind(key) {
-            .Some(k) => k,
-            .None => return .Err(config_error(.UnknownKey, lineno, key, "unknown key '${key}'")),
-        }
-        if rhs.len() == 0u64 || rhs.starts_with("#") {
+        let kind = key_kind(key) ?? return .Err(config_error(.UnknownKey, lineno, key, "unknown key '${key}'"))
+        if rhs.is_empty() || rhs.starts_with("#") {
             return .Err(config_error(.Syntax, lineno, key, "missing value after '='"))
         }
         let value: str = ""
@@ -101,7 +96,7 @@ pub fn parse_config(text: str) -> Result<Config, ConfigError> {
                     .Err(msg) => return .Err(config_error(.Syntax, lineno, key, msg)),
                 }
                 let tail = scan.rest.trim()
-                if tail.len() > 0u64 && !tail.starts_with("#") {
+                if !tail.is_empty() && !tail.starts_with("#") {
                     return .Err(config_error(.Syntax, lineno, key, "unexpected text after the closing quote"))
                 }
                 value = scan.text
@@ -110,7 +105,7 @@ pub fn parse_config(text: str) -> Result<Config, ConfigError> {
             }
         } else {
             let token = strip_trailing_comment(rhs)
-            if token.len() == 0u64 {
+            if token.is_empty() {
                 return .Err(config_error(.Syntax, lineno, key, "missing value after '='"))
             }
             if kind is .Str {
@@ -269,7 +264,7 @@ priv fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } {
 
 pub fn try_save_config_to(cfg: Config, path: str) -> Result<(), ConfigError> needs { std.sys.Fs } {
     let parent = std.path.parent(path) ?? ""
-    if parent.len() > 0u64 {
+    if !parent.is_empty() {
         std.sys.Fs.make_dir_all(parent) catch {
             _ => return .Err(io_error(parent, "cannot create config directory")),
         }

@@ -49,13 +49,13 @@ fn pick_on_screen(kind: PickKind) -> Result<Option<Picked>, CaptureError> needs 
 
 
 fn worker_path(prepared: str) -> str needs { CaptureSys } {
-    if prepared.len() > 0u64 { prepared.clone() } else { worker_executable() ?? "" }
+    if !prepared.is_empty() { prepared.clone() } else { worker_executable() ?? "" }
 }
 
 
 fn worker_shot(prepared: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { CaptureSys, std.sys.Fs } {
     let worker = worker_path(prepared)
-    if worker.len() == 0u64 {
+    if worker.is_empty() {
         return .Err(.Failed)
     }
     worker_capture(worker, mode, x, y, w, h)
@@ -88,10 +88,8 @@ test "pick meta carries the display pixels, window id and global points" {
     }
     let raw = std.bytes.Bytes.into_vec(move bytes)
     let meta: [u8; 64] = [0u8; 64]
-    let i = 0u64
-    while i < 64u64 {
+    for i in 0..64u64 {
         meta[i] = raw[i]
-        i += 1u64
     }
     let picked = decode_pick_meta(meta)
     assert picked.x == 182u32 && picked.y == 83u32 && picked.w == 656u32 && picked.h == 422u32

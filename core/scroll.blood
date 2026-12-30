@@ -33,12 +33,10 @@ priv fn row_hash(pixels: [u8], start: u64, row_bytes: u64) -> u64 {
     }
     let h = ROW_HASH_SEED ^ row_bytes
     let step = (row_bytes - 8u64) / 15u64
-    let i = 0u64
-    while i < 16u64 {
+    for i in 0..16u64 {
         let w = std.bytes.load_u64_le(pixels, start + i * step)
         h = (h ^ w).wrapping_mul(0x9e3779b97f4a7c15u64)
         h = h ^ (h >> 27u64)
-        i += 1u64
     }
     h
 }
@@ -203,14 +201,12 @@ priv fn find_overlap_tolerant_segs(
     }
     let anchor_row = 0u32
     let anchor_score = 0u64
-    let y = 0u32
-    while y < min_overlap {
+    for y in 0..min_overlap {
         let score = row_variation(frame_pixels, y.to_u64() * row_bytes, row_bytes)
         if score > anchor_score {
             anchor_score = score
             anchor_row = y
         }
-        y += 1u32
     }
     let _ = anchor_score
     let pos_lo_s = result_rows.to_i64() + anchor_row.to_i64() - max_k.to_i64()
@@ -229,8 +225,7 @@ priv fn find_overlap_tolerant_segs(
                 let start = result_rows - k
                 let ok = true
                 let exact = 0u32
-                let i = 0u32
-                while i < k {
+                for i in 0..k {
                     let row_start = i.to_u64() * row_bytes
                     let (rfi, rsr) = locate_seg(segs, start + i)
                     let rfp: [u8] = frames[rfi].pixels.view_of()
@@ -241,7 +236,6 @@ priv fn find_overlap_tolerant_segs(
                         ok = false
                         break
                     }
-                    i += 1u32
                 }
                 if ok && exact >= min_overlap && exact.to_u64() * 8u64 >= k.to_u64() {
                     return .Some(k)
@@ -299,14 +293,12 @@ priv fn find_overlap_buf_tolerant(
     }
     let anchor_row = 0u32
     let anchor_score = 0u64
-    let y = 0u32
-    while y < min_overlap {
+    for y in 0..min_overlap {
         let score = row_variation(frame_pixels, y.to_u64() * row_bytes, row_bytes)
         if score > anchor_score {
             anchor_score = score
             anchor_row = y
         }
-        y += 1u32
     }
     let _ = anchor_score
     let pos_lo_s = result_rows.to_i64() + anchor_row.to_i64() - max_k.to_i64()
@@ -323,8 +315,7 @@ priv fn find_overlap_buf_tolerant(
                 let start = result_rows - k
                 let ok = true
                 let exact = 0u32
-                let i = 0u32
-                while i < k {
+                for i in 0..k {
                     let row_start = i.to_u64() * row_bytes
                     let roff = (start.to_u64() + i.to_u64()) * row_bytes
                     if hashes[(start + i).to_u64()] == row_hash(frame_pixels, row_start, row_bytes) && rows_match(result, roff, frame_pixels, row_start, row_bytes) {
@@ -333,7 +324,6 @@ priv fn find_overlap_buf_tolerant(
                         ok = false
                         break
                     }
-                    i += 1u32
                 }
                 if ok && exact >= min_overlap && exact.to_u64() * 8u64 >= k.to_u64() {
                     return .Some(k)
@@ -413,10 +403,7 @@ pub fn scroll_stitcher_push(mut st: ScrollStitcher, frame: view ScrollFrame) -> 
     }
     let row_bytes = st.w.to_u64() * 4u64
     let fp: [u8] = frame.pixels.view_of()
-    let overlap = match find_overlap_buf(st.pixels.view_of(), st.h, st.hashes, fp, frame.h, row_bytes, st.opts.min_overlap) {
-        .Some(k) => k,
-        .None => return .Err(.NoOverlap),
-    }
+    let overlap = find_overlap_buf(st.pixels.view_of(), st.h, st.hashes, fp, frame.h, row_bytes, st.opts.min_overlap) ?? return .Err(.NoOverlap)
     let remaining = st.opts.max_height - st.h
     let available = frame.h - overlap
     let append_rows = if available < remaining { available } else { remaining }
@@ -470,21 +457,21 @@ pub fn frames_overlap_above(upper: view ScrollFrame, lower: view ScrollFrame, mi
 
 pub fn stitch_bidirectional(mut up_frames: Vec<ScrollFrame>, mut down_frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<ScrollFrame, ScrollError> {
     let rev: Vec<ScrollFrame> = []
-    while down_frames.len() > 0u64 {
+    while !down_frames.is_empty() {
         let f = down_frames.pop() catch { _ => return .Err(.NoFrames) }
         rev.push(f)
     }
     let up_ordered: Vec<ScrollFrame> = []
-    while up_frames.len() > 0u64 {
+    while !up_frames.is_empty() {
         let f = up_frames.pop() catch { _ => return .Err(.NoFrames) }
         up_ordered.push(f)
     }
-    while up_ordered.len() > 0u64 {
+    while !up_ordered.is_empty() {
         let f = up_ordered.pop() catch { _ => return .Err(.NoFrames) }
         rev.push(f)
     }
     let final_frames: Vec<ScrollFrame> = []
-    while rev.len() > 0u64 {
+    while !rev.is_empty() {
         let f = rev.pop() catch { _ => return .Err(.NoFrames) }
         final_frames.push(f)
     }
@@ -538,10 +525,7 @@ pub fn stitch_vertical(frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<
         let frame_px: [u8] = frames[i].pixels.view_of()
         let overlap = match find_overlap_exact_segs(frames, segs, height, hashes, frame_px, frame_h, row_bytes, opts.min_overlap) {
             .Some(k) => k,
-            .None => match find_overlap_tolerant_segs(frames, segs, height, hashes, frame_px, frame_h, row_bytes, opts.min_overlap) {
-                .Some(k) => k,
-                .None => return .Err(.NoOverlap),
-            },
+            .None => find_overlap_tolerant_segs(frames, segs, height, hashes, frame_px, frame_h, row_bytes, opts.min_overlap) ?? return .Err(.NoOverlap),
         }
         let remaining = opts.max_height - height
         let available = frame_h - overlap
@@ -564,14 +548,12 @@ pub fn stitch_vertical(frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<
     let total_bytes = height.to_u64() * row_bytes
     let out = Vec.zeroed_u8(total_bytes)
     let dst_off = 0u64
-    let si = 0u64
-    while si < segs.len() {
+    for si in 0..segs.len() {
         let s = segs[si]
         let a = s.src_row.to_u64() * row_bytes
         let len = s.rows.to_u64() * row_bytes
         std.Vec.copy_from_slice(mut out, dst_off, frames[s.frame_idx].pixels, a, len)
         dst_off += len
-        si += 1u64
     }
     .Ok(ScrollFrame { w, h: height, pixels: move out })
 }

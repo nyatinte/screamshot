@@ -143,7 +143,7 @@ fn redo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShe
 
 
 fn sync_history_current(mut s: GuiState) {
-    if !s.has_base || s.history.len() == 0u64 || s.hist_index >= s.history.len() {
+    if !s.has_base || s.history.is_empty() || s.hist_index >= s.history.len() {
         return
     }
     let idx = s.hist_index

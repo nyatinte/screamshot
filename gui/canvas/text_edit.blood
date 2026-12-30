@@ -76,12 +76,12 @@ fn delete_at(text: str, caret: u64) -> (str, u64) {
 
 
 fn text_pad_x(op: screamshot.AnnOp) -> f64 {
-    if op.fill.len() > 0u64 { screamshot.TEXT_BG_PAD_X } else { 0.0f64 }
+    if !op.fill.is_empty() { screamshot.TEXT_BG_PAD_X } else { 0.0f64 }
 }
 
 
 fn text_pad_y(op: screamshot.AnnOp) -> f64 {
-    if op.fill.len() > 0u64 { screamshot.TEXT_BG_PAD_Y } else { 0.0f64 }
+    if !op.fill.is_empty() { screamshot.TEXT_BG_PAD_Y } else { 0.0f64 }
 }
 
 
@@ -140,7 +140,7 @@ pub fn text_caret_point(op: screamshot.AnnOp, caret: u64) -> (f64, f64, f64) nee
     let line_h = if op.font_size > 0.0f64 { op.font_size * 1.25f64 } else { 0.0f64 }
     let prefix = if c == 0u64 { "" } else { op.text[0u64..c].clone() }
     let lines = prefix.split("\n")
-    let line_idx = if lines.len() > 0u64 { lines.len() - 1u64 } else { 0u64 }
+    let line_idx = if !lines.is_empty() { lines.len() - 1u64 } else { 0u64 }
     let line = ""
     let idx = 0u64
     for l in lines {
@@ -149,7 +149,7 @@ pub fn text_caret_point(op: screamshot.AnnOp, caret: u64) -> (f64, f64, f64) nee
         }
         idx += 1u64
     }
-    let w = if line.len() > 0u64 {
+    let w = if !line.is_empty() {
         screamshot.measure_text(line, op.font_size).0
     } else {
         0.0f64

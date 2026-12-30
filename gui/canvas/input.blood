@@ -155,7 +155,7 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sy
             }
             let before = s.ops.clone()
             if s.ops[idx].kind is .Text {
-                if s.ops[idx].fill.len() > 0u64 {
+                if !s.ops[idx].fill.is_empty() {
                     s.ops[idx].fill = hex.clone()
                     s.ops[idx].color = "#ffffff"
                 } else {
@@ -163,7 +163,7 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sy
                 }
             } else {
                 s.ops[idx].color = hex.clone()
-                if s.ops[idx].fill.len() > 0u64 {
+                if !s.ops[idx].fill.is_empty() {
                     let c = screamshot.parse_color(hex) ?? 0xff3b30ffu32
                     s.ops[idx].fill = screamshot.format_color(screamshot.with_alpha(c, 0x55u8), true)
                 }
@@ -234,14 +234,14 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
             begin_undo(mut s)
             match which {
                 0u8 => {
-                    if s.ops[idx].kind is .Text && s.ops[idx].fill.len() > 0u64 {
+                    if s.ops[idx].kind is .Text && !s.ops[idx].fill.is_empty() {
                         let next = if up { cycle_color(s.ops[idx].fill.clone(), false) } else { cycle_color(s.ops[idx].fill.clone(), true) }
                         s.ops[idx].fill = next.clone()
                         s.ops[idx].color = "#ffffff"
                     } else {
                         let next = if up { cycle_color(s.ops[idx].color.clone(), false) } else { cycle_color(s.ops[idx].color.clone(), true) }
                         s.ops[idx].color = next.clone()
-                        if s.ops[idx].fill.len() > 0u64 {
+                        if !s.ops[idx].fill.is_empty() {
                             let c = screamshot.parse_color(next) ?? 0xff3b30ffu32
                             s.ops[idx].fill = screamshot.format_color(screamshot.with_alpha(c, 0x55u8), true)
                         }
@@ -260,7 +260,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
             let tool = tool_for_op_kind(kind)
             match which {
                 0u8 => {
-                    let hex = if kind is .Text && s.ops[idx].fill.len() > 0u64 { s.ops[idx].fill.clone() } else { s.ops[idx].color.clone() }
+                    let hex = if kind is .Text && !s.ops[idx].fill.is_empty() { s.ops[idx].fill.clone() } else { s.ops[idx].color.clone() }
                     remember_color(mut s, tool, hex)
                 },
                 1u8 => remember_width(mut s, tool, s.ops[idx].width),
@@ -313,17 +313,17 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs
             if idx >= s.ops.len() { return }
             if s.ops[idx].kind is .Text {
                 begin_undo(mut s)
-                if s.ops[idx].fill.len() > 0u64 {
+                if !s.ops[idx].fill.is_empty() {
                     let label_color = s.ops[idx].fill.clone()
                     s.ops[idx].fill = ""
                     s.ops[idx].color = label_color
                 } else {
-                    let label_color = if s.ops[idx].color.len() > 0u64 { s.ops[idx].color.clone() } else { s.cfg.annotation.color.clone() }
+                    let label_color = if !s.ops[idx].color.is_empty() { s.ops[idx].color.clone() } else { s.cfg.annotation.color.clone() }
                     s.ops[idx].fill = label_color
                     s.ops[idx].color = "#ffffff"
                 }
                 screamshot.fit_text_bounds(mut s.ops[idx])
-                let on = s.ops[idx].fill.len() > 0u64
+                let on = !s.ops[idx].fill.is_empty()
                 let label_color = if on { s.ops[idx].fill.clone() } else { s.ops[idx].color.clone() }
                 remember_fill(mut s, .Text, on)
                 remember_color(mut s, .Text, label_color)
@@ -338,13 +338,13 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs
                 return
             }
             begin_undo(mut s)
-            if s.ops[idx].fill.len() > 0u64 {
+            if !s.ops[idx].fill.is_empty() {
                 s.ops[idx].fill = ""
             } else {
                 let c = screamshot.parse_color(s.ops[idx].color.clone()) ?? 0xff3b30ffu32
                 s.ops[idx].fill = screamshot.format_color(screamshot.with_alpha(c, 0x55u8), true)
             }
-            remember_fill(mut s, tool_for_op_kind(s.ops[idx].kind), s.ops[idx].fill.len() > 0u64)
+            remember_fill(mut s, tool_for_op_kind(s.ops[idx].kind), !s.ops[idx].fill.is_empty())
             persist_tool_styles(s)
             refresh(mut s)
             s.status = ""

@@ -58,15 +58,13 @@ fn optimize_modal_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
                     v.key(.Char { ch: 's' }, ui.Mods { cmd: true }, .OptimizeSave)
                     v.key(.Char { ch: 'c' }, ui.Mods { cmd: true }, .OptimizeCopy)
                     v.key(.Char { ch: 'e' }, ui.Mods { cmd: true }, .OptimizeClose)
-                    let i = 0u64
-                    while i < optimize_preset_count() {
+                    for i in 0..optimize_preset_count() {
                         v.key(.Char { ch: 49u32 + i.to_u32() }, ui.Mods {}, .OptimizeSelect { preset: i.to_u8() })
-                        i += 1u64
                     }
                     optimize_modal_header(s, mut v)
                     optimize_presets(s, mut v)
                     optimize_previews(s, mut v)
-                    if s.opt_error.len() > 0u64 {
+                    if !s.opt_error.is_empty() {
                         optimize_error_banner(s, mut v)
                     }
                     optimize_footer(s, mut v)
@@ -138,7 +136,7 @@ fn optimize_preset_card(mut v: ui.View<GuiMsg>, idx: u8, selected: bool, size: u
             v.text("spec", spec, spec_st)
             v.row("size_row", ui.Box { w: .Fill, h: .Hug, gap: 4.0, align: .Center, justify: .SpaceBetween }) { mut v =>
                 v.text("size", size_text, size_st)
-                if delta_text.len() > 0u64 {
+                if !delta_text.is_empty() {
                     v.text("delta", delta_text, delta_st)
                 }
             }
@@ -153,11 +151,9 @@ fn optimize_presets(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.col("opt_presets", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
         v.text("opt_presets_label", "プリセット（現在比）", heading_st)
         v.row("opt_preset_row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-            let i = 0u64
-            while i < optimize_preset_count() {
+            for i in 0..optimize_preset_count() {
                 let size = if s.opt_all_ready && i < s.opt_sizes.len() { s.opt_sizes[i] } else { 0u64 }
                 optimize_preset_card(mut v, i.to_u8(), i.to_u8() == s.opt_preset, size, s.opt_before_size)
-                i += 1u64
             }
         }
     }
@@ -196,7 +192,7 @@ fn optimize_preview_card(s: GuiState, mut v: ui.View<GuiMsg>, before: bool) {
             if ready {
                 v.image("${key}_img", ui.Size { w: OPT_PREVIEW_IMG_W, h: OPT_PREVIEW_IMG_H }, img_id)
             } else {
-                v.text("${key}_placeholder", if s.opt_error.len() > 0u64 { "計測できませんでした" } else { "計測中…" }, placeholder_st)
+                v.text("${key}_placeholder", if !s.opt_error.is_empty() { "計測できませんでした" } else { "計測中…" }, placeholder_st)
             }
         }
         v.on_input(|move ev| -> ui.Reply<GuiMsg> {

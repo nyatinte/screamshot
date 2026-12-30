@@ -205,8 +205,7 @@ pub fn downsample_half_fast_into(src: view image.Image, mut out: Vec<u8>) -> (u3
     let v_sh8 = std.simd.u32x8.splat(8u32)
     let v_sh1 = std.simd.u32x8.splat(1u32)
     let v_one = std.simd.u32x8.splat(0x00010001u32)
-    let dy = 0u64
-    while dy < nh {
+    for dy in 0..nh {
         let sy0 = dy * 2u64
         let sy1 = if sy0 + 1u64 < sh { sy0 + 1u64 } else { sy0 }
         let row0 = sy0 * src_stride
@@ -222,12 +221,10 @@ pub fn downsample_half_fast_into(src: view image.Image, mut out: Vec<u8>) -> (u3
             let ga0 = ((((p0 >> v_sh8) & v_mask) + ((p1 >> v_sh8) & v_mask) + v_one) >> v_sh1) & v_mask
             let a_rb = std.simd.u32x8.to_array(rb0)
             let a_ga = std.simd.u32x8.to_array(ga0)
-            let k = 0u64
-            while k < 4u64 {
+            for k in 0..4u64 {
                 let rbp = ((a_rb[k * 2u64] + a_rb[k * 2u64 + 1u64] + 0x00010001u32) >> 1u32) & 0x00ff00ffu32
                 let gap = ((a_ga[k * 2u64] + a_ga[k * 2u64 + 1u64] + 0x00010001u32) >> 1u32) & 0x00ff00ffu32
                 std.bytes.store_u32_le_slice(mut dp, drow + (dx + k) * 4u64, rbp | (gap << 8u32))
-                k += 1u64
             }
             dx += 4u64
         }
@@ -245,7 +242,6 @@ pub fn downsample_half_fast_into(src: view image.Image, mut out: Vec<u8>) -> (u3
             dp[doff + 3u64] = ((sp[o00 + 3u64].to_u32() + sp[o10 + 3u64].to_u32() + sp[o01 + 3u64].to_u32() + sp[o11 + 3u64].to_u32() + 2u32) >> 2u32).to_u8()
             dx += 1u64
         }
-        dy += 1u64
     }
     (nw.to_u32(), nh.to_u32())
 }

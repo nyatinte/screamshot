@@ -186,10 +186,8 @@ fn sticker_panel(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.text("sticker_color_label", "枠色", label_st)
             v.row("sticker_colors", ui.Box { gap: 2.0, align: .Center, w: .Hug, h: .Hug }) { mut v =>
                 let active_low = std.text.ascii_lower_str(s.sticker_color.clone())
-                let idx = 0u64
-                while idx < color_preset_count() {
+                for idx in 0..color_preset_count() {
                     sticker_swatch_btn(mut v, idx, color_preset(idx) == active_low)
-                    idx += 1u64
                 }
             }
         }

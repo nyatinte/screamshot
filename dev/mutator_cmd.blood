@@ -224,12 +224,10 @@ fn is_mutable_site(line: [u8], at: u64, old: str) -> bool {
 
 fn char_column(line: [u8], at: u64) -> u64 {
     let col = 1u64
-    let i = 0u64
-    while i < at {
+    for i in 0..at {
         if (line[i] & 0xc0u8) != 0x80u8 {
             col += 1u64
         }
-        i += 1u64
     }
     col
 }
@@ -337,10 +335,7 @@ fn mutator_run(args: [str], seconds: u64) -> (i32, bool, str) needs { std.sys.En
 
 
 fn mutator_execute(ids: [str]) -> Result<Vec<MutOutcome>, str> needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let sites = match mutator_sites() {
-        .Some(v) => v,
-        .None => return .Err("cannot read the target files"),
-    }
+    let sites = mutator_sites() ?? return .Err("cannot read the target files")
     let seconds = std.text.parse_u64(std.sys.Env.var_non_empty("BLOOD_MUTATOR_TIMEOUT") ?? "30") catch { _ => return .Err("BLOOD_MUTATOR_TIMEOUT must be whole seconds") }
     let out: Vec<MutOutcome> = []
     for id in ids {
@@ -350,10 +345,7 @@ fn mutator_execute(ids: [str]) -> Result<Vec<MutOutcome>, str> needs { std.sys.S
                 found = .Some(site.clone())
             }
         }
-        let site = match found {
-            .Some(v) => v,
-            .None => return .Err("unknown mutant id ${id}"),
-        }
+        let site = found ?? return .Err("unknown mutant id ${id}")
         let original = std.sys.Fs.read_text(site.file) catch { _ => return .Err("cannot read ${site.file}") }
         let args: Vec<str> = ["test"]
         for t in mutator_tests(site.file) {
@@ -386,11 +378,9 @@ fn mutator_stamp() -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Proce
     let digest = h.finish()
     let digits: [u8] = "0123456789abcdef"
     let hex: Vec<u8> = []
-    let i = 0u64
-    while i < 16u64 {
+    for i in 0..16u64 {
         hex.push(digits[(digest[i] >> 4u8).to_u64()])
         hex.push(digits[(digest[i] & 15u8).to_u64()])
-        i += 1u64
     }
     .Some(std.text.from_utf8(hex) catch { std.Malformed => return .None })
 }
@@ -411,10 +401,7 @@ pub fn run_mutator() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.s
         return EXIT_OK
     }
     if req.op == "fingerprint" {
-        let stamp = match mutator_stamp() {
-            .Some(v) => v,
-            .None => return mutator_fail("cannot fingerprint the adapter"),
-        }
+        let stamp = mutator_stamp() ?? return mutator_fail("cannot fingerprint the adapter")
         write_out(std.json.encode(FingerprintReply { stamp }))
         return EXIT_OK
     }
@@ -425,10 +412,7 @@ pub fn run_mutator() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.s
         return EXIT_OK
     }
     if req.op == "discover" {
-        let sites = match mutator_sites() {
-            .Some(v) => v,
-            .None => return mutator_fail("cannot read the target files"),
-        }
+        let sites = mutator_sites() ?? return mutator_fail("cannot read the target files")
         let records: Vec<MutRecord> = []
         for s in sites {
             records.push(MutRecord { id: s.id.clone(), file: s.file.clone(), line: s.line, end: s.line, scope: [s.line, s.line], operator: s.operator.clone() })

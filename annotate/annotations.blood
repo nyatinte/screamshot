@@ -152,14 +152,12 @@ pub fn format_color(rgba: u32, with_alpha: bool) -> str {
     out.push_byte('#')
     let shifts: [u32; 4] = [24u32, 16u32, 8u32, 0u32]
     let count: u64 = if with_alpha { 4u64 } else { 3u64 }
-    let i: u64 = 0u64
-    while i < count {
+    for i in 0..count {
         let v = (rgba >> shifts[i]) & 0xffu32
         let hi = (v >> 4u32) & 0xfu32
         let lo = v & 0xfu32
         out.push_byte(std.text.byte(hex, hi.to_u64()))
         out.push_byte(std.text.byte(hex, lo.to_u64()))
-        i += 1u64
     }
     std.bytes.Bytes.into_str(move out) ?? "#000000"
 }
@@ -344,7 +342,7 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
             op.x = opt_f(raw.x, 0.0)
             op.y = opt_f(raw.y, 0.0)
             op.text = opt_str(raw.text, "")
-            if op.text.len() == 0u64 {
+            if op.text.is_empty() {
                 return .Err(op_error("op ${index} (text): non-empty text is required"))
             }
             op.color = opt_str(raw.color, "#ff3b30")
@@ -440,7 +438,7 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
         .Ok(()) => ()
         .Err(e) => return .Err(e),
     }
-    if op.fill.len() > 0u64 {
+    if !op.fill.is_empty() {
         match validate_color(op.fill, "fill") {
             .Ok(()) => ()
             .Err(e) => return .Err(e),
@@ -454,7 +452,7 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
         }
         let tw = (max_len.to_f64() * op.font_size * 0.60f64).max(op.font_size)
         let th = (lines.len().to_f64() * op.font_size * 1.30f64).max(op.font_size)
-        if op.fill.len() > 0u64 {
+        if !op.fill.is_empty() {
             tw += TEXT_BG_PAD_X * 2.0f64
             th += TEXT_BG_PAD_Y * 2.0f64
         }
@@ -545,7 +543,7 @@ pub fn encode_doc(ops: view Vec<AnnOp>, backdrop: view Backdrop) -> str {
         ro.opacity = .Some(op.opacity)
         ro.text = .Some(op.text.clone())
         ro.size = .Some(op.font_size)
-        if op.points.len() > 0u64 {
+        if !op.points.is_empty() {
             let pts: Vec<Vec<f64>> = []
             for pt in op.points {
                 let pair: Vec<f64> = []
@@ -596,7 +594,7 @@ pub fn parse_doc(json: str) -> Result<Doc, OpsError> {
         match parse_op(ro, i) {
             .Ok(op) => ops.push(op)
             .Err(e) => {
-                let field = if e.field.len() == 0u64 { "ops[${i}]" } else { "ops[${i}].${e.field}" }
+                let field = if e.field.is_empty() { "ops[${i}]" } else { "ops[${i}].${e.field}" }
                 return .Err(OpsError { message: e.message, field })
             },
         }
@@ -608,7 +606,7 @@ pub fn parse_doc(json: str) -> Result<Doc, OpsError> {
 
 pub fn bounds(op: AnnOp) -> (f64, f64, f64, f64) {
     if op.kind is .Freehand {
-        if op.points.len() == 0u64 {
+        if op.points.is_empty() {
             return (op.x, op.y, 0.0, 0.0)
         }
         let minx = op.points[0u64].x

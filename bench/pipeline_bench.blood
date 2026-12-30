@@ -9,11 +9,9 @@ priv fn bench_cutout_image(w: u32, h: u32) -> image.Image {
     let cy = hh / 2u64
     let rx = ww / 3u64
     let ry = hh / 3u64
-    let y: u64 = 0u64
-    while y < hh {
+    for y in 0..hh {
         let dy = if y >= cy { y - cy } else { cy - y }
-        let x: u64 = 0u64
-        while x < ww {
+        for x in 0..ww {
             let dx = if x >= cx { x - cx } else { cx - x }
             if dx * dx * ry * ry + dy * dy * rx * rx <= rx * rx * ry * ry {
                 let i = (y * ww + x) * 4u64
@@ -22,9 +20,7 @@ priv fn bench_cutout_image(w: u32, h: u32) -> image.Image {
                 pixels[i + 2u64] = 200u8
                 pixels[i + 3u64] = 255u8
             }
-            x += 1u64
         }
-        y += 1u64
     }
     image.Image { w, h, pixels }
 }
@@ -125,8 +121,7 @@ pub fn bench_render_cache_pan_zoom_10x(mut b: std.perf.Bencher) -> u64 {
     render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st)
     let acc: u64 = 0u64
     while b.step() {
-        let i = 0u64
-        while i < 10u64 {
+        for i in 0..10u64 {
             render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st)
             let zoom = 2.0f64 + (i.to_f64() * 0.1f64)
             let vm = compute_view(cache.flat_out_w, cache.flat_out_h, zoom, (i * 25u64).to_f64(), (i * 15u64).to_f64())
@@ -134,7 +129,6 @@ pub fn bench_render_cache_pan_zoom_10x(mut b: std.perf.Bencher) -> u64 {
             let (_, pw, ph) = render_cache_build_preview(mut cache, base, vm, ov)
             acc = acc.wrapping_add(pw.to_u64() ^ (ph.to_u64() << 32u64))
             acc = acc.wrapping_add(cache.preview_buf[0u64].to_u64())
-            i += 1u64
         }
     }
     acc
@@ -153,8 +147,7 @@ priv fn bench_desktop_ui_image(w: u32, h: u32) -> image.Image {
     let card = pack_rgba_le(248u8, 250u8, 252u8, 255u8)
     let line = pack_rgba_le(51u8, 65u8, 85u8, 255u8)
     let accent = pack_rgba_le(56u8, 189u8, 248u8, 255u8)
-    let y = 0u64
-    while y < hh {
+    for y in 0..hh {
         let row = y * stride
         if y < 64u64 {
             fill_span_opaque(mut dst, row, ww, top)
@@ -169,7 +162,6 @@ priv fn bench_desktop_ui_image(w: u32, h: u32) -> image.Image {
                 }
             }
         }
-        y += 1u64
     }
     image.Image { w, h, pixels }
 }
@@ -181,12 +173,10 @@ pub fn bench_history_snapshots_8shots(mut b: std.perf.Bencher) -> u64 {
     while b.step() {
         let total_bytes: u64 = 0u64
         let snaps: Vec<ImageSnapshot> = []
-        let i = 0u64
-        while i < 8u64 {
+        for i in 0..8u64 {
             let s = snapshot_encode(base)
             total_bytes += s.data.len()
             snaps.push(move s)
-            i += 1u64
         }
         let restored = snapshot_decode(snaps[0u64])
         acc = acc.wrapping_add(total_bytes ^ restored.w.to_u64())

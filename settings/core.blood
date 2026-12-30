@@ -108,7 +108,7 @@ pub fn ConfigError.describe(e: ConfigError) -> str {
     if e.line == 0u32 {
         return e.message.clone()
     }
-    if e.key.len() == 0u64 {
+    if e.key.is_empty() {
         return "line ${e.line}: ${e.message}"
     }
     "line ${e.line}: ${e.key}: ${e.message}"
@@ -131,7 +131,7 @@ pub struct Hotkey {
 
 
 pub fn parse_hotkey(text: str) -> Option<Hotkey> {
-    if text.len() == 0u64 {
+    if text.is_empty() {
         return .None
     }
     let parts = text.split("+")
@@ -139,7 +139,7 @@ pub fn parse_hotkey(text: str) -> Option<Hotkey> {
     let have_key = false
     for raw in parts {
         let tok = std.text.ascii_lower_str(raw.trim())
-        if tok.len() == 0u64 {
+        if tok.is_empty() {
             return .None
         }
         if tok == "cmd" || tok == "command" {
@@ -173,10 +173,7 @@ pub fn parse_hotkey(text: str) -> Option<Hotkey> {
         if have_key {
             return .None
         }
-        let code = match key_code_for(tok) {
-            .Some(c) => c,
-            .None => return .None,
-        }
+        let code = key_code_for(tok) ?? return .None
         hk.key_code = code
         have_key = true
     }
@@ -201,10 +198,7 @@ pub fn format_hotkey(hk: Hotkey) -> str {
     if hk.ctrl {
         parts.push("ctrl")
     }
-    let label = match key_label(hk.key_code) {
-        .Some(name) => name,
-        .None => "?",
-    }
+    let label = key_label(hk.key_code) ?? "?"
     parts.push(label)
     std.text.join(parts, "+")
 }
@@ -219,14 +213,8 @@ pub fn normalize_hotkey(text: str) -> Option<str> {
 
 
 pub fn hotkey_symbols(text: str) -> str {
-    let hk = match parse_hotkey(text) {
-        .Some(h) => h,
-        .None => return "",
-    }
-    let label = match key_label(hk.key_code) {
-        .Some(name) => name,
-        .None => return "",
-    }
+    let hk = parse_hotkey(text) ?? return ""
+    let label = key_label(hk.key_code) ?? return ""
     "${modifier_symbols(hk)}${key_symbol(label)}"
 }
 
@@ -437,7 +425,7 @@ pub fn render_template(template: str, date: str, time: str, unix_ms: u64) -> str
 
 
 pub fn expand_home(path: str, home: str) -> str {
-    if home.len() == 0u64 {
+    if home.is_empty() {
         return path.clone()
     }
     if path == "~" {
@@ -462,11 +450,11 @@ pub fn config_path(env_override: str, xdg_config_home: str, home: str) -> str {
 pub fn config_path_for_profile(env_override: str, xdg_config_home: str, home: str, dev: bool) -> str {
     let profile = if dev { "screamshot-dev" } else { "screamshot" }
     let override = env_override.trim()
-    if override.len() > 0u64 {
+    if !override.is_empty() {
         return expand_home(override, home)
     }
     let xdg = xdg_config_home.trim()
-    if xdg.len() > 0u64 {
+    if !xdg.is_empty() {
         let base = expand_home(xdg, home)
         if base.ends_with("/") {
             return "${base}${profile}/config.toml"
@@ -474,7 +462,7 @@ pub fn config_path_for_profile(env_override: str, xdg_config_home: str, home: st
         return "${base}/${profile}/config.toml"
     }
     let h = home.trim()
-    if h.len() == 0u64 {
+    if h.is_empty() {
         return ".config/${profile}/config.toml"
     }
     if h.ends_with("/") {

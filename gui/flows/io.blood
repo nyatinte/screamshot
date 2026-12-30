@@ -65,17 +65,15 @@ fn save_format(s: GuiState) -> screamshot.OutputFormat {
 
 fn unused_path(path: str) -> str needs { std.sys.Fs } {
     let ext = std.path.extension(path) ?? ""
-    let stem = if ext.len() > 0u64 { path[0u64..path.len() - ext.len() - 1u64].clone() } else { path.clone() }
-    let tail = if ext.len() > 0u64 { ".${ext}" } else { "" }
+    let stem = if !ext.is_empty() { path[0u64..path.len() - ext.len() - 1u64].clone() } else { path.clone() }
+    let tail = if !ext.is_empty() { ".${ext}" } else { "" }
     let candidate = path.clone()
-    let n = 2u32
-    while n < 1000u32 {
+    for n in 2..1000u32 {
         let taken = std.sys.Fs.exists(candidate) catch { std.sys.IoError => false }
         if !taken {
             return candidate
         }
         candidate = "${stem}-${n}${tail}"
-        n += 1u32
     }
     candidate
 }
@@ -86,7 +84,7 @@ fn default_save_path(s: GuiState) -> Option<(str, screamshot.OutputFormat)> need
     let dir = abs_path(s.cfg.save.dir)
     let (date, time, unix_ms) = timestamp_parts()
     let base = screamshot.settings.render_template(s.cfg.save.template, date, time, unix_ms)
-    let name = if base.len() == 0u64 { "screamshot-${unix_ms}".clone() } else { base }
+    let name = if base.is_empty() { "screamshot-${unix_ms}".clone() } else { base }
     let path = std.path.join(dir, "${name}.${ext_for_format(fmt)}")
     .Some((path, fmt))
 }
@@ -305,13 +303,13 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Scream
     s.ocr_text = text.clone()
     let copy_text = text.clone()
     let qr_joined = std.text.join(result.qr, "\n")
-    if qr_joined.len() > 0u64 {
+    if !qr_joined.is_empty() {
         copy_text.push("\nQR: ")
         copy_text.push(qr_joined)
     }
     let copied = if std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") is .Some(_) { true } else { screamshot.Desktop.set_clipboard_text(copy_text) }
-    let has_qr = result.qr.len() > 0u64
-    if text.len() > 0u64 {
+    let has_qr = !result.qr.is_empty()
+    if !text.is_empty() {
         let short = if text.len() > 140u64 { text[0u64..std.text.floor_char_boundary(text, 140u64)].clone() } else { text.clone() }
         s.status = if copied { "OCR → クリップボード: ${short}" } else { "OCR: ${short}" }
     } else if has_qr {

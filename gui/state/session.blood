@@ -36,7 +36,7 @@ fn carbon_mods(h: screamshot.settings.Hotkey) -> u32 {
 
 
 fn reg_hotkey(slot: i32, text: str) -> bool needs { std.sys.Stdio, screamshot.AppShell } {
-    if text.len() == 0u64 {
+    if text.is_empty() {
         std.sys.Stdio.eprintln("screamshot[gui]: hotkey ok=1 slot=${slot} unset=1")
         return true
     }

@@ -49,10 +49,8 @@ test "unreadable PNG density falls back to 1x" {
     assert png_scale([]) == 1.0f64
     assert png_scale(Vec.zeroed_u8(64u64)) == 1.0f64
     let png = made(encode_png_quick(png_test_image(16u32, 12u32, 255u8), 2.0f64))
-    let i = 0u64
-    while i < png.len() {
+    for i in 0..png.len() {
         let _ = png_scale(png[0u64..i])
-        i += 1u64
     }
     png[49u64] = 0u8
     assert png_scale(png) == 1.0f64

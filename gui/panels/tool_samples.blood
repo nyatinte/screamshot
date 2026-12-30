@@ -73,10 +73,7 @@ fn sample_choice(s: GuiState, kind: screamshot.OpKind) -> u64 {
 
 
 fn sample_source_op(s: GuiState) -> screamshot.AnnOp {
-    match selected_op(s) {
-        .Some(op) => op,
-        .None => default_op_for(tool_style(s), s.tool, 0.0f64, 0.0f64),
-    }
+    selected_op(s) ?? default_op_for(tool_style(s), s.tool, 0.0f64, 0.0f64)
 }
 
 
@@ -132,7 +129,7 @@ fn sample_subject(kind: screamshot.OpKind) -> str {
 
 
 fn sample_on_dark(op: screamshot.AnnOp) -> bool {
-    let shown = if op.kind is .Text && op.fill.len() > 0u64 { op.fill.clone() } else { op.color.clone() }
+    let shown = if op.kind is .Text && !op.fill.is_empty() { op.fill.clone() } else { op.color.clone() }
     if !op_accepts_color(op.kind) {
         return false
     }
@@ -185,7 +182,7 @@ fn render_sample(source: screamshot.AnnOp, value: f32) -> image.Image needs { sc
     let canvas = sample_canvas(dark)
     let ops: Vec<screamshot.AnnOp> = []
     let subject = sample_subject(source.kind)
-    if subject.len() > 0u64 {
+    if !subject.is_empty() {
         let ink = if dark { "#f4f5f8" } else { "#3d4354" }
         ops.push(centered_text(screamshot.AnnOp { kind: .Text, text: subject, color: ink, font_size: 30.0f64 }))
     }
@@ -201,10 +198,7 @@ fn sample_key(op: screamshot.AnnOp) -> str {
 
 
 fn sync_tool_samples(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster } {
-    let kind = match inspector_kind(s) {
-        .Some(k) => k,
-        .None => return,
-    }
+    let kind = inspector_kind(s) ?? return
     if !inspector_visible(s) {
         return
     }

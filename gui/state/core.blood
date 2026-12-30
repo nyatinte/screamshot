@@ -204,15 +204,13 @@ pub fn color_preset_rgba(idx: u64) -> u32 {
 
 fn cycle_color(current: str, backward: bool) -> str {
     let low = std.text.ascii_lower_str(current)
-    let i: u64 = 0u64
-    while i < 9u64 {
+    for i in 0..9u64 {
         if std.text.ascii_lower_str(color_at(i)) == low {
             if backward {
                 return color_at((i + 8u64) % 9u64)
             }
             return color_at((i + 1u64) % 9u64)
         }
-        i += 1u64
     }
     "#ff3b30"
 }
@@ -220,13 +218,11 @@ fn cycle_color(current: str, backward: bool) -> str {
 
 fn opacity_cycle(current: f64, up: bool) -> f64 {
     let vals: [f64; 5] = [0.2, 0.4, 0.6, 0.8, 1.0]
-    let i: u64 = 0u64
-    while i < 5u64 {
+    for i in 0..5u64 {
         if (vals[i] - current).abs() < 0.06f64 {
             if up { return vals[min_u64(i + 1u64, 4u64)] }
             return vals[if i == 0u64 { 0u64 } else { i - 1u64 }]
         }
-        i += 1u64
     }
     1.0f64
 }
@@ -234,13 +230,11 @@ fn opacity_cycle(current: f64, up: bool) -> f64 {
 
 fn width_cycle(current: f64, up: bool) -> f64 {
     let vals: [f64; 6] = [2.0, 4.0, 6.0, 8.0, 12.0, 16.0]
-    let i: u64 = 0u64
-    while i < 6u64 {
+    for i in 0..6u64 {
         if (vals[i] - current).abs() < 0.6f64 {
             if up { return vals[min_u64(i + 1u64, 5u64)] }
             return vals[if i == 0u64 { 0u64 } else { i - 1u64 }]
         }
-        i += 1u64
     }
     4.0f64
 }
@@ -248,13 +242,11 @@ fn width_cycle(current: f64, up: bool) -> f64 {
 
 fn font_cycle(current: f64, up: bool) -> f64 {
     let vals: [f64; 7] = [16.0, 24.0, 32.0, 40.0, 48.0, 64.0, 80.0]
-    let i: u64 = 0u64
-    while i < 7u64 {
+    for i in 0..7u64 {
         if (vals[i] - current).abs() < 1.0f64 {
             if up { return vals[min_u64(i + 1u64, 6u64)] }
             return vals[if i == 0u64 { 0u64 } else { i - 1u64 }]
         }
-        i += 1u64
     }
     40.0f64
 }
@@ -307,12 +299,10 @@ fn set_base_image(mut s: GuiState, move img: image.Image) {
 
 fn trim_image_stack(mut stack: Vec<UndoEntry>) {
     let count = 0u64
-    let i = 0u64
-    while i < stack.len() {
+    for i in 0..stack.len() {
         if stack[i] is .Image {
             count += 1u64
         }
-        i += 1u64
     }
     if count > 8u64 {
         let j = 0u64
@@ -359,8 +349,8 @@ const SLIDER_UNDO_GAP_MS: u64 = 800
 
 fn begin_slider_undo(mut s: GuiState, field: u8) {
     let now = now_ms()
-    let same = s.slider_undo_field == field && s.slider_undo_op == s.selected && s.slider_undo_depth == s.undo_stack.len() && s.redo_stack.len() == 0u64
-    if !same || s.undo_stack.len() == 0u64 || now - s.slider_undo_ms > SLIDER_UNDO_GAP_MS {
+    let same = s.slider_undo_field == field && s.slider_undo_op == s.selected && s.slider_undo_depth == s.undo_stack.len() && s.redo_stack.is_empty()
+    if !same || s.undo_stack.is_empty() || now - s.slider_undo_ms > SLIDER_UNDO_GAP_MS {
         begin_undo(mut s)
     }
     s.slider_undo_field = field

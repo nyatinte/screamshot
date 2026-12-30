@@ -34,10 +34,7 @@ fn ui_smoke_token_after(line: str, marker: str) -> Option<str> {
 
 
 fn ui_smoke_parse_u64_after(line: str, marker: str) -> Option<u64> {
-    let token = match ui_smoke_token_after(line, marker) {
-        .Some(value) => value,
-        .None => return .None,
-    }
+    let token = ui_smoke_token_after(line, marker) ?? return .None
     let value = std.num.parse_u64(token.trim()) catch {
         std.Malformed => return .None,
         std.Overflow => return .None,
@@ -79,7 +76,7 @@ fn ui_smoke_history_count(home: str) -> Option<u64> needs { std.sys.Fs } {
 
 fn ui_smoke_first_line(text: str) -> str {
     let lines = text.lines()
-    if lines.len() == 0u64 {
+    if lines.is_empty() {
         return ""
     }
     lines[0u64].clone()
@@ -95,8 +92,7 @@ fn ui_smoke_tool_sequence(text: str) -> str {
     }
     let start = if matched.len() > 14u64 { matched.len() - 14u64 } else { 0u64 }
     let out = ""
-    let i = start
-    while i < matched.len() {
+    for i in start..matched.len() {
         match ui_smoke_token_after(matched[i], " key=") {
             .Some(key) => {
                 out.push(key)
@@ -104,7 +100,6 @@ fn ui_smoke_tool_sequence(text: str) -> str {
             },
             .None => (),
         }
-        i += 1u64
     }
     out
 }
@@ -129,7 +124,7 @@ fn ui_smoke_preflight_result(exit_code: i32, stdout: str) -> UiSmokePreflight {
             if exit_code == EXIT_PERMISSION.to_i32() {
                 return .Skipped { detail: line }
             }
-            if line.len() > 0u64 {
+            if !line.is_empty() {
                 return .Failed { message: "capture preflight failed (exit ${exit_code}): ${line}" }
             }
             .Failed { message: "capture preflight failed (exit ${exit_code})" }
@@ -200,7 +195,7 @@ fn ui_smoke_parse_png(data: [u8]) -> Option<(u32, u32)> {
 
 
 fn ui_smoke_is_executable(path: str) -> bool needs { std.sys.Fs } {
-    if path.len() == 0u64 {
+    if path.is_empty() {
         return false
     }
     let st = std.sys.Fs.stat(path) catch { std.sys.IoError => return false }
@@ -299,7 +294,7 @@ fn ui_smoke_fail(move child: std.sys.IoChild, log: str, message: str) -> u8 need
     }
     std.sys.Stdio.eprintln("--- gui.log (tail) ---")
     let tail = ui_smoke_tail_lines(full, 25u64)
-    if tail.len() > 0u64 {
+    if !tail.is_empty() {
         std.sys.Stdio.eprintln(tail)
     }
     EXIT_FAILURE
@@ -358,7 +353,7 @@ fn ui_smoke_front() -> Option<UiSmokeFront> needs { std.sys.Process } {
         return .None
     }
     let asn = front.stdout.trim().clone()
-    if asn.len() == 0u64 {
+    if asn.is_empty() {
         return .None
     }
     let info_cmd = std.sys.command("/usr/bin/lsappinfo")
@@ -387,30 +382,18 @@ fn ui_smoke_front() -> Option<UiSmokeFront> needs { std.sys.Process } {
 
 
 fn ui_smoke_front_guard(before: Option<str>, gui_pid: i32, stage: str) -> Option<str> needs { std.sys.Process } {
-    let current = match ui_smoke_front() {
-        .Some(found) => found,
-        .None => return .None,
-    }
+    let current = ui_smoke_front() ?? return .None
     if current.pid != gui_pid {
         return .None
     }
-    let expected = match before {
-        .Some(found) => found,
-        .None => "(unknown)",
-    }
+    let expected = before ?? "(unknown)"
     .Some("the GUI under test became the foreground app ${stage}: foreground '${current.app}' (before ui-smoke: '${expected}')")
 }
 
 
 fn ui_smoke_front_changed(before: Option<str>) -> Option<str> needs { std.sys.Process } {
-    let expected = match before {
-        .Some(found) => found,
-        .None => return .None,
-    }
-    let current = match ui_smoke_front() {
-        .Some(found) => found,
-        .None => return .None,
-    }
+    let expected = before ?? return .None
+    let current = ui_smoke_front() ?? return .None
     if current.app == expected {
         return .None
     }
@@ -436,13 +419,11 @@ fn ui_smoke_channel(channel: str, msg: str) -> bool needs { std.sys.Clock, screa
 
 
 fn ui_smoke_key(channel: str, key: str, mods: str) -> bool needs { std.sys.Clock, screamshot.AppShell } {
-    let attempt = 0u64
-    while attempt < 20u64 {
+    for attempt in 0..20u64 {
         if probe_keyto_channel(channel, key, mods) {
             return true
         }
         std.time.sleep(std.time.millis(25i64))
-        attempt += 1u64
     }
     false
 }

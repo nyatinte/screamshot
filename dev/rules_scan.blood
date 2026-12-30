@@ -32,10 +32,8 @@ fn is_word_byte(c: u8) -> bool {
 fn match_at_bytes(b: [u8], i: u64, pat: str) -> bool {
     let p: [u8] = pat
     if i + p.len() > b.len() { return false }
-    let k = 0u64
-    while k < p.len() {
+    for k in 0..p.len() {
         if b[i + k] != p[k] { return false }
-        k += 1u64
     }
     true
 }
@@ -62,10 +60,8 @@ fn path_less(a: str, b: str) -> bool {
     let pa = a.split("/")
     let pb = b.split("/")
     let n = if pa.len() < pb.len() { pa.len() } else { pb.len() }
-    let i = 0u64
-    while i < n {
+    for i in 0..n {
         if pa[i] != pb[i] { return pa[i] < pb[i] }
-        i += 1u64
     }
     pa.len() < pb.len()
 }
@@ -75,10 +71,8 @@ pub fn sort_paths(mut v: Vec<str>) {
 }
 
 fn index_of(v: [str], needle: str) -> i64 {
-    let i = 0u64
-    while i < v.len() {
+    for i in 0..v.len() {
         if v[i] == needle { return i.to_i64() }
-        i += 1u64
     }
     -1i64
 }
@@ -90,10 +84,8 @@ pub fn first_component(s: str) -> str {
 fn base_name(rel: str) -> str {
     let b: [u8] = rel
     let start = 0u64
-    let i = 0u64
-    while i < b.len() {
+    for i in 0..b.len() {
         if b[i] == 47u8 { start = i + 1u64 }
-        i += 1u64
     }
     rel[start..].clone()
 }
@@ -101,10 +93,8 @@ fn base_name(rel: str) -> str {
 pub fn parent_of(rel: str) -> str {
     let b: [u8] = rel
     let last = 0i64 - 1i64
-    let i = 0u64
-    while i < b.len() {
+    for i in 0..b.len() {
         if b[i] == 47u8 { last = i.to_i64() }
-        i += 1u64
     }
     if last < 0i64 { return "." }
     rel[0u64..last.to_u64()].clone()
@@ -114,10 +104,8 @@ pub fn suffix_of(rel: str) -> str {
     let name = base_name(rel)
     let b: [u8] = name
     let last = 0i64 - 1i64
-    let i = 0u64
-    while i < b.len() {
+    for i in 0..b.len() {
         if b[i] == 46u8 { last = i.to_i64() }
-        i += 1u64
     }
     if last > 0i64 && last.to_u64() < b.len() - 1u64 { return name[last.to_u64()..].clone() }
     ""
@@ -126,7 +114,7 @@ pub fn suffix_of(rel: str) -> str {
 pub fn file_stem(rel: str) -> str {
     let name = base_name(rel)
     let suf = suffix_of(rel)
-    if suf.len() == 0u64 { return name }
+    if suf.is_empty() { return name }
     name[0u64..name.len() - suf.len()].clone()
 }
 
@@ -204,18 +192,15 @@ fn strip_blood_strings(code: str) -> str {
 }
 
 pub fn scan_comments(path: str, lines: [str], mut errors: Vec<str>) {
-    let i = 0u64
-    while i < lines.len() {
+    for i in 0..lines.len() {
         if find_comment(lines[i]) >= 0i64 {
             push_err(mut errors, path, i + 1u64, "comment; express it as a name, type, test or rule instead")
         }
-        i += 1u64
     }
 }
 
 pub fn scan_hash_shell(path: str, lines: [str], mut errors: Vec<str>) {
-    let idx = 0u64
-    while idx < lines.len() {
+    for idx in 0..lines.len() {
         if !(idx == 0u64 && lines[idx].starts_with("#!")) {
             let b: [u8] = lines[idx]
             let i = 0u64
@@ -234,7 +219,6 @@ pub fn scan_hash_shell(path: str, lines: [str], mut errors: Vec<str>) {
                 i += 1u64
             }
         }
-        idx += 1u64
     }
 }
 
@@ -261,14 +245,12 @@ fn is_os_boundary_file(rel: str) -> bool {
 
 pub fn scan_os_boundary(path: str, lines: [str], mut errors: Vec<str>) {
     if is_os_boundary_file(path) { return }
-    let i = 0u64
-    while i < lines.len() {
+    for i in 0..lines.len() {
         let ci = find_comment(lines[i])
         let line = strip_blood_strings(if ci < 0i64 { lines[i].clone() } else { lines[i][0u64..ci.to_u64()].clone() })
         for word in ["extern service", "screamshot.Mac", "CaptureSys", "std.os.target", "std.os.macos", "std.os.windows", "std.os.linux", "@target("] {
             if line.contains(word) { push_err(mut errors, path, i + 1u64, "'${word}' belongs in platform/; use or extend a service there") }
         }
-        i += 1u64
     }
 }
 
@@ -309,11 +291,9 @@ fn visit_cycle(node: str, path: Vec<str>, visiting: Vec<str>, mut visited: Vec<s
         if cur_visiting.contains(nxt) {
             let start = index_of(cur_path, nxt)
             let cyc = ""
-            let i = start.to_u64()
-            while i < cur_path.len() {
+            for i in start.to_u64()..cur_path.len() {
                 cyc.push(cur_path[i])
                 cyc.push(" -> ")
-                i += 1u64
             }
             cyc.push(nxt)
             push_err(mut errors, "dev/rules_cmd.blood", 0u64, "module dependency cycle: ${cyc}")
@@ -350,7 +330,7 @@ pub fn check_edge_allowlist(edges: [ModEdge], mut errors: Vec<str>) {
         for t in targets {
             if !allowed_list(s).contains(t) {
                 let al = allowed_list(s)
-                let al_text = if al.len() == 0u64 { "none" } else { std.text.join(al, ", ") }
+                let al_text = if al.is_empty() { "none" } else { std.text.join(al, ", ") }
                 push_err(mut errors, "dev/rules_cmd.blood", 0u64, "module dependency not allowed: ${s} -> ${t} (allowed: ${al_text})")
             }
         }
@@ -534,7 +514,7 @@ test "dev plist uses Screenshot Dev name and AppIcon-Dev" {
     let good = "<plist><dict><key>CFBundleIconFile</key><string>AppIcon-Dev</string><key>CFBundleDisplayName</key><string>Screamshot Dev</string><key>CFBundleName</key><string>Screamshot Dev</string><key>CFBundleExecutable</key><string>screamshot</string><key>CFBundleIdentifier</key><string>dev.screamshot.app.dev</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>screamshot</string></array></dict></array></dict></plist>"
     let ok: Vec<str> = Vec.new()
     check_dev_plist(good, mut ok)
-    assert ok.len() == 0u64
+    assert ok.is_empty()
     let broken = "<plist><dict><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundleDisplayName</key><string>Screamshot</string><key>CFBundleName</key><string>Screamshot</string><key>CFBundleExecutable</key><string>screamshot</string><key>CFBundleIdentifier</key><string>dev.screamshot.app</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>screamshot</string></array></dict></array></dict></plist>"
     let errs: Vec<str> = Vec.new()
     check_dev_plist(broken, mut errs)
@@ -566,7 +546,7 @@ test "readme images are small webp files" {
     check_readme_image("assets/readme/hero.webp", 150000u64, mut errs)
     check_readme_image("assets/readme/movie.webp", 600000u64, mut errs)
     check_readme_image("assets/icon-1024.png", 900000u64, mut errs)
-    assert errs.len() == 0u64
+    assert errs.is_empty()
     check_readme_image("assets/readme/hero.jpg", 10u64, mut errs)
     check_readme_image("assets/readme/en/hero.webp", 150001u64, mut errs)
     assert errs.len() == 2u64 && errs[0u64].contains("must be WebP") && errs[1u64].contains("compress it")
@@ -575,7 +555,7 @@ test "readme images are small webp files" {
 test "docs hold only the listed documents" {
     let errs: Vec<str> = Vec.new()
     scan_docs(["docs/reference.md", "docs/releasing.md", "docs/credits.md", "main.blood"], mut errs)
-    assert errs.len() == 0u64
+    assert errs.is_empty()
     scan_docs(["docs/notes.md", "docs/releases/v0.1.0.md", "docs/readme/hero.webp", "docs/measurements/a.md"], mut errs)
     assert errs.len() == 4u64 && errs[0u64].contains("docs/notes.md:0: ")
 }
@@ -601,7 +581,7 @@ test "module allowlist and cycle detection" {
     let errs: Vec<str> = Vec.new()
     check_edge_allowlist(edges, mut errs)
     detect_cycles(modules, edges, mut errs)
-    assert errs.len() == 0u64 && allowed_list("core").len() == 0u64 && allowed_list("dev").len() == 2u64 && allowed_list("platform").len() == 1u64 && allowed_list("platform")[0u64] == "core"
+    assert errs.is_empty() && allowed_list("core").len() == 0u64 && allowed_list("dev").len() == 2u64 && allowed_list("platform").len() == 1u64 && allowed_list("platform")[0u64] == "core"
     assert allowed_list("cli").len() == 5u64 && !allowed_list("cli").contains("settings")
     assert is_known_module("cli") && is_known_module("dev") && !is_known_module("toolbox")
     let cyc: Vec<ModEdge> = Vec.new()
@@ -636,7 +616,7 @@ test "plist parsing and bundle metadata checks" {
     let good = "<plist><dict><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundleDisplayName</key><string>Screamshot</string><key>CFBundleName</key><string>Screamshot</string><key>CFBundleExecutable</key><string>screamshot</string><key>CFBundleIdentifier</key><string>dev.screamshot.app</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>screamshot</string></array></dict></array></dict></plist>"
     let ok: Vec<str> = Vec.new()
     check_plist(good, mut ok)
-    assert ok.len() == 0u64
+    assert ok.is_empty()
     let broken = "<plist><dict><key>CFBundleDisplayName</key><string>OldName</string><key>CFBundleName</key><string>Screamshot</string><key>CFBundleExecutable</key><string>oldname</string><key>CFBundleIdentifier</key><string>dev.oldname.app</string><key>CFBundleIconFile</key><string>OldIcon</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>oldname</string></array></dict></array></dict></plist>"
     let errs: Vec<str> = Vec.new()
     check_plist(broken, mut errs)
@@ -653,7 +633,7 @@ test "plist parsing and bundle metadata checks" {
 test "root .blood allowlist" {
     let ok: Vec<str> = Vec.new()
     check_root_files(["main.blood", "devtool_main.blood", "package.blood", "cli/cli.blood", "README.md"], mut ok)
-    assert ok.len() == 0u64
+    assert ok.is_empty()
     let bad: Vec<str> = Vec.new()
     check_root_files(["dev.blood", "extra.blood", "cli/x.blood"], mut bad)
     assert bad.len() == 2u64 && bad[0u64].contains("dev.blood:0: root .blood files are limited")
@@ -668,5 +648,5 @@ test "raw OS access is limited to platform" {
     let ok: Vec<str> = Vec.new()
     scan_os_boundary("platform/macos/objc.blood", bad, mut ok)
     scan_os_boundary("gui/flows/io.blood", ["    let hint = \"screamshot.Mac\"", "fn g() needs { screamshot.Desktop } {"], mut ok)
-    assert ok.len() == 0u64
+    assert ok.is_empty()
 }

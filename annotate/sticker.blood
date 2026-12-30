@@ -26,19 +26,15 @@ pub fn sticker_padding(opts: StickerOptions) -> u32 {
 
 pub fn cycle_sticker_width(current: u32, up: bool) -> u32 {
     let vals: [u32; 6] = [4u32, 8u32, 12u32, 16u32, 24u32, 32u32]
-    let i = 0u64
-    while i < 6u64 {
+    for i in 0..6u64 {
         if vals[i] == current {
             if up { return vals[(i + 1u64) % 6u64] }
             return vals[if i == 0u64 { 5u64 } else { i - 1u64 }]
         }
-        i += 1u64
     }
     if up {
-        let j = 0u64
-        while j < 6u64 {
+        for j in 0..6u64 {
             if vals[j] > current { return vals[j] }
-            j += 1u64
         }
         return vals[0u64]
     }
@@ -92,8 +88,7 @@ fn sticker_blur_alpha_in_place(mut buf: Vec<u8>, w: u32, h: u32, radius: u32) {
     let tp: [u8] = tmp.view_of_mut()
     let sp: [u8] = buf.view_of_mut()
     let init_r = if r < wu - 1u64 { r } else { wu - 1u64 }
-    let y = 0u64
-    while y < hu {
+    for y in 0..hu {
         let row = y * wu
         let sum = 0u64
         let k = 0u64
@@ -101,8 +96,7 @@ fn sticker_blur_alpha_in_place(mut buf: Vec<u8>, w: u32, h: u32, radius: u32) {
             sum += sp[row + k].to_u64()
             k += 1u64
         }
-        let x = 0u64
-        while x < wu {
+        for x in 0..wu {
             tp[row + x] = ((sum * inv_win) >> 22u64).to_u8()
             let add_x = x + r + 1u64
             if add_x < wu {
@@ -111,53 +105,39 @@ fn sticker_blur_alpha_in_place(mut buf: Vec<u8>, w: u32, h: u32, radius: u32) {
             if x >= r {
                 sum -= sp[row + x - r].to_u64()
             }
-            x += 1u64
         }
-        y += 1u64
     }
     let acc = Vec.with_capacity<u32>(wu)
-    let zi = 0u64
-    while zi < wu {
+    for zi in 0..wu {
         acc.push(0u32)
-        zi += 1u64
     }
     let init_b = if r < hu - 1u64 { r } else { hu - 1u64 }
     let r0 = 0u64
     while r0 <= init_b {
         let row = r0 * wu
-        let x = 0u64
-        while x < wu {
+        for x in 0..wu {
             acc[x] += tp[row + x].to_u32()
-            x += 1u64
         }
         r0 += 1u64
     }
-    let y2 = 0u64
-    while y2 < hu {
+    for y2 in 0..hu {
         let row = y2 * wu
-        let x = 0u64
-        while x < wu {
+        for x in 0..wu {
             sp[row + x] = ((acc[x].to_u64() * inv_win) >> 22u64).to_u8()
-            x += 1u64
         }
         let add_y = y2 + r + 1u64
         if add_y < hu {
             let arow = add_y * wu
-            let x2 = 0u64
-            while x2 < wu {
+            for x2 in 0..wu {
                 acc[x2] += tp[arow + x2].to_u32()
-                x2 += 1u64
             }
         }
         if y2 >= r {
             let rrow = (y2 - r) * wu
-            let x2 = 0u64
-            while x2 < wu {
+            for x2 in 0..wu {
                 acc[x2] -= tp[rrow + x2].to_u32()
-                x2 += 1u64
             }
         }
-        y2 += 1u64
     }
 }
 
@@ -192,57 +172,46 @@ pub fn apply_sticker(base: view image.Image, opts: StickerOptions) -> image.Imag
     if width > 0u32 && bw > 0u64 && bh > 0u64 {
         let g = Vec.zeroed_u8(bw * oh)
         let gp: [u8] = g.view_of_mut()
-        let y = 0u64
-        while y < oh {
+        for y in 0..oh {
             let grow = y * bw
             let in_y = y >= pad_u && y < pad_u + bh
             if y == 0u64 {
                 if in_y {
                     let brow = (y - pad_u) * bw * 4u64
-                    let x = 0u64
-                    while x < bw {
+                    for x in 0..bw {
                         gp[grow + x] = if bpx[brow + x * 4u64 + 3u64] >= STICKER_SEED_ALPHA { 0u8 } else { STICKER_INF_V }
-                        x += 1u64
                     }
                 } else {
-                    let x = 0u64
-                    while x < bw {
+                    for x in 0..bw {
                         gp[grow + x] = STICKER_INF_V
-                        x += 1u64
                     }
                 }
             } else {
                 let prev = (y - 1u64) * bw
                 if in_y {
                     let brow = (y - pad_u) * bw * 4u64
-                    let x = 0u64
-                    while x < bw {
+                    for x in 0..bw {
                         if bpx[brow + x * 4u64 + 3u64] >= STICKER_SEED_ALPHA {
                             gp[grow + x] = 0u8
                         } else {
                             let pv = gp[prev + x]
                             gp[grow + x] = if pv < STICKER_INF_V { pv + 1u8 } else { STICKER_INF_V }
                         }
-                        x += 1u64
                     }
                 } else {
-                    let x = 0u64
-                    while x < bw {
+                    for x in 0..bw {
                         let pv = gp[prev + x]
                         gp[grow + x] = if pv < STICKER_INF_V { pv + 1u8 } else { STICKER_INF_V }
-                        x += 1u64
                     }
                 }
             }
-            y += 1u64
         }
         let yb = oh
         while yb > 1u64 {
             yb -= 1u64
             let cur = yb * bw
             let above = (yb - 1u64) * bw
-            let x = 0u64
-            while x < bw {
+            for x in 0..bw {
                 let cv = gp[cur + x]
                 if cv < STICKER_INF_V {
                     let cand = cv + 1u8
@@ -250,7 +219,6 @@ pub fn apply_sticker(base: view image.Image, opts: StickerOptions) -> image.Imag
                         gp[above + x] = cand
                     }
                 }
-                x += 1u64
             }
         }
 
@@ -263,12 +231,10 @@ pub fn apply_sticker(base: view image.Image, opts: StickerOptions) -> image.Imag
         let s_arr = Vec.with_capacity<i32>(bw)
         let g2_arr = Vec.with_capacity<i32>(bw)
         let t_arr = Vec.with_capacity<i32>(bw)
-        let zi = 0u64
-        while zi < bw {
+        for zi in 0..bw {
             s_arr.push(0i32)
             g2_arr.push(0i32)
             t_arr.push(0i32)
-            zi += 1u64
         }
         let cov_mut: [u8] = border_cov.view_of_mut()
         let pad_i = pad.to_i32()
@@ -359,13 +325,11 @@ pub fn apply_sticker(base: view image.Image, opts: StickerOptions) -> image.Imag
         let sil = Vec.zeroed_u8(count)
         let sp: [u8] = sil.view_of_mut()
         let cp: [u8] = border_cov.view_of()
-        let ys = 0u64
-        while ys < oh {
+        for ys in 0..oh {
             let row = ys * ow
             let in_y = ys >= pad_u && ys < pad_u + bh
             let brow = if in_y { (ys - pad_u) * bw * 4u64 } else { 0u64 }
-            let xs = 0u64
-            while xs < ow {
+            for xs in 0..ow {
                 let bc = cp[row + xs]
                 if in_y && xs >= pad_u && xs < pad_u + bw {
                     let src_a = bpx[brow + (xs - pad_u) * 4u64 + 3u64]
@@ -373,9 +337,7 @@ pub fn apply_sticker(base: view image.Image, opts: StickerOptions) -> image.Imag
                 } else {
                     sp[row + xs] = bc
                 }
-                xs += 1u64
             }
-            ys += 1u64
         }
         sticker_blur_alpha_in_place(mut sil, out_w, out_h, STICKER_SHADOW_BLUR)
         move sil

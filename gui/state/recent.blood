@@ -72,12 +72,10 @@ fn decode_snapshot(bytes: [u8]) -> Option<screamshot.ImageSnapshot> {
         return .None
     }
     let data: Vec<u8> = []
-    let i = 9u64
-    while i < bytes.len() {
+    for i in 9..bytes.len() {
         data.push(bytes[i])
-        i += 1u64
     }
-    if data.len() == 0u64 {
+    if data.is_empty() {
         return .None
     }
     .Some(screamshot.ImageSnapshot { w, h, compressed: flag == 1u8, data })
@@ -85,7 +83,7 @@ fn decode_snapshot(bytes: [u8]) -> Option<screamshot.ImageSnapshot> {
 
 
 pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.sys.Fs } {
-    if dir.len() == 0u64 {
+    if dir.is_empty() {
         return false
     }
     std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError => return false }
@@ -93,8 +91,7 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
     let start = if total > HISTORY_LIMIT { total - HISTORY_LIMIT } else { 0u64 }
     let entries: Vec<StoredEntry> = []
     let slot = 0u64
-    let i = start
-    while i < total {
+    for i in start..total {
         let e = history[i]
         if !screamshot.snapshot_is_empty(e.snap) {
             let snap_path = std.path.join(dir, "snapshot-${slot}.bin")
@@ -104,20 +101,17 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
             entries.push(StoredEntry { name: e.name.clone(), w: e.w, h: e.h, slot: slot.to_u32(), doc, kind: e.kind.clone(), created_at_ms: e.created_at_ms, scale: e.scale })
             slot += 1u64
         }
-        i += 1u64
     }
     let manifest = StoredManifest { version: HISTORY_VERSION, entries }
     let text = std.json.encode(manifest)
     let manifest_path = std.path.join(dir, "manifest.json")
     std.sys.Fs.write_atomic(manifest_path, std.bytes.of_str(text)) catch { std.sys.IoError => return false }
-    let stale = slot
-    while stale < HISTORY_LIMIT {
+    for stale in slot..HISTORY_LIMIT {
         let stale_path = std.path.join(dir, "snapshot-${stale}.bin")
         let stale_exists = std.sys.Fs.exists(stale_path) catch { std.sys.IoError => false }
         if stale_exists {
             std.sys.Fs.remove(stale_path) catch { std.sys.IoError => return false }
         }
-        stale += 1u64
     }
     true
 }
@@ -125,7 +119,7 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
 
 pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
     let out: Vec<HistEntry> = []
-    if dir.len() == 0u64 {
+    if dir.is_empty() {
         return out
     }
     let manifest_path = std.path.join(dir, "manifest.json")
@@ -146,23 +140,20 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
         }
         let snap_path = std.path.join(dir, "snapshot-${se.slot.to_u64()}.bin")
         let raw_snap = std.sys.Fs.read(snap_path) catch { std.sys.IoError => continue }
-        let snap = match decode_snapshot(raw_snap) {
-            .Some(s) => s,
-            .None => continue,
-        }
+        let snap = decode_snapshot(raw_snap) ?? continue
         if snap.w != se.w || snap.h != se.h {
             continue
         }
         let img = screamshot.snapshot_decode(snap)
-        if img.w != se.w || img.h != se.h || img.pixels.len() == 0u64 {
+        if img.w != se.w || img.h != se.h || img.pixels.is_empty() {
             continue
         }
         let doc = match screamshot.parse_doc(se.doc) {
             .Ok(d) => d,
             .Err(_) => continue,
         }
-        let kind = if se.kind.len() > 0u64 { se.kind.clone() } else { recent_kind_for(se.name) }
-        if kind == "背景を透明化" && out.len() > 0u64 {
+        let kind = if !se.kind.is_empty() { se.kind.clone() } else { recent_kind_for(se.name) }
+        if kind == "背景を透明化" && !out.is_empty() {
             let last = out.len() - 1u64
             let this_name = out[last].name.clone()
             let this_kind = out[last].kind.clone()
@@ -199,7 +190,7 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
 
 
 pub fn persist_history(s: GuiState) -> bool needs { std.sys.Fs } {
-    if s.history_dir.len() == 0u64 {
+    if s.history_dir.is_empty() {
         return false
     }
     save_history(s.history_dir, s.history)
@@ -208,18 +199,14 @@ pub fn persist_history(s: GuiState) -> bool needs { std.sys.Fs } {
 
 fn test_image(w: u32, h: u32, r: u8) -> image.Image {
     let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
-    let y = 0u64
-    while y < h.to_u64() {
-        let x = 0u64
-        while x < w.to_u64() {
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
             let off = (y * w.to_u64() + x) * 4u64
             px[off] = r
             px[off + 1u64] = (x * 8u64).to_u8()
             px[off + 2u64] = (y * 8u64).to_u8()
             px[off + 3u64] = 255u8
-            x += 1u64
         }
-        y += 1u64
     }
     image.Image { w, h, pixels: px }
 }
@@ -259,7 +246,7 @@ test "recent history round-trips images, ops and backdrop" {
         assert loaded[2u64].w == 24u32 && loaded[2u64].h == 16u32 && loaded[2u64].scale == 2.0f64
         assert loaded[0u64].ops.len() == 2u64 && loaded[0u64].ops[1u64].text == "最近の撮影"
         assert loaded[0u64].backdrop.enabled && loaded[0u64].backdrop.mode == .Solid && loaded[0u64].backdrop.color == "#101820" && loaded[0u64].backdrop.margin == 7u32
-        assert loaded[1u64].ops.len() == 0u64
+        assert loaded[1u64].ops.is_empty()
         let decoded = screamshot.snapshot_decode(loaded[2u64].snap)
         assert decoded.w == 24u32 && decoded.h == 16u32
         let img = screamshot.snapshot_decode(entries[2u64].snap)
@@ -282,7 +269,7 @@ test "recent history skips missing and corrupt entries and rejects a corrupt man
         assert loaded.len() == 1u64 && loaded[0u64].name == "残る画像" && loaded[0u64].ops.len() == 2u64
         std.sys.Fs.write_atomic(std.path.join(root, "manifest.json"), std.bytes.of_str("{not json")) catch { std.sys.IoError => assert false }
         let none = load_history(root)
-        assert none.len() == 0u64
+        assert none.is_empty()
     }
 }
 
@@ -291,10 +278,8 @@ test "recent history keeps only the newest 8 entries" {
     provide { std.sys.MemFs } {
         let root = "/recent-test-3"
         let entries: Vec<HistEntry> = []
-        let i = 0u64
-        while i < 9u64 {
+        for i in 0..9u64 {
             entries.push(test_entry("e${i}", (i * 20u64 + 10u64).to_u8(), false))
-            i += 1u64
         }
         assert save_history(root, entries)
         let loaded = load_history(root)
@@ -430,10 +415,8 @@ test "recent history deletes stale snapshot files on delete, trim and clear" {
     provide { std.sys.MemFs } {
         let root = "/recent-test-cleanup"
         let entries: Vec<HistEntry> = []
-        let i = 0u64
-        while i < 8u64 {
+        for i in 0..8u64 {
             entries.push(test_entry("e${i}", (i * 20u64 + 30u64).to_u8(), false))
-            i += 1u64
         }
         assert save_history(root, entries)
         let deleted_bytes = encode_snapshot(entries[7u64].snap)
@@ -444,49 +427,39 @@ test "recent history deletes stale snapshot files on delete, trim and clear" {
         let manifest = std.json.decode<StoredManifest>(manifest_text) catch { std.json.Bad => StoredManifest {} }
         assert manifest.entries.len() == 7u64
         assert !(std.sys.Fs.exists(std.path.join(root, "snapshot-7.bin")) catch { std.sys.IoError => true })
-        let k = 0u64
-        while k < 8u64 {
+        for k in 0..8u64 {
             let path = std.path.join(root, "snapshot-${k}.bin")
             let ex = std.sys.Fs.exists(path) catch { std.sys.IoError => false }
             if ex {
                 let raw = std.sys.Fs.read(path) catch { std.sys.IoError => Vec.zeroed_u8(0u64) }
                 assert raw != deleted_bytes
             }
-            k += 1u64
         }
         let with_mid: Vec<HistEntry> = []
-        let q = 0u64
-        while q < 8u64 {
+        for q in 0..8u64 {
             let r = if q == 3u64 { 91u8 } else { (q * 17u64 + 40u64).to_u8() }
             with_mid.push(test_entry("m${q}", r, false))
-            q += 1u64
         }
         assert save_history(root, with_mid)
         let mid_bytes = encode_snapshot(test_entry("m3", 91u8, false).snap)
         let mid_removed: Vec<HistEntry> = []
-        let q2 = 0u64
-        while q2 < 8u64 {
+        for q2 in 0..8u64 {
             if q2 != 3u64 {
                 mid_removed.push(test_entry("m${q2}", (q2 * 17u64 + 40u64).to_u8(), false))
             }
-            q2 += 1u64
         }
         assert save_history(root, mid_removed)
-        let s = 0u64
-        while s < 8u64 {
+        for s in 0..8u64 {
             let path = std.path.join(root, "snapshot-${s}.bin")
             let ex = std.sys.Fs.exists(path) catch { std.sys.IoError => false }
             if ex {
                 let raw = std.sys.Fs.read(path) catch { std.sys.IoError => Vec.zeroed_u8(0u64) }
                 assert raw != mid_bytes
             }
-            s += 1u64
         }
         let nine: Vec<HistEntry> = []
-        let j = 0u64
-        while j < 9u64 {
+        for j in 0..9u64 {
             nine.push(test_entry("n${j}", (j * 20u64 + 10u64).to_u8(), false))
-            j += 1u64
         }
         assert save_history(root, nine)
         let oldest_bytes = encode_snapshot(nine[0u64].snap)
@@ -502,12 +475,10 @@ test "recent history deletes stale snapshot files on delete, trim and clear" {
         let empty: Vec<HistEntry> = []
         assert save_history(root, empty)
         let after = load_history(root)
-        assert after.len() == 0u64
-        let m = 0u64
-        while m < 8u64 {
+        assert after.is_empty()
+        for m in 0..8u64 {
             let ex = std.sys.Fs.exists(std.path.join(root, "snapshot-${m}.bin")) catch { std.sys.IoError => false }
             assert !ex
-            m += 1u64
         }
     }
 }

@@ -143,7 +143,7 @@ fn bytes_of(data: Ref, most: u64) -> Vec<u8> needs { Mac } {
 
 
 fn clipboard_set_png(png: [u8]) -> bool needs { Mac } {
-    if png.len() == 0u64 {
+    if png.is_empty() {
         return false
     }
     briefly(|| -> bool {
@@ -159,7 +159,7 @@ fn clipboard_read_png() -> Vec<u8> needs { Mac } {
         let board = Mac.board(Mac.boards())
         if Mac.copied(board, ns_string(PASTEBOARD_PNG)) is .Some(data) {
             let out = bytes_of(data, BIGGEST)
-            if out.len() > 0u64 {
+            if !out.is_empty() {
                 return out
             }
         }
@@ -167,7 +167,7 @@ fn clipboard_read_png() -> Vec<u8> needs { Mac } {
             if Mac.bitmap(Mac.bitmaps(), data) is .Some(rep) {
                 if Mac.encoded_as(rep, PNG_TYPE, Mac.map(Mac.maps())) is .Some(png) {
                     let out = bytes_of(png, BIGGEST)
-                    if out.len() > 0u64 {
+                    if !out.is_empty() {
                         return out
                     }
                 }
@@ -191,10 +191,7 @@ fn play_screenshot_sound() -> bool needs { Mac } {
     briefly(|| -> bool {
         let sound = match Mac.sound(Mac.sounds(), ns_string("Tink")) {
             .Some(found) => found,
-            .None => match Mac.sound(Mac.sounds(), ns_string("Glass")) {
-                .Some(fallback) => fallback,
-                .None => return false,
-            },
+            .None => Mac.sound(Mac.sounds(), ns_string("Glass")) ?? return false,
         }
         Mac.stop(sound)
         Mac.play(sound)
@@ -232,10 +229,7 @@ fn open_panel() -> Option<str> needs { Mac } {
         if Mac.run_modal(panel) != 1i64 {
             return .None
         }
-        let link = match Mac.url(panel) {
-            .Some(found) => found,
-            .None => return .None,
-        }
+        let link = Mac.url(panel) ?? return .None
         match Mac.path(link) {
             .Some(p) => .Some(text_of(.Some(p))),
             .None => .None,
@@ -261,10 +255,7 @@ fn save_panel(default_name: str) -> Option<str> needs { Mac } {
         if Mac.run_modal(panel) != 1i64 {
             return .None
         }
-        let link = match Mac.url(panel) {
-            .Some(found) => found,
-            .None => return .None,
-        }
+        let link = Mac.url(panel) ?? return .None
         match Mac.path(link) {
             .Some(p) => .Some(text_of(.Some(p))),
             .None => .None,
@@ -286,10 +277,7 @@ pub struct WindowRect {
 pub fn onscreen_windows(pid: i32) -> Vec<WindowRect> needs { Mac } {
     briefly(|| -> Vec<WindowRect> {
         let out: Vec<WindowRect> = []
-        let list = match Mac.window_info(17u32, 0u32) {
-            .Some(found) => found,
-            .None => return out,
-        }
+        let list = Mac.window_info(17u32, 0u32) ?? return out
         let n = Mac.count(list)
         let k_pid = ns_string("kCGWindowOwnerPID")
         let k_layer = ns_string("kCGWindowLayer")
@@ -299,8 +287,7 @@ pub fn onscreen_windows(pid: i32) -> Vec<WindowRect> needs { Mac } {
         let k_y = ns_string("Y")
         let k_w = ns_string("Width")
         let k_h = ns_string("Height")
-        let i = 0u64
-        while i < n {
+        for i in 0..n {
             let dict = Mac.at(list, i)
             let owner = match Mac.value(dict, k_pid) {
                 .Some(v) => Mac.int(v),
@@ -312,10 +299,7 @@ pub fn onscreen_windows(pid: i32) -> Vec<WindowRect> needs { Mac } {
                     .None => -1i32,
                 }
                 if layer == 0i32 {
-                    let bounds = match Mac.value(dict, k_bounds) {
-                        .Some(v) => v,
-                        .None => Mac.dicts(),
-                    }
+                    let bounds = Mac.value(dict, k_bounds) ?? Mac.dicts()
                     let x = match Mac.value(bounds, k_x) { .Some(v) => Mac.double(v), .None => 0.0f64 }
                     let y = match Mac.value(bounds, k_y) { .Some(v) => Mac.double(v), .None => 0.0f64 }
                     let w = match Mac.value(bounds, k_w) { .Some(v) => Mac.double(v), .None => 0.0f64 }
@@ -324,7 +308,6 @@ pub fn onscreen_windows(pid: i32) -> Vec<WindowRect> needs { Mac } {
                     out.push(WindowRect { id, x, y, w, h })
                 }
             }
-            i += 1u64
         }
         Mac.release(list)
         out
@@ -334,10 +317,7 @@ pub fn onscreen_windows(pid: i32) -> Vec<WindowRect> needs { Mac } {
 
 pub fn post_key_event(keycode: u16, flags: u64, down: bool) needs { Mac } {
     briefly(|| {
-        let src = match Mac.event_source(1u32) {
-            .Some(found) => found,
-            .None => return,
-        }
+        let src = Mac.event_source(1u32) ?? return
         match Mac.key_event(src, keycode, down) {
             .Some(ev) => {
                 Mac.set_flags(ev, flags)
@@ -353,10 +333,7 @@ pub fn post_key_event(keycode: u16, flags: u64, down: bool) needs { Mac } {
 
 pub fn post_key_event_to_pid(pid: i32, keycode: u16, flags: u64, down: bool) needs { Mac } {
     briefly(|| {
-        let src = match Mac.event_source(1u32) {
-            .Some(found) => found,
-            .None => return,
-        }
+        let src = Mac.event_source(1u32) ?? return
         match Mac.key_event(src, keycode, down) {
             .Some(ev) => {
                 Mac.set_flags(ev, flags)
@@ -377,10 +354,7 @@ pub const MOUSE_LEFT_DRAGGED: u32 = 6u32
 
 pub fn post_mouse_event(kind: u32, x: f64, y: f64) needs { Mac } {
     briefly(|| {
-        let src = match Mac.event_source(1u32) {
-            .Some(found) => found,
-            .None => return,
-        }
+        let src = Mac.event_source(1u32) ?? return
         match Mac.mouse_event(src, kind, CGPoint { x, y }, 0u32) {
             .Some(ev) => {
                 Mac.set_flags(ev, 0u64)
@@ -396,10 +370,7 @@ pub fn post_mouse_event(kind: u32, x: f64, y: f64) needs { Mac } {
 
 pub fn post_scroll_event(pixels: i32, flags: u64) needs { Mac } {
     briefly(|| {
-        let src = match Mac.event_source(1u32) {
-            .Some(found) => found,
-            .None => return,
-        }
+        let src = Mac.event_source(1u32) ?? return
         match Mac.scroll_event(src, 0u32, 1u32, -pixels, 0i32, 0i32) {
             .Some(ev) => {
                 Mac.set_flags(ev, flags)
@@ -415,10 +386,7 @@ pub fn post_scroll_event(pixels: i32, flags: u64) needs { Mac } {
 
 pub fn post_text_event(pid: Option<i32>, units: [u16], down: bool) needs { Mac } {
     briefly(|| {
-        let src = match Mac.event_source(1u32) {
-            .Some(found) => found,
-            .None => return,
-        }
+        let src = Mac.event_source(1u32) ?? return
         match Mac.key_event(src, 0u16, down) {
             .Some(ev) => {
                 Mac.set_unicode(ev, units.len(), units)
@@ -449,20 +417,11 @@ pub fn activate_app(pid: i32) needs { Mac, std.sys.Env } {
 
 fn desktop_fill_color_rgba() -> Option<u32> needs { Mac } {
     briefly(|| -> Option<u32> {
-        let screen = match Mac.main_screen(Mac.screens()) {
-            .Some(found) => found,
-            .None => return .None,
-        }
+        let screen = Mac.main_screen(Mac.screens()) ?? return .None
         let ws = Mac.workspace(Mac.workspaces())
-        let options = match Mac.desktop_options(ws, screen) {
-            .Some(found) => found,
-            .None => return .None,
-        }
+        let options = Mac.desktop_options(ws, screen) ?? return .None
         let key = ns_string("NSWorkspaceDesktopImageFillColorKey")
-        let raw = match Mac.value(options, key) {
-            .Some(found) => found,
-            .None => return .None,
-        }
+        let raw = Mac.value(options, key) ?? return .None
         let r = (Mac.red(raw) * 255.0f64).round().to_u32()
         let g = (Mac.green(raw) * 255.0f64).round().to_u32()
         let b = (Mac.blue(raw) * 255.0f64).round().to_u32()
@@ -487,7 +446,7 @@ fn current_dir() -> Option<str> needs { Mac } {
         return .None
     }
     let dir = c_text(buf)
-    if dir.len() == 0u64 { .None } else { .Some(dir) }
+    if dir.is_empty() { .None } else { .Some(dir) }
 }
 
 
@@ -508,10 +467,7 @@ fn cfstring_text(obj: Option<Ref>) -> str needs { Mac } {
 fn layer0_windows(limit: u64) -> Vec<WindowChoice> needs { Mac } {
     briefly(|| -> Vec<WindowChoice> {
         let out: Vec<WindowChoice> = []
-        let list = match Mac.window_info(17u32, 0u32) {
-            .Some(found) => found,
-            .None => return out,
-        }
+        let list = Mac.window_info(17u32, 0u32) ?? return out
         let n = Mac.count(list)
         let k_pid = ns_string("kCGWindowOwnerPID")
         let k_layer = ns_string("kCGWindowLayer")
@@ -541,7 +497,7 @@ fn layer0_windows(limit: u64) -> Vec<WindowChoice> needs { Mac } {
                 }
                 let app = cfstring_text(Mac.value(dict, k_owner))
                 let title = cfstring_text(Mac.value(dict, k_name))
-                if id != 0u32 && app.len() > 0u64 {
+                if id != 0u32 && !app.is_empty() {
                     out.push(WindowChoice { id, pid: owner, app, title })
                 }
             }

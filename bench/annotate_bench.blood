@@ -5,33 +5,27 @@ priv fn annotate_base_image() -> image.Image {
     let w = 3420u32
     let h = 2214u32
     let pixels = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
-    let y: u64 = 0u64
-    while y < h.to_u64() {
-        let x: u64 = 0u64
-        while x < w.to_u64() {
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
             let i = (y * w.to_u64() + x) * 4u64
             pixels[i] = ((x * 255u64) / w.to_u64()).to_u8()
             pixels[i + 1u64] = ((y * 255u64) / h.to_u64()).to_u8()
             pixels[i + 2u64] = (((x ^ y) & 255u64)).to_u8()
             pixels[i + 3u64] = 255u8
-            x += 1u64
         }
-        y += 1u64
     }
     image.Image { w, h, pixels }
 }
 
 priv fn annotate_ops() -> Vec<AnnOp> {
     let ops: Vec<AnnOp> = []
-    let i: u64 = 0u64
-    while i < 5u64 {
+    for i in 0..5u64 {
         let x = 160.0f64 + i.to_f64() * 560.0f64
         let y = 140.0f64 + i.to_f64() * 300.0f64
         ops.push(AnnOp { kind: .Rect, x, y, w: 380.0, h: 190.0, color: "#ff3b30", fill: "#ff3b3055", width: 6.0, opacity: 1.0 })
         ops.push(AnnOp { kind: .Ellipse, x: x + 420.0, y: y + 20.0, w: 300.0, h: 160.0, color: "#34c759", fill: "#34c75944", width: 5.0, opacity: 1.0 })
         ops.push(AnnOp { kind: .Arrow, x: x + 20.0, y: y + 240.0, w: 300.0, h: 90.0, color: "#ffd60a", width: 6.0, opacity: 1.0 })
         ops.push(AnnOp { kind: .Highlight, x: x + 360.0, y: y + 250.0, w: 360.0, h: 48.0, color: "#ffeb3b", opacity: 0.45 })
-        i += 1u64
     }
     ops
 }

@@ -4,18 +4,14 @@ priv fn wf_bench_window(w: u32, h: u32) -> image.Image {
     let ww = w.to_u64()
     let hh = h.to_u64()
     let pixels = Vec.zeroed_u8(ww * hh * 4u64)
-    let y = 0u64
-    while y < hh {
-        let x = 0u64
-        while x < ww {
+    for y in 0..hh {
+        for x in 0..ww {
             let i = (y * ww + x) * 4u64
             pixels[i] = ((x * 255u64) / ww).to_u8()
             pixels[i + 1u64] = ((y * 255u64) / hh).to_u8()
             pixels[i + 2u64] = ((x + y) & 255u64).to_u8()
             pixels[i + 3u64] = 255u8
-            x += 1u64
         }
-        y += 1u64
     }
     image.Image { w, h, pixels: move pixels }
 }

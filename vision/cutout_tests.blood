@@ -7,27 +7,21 @@ priv fn hole_px(img: view image.Image, x: u64, y: u64) -> (u8, u8, u8, u8) {
 
 test "cutout hole filling keeps enclosed transparency and clears outer background" {
     let px = Vec.zeroed_u8(25u64 * 4u64)
-    let i = 0u64
-    while i < 25u64 {
+    for i in 0..25u64 {
         let o = i * 4u64
         px[o] = 7u8
         px[o + 1u64] = 8u8
         px[o + 2u64] = 9u8
         px[o + 3u64] = 0u8
-        i += 1u64
     }
-    let y = 1u64
-    while y < 4u64 {
-        let x = 1u64
-        while x < 4u64 {
+    for y in 1..4u64 {
+        for x in 1..4u64 {
             let o = (y * 5u64 + x) * 4u64
             px[o] = 100u8
             px[o + 1u64] = 110u8
             px[o + 2u64] = 120u8
             px[o + 3u64] = 255u8
-            x += 1u64
         }
-        y += 1u64
     }
     let c = (2u64 * 5u64 + 2u64) * 4u64
     px[c] = 10u8
@@ -50,27 +44,21 @@ test "cutout hole filling keeps enclosed transparency and clears outer backgroun
 
 test "cutout hole filling fills only regions disconnected from the border" {
     let px = Vec.zeroed_u8(49u64 * 4u64)
-    let i = 0u64
-    while i < 49u64 {
+    for i in 0..49u64 {
         let o = i * 4u64
         px[o] = 7u8
         px[o + 1u64] = 8u8
         px[o + 2u64] = 9u8
         px[o + 3u64] = 0u8
-        i += 1u64
     }
-    let y = 1u64
-    while y < 6u64 {
-        let x = 1u64
-        while x < 6u64 {
+    for y in 1..6u64 {
+        for x in 1..6u64 {
             let o = (y * 7u64 + x) * 4u64
             px[o] = 100u8
             px[o + 1u64] = 110u8
             px[o + 2u64] = 120u8
             px[o + 3u64] = 255u8
-            x += 1u64
         }
-        y += 1u64
     }
     let a = (2u64 * 7u64 + 2u64) * 4u64
     px[a] = 10u8

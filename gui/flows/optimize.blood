@@ -490,14 +490,12 @@ pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy
     let px = Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64)
     let (bg_r, bg_g, bg_b) = optimize_preview_bg()
     let total = out_w.to_u64() * out_h.to_u64()
-    let bi = 0u64
-    while bi < total {
+    for bi in 0..total {
         let i = bi * 4u64
         px[i] = bg_r
         px[i + 1u64] = bg_g
         px[i + 2u64] = bg_b
         px[i + 3u64] = 255u8
-        bi += 1u64
     }
     if src.w == 0u32 || src.h == 0u32 {
         return image.Image { w: out_w, h: out_h, pixels: px }
@@ -517,17 +515,13 @@ pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy
         let dst: [u8] = px.view_of_mut()
         let x0 = (out_w - pw) / 2u32
         let y0 = (out_h - ph) / 2u32
-        let iy = 0u64
-        while iy < ph.to_u64() {
-            let ix = 0u64
-            while ix < pw.to_u64() {
+        for iy in 0..ph.to_u64() {
+            for ix in 0..pw.to_u64() {
                 let ox = x0.to_u64() + ix
                 let oy = y0.to_u64() + iy
                 let (r, g, b, a) = optimize_src_rgba(rp, pw, ix.to_u32(), iy.to_u32())
                 optimize_over_backing(mut dst, backing, (oy * out_w.to_u64() + ox) * 4u64, r, g, b, a, ox, oy)
-                ix += 1u64
             }
-            iy += 1u64
         }
         return image.Image { w: out_w, h: out_h, pixels: px }
     }
@@ -544,12 +538,10 @@ pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy
     let cx64 = cx.to_f64()
     let cy64 = cy.to_f64()
     let nearest = z >= 1.0f64
-    let oy = 0u64
-    while oy < out_h.to_u64() {
+    for oy in 0..out_h.to_u64() {
         let ly = (oy.to_f64() + 0.5f64) / scale
         let iy = cy64 * sh64 + (ly - hh) / z
-        let ox = 0u64
-        while ox < out_w.to_u64() {
+        for ox in 0..out_w.to_u64() {
             let lx = (ox.to_f64() + 0.5f64) / scale
             let ix = cx64 * sw64 + (lx - hw) / z
             if ix >= 0.0f64 && ix < sw64 && iy >= 0.0f64 && iy < sh64 {
@@ -585,9 +577,7 @@ pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy
                     optimize_over_backing(mut dst, backing, at, r, g, b, a, ox, oy)
                 }
             }
-            ox += 1u64
         }
-        oy += 1u64
     }
     image.Image { w: out_w, h: out_h, pixels: px }
 }
@@ -643,17 +633,11 @@ fn optimize_encode_img(src: view image.Image, preset: u8, scale: f64) -> Option<
             image.Error.PixelLimit { .. } => return .None,
         }
         let alpha_lost = fmt is .Jpeg && screamshot.has_transparency(resized)
-        let encoded = match screamshot.encode_scaled(resized, fmt, optimize_preset_quality(preset), screamshot.resized_scale(scale, src.w, resized.w)) {
-            .Ok(b) => b,
-            .Err(_) => return .None,
-        }
+        let .Ok(encoded) = screamshot.encode_scaled(resized, fmt, optimize_preset_quality(preset), screamshot.resized_scale(scale, src.w, resized.w)) else { return .None }
         .Some((encoded, resized.w, resized.h, alpha_lost))
     } else {
         let alpha_lost = fmt is .Jpeg && screamshot.has_transparency(src)
-        let encoded = match screamshot.encode_scaled(src, fmt, optimize_preset_quality(preset), scale) {
-            .Ok(b) => b,
-            .Err(_) => return .None,
-        }
+        let .Ok(encoded) = screamshot.encode_scaled(src, fmt, optimize_preset_quality(preset), scale) else { return .None }
         .Some((encoded, src.w, src.h, alpha_lost))
     }
 }
@@ -686,22 +670,13 @@ fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs
             image.Error.Unsupported => return .None,
             image.Error.PixelLimit { .. } => return .None,
         }
-        let encoded = match screamshot.encode_scaled(half, fmt, quality, screamshot.resized_scale(s.base_scale, full.w, half.w)) {
-            .Ok(b) => b,
-            .Err(_) => return .None,
-        }
+        let .Ok(encoded) = screamshot.encode_scaled(half, fmt, quality, screamshot.resized_scale(s.base_scale, full.w, half.w)) else { return .None }
         .Some((encoded, half.w, half.h))
     } else if s.render_cache.flat_uses_base {
-        let encoded = match screamshot.encode_scaled(s.base, fmt, quality, s.base_scale) {
-            .Ok(b) => b,
-            .Err(_) => return .None,
-        }
+        let .Ok(encoded) = screamshot.encode_scaled(s.base, fmt, quality, s.base_scale) else { return .None }
         .Some((encoded, s.base.w, s.base.h))
     } else {
-        let encoded = match screamshot.encode_scaled(s.render_cache.flat_img, fmt, quality, s.base_scale) {
-            .Ok(b) => b,
-            .Err(_) => return .None,
-        }
+        let .Ok(encoded) = screamshot.encode_scaled(s.render_cache.flat_img, fmt, quality, s.base_scale) else { return .None }
         .Some((encoded, s.render_cache.flat_img.w, s.render_cache.flat_img.h))
     }
 }
@@ -711,19 +686,10 @@ fn optimize_measure_before(mut s: GuiState) -> bool needs { ui.WindowHost, screa
     if !ensure_flat_ready(mut s) {
         return false
     }
-    let (encoded, w, h) = match optimize_encode_current(mut s) {
-        .Some(v) => v,
-        .None => return false,
-    }
-    let decoded = match screamshot.decode_image(encoded) {
-        .Ok(img) => img,
-        .Err(_) => return false,
-    }
+    let (encoded, w, h) = optimize_encode_current(mut s) ?? return false
+    let .Ok(decoded) = screamshot.decode_image(encoded) else { return false }
     let uploaded = optimize_preview_upload_view(s.host, decoded, s.opt_zoom, s.opt_cx, s.opt_cy)
-    let id = match uploaded {
-        .Some(v) => v,
-        .None => return false,
-    }
+    let id = uploaded ?? return false
     if !s.opt_before_img.is_none() {
         let _ = ui.WindowHost.release_image(s.host, s.opt_before_img.raw.to_u64())
     }
@@ -842,13 +808,11 @@ fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, scream
     s.hover_action = -1i64
     let sizes_start = std.perf.now_ns()
     let sizes: Vec<u64> = []
-    let i = 0u64
-    while i < optimize_preset_count() {
+    for i in 0..optimize_preset_count() {
         match optimize_encode(mut s, i.to_u8()) {
             .Some(v) => sizes.push(v.0.len()),
             .None => sizes.push(0u64),
         }
-        i += 1u64
     }
     s.opt_sizes = sizes
     s.opt_all_ready = true
@@ -875,7 +839,7 @@ fn optimize_select(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.S
 fn optimize_save_path(s: GuiState, preset: u8) -> str needs { std.sys.Env, std.sys.Clock } {
     let (date, time, unix_ms) = timestamp_parts()
     let rendered = screamshot.settings.render_template(s.cfg.save.template, date, time, unix_ms)
-    let name = if rendered.len() == 0u64 { "screamshot-${unix_ms}".clone() } else { rendered }
+    let name = if rendered.is_empty() { "screamshot-${unix_ms}".clone() } else { rendered }
     std.path.join(abs_path(s.cfg.save.dir), "${name}-${optimize_preset_slug(preset)}.${ext_for_format(optimize_preset_format(preset))}")
 }
 

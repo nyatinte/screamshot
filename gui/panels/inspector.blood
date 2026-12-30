@@ -121,10 +121,7 @@ fn inspector_opacity_value(s: GuiState) -> f32 {
 
 
 fn set_inspector_opacity(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
-    let kind = match inspector_kind(s) {
-        .Some(k) => k,
-        .None => return,
-    }
+    let kind = inspector_kind(s) ?? return
     if !op_accepts_opacity(kind) {
         s.status = "選択中の注釈は不透明度の変更に対応していません。"
         return
@@ -171,10 +168,7 @@ fn inspector_strength_value(s: GuiState) -> f32 {
 
 
 fn set_inspector_strength(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
-    let kind = match inspector_kind(s) {
-        .Some(k) => k,
-        .None => return,
-    }
+    let kind = inspector_kind(s) ?? return
     if !op_accepts_strength(kind) {
         s.status = "選択中の注釈は強さの変更に対応していません。"
         return
@@ -407,10 +401,7 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
     if !show_ann && !show_sticker {
         return
     }
-    let kind = match inspector_kind(s) {
-        .Some(k) => k,
-        .None => screamshot.OpKind.Rect,
-    }
+    let kind = inspector_kind(s) ?? screamshot.OpKind.Rect
     let top = 258.0f32
     let layer_st = v.style(ui.Style { overlay: true, blocks_input: false })
     v.col("inspector_layer", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>

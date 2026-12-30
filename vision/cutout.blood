@@ -38,8 +38,7 @@ fn scanline_push_neighbors(px: [u8], mut bits: [u8], w: u64, ny: u64, x_start: u
     let row_px = ny * w * 4u64
     let row_id = ny * w
     let in_span = false
-    let x = x_start
-    while x < x_end {
+    for x in x_start..x_end {
         let id = row_id + x
         let open = px[row_px + x * 4u64 + 3u64] < 128u8 && !bit_is_set(bits, id)
         if open && !in_span {
@@ -49,7 +48,6 @@ fn scanline_push_neighbors(px: [u8], mut bits: [u8], w: u64, ny: u64, x_start: u
         } else if !open {
             in_span = false
         }
-        x += 1u64
     }
 }
 
@@ -85,7 +83,7 @@ fn fill_enclosed_holes(mut img: image.Image) -> u32 {
         }
         y_edge += 1u64
     }
-    while stack_x.len() > 0u64 {
+    while !stack_x.is_empty() {
         let sx = (stack_x.pop() catch { NotFound => break }).to_u64()
         let sy = (stack_y.pop() catch { NotFound => break }).to_u64()
         let row_id = sy * w
@@ -109,10 +107,8 @@ fn fill_enclosed_holes(mut img: image.Image) -> u32 {
             bit_set(mut bits, row_id + rx)
             rx += 1u64
         }
-        let fx = lx
-        while fx < sx {
+        for fx in lx..sx {
             bit_set(mut bits, row_id + fx)
-            fx += 1u64
         }
         if sy > 0u64 {
             scanline_push_neighbors(px, mut bits, w, sy - 1u64, lx, rx, mut stack_x, mut stack_y)
@@ -122,8 +118,7 @@ fn fill_enclosed_holes(mut img: image.Image) -> u32 {
         }
     }
     let filled = 0u32
-    let i = 0u64
-    while i < n {
+    for i in 0..n {
         let o = i * 4u64
         if px[o + 3u64] < 128u8 {
             if !bit_is_set(bits, i) {
@@ -135,7 +130,6 @@ fn fill_enclosed_holes(mut img: image.Image) -> u32 {
                 px[o + 2u64] = 0u8
             }
         }
-        i += 1u64
     }
     filled
 }
@@ -184,7 +178,7 @@ fn decode_cutout_buffer(out: [u8], size: u64, fill_holes: bool) -> Result<Subjec
 }
 
 pub fn subject_cutout(bytes: [u8], fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { ScreamshotVision } {
-    if bytes.len() == 0u64 {
+    if bytes.is_empty() {
         return .Err(.ImageDecode)
     }
     let probe: [u8; 0] = []

@@ -61,7 +61,7 @@ pub fn parse_ui_smoke_args(args: [str]) -> UiSmokeParse {
             if i >= args.len() || args[i].starts_with("--") {
                 return .Error("missing value for --bin <path>")
             }
-            if args[i].len() == 0u64 {
+            if args[i].is_empty() {
                 return .Error("--bin requires a non-empty path")
             }
             opts.bin = args[i].clone()
@@ -70,7 +70,7 @@ pub fn parse_ui_smoke_args(args: [str]) -> UiSmokeParse {
         }
         if arg.starts_with("--bin=") {
             let value = arg[6u64..].clone()
-            if value.len() == 0u64 {
+            if value.is_empty() {
                 return .Error("--bin requires a non-empty path")
             }
             opts.bin = value
@@ -152,7 +152,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         },
         .Skipped { detail } => {
             std.sys.Stdio.eprintln("ui-smoke: SKIPPED (capture preflight failed: display asleep/locked or Screen Recording not granted)")
-            if detail.len() > 0u64 {
+            if !detail.is_empty() {
                 std.sys.Stdio.eprintln(detail)
             }
             std.sys.Stdio.eprintln("          wake the display / grant Screen Recording, then rerun 'screamshot-dev ui-smoke'")
@@ -332,19 +332,13 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child, log, "GUI save did not complete within 10s")
     }
     let save_line = ui_smoke_last_line_containing(log, "save ok=1")
-    let save_path = match ui_smoke_token_after(save_line, " path=") {
-        .Some(found) => found,
-        .None => return ui_smoke_fail(move child, log, "save log has no path: ${save_line}"),
-    }
+    let save_path = ui_smoke_token_after(save_line, " path=") ?? return ui_smoke_fail(move child, log, "save log has no path: ${save_line}")
     let save_exists = std.sys.Fs.exists(save_path) catch { std.sys.IoError => false }
     if !save_exists {
         return ui_smoke_fail(move child, log, "save log reported a path that does not exist: ${save_path}")
     }
     let png_bytes = std.sys.Fs.read(save_path) catch { std.sys.IoError => return ui_smoke_fail(move child, log, "could not read saved file: ${save_path}") }
-    let png_dims = match ui_smoke_parse_png(png_bytes) {
-        .Some(found) => found,
-        .None => return ui_smoke_fail(move child, log, "saved file is not PNG: ${save_path}"),
-    }
+    let png_dims = ui_smoke_parse_png(png_bytes) ?? return ui_smoke_fail(move child, log, "saved file is not PNG: ${save_path}")
     if png_dims.0 != save_w || png_dims.1 != save_h {
         return ui_smoke_fail(move child, log, "saved PNG is ${png_dims.0}x${png_dims.1}, expected ${save_w}x${save_h}: ${save_path}")
     }
@@ -410,10 +404,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child, log, "optimize modal did not reopen")
     }
     let opt_open_line = ui_smoke_last_line_containing(log, "screamshot[gui]: optimize open=1")
-    let opt_default = match ui_smoke_token_after(opt_open_line, " preset=") {
-        .Some(found) => found,
-        .None => "",
-    }
+    let opt_default = ui_smoke_token_after(opt_open_line, " preset=") ?? ""
     if opt_default == "light" {
         let _ = ui_smoke_key(test_channel, "3", "")
         if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: optimize measure preset=web", opt_web_count + 1u64, 20000u64) {
@@ -425,14 +416,8 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child, log, "preset shortcut did not measure light preset")
     }
     let opt_light_line = ui_smoke_last_line_containing(log, "screamshot[gui]: optimize measure preset=light")
-    let opt_measured_bytes = match ui_smoke_parse_u64_after(opt_light_line, " bytes=") {
-        .Some(v) => v,
-        .None => return ui_smoke_fail(move child, log, "optimize light measure has no bytes: ${opt_light_line}"),
-    }
-    let opt_measured_w = match ui_smoke_parse_u64_after(opt_light_line, " width=") {
-        .Some(v) => v,
-        .None => return ui_smoke_fail(move child, log, "optimize light measure has no width: ${opt_light_line}"),
-    }
+    let opt_measured_bytes = ui_smoke_parse_u64_after(opt_light_line, " bytes=") ?? return ui_smoke_fail(move child, log, "optimize light measure has no bytes: ${opt_light_line}")
+    let opt_measured_w = ui_smoke_parse_u64_after(opt_light_line, " width=") ?? return ui_smoke_fail(move child, log, "optimize light measure has no width: ${opt_light_line}")
     if opt_measured_w == 0u64 || opt_measured_w > 1280u64 {
         return ui_smoke_fail(move child, log, "optimize light preset was not capped at 1280px: ${opt_light_line}")
     }
@@ -458,10 +443,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     if !opt_save_line.contains(" preset=light ") || !opt_save_line.contains(" format=jpeg ") {
         return ui_smoke_fail(move child, log, "optimized save did not use the light JPEG preset: ${opt_save_line}")
     }
-    let opt_save_path = match ui_smoke_token_after(opt_save_line, " path=") {
-        .Some(found) => found,
-        .None => return ui_smoke_fail(move child, log, "optimized save log has no path: ${opt_save_line}"),
-    }
+    let opt_save_path = ui_smoke_token_after(opt_save_line, " path=") ?? return ui_smoke_fail(move child, log, "optimized save log has no path: ${opt_save_line}")
     if !opt_save_path.contains("-light.jpg") {
         return ui_smoke_fail(move child, log, "optimized save path is missing -light.jpg: ${opt_save_path}")
     }
@@ -508,10 +490,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child, log, "Cmd+C did not copy the optimized image")
     }
     let opt_clip_bytes = std.sys.Fs.read(test_clipboard) catch { std.sys.IoError => return ui_smoke_fail(move child, log, "could not read the optimized clipboard image") }
-    let opt_clip = match screamshot.decode_image(opt_clip_bytes) {
-        .Ok(img) => img,
-        .Err(_) => return ui_smoke_fail(move child, log, "the optimized clipboard image is not decodable"),
-    }
+    let .Ok(opt_clip) = screamshot.decode_image(opt_clip_bytes) else { return ui_smoke_fail(move child, log, "the optimized clipboard image is not decodable") }
     let opt_copy_line = ui_smoke_last_line_containing(log, "screamshot[gui]: copy ok=1 preset=light")
     if !opt_light_line.contains(" width=${opt_clip.w} height=${opt_clip.h} ") {
         return ui_smoke_fail(move child, log, "the clipboard image is ${opt_clip.w}x${opt_clip.h}, not the previewed size: ${opt_copy_line}")

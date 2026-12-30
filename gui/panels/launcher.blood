@@ -40,7 +40,7 @@ fn recent_kind_for(name: str) -> str {
 
 
 fn recent_kind_label(kind: str, name: str) -> str {
-    if kind.len() > 0u64 {
+    if !kind.is_empty() {
         return kind.clone()
     }
     recent_kind_for(name)
@@ -97,13 +97,11 @@ fn recent_index_after_delete(hist_index: u64, removed: u64, remaining: u64) -> u
 
 
 fn clear_launcher_thumbs(mut s: GuiState) needs { ui.WindowHost } {
-    let i = 0u64
-    while i < s.launcher_thumbs.len() {
+    for i in 0..s.launcher_thumbs.len() {
         let id = s.launcher_thumbs[i]
         if !id.is_none() {
             let _ = ui.WindowHost.release_image(s.host, id.raw.to_u64())
         }
-        i += 1u64
     }
     s.launcher_thumbs = []
 }
@@ -111,11 +109,11 @@ fn clear_launcher_thumbs(mut s: GuiState) needs { ui.WindowHost } {
 
 fn recent_thumb_frame(snap: view screamshot.ImageSnapshot) -> Option<image.Image> {
     let img = screamshot.snapshot_decode(snap)
-    if img.w == 0u32 || img.h == 0u32 || img.pixels.len() == 0u64 {
+    if img.w == 0u32 || img.h == 0u32 || img.pixels.is_empty() {
         return .None
     }
     let fitted = screamshot.cover_fit_image(img, RECENT_THUMB_W, RECENT_THUMB_H)
-    if fitted.w != RECENT_THUMB_W || fitted.h != RECENT_THUMB_H || fitted.pixels.len() == 0u64 {
+    if fitted.w != RECENT_THUMB_W || fitted.h != RECENT_THUMB_H || fitted.pixels.is_empty() {
         return .None
     }
     screamshot.composite_over_backing(mut fitted, screamshot.backing_for(img, RGB_PREVIEW), RECENT_THUMB_CHECKER, 0u32, 0u32)
@@ -125,8 +123,7 @@ fn recent_thumb_frame(snap: view screamshot.ImageSnapshot) -> Option<image.Image
 
 fn refresh_launcher_thumbs(mut s: GuiState) needs { ui.WindowHost } {
     clear_launcher_thumbs(mut s)
-    let i = 0u64
-    while i < s.history.len() {
+    for i in 0..s.history.len() {
         let next = match recent_thumb_frame(s.history[i].snap) {
             .Some(thumb) => {
                 let id = ui.WindowHost.image(s.host, 0u64, thumb.pixels, RECENT_THUMB_W.to_u64(), RECENT_THUMB_H.to_u64())
@@ -139,7 +136,6 @@ fn refresh_launcher_thumbs(mut s: GuiState) needs { ui.WindowHost } {
             .None => ui.ImageId.none(),
         }
         s.launcher_thumbs.push(next)
-        i += 1u64
     }
 }
 
@@ -223,7 +219,7 @@ fn restore_recent(mut s: GuiState, index: u64) needs { ui.WindowHost, std.sys.St
 
 
 fn restore_recent_latest(mut s: GuiState, offset: u8) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
-    if s.screen != 2u8 || s.history.len() == 0u64 {
+    if s.screen != 2u8 || s.history.is_empty() {
         return
     }
     let off = offset.to_u64()
@@ -255,7 +251,7 @@ fn recent_delete(mut s: GuiState, index: u64) needs { ui.WindowHost, std.sys.Std
 
 
 fn recent_clear_request(mut s: GuiState) {
-    if s.screen != 2u8 || s.history.len() == 0u64 {
+    if s.screen != 2u8 || s.history.is_empty() {
         return
     }
     s.launcher_clear_confirm = true
@@ -343,7 +339,7 @@ fn launcher_recent_card(s: GuiState, mut v: ui.View<GuiMsg>, index: u64, newest:
                             }
                         }
                     }
-                    if sub.len() > 0u64 {
+                    if !sub.is_empty() {
                         v.text("recent_sub_${index}", sub, sub_st)
                     }
                     v.text("recent_dims_${index}", dims, dim_st)
@@ -391,8 +387,7 @@ fn launcher_recent_grid(s: GuiState, mut v: ui.View<GuiMsg>, now: u64) {
     let total = s.history.len()
     let shown = if total > HISTORY_LIMIT { HISTORY_LIMIT } else { total }
     let rows = recent_grid_rows(total)
-    let r = 0u64
-    while r < rows {
+    for r in 0..rows {
         v.row("recent_grid_row_${r}", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
             let left_off = r * 2u64
             let left_index = total - 1u64 - left_off
@@ -405,7 +400,6 @@ fn launcher_recent_grid(s: GuiState, mut v: ui.View<GuiMsg>, now: u64) {
                 v.spacer("recent_grid_pad_${r}", .Fill, .Hug)
             }
         }
-        r += 1u64
     }
 }
 
@@ -431,7 +425,7 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             }
             v.text("launcher_title", "Screamshot", title_st)
         }
-        if s.history.len() == 0u64 {
+        if s.history.is_empty() {
             v.text("recent_heading", "最近の撮影", section_st)
             v.text("recent_empty", "まだありません", empty_st)
         } else {
@@ -445,7 +439,7 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         v.col("launcher_hints", ui.Box { w: .Hug, h: .Hug, gap: 2.0, align: .Center }) { mut v =>
             v.text("launcher_hint1", capture_hotkey_hint(s.cfg.hotkeys), muted_st)
         }
-        if s.status.len() > 0u64 {
+        if !s.status.is_empty() {
             v.text("launcher_status", s.status, dim_st)
         }
     }

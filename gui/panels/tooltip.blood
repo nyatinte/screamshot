@@ -1,7 +1,7 @@
 namespace screamshot.gui
 
 fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
-    let has_hint = s.hover_hint_name.len() > 0u64
+    let has_hint = !s.hover_hint_name.is_empty()
     if s.opt_open || (!has_hint && s.hover_tool < 0i64 && s.hover_action < 0i64) {
         return
     }
@@ -44,7 +44,7 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         anchor_x = 42.0 + 41.0 * s.hover_tool.to_f32()
         anchor_y = 66.0
     }
-    let tip_w = if desc.len() > 0u64 { 400.0f32 } else { 140.0f32 }
+    let tip_w = if !desc.is_empty() { 400.0f32 } else { 140.0f32 }
     let tip_h = 30.0f32
     let tip_x = anchor_x - tip_w * 0.5
     if tip_x < 12.0f32 { tip_x = 12.0f32 }
@@ -87,12 +87,12 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.row("tt_panel", ui.Box { w: .Fixed { pt: tip_w }, h: .Hug, gap: 6.0, align: .Center, style: tip_st }) { mut v =>
                 v.system_symbol("tt_icon", sym, 15.0, 12.5, ui.FACE_MEDIUM, .Color { color: tip_accent })
                 v.text("tt_name", name, tip_name_st)
-                if key.len() > 0u64 {
+                if !key.is_empty() {
                     v.row("tt_key_box", ui.Box { w: .Hug, h: .Hug, align: .Center, style: tip_key_box }) { mut v =>
                         v.text("tt_key", key, tip_key_st)
                     }
                 }
-                if desc.len() > 0u64 {
+                if !desc.is_empty() {
                     v.text("tt_desc", desc, tip_desc_st)
                 }
             }

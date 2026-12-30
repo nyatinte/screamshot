@@ -17,28 +17,24 @@ fn bool_in(value: str) -> Option<bool> {
 
 
 fn is_digits(s: str) -> bool {
-    if s.len() == 0u64 {
+    if s.is_empty() {
         return false
     }
-    let i = 0u64
-    while i < s.len() {
+    for i in 0..s.len() {
         if !std.text.is_ascii_digit(s.byte(i)) {
             return false
         }
-        i += 1u64
     }
     true
 }
 
 
 fn has_control_char(s: str) -> bool {
-    let i = 0u64
-    while i < s.len() {
+    for i in 0..s.len() {
         let c = s.byte(i)
         if c < 0x20u8 || c == 0x7fu8 {
             return true
         }
-        i += 1u64
     }
     false
 }
@@ -88,12 +84,10 @@ pub fn is_hex_color(value: str) -> bool {
     if value.len() != 7u64 || value.byte(0u64) != '#' {
         return false
     }
-    let i = 1u64
-    while i < 7u64 {
+    for i in 1..7u64 {
         if !std.text.is_ascii_hexdigit(value.byte(i)) {
             return false
         }
-        i += 1u64
     }
     true
 }
@@ -272,7 +266,7 @@ fn Config.apply(mut cfg: Config, key: str, value: str) -> Option<str> {
 
 fn Config.set_save(mut cfg: Config, key: str, value: str) -> Option<str> {
     if key == "save.dir" {
-        if value.len() == 0u64 {
+        if value.is_empty() {
             return .Some("must not be empty")
         }
         if has_control_char(value) {
@@ -299,7 +293,7 @@ fn Config.set_save(mut cfg: Config, key: str, value: str) -> Option<str> {
         }
     }
     if key == "save.template" {
-        if value.len() == 0u64 {
+        if value.is_empty() {
             return .Some("must not be empty")
         }
         if has_control_char(value) {
@@ -662,13 +656,10 @@ fn Config.set_annotation(mut cfg: Config, key: str, value: str) -> Option<str> {
 
 
 fn Config.set_hotkeys(mut cfg: Config, key: str, value: str) -> Option<str> {
-    let next = if value.trim().len() == 0u64 {
+    let next = if value.trim().is_empty() {
         ""
     } else {
-        match normalize_hotkey(value) {
-            .Some(h) => h,
-            .None => return .Some(hotkey_error(value)),
-        }
+        normalize_hotkey(value) ?? return .Some(hotkey_error(value))
     }
     if key == "hotkeys.fullscreen" {
         cfg.hotkeys.fullscreen = next
@@ -691,7 +682,7 @@ fn Config.set_hotkeys(mut cfg: Config, key: str, value: str) -> Option<str> {
 
 
 fn is_valid_key(key: str) -> bool {
-    if key.len() == 0u64 {
+    if key.is_empty() {
         return false
     }
     let i = 0u64

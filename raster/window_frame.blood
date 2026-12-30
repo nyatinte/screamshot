@@ -165,15 +165,13 @@ pub fn gradient_background(w: u32, h: u32, preset: str) -> image.Image {
     let sa = da * x_scale
     let pixels = Vec.zeroed_u8(ww * hh * 4u64)
     let dst: [u8] = pixels.view_of_mut()
-    let y = 0u64
-    while y < hh {
+    for y in 0..hh {
         let t_row = y.to_f64() * dy * inv_den
         let cr = r1f + dr * t_row
         let cg = g1f + dg * t_row
         let cb = b1f + db * t_row
         let ca = a1f + da * t_row
-        let x = 0u64
-        while x < ww {
+        for x in 0..ww {
             let off = (y * ww + x) * 4u64
             dst[off] = cr.round().to_u8()
             dst[off + 1u64] = cg.round().to_u8()
@@ -183,9 +181,7 @@ pub fn gradient_background(w: u32, h: u32, preset: str) -> image.Image {
             cg += sg
             cb += sb
             ca += sa
-            x += 1u64
         }
-        y += 1u64
     }
     image.Image { w, h, pixels: move pixels }
 }
@@ -275,8 +271,7 @@ fn composite_window_onto(mut out: image.Image, window: view image.Image) {
     let src: [u8] = window.pixels.view_of()
     let src_stride = ww * 4u64
     let out_stride = out_w * 4u64
-    let y = 0i64
-    while y < wh.to_i64() {
+    for y in 0..wh.to_i64() {
         let py = m.to_i64() + y
         let (lx, rx) = rounded_row_span(py.to_f64() + 0.5f64, x0, y0, x1, y1, clip)
         if lx < rx {
@@ -287,8 +282,7 @@ fn composite_window_onto(mut out: image.Image, window: view image.Image) {
                 let d_off = (m + y.to_u64()) * out_stride + (m + sx0.to_u64()) * 4u64
                 let n_px = (sx1 - sx0).to_u64()
                 let dst: [u8] = out.pixels.view_of_mut()
-                let k = 0u64
-                while k < n_px {
+                for k in 0..n_px {
                     let si = s_off + k * 4u64
                     let sa = src[si + 3u64]
                     if sa == 255u8 {
@@ -300,11 +294,9 @@ fn composite_window_onto(mut out: image.Image, window: view image.Image) {
                     } else if sa > 0u8 {
                         blend_px_unchecked(mut dst, d_off + k * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa.to_u32())
                     }
-                    k += 1u64
                 }
             }
         }
-        y += 1i64
     }
 }
 

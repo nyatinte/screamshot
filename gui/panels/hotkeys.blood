@@ -36,13 +36,13 @@ fn capture_hotkey_hint(hk: screamshot.settings.HotkeysConfig) -> str {
     let field = 2u8
     while field <= 5u8 {
         let keys = screamshot.settings.hotkey_symbols(hotkey_field_value(hk, field))
-        if keys.len() > 0u64 {
+        if !keys.is_empty() {
             let name = if field == 2u8 { "全画面" } else { hotkey_field_label(field) }
             parts.push("${keys} ${name}")
         }
         field += 1u8
     }
-    if parts.len() == 0u64 {
+    if parts.is_empty() {
         return "撮影ショートカットは未設定です（メニューバーから撮影できます）"
     }
     std.text.join(parts, "   ")
@@ -51,10 +51,8 @@ fn capture_hotkey_hint(hk: screamshot.settings.HotkeysConfig) -> str {
 
 fn is_function_key(code: u32) -> bool {
     let codes: [u32; 12] = [122u32, 120u32, 99u32, 118u32, 96u32, 97u32, 98u32, 100u32, 101u32, 109u32, 103u32, 111u32]
-    let i = 0u64
-    while i < 12u64 {
+    for i in 0..12u64 {
         if codes[i] == code { return true }
-        i += 1u64
     }
     false
 }
@@ -173,10 +171,7 @@ fn hotkey_recorded(mut s: GuiState) needs { std.sys.Stdio, std.sys.Fs, screamsho
 
 
 fn store_hotkey(mut s: GuiState, field: u8, text: str) needs { std.sys.Stdio, std.sys.Fs, screamshot.AppShell } {
-    let key = match pref_key(field) {
-        .Some(k) => k,
-        .None => return,
-    }
+    let key = pref_key(field) ?? return
     if !screamshot.settings.set_value(mut s.cfg, key, text) {
         return
     }
@@ -199,8 +194,8 @@ fn hotkey_row(s: GuiState, mut v: ui.View<GuiMsg>, field: u8) {
     let recording = s.hk_recording == field
     let keys = screamshot.settings.hotkey_symbols(hotkey_field_value(s.cfg.hotkeys, field))
     let held = screamshot.settings.modifier_symbols(recorded_key(0u32, s.hk_mods))
-    let shown = if recording { if held.len() > 0u64 { "${held}…" } else { "キーを押してください" } } else if keys.len() > 0u64 { keys.clone() } else { "未設定" }
-    let strong = held.len() > 0u64 && recording || !recording && keys.len() > 0u64
+    let shown = if recording { if !held.is_empty() { "${held}…" } else { "キーを押してください" } } else if !keys.is_empty() { keys.clone() } else { "未設定" }
+    let strong = !held.is_empty() && recording || !recording && !keys.is_empty()
     let label_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(th.text) })
     let value_st = v.style(ui.Style { font: ui.Font.sized(13.0, if strong { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }), color: .Some(if strong { th.text } else { th.muted }) })
     v.row("hk_row_${field}", ui.Box { w: .Fill, h: .Fixed { pt: 44.0 }, gap: 8.0, align: .Center }) { mut v =>
@@ -225,7 +220,7 @@ fn hotkey_row(s: GuiState, mut v: ui.View<GuiMsg>, field: u8) {
             }
         }
         v.stack("clear", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 } }) { mut v =>
-            if keys.len() > 0u64 {
+            if !keys.is_empty() {
                 let action_id = v.scope_id().child("action")
                 let st = v.style(ui.Style { font: ui.Font.sized(0.0, 0u8), bg: .Some(ui.Color.clear()), hover_bg: .Some(th.hover_bg), pressed_bg: .Some(th.pressed_bg), radius: 6.0, pad: ui.Insets.zero(), focus_for: action_id })
                 v.button_box("action", "${name}のショートカットを未設定にする", .Fill, .Fill, st, .HotkeyClear { field })
@@ -253,7 +248,7 @@ fn hotkeys_tab(s: GuiState, mut v: ui.View<GuiMsg>) {
     if s.hk_recording != 0u8 {
         v.text("hk_hint", "Esc でキャンセル、Delete で未設定にします。", hint_st)
     }
-    if s.hk_note.len() > 0u64 {
+    if !s.hk_note.is_empty() {
         v.text("hk_note", s.hk_note, note_st)
     }
 }

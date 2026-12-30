@@ -24,7 +24,7 @@ test "config_path_for_profile: production profile matches config_path and stays 
         let prod = config_path_for_profile(s[0], s[1], s[2], false)
         assert prod == config_path(s[0], s[1], s[2])
         let dev = config_path_for_profile(s[0], s[1], s[2], true)
-        if s[0].trim().len() == 0u64 {
+        if s[0].trim().is_empty() {
             assert prod != dev
         } else {
             assert prod == dev

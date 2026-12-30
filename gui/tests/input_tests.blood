@@ -34,7 +34,7 @@ test "text label defaults to filled red with white text and transparent option" 
     assert label.fill == "#ff3b30"
     assert label.color == "#ffffff"
     let plain = text_default_op(ToolStyle { text_label: false }, 10.0, 20.0)
-    assert plain.fill.len() == 0u64
+    assert plain.fill.is_empty()
     assert plain.color == "#ff3b30"
     assert current_color_hex(GuiState { ops: [screamshot.AnnOp { kind: .Text, fill: "#ff3b30", color: "#ffffff" }], selected: 0 }) == "#ff3b30"
     assert current_color_hex(GuiState { ops: [screamshot.AnnOp { kind: .Text, color: "#0a84ff" }], selected: 0 }) == "#0a84ff"
@@ -111,7 +111,7 @@ test "a drag keeps redo until it is committed, other edits clear it" {
     begin_drag_undo(mut s)
     assert s.undo_stack.len() == 1u64 && s.redo_stack.len() == 1u64
     begin_undo(mut s)
-    assert s.undo_stack.len() == 2u64 && s.redo_stack.len() == 0u64
+    assert s.undo_stack.len() == 2u64 && s.redo_stack.is_empty()
 }
 
 test "one slider drag is one undo step" {
@@ -133,10 +133,8 @@ test "one slider drag is one undo step" {
 test "dropping the oldest image snapshot also drops the edits that need it" {
     let stack: Vec<UndoEntry> = []
     stack.push(undo_ops(1.0))
-    let i = 0u64
-    while i < 8u64 {
+    for i in 0..8u64 {
         stack.push(undo_image())
-        i += 1u64
     }
     stack.push(undo_ops(2.0))
     stack.push(undo_image())

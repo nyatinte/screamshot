@@ -24,17 +24,14 @@ pub fn launch_at_login_plist(label: str, bundle: str) -> str {
 
 
 priv fn launch_at_login_sync_files(dev: bool, enabled: bool, bundle: str) -> bool needs { std.sys.Fs, std.sys.Env } {
-    let home = match std.sys.Env.var_non_empty("HOME") {
-        .Some(h) => h,
-        .None => return false,
-    }
+    let home = std.sys.Env.var_non_empty("HOME") ?? return false
     let path = launch_at_login_plist_path(home, dev)
     if enabled {
-        if bundle.len() == 0u64 || !bundle.ends_with(".app") {
+        if bundle.is_empty() || !bundle.ends_with(".app") {
             return false
         }
         let parent = std.path.parent(path) ?? ""
-        if parent.len() > 0u64 {
+        if !parent.is_empty() {
             std.sys.Fs.make_dir_all(parent) catch { std.sys.IoError => return false }
         }
         let text = launch_at_login_plist(launch_at_login_label(dev), bundle)
@@ -53,15 +50,15 @@ priv fn launch_at_login_sync_files(dev: bool, enabled: bool, bundle: str) -> boo
 fn launch_at_login_bundle_path() -> Option<str> needs { std.sys.Process } {
     let exe = std.sys.Process.self_path() catch { std.sys.IoError => return .None }
     let macos = std.path.parent(exe) ?? ""
-    if macos.len() == 0u64 {
+    if macos.is_empty() {
         return .None
     }
     let contents = std.path.parent(macos) ?? ""
-    if contents.len() == 0u64 {
+    if contents.is_empty() {
         return .None
     }
     let bundle = std.path.parent(contents) ?? ""
-    if bundle.len() > 0u64 && bundle.ends_with(".app") {
+    if !bundle.is_empty() && bundle.ends_with(".app") {
         .Some(bundle)
     } else {
         .None
@@ -73,10 +70,7 @@ fn sync_launch_at_login(s: GuiState) -> bool needs { std.sys.Fs, std.sys.Env, st
     let label = launch_at_login_label(s.dev_mode)
     let enabled = s.cfg.general.launch_at_login
     let bundle = if enabled {
-        match launch_at_login_bundle_path() {
-            .Some(b) => b,
-            .None => "",
-        }
+        launch_at_login_bundle_path() ?? ""
     } else {
         ""
     }
@@ -88,7 +82,7 @@ fn sync_launch_at_login(s: GuiState) -> bool needs { std.sys.Fs, std.sys.Env, st
             std.sys.Stdio.eprintln("screamshot[gui]: launch_at_login ok=1 enabled=0 label=${label}")
         }
     } else {
-        let reason = if enabled && bundle.len() == 0u64 { "no_bundle" } else { "io" }
+        let reason = if enabled && bundle.is_empty() { "no_bundle" } else { "io" }
         std.sys.Stdio.eprintln("screamshot[gui]: launch_at_login ok=0 enabled=${if enabled { "1" } else { "0" }} reason=${reason}")
     }
     ok

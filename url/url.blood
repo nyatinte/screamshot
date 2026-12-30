@@ -80,12 +80,12 @@ pub fn parse_url(url: str) -> Result<UrlRequest, UrlError> {
     } else {
         ""
     }
-    if before.len() == 0u64 {
+    if before.is_empty() {
         return .Err(url_error(.EmptyRoute, "missing route after 'screamshot://' (expected grab/..., ocr, show, settings or load/clipboard)"))
     }
     let slash = std.text.find(before, "/") catch { NotFound => before.len() }
     let host = before[0..slash].clone()
-    if host.len() == 0u64 {
+    if host.is_empty() {
         return .Err(url_error(.EmptyRoute, "missing route after 'screamshot://' (a path cannot be the first segment)"))
     }
     let path = if slash < before.len() {
@@ -98,7 +98,7 @@ pub fn parse_url(url: str) -> Result<UrlRequest, UrlError> {
         end -= 1u64
     }
     let clean = path[0..end].clone()
-    let segs: Vec<str> = if clean.len() == 0u64 {
+    let segs: Vec<str> = if clean.is_empty() {
         Vec.new<str>()
     } else {
         clean.split("/")
@@ -127,15 +127,13 @@ fn first_bad_percent(s: str) -> Option<u64> {
 }
 
 fn is_digits(s: str) -> bool {
-    if s.len() == 0u64 {
+    if s.is_empty() {
         return false
     }
-    let i = 0u64
-    while i < s.len() {
+    for i in 0..s.len() {
         if !std.text.is_ascii_digit(s.byte(i)) {
             return false
         }
-        i += 1u64
     }
     true
 }
@@ -180,19 +178,19 @@ fn route_for(host: str, segs: Vec<str>) -> Result<UrlAction, UrlError> {
         return .Err(url_error(.UnknownRoute, "unknown grab sub-route '${sub}' (expected fullscreen, area, window, scrolling, delayed, delayed=N or repeat)"))
     }
     if host == "ocr" {
-        if segs.len() != 0u64 {
+        if !segs.is_empty() {
             return .Err(url_error(.UnknownRoute, "ocr takes no sub-path"))
         }
         return .Ok(.Ocr)
     }
     if host == "show" {
-        if segs.len() != 0u64 {
+        if !segs.is_empty() {
             return .Err(url_error(.UnknownRoute, "show takes no sub-path"))
         }
         return .Ok(.Show)
     }
     if host == "settings" {
-        if segs.len() != 0u64 {
+        if !segs.is_empty() {
             return .Err(url_error(.UnknownRoute, "settings takes no sub-path"))
         }
         return .Ok(.Settings)
@@ -208,13 +206,13 @@ fn route_for(host: str, segs: Vec<str>) -> Result<UrlAction, UrlError> {
 
 fn parse_then(query: str) -> Result<Vec<ThenAction>, UrlError> {
     let then: Vec<ThenAction> = Vec.new<ThenAction>()
-    if query.len() == 0u64 {
+    if query.is_empty() {
         return .Ok(then)
     }
     let params = query.split("&")
     let seen = false
     for param in params {
-        if param.len() == 0u64 {
+        if param.is_empty() {
             return .Err(url_error(.InvalidQuery, "empty query parameter (expected then=copy,save,edit,pin)"))
         }
         let pair = std.text.split_once(param, "=") catch {
@@ -229,13 +227,13 @@ fn parse_then(query: str) -> Result<Vec<ThenAction>, UrlError> {
         }
         seen = true
         let list = pair.after.trim()
-        if list.len() == 0u64 {
+        if list.is_empty() {
             return .Err(url_error(.InvalidQuery, "'then' needs at least one action (copy, save, edit or pin)"))
         }
         let items = list.split(",")
         for item in items {
             let name = item.trim()
-            if name.len() == 0u64 {
+            if name.is_empty() {
                 return .Err(url_error(.InvalidQuery, "empty action in the 'then' list (expected copy, save, edit or pin)"))
             }
             let act: ThenAction = if name == "copy" {
@@ -291,12 +289,10 @@ priv fn then_is(url: str, want: [ThenAction]) -> bool {
             if r.then.len() != want.len() {
                 return false
             }
-            let i = 0u64
-            while i < want.len() {
+            for i in 0..want.len() {
                 if r.then[i] != want[i] {
                     return false
                 }
-                i += 1u64
             }
             true
         },
@@ -328,7 +324,7 @@ test "grab routes: fullscreen, area, window, scrolling, repeat; append removed" 
     assert err_contains("screamshot://grab/append", .UnknownRoute, "unknown grab sub-route 'append'")
     let r = ok("screamshot://grab/area")
     assert r.action == .GrabArea
-    assert r.then.len() == 0u64
+    assert r.then.is_empty()
     assert r == UrlRequest { action: .GrabArea, then: Vec.new<ThenAction>() }
 }
 
@@ -435,7 +431,7 @@ test "then works on every route, and an empty query means no then actions" {
     assert then_is("screamshot://settings?then=pin", [.Pin])
     assert then_is("screamshot://load/clipboard?then=save", [.Save])
     let r = ok("screamshot://show?")
-    assert r.then.len() == 0u64
+    assert r.then.is_empty()
     assert r.action == .Show
 }
 
@@ -541,7 +537,7 @@ test "UrlError keeps kind and message; describe returns the message" {
     assert e.message.contains("between 1 and 60")
     assert e.message.contains("99")
     assert e.describe() == e.message
-    assert e.describe().len() > 0u64
+    assert !e.describe().is_empty()
     let e2 = err_of("screamshot://bogus")
     assert e2.kind == .UnknownRoute
     assert e2.describe().contains("unknown route 'bogus'")
@@ -562,7 +558,7 @@ test "full request examples: action plus then" {
     assert then_is("Screamshot://Grab/Delayed=10/?then=pin,edit", [.Pin, .Edit])
     let r4 = ok("screamshot://load/clipboard/")
     assert r4.action == .LoadClipboard
-    assert r4.then.len() == 0u64
+    assert r4.then.is_empty()
     let r5 = ok("screamshot://settings?then=pin")
     assert r5.action == .Settings
     assert r5.then.len() == 1u64 && r5.then[0u64] == .Pin

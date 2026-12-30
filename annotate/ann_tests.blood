@@ -3,18 +3,14 @@ namespace screamshot
 
 fn test_rgba(w: u32, h: u32) -> image.Image {
     let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
-    let y: u64 = 0u64
-    while y < h.to_u64() {
-        let x: u64 = 0u64
-        while x < w.to_u64() {
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
             let i = (y * w.to_u64() + x) * 4u64
             px[i] = ((x * 4u64) & 255u64).to_u8()
             px[i + 1u64] = ((y * 4u64) & 255u64).to_u8()
             px[i + 2u64] = 100u8
             px[i + 3u64] = 255u8
-            x += 1u64
         }
-        y += 1u64
     }
     image.Image { w, h, pixels: px }
 }
@@ -157,14 +153,10 @@ test "rasterizer text, ruler, blur, pixelate, spotlight, magnifier, overlay and 
         let assets = new_assets()
         let out = render_doc(doc, base, assets)
         let text_changed = false
-        let yy: u64 = 5u64
-        while yy < 55u64 {
-            let xx: u64 = 5u64
-            while xx < 70u64 {
+        for yy in 5..55u64 {
+            for xx in 5..70u64 {
                 if test_px(out, xx, yy) != test_px(base, xx, yy) { text_changed = true }
-                xx += 1u64
             }
-            yy += 1u64
         }
         assert text_changed
         assert test_px(out, 8u64, 100u64) == (255u8, 0u8, 0u8, 255u8)

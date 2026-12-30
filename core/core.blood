@@ -44,10 +44,7 @@ fn last_area_path(dev: bool) -> Option<str> needs { std.sys.Env } {
 }
 
 pub fn save_last_area(area: ScreenArea, dev: bool) -> bool needs { std.sys.Fs, std.sys.Env } {
-    let path = match last_area_path(dev) {
-        .Some(p) => p,
-        .None => return false,
-    }
+    let path = last_area_path(dev) ?? return false
     let dir = std.path.parent(path) catch { NotFound => return false }
     let dir_exists = std.sys.Fs.exists(dir) catch { std.sys.IoError => return false }
     if !dir_exists {
@@ -69,13 +66,11 @@ pub fn load_last_area(dev: bool) -> Option<ScreenArea> needs { std.sys.Fs, std.s
         return .None
     }
     let v: [f64; 4] = [0.0f64; 4]
-    let i = 0u64
-    while i < 4u64 {
+    for i in 0..4u64 {
         v[i] = std.num.parse_f64(parts[i + 1u64]) catch { std.Malformed => return .None }
         if !v[i].is_finite() {
             return .None
         }
-        i += 1u64
     }
     if v[2u64] <= 0.0f64 || v[3u64] <= 0.0f64 {
         return .None
@@ -151,12 +146,10 @@ pub fn crop_image_into(base: view image.Image, x: u32, y: u32, w: u32, h: u32, m
     let x_off = x.to_u64() * 4u64
     let y0 = y.to_u64()
     let hh = h.to_u64()
-    let yy = 0u64
-    while yy < hh {
+    for yy in 0..hh {
         let src_row = (y0 + yy) * src_stride + x_off
         let dst_row = yy * row_bytes
         std.Vec.copy_from_slice(mut dst, dst_row, src, src_row, row_bytes)
-        yy += 1u64
     }
 }
 
@@ -169,11 +162,9 @@ pub fn crop_image(base: view image.Image, x: u32, y: u32, w: u32, h: u32) -> ima
     let src_stride = base.w.to_u64() * 4u64
     let x_off = x.to_u64() * 4u64
     let y0 = y.to_u64()
-    let yy = 0u64
-    while yy < hh {
+    for yy in 0..hh {
         let src_row = (y0 + yy) * src_stride + x_off
         out.push_bytes(src[src_row..src_row + row_bytes])
-        yy += 1u64
     }
     image.Image { w, h, pixels: std.bytes.Bytes.into_vec(move out) }
 }

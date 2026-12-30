@@ -60,7 +60,7 @@ pub fn tool_for_op_kind(kind: screamshot.OpKind) -> Tool {
 
 
 pub fn ensure_tool_styles(mut s: GuiState) {
-    if s.tool_styles.len() == 0u64 {
+    if s.tool_styles.is_empty() {
         let seeded = default_tool_styles(s.cfg.annotation)
         let ti = tool_index(.Text).to_u64()
         if ti < seeded.len() {
@@ -254,10 +254,7 @@ pub fn load_tool_styles(dev: bool, cfg: screamshot.settings.AnnotationConfig) ->
 
 
 pub fn save_tool_styles(dev: bool, styles: Vec<ToolStyle>) -> bool needs { std.sys.Fs, std.sys.Env } {
-    let dir = match ensure_tool_app_dir(dev) {
-        .Some(d) => d,
-        .None => return false,
-    }
+    let dir = ensure_tool_app_dir(dev) ?? return false
     save_tool_styles_to(std.path.join(dir, "tool-styles.json"), styles)
 }
 

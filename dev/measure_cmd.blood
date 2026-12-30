@@ -43,7 +43,7 @@ fn mod_flag(token: str) -> Option<u64> {
 
 pub fn modifier_flags(mods: str) -> Option<u64> {
     let text = mods.trim()
-    if text.len() == 0u64 {
+    if text.is_empty() {
         return .Some(0u64)
     }
     let flags = 0u64
@@ -226,7 +226,7 @@ fn execute_measure(opts: MeasureOptions) -> u8 needs { std.sys.Stdio, std.sys.Cl
         }
     }
     let elapsed = (std.perf.now_ns() - t0).to_f64() / 1_000_000.0f64
-    let prefix = if opts.label.len() > 0u64 { "${opts.label} " } else { "" }
+    let prefix = if !opts.label.is_empty() { "${opts.label} " } else { "" }
     match found {
         .Some(w) => {
             write_out("${prefix}elapsed_ms=${fmt_ms(elapsed)} window=${w.w.round().to_i64()}x${w.h.round().to_i64()} at=${w.x.round().to_i64()},${w.y.round().to_i64()} id=${w.id} initial=${initial_count} warm=${if had_editor { "1" } else { "0" }}\n")

@@ -35,10 +35,7 @@ pub fn bench_scroll_stitch(mut b: std.perf.Bencher) -> u64 {
     let opts = ScrollOptions { max_height: 20000u32, min_overlap: 16u32 }
     let acc: u64 = 0u64
     while b.step() {
-        let out = match stitch_vertical(frames, opts) {
-            .Ok(out) => out,
-            .Err(_) => return 0u64,
-        }
+        let .Ok(out) = stitch_vertical(frames, opts) else { return 0u64 }
         let n = out.pixels.len()
         acc = acc.wrapping_add(out.w.to_u64())
         acc = acc.wrapping_add(out.h.to_u64() << 32u64)

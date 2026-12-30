@@ -2,13 +2,11 @@ namespace screamshot
 
 fn solid_rgba_image(w: u32, h: u32, rgba: (u8, u8, u8, u8)) -> image.Image {
     let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
-    let i = 0u64
-    while i < w.to_u64() * h.to_u64() {
+    for i in 0..w.to_u64() * h.to_u64() {
         px[i * 4u64] = rgba.0
         px[i * 4u64 + 1u64] = rgba.1
         px[i * 4u64 + 2u64] = rgba.2
         px[i * 4u64 + 3u64] = rgba.3
-        i += 1u64
     }
     image.Image { w, h, pixels: move px }
 }
@@ -17,26 +15,22 @@ fn solid_rgba_image(w: u32, h: u32, rgba: (u8, u8, u8, u8)) -> image.Image {
 test "downsample half fast preserves constant rgba channels" {
     let out = downsample_half_fast(solid_rgba_image(16u32, 16u32, (200u8, 100u8, 50u8, 255u8)))
     assert out.w == 8u32 && out.h == 8u32
-    let i = 0u64
-    while i < 8u64 * 8u64 {
+    for i in 0..8u64 * 8u64 {
         assert out.pixels[i * 4u64] == 200u8
         assert out.pixels[i * 4u64 + 1u64] == 100u8
         assert out.pixels[i * 4u64 + 2u64] == 50u8
         assert out.pixels[i * 4u64 + 3u64] == 255u8
-        i += 1u64
     }
 }
 
 
 test "downsample half fast keeps transparent alpha and averages channels independently" {
     let out = downsample_half_fast(solid_rgba_image(16u32, 16u32, (0u8, 0u8, 0u8, 0u8)))
-    let i = 0u64
-    while i < 8u64 * 8u64 {
+    for i in 0..8u64 * 8u64 {
         assert out.pixels[i * 4u64] == 0u8
         assert out.pixels[i * 4u64 + 1u64] == 0u8
         assert out.pixels[i * 4u64 + 2u64] == 0u8
         assert out.pixels[i * 4u64 + 3u64] == 0u8
-        i += 1u64
     }
     let src = solid_rgba_image(4u32, 4u32, (255u8, 0u8, 0u8, 255u8))
     src.pixels[0u64] = 0u8

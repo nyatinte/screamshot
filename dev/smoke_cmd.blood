@@ -24,7 +24,7 @@ pub fn parse_smoke_args(args: [str]) -> SmokeArgs {
                 return .Error("missing value for --bin <path>")
             }
             let value = args[i + 1u64].clone()
-            if value.len() == 0u64 {
+            if value.is_empty() {
                 return .Error("--bin requires a non-empty path")
             }
             opts.bin = value
@@ -33,7 +33,7 @@ pub fn parse_smoke_args(args: [str]) -> SmokeArgs {
         }
         if arg.starts_with("--bin=") {
             let value = arg[6u64..].clone()
-            if value.len() == 0u64 {
+            if value.is_empty() {
                 return .Error("--bin requires a non-empty path")
             }
             opts.bin = value
@@ -135,7 +135,7 @@ fn report_missing_bin(bin: str) needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("smoke: binary not found: ${bin} (run 'blood build --release -o /tmp/screamshot-bin' first)")
 }
 fn is_executable(path: str) -> bool needs { std.sys.Fs } {
-    if path.len() == 0u64 {
+    if path.is_empty() {
         return false
     }
     let st = std.sys.Fs.stat(path) catch { std.sys.IoError => return false }
@@ -175,7 +175,7 @@ fn run_stdin(e: SmokeEnv, json: str) -> Result<RunResult, SmokeFail> needs { std
     std.sys.arg(mut cmd, "-")
     let child = std.sys.spawn_stdin(cmd) catch { std.sys.IoError => return .Err(problem("failed to start ${e.bin}")) }
     let wrote = true
-    if json.len() > 0u64 {
+    if !json.is_empty() {
         child.write_all(std.bytes.of_str(json)) catch { std.sys.IoError => wrote = false }
     }
     let out = child.close() catch { std.sys.IoError => return .Err(problem("failed to wait for ${e.bin}")) }
@@ -185,7 +185,7 @@ fn run_stdin(e: SmokeEnv, json: str) -> Result<RunResult, SmokeFail> needs { std
 fn exit_detail(what: str, r: RunResult) -> str {
     let out = r.stdout.trim()
     let err = r.stderr.trim()
-    if err.len() > 0u64 {
+    if !err.is_empty() {
         return "${what}: exit ${r.code}: ${out}${err}"
     }
     "${what}: exit ${r.code}: ${out}"
@@ -316,7 +316,7 @@ fn out_obj(path: str, format: str, quality: u32) -> str {
     let b = std.text.Builder.new()
     b.push_str("\"output\":{\"path\":")
     b.push_str(jstr(path))
-    if format.len() > 0u64 {
+    if !format.is_empty() {
         b.push_str(",\"format\":")
         b.push_str(jstr(format))
     }
@@ -330,11 +330,11 @@ fn op_annotate(ops: str, backdrop: str, canvas: str) -> str {
     let b = std.text.Builder.new()
     b.push_str("\"op\":{\"kind\":\"annotate\",\"ops\":")
     b.push_str(ops)
-    if backdrop.len() > 0u64 {
+    if !backdrop.is_empty() {
         b.push_str(",\"backdrop\":")
         b.push_str(backdrop)
     }
-    if canvas.len() > 0u64 {
+    if !canvas.is_empty() {
         b.push_str(",\"canvas\":")
         b.push_str(canvas)
     }
@@ -354,11 +354,11 @@ fn make_request(src: str, op: str, out: str) -> str {
     let b = std.text.Builder.new()
     b.push_str("{")
     b.push_str(src)
-    if op.len() > 0u64 {
+    if !op.is_empty() {
         b.push_str(",")
         b.push_str(op)
     }
-    if out.len() > 0u64 {
+    if !out.is_empty() {
         b.push_str(",")
         b.push_str(out)
     }
@@ -402,7 +402,7 @@ fn ops_text_json() -> str {
     "[{\"op\":\"text\",\"x\":40,\"y\":50,\"text\":\"HELLO 123\",\"color\":\"#000000\",\"size\":56}]"
 }
 priv fn count_occurrences(text: str, needle: str) -> u64 {
-    if needle.len() == 0u64 {
+    if needle.is_empty() {
         return 0u64
     }
     let count = 0u64
@@ -457,10 +457,7 @@ fn verify_dims(img: SmokeImage, w: u32, h: u32, what: str) -> Result<(), SmokeFa
     .Ok(())
 }
 fn expect_alpha(data: [u8], want_transparent: bool, what: str) -> Result<(), SmokeFail> {
-    let img = match screamshot.decode_image(data) {
-        .Ok(i) => i,
-        .Err(_) => return .Err(problem("${what}: output image cannot be decoded")),
-    }
+    let .Ok(img) = screamshot.decode_image(data) else { return .Err(problem("${what}: output image cannot be decoded")) }
     let total = img.w.to_u64() * img.h.to_u64()
     reject(img.pixels.len() != total * 4u64, "${what}: decoded pixel buffer is not RGBA")?
     let transparent = 0u64
@@ -504,8 +501,8 @@ fn error_from(r: RunResult, want_rc: i32, want_code: str, what: str) -> Result<S
     let resp = decode_error_response(r.stdout)?
     reject(resp.ok, "${what}: ok is not false: ${r.stdout.trim()}")?
     reject(resp.error.code != want_code, "${what}: error.code '${resp.error.code}' != '${want_code}'")?
-    reject(resp.error.message.len() == 0u64, "${what}: error.message is empty")?
-    reject(resp.error.hint.len() == 0u64, "${what}: error.hint is empty")?
+    reject(resp.error.message.is_empty(), "${what}: error.message is empty")?
+    reject(resp.error.hint.is_empty(), "${what}: error.hint is empty")?
     .Ok(resp.error)
 }
 fn request_error(e: SmokeEnv, name: str, json: str, want_rc: i32, want_code: str, what: str) -> Result<SmokeErrorBody, SmokeFail> needs { std.sys.Fs, std.sys.Process } {
@@ -678,7 +675,7 @@ fn smoke_body(e: SmokeEnv) -> Result<(), SmokeFail> needs { std.sys.Fs, std.sys.
     let ns = request_error(e, "cutout-nosubject.json", no_subj_req, 1, "no_subject", "cutout no subject")?
     expect_field(ns, "op", "cutout no subject")?
     expect_message(ns, "no main subject", "cutout no subject")?
-    reject(ns.candidates.len() != 0u64, "cutout no subject: unexpected candidates ${ns.candidates.len()}")?
+    reject(!ns.candidates.is_empty(), "cutout no subject: unexpected candidates ${ns.candidates.len()}")?
     expect_no_file(no_subj_out, "cutout no subject")?
     let cut_jpg_out = "${e.work}/cutout.jpg"
     let cut_jpg_req = make_request(src_file(in_ppm), op_cutout(), out_obj(cut_jpg_out, "", 0u32))
@@ -702,16 +699,16 @@ fn smoke_body(e: SmokeEnv) -> Result<(), SmokeFail> needs { std.sys.Fs, std.sys.
     let ocr_stdout = request_stdout(e, "ocr-text.json", ocr_text_req, "ocr text")?
     let ocr_resp = decode_ocr_response(ocr_stdout)?
     reject(!ocr_resp.ok, "ocr text: ok is not true")?
-    reject(ocr_resp.result.lines.len() == 0u64, "ocr text: lines is empty")?
+    reject(ocr_resp.result.lines.is_empty(), "ocr text: lines is empty")?
     reject(!ocr_resp.result.text.contains("HELLO"), "ocr text: text '${ocr_resp.result.text}' does not contain HELLO")?
     let joined = std.text.join(ocr_resp.result.lines, "\n")
     reject(joined != ocr_resp.result.text, "ocr text: text '${ocr_resp.result.text}' != lines joined '${joined}'")?
-    reject(ocr_resp.result.qr.len() != 0u64, "ocr text: unexpected QR payloads ${ocr_resp.result.qr.len()}")?
+    reject(!ocr_resp.result.qr.is_empty(), "ocr text: unexpected QR payloads ${ocr_resp.result.qr.len()}")?
     reject(ocr_stdout.contains("\"boxes\"") || ocr_stdout.contains("\"confidence\""), "ocr response exposes boxes/confidence: ${ocr_stdout.trim()}")?
     let ocr_empty_req = make_request(src_file(in_ppm), op_ocr(), "")
     let empty_resp = decode_ocr_response(request_stdout(e, "ocr-empty.json", ocr_empty_req, "ocr empty")?)?
     reject(!empty_resp.ok, "ocr empty: ok is not true")?
-    reject(empty_resp.result.text.len() != 0u64 || empty_resp.result.lines.len() != 0u64 || empty_resp.result.qr.len() != 0u64, "ocr empty: expected empty text/lines/qr, got '${empty_resp.result.text}' lines=${empty_resp.result.lines.len()} qr=${empty_resp.result.qr.len()}")?
+    reject(!empty_resp.result.text.is_empty() || !empty_resp.result.lines.is_empty() || !empty_resp.result.qr.is_empty(), "ocr empty: expected empty text/lines/qr, got '${empty_resp.result.text}' lines=${empty_resp.result.lines.len()} qr=${empty_resp.result.qr.len()}")?
     let ocr_out = "${e.work}/ocr-out.png"
     let ocr_out_req = make_request(src_file(in_ppm), op_ocr(), out_obj(ocr_out, "", 0u32))
     let e_ocr_out = request_error(e, "ocr-output.json", ocr_out_req, 2, "usage", "ocr with output")?
@@ -942,7 +939,7 @@ test "json helpers: version line, responses, error envelope and field checks" {
     let ocr = "{\"ok\":true,\"result\":{\"text\":\"HELLO 123\",\"lines\":[\"HELLO 123\"],\"qr\":[]}}"
     match decode_ocr_response(ocr) {
         .Ok(r) => {
-            assert r.ok && r.result.text == "HELLO 123" && r.result.lines.len() == 1u64 && r.result.qr.len() == 0u64
+            assert r.ok && r.result.text == "HELLO 123" && r.result.lines.len() == 1u64 && r.result.qr.is_empty()
         },
         .Err(_) => assert false,
     }

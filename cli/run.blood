@@ -34,10 +34,10 @@ fn window_matches(w: screamshot.WindowChoice, app: str, pid: i32, title: str) ->
     if pid > 0i32 && w.pid != pid {
         return false
     }
-    if app.len() > 0u64 && lower(w.app) != lower(app) {
+    if !app.is_empty() && lower(w.app) != lower(app) {
         return false
     }
-    if title.len() > 0u64 && !lower(w.title).contains(lower(title)) {
+    if !title.is_empty() && !lower(w.title).contains(lower(title)) {
         return false
     }
     true
@@ -182,7 +182,7 @@ fn load_source(src: SourceSpec, mut window: Option<screamshot.WindowChoice>, mut
     }
     if src.kind == .Clipboard {
         let png = screamshot.Desktop.clipboard_image()
-        if png.len() == 0u64 {
+        if png.is_empty() {
             return .Err(failure("source_not_found", "clipboard has no image", "source", "Copy a PNG/TIFF image to the clipboard, or use a file source."))
         }
         scale = screamshot.png_scale(png)
@@ -285,10 +285,7 @@ fn run_sticker(img: image.Image, op: OpSpec) -> image.Image {
 
 
 fn write_image_result(out_path: str, format: screamshot.OutputFormat, quality: u32, img: image.Image, scale: f64, window: Option<screamshot.WindowChoice>) -> u8 needs { std.sys.Stdio, std.sys.Fs, screamshot.Desktop } {
-    let encoded = match screamshot.encode_scaled(img, format, quality, scale) {
-        .Ok(b) => b,
-        .Err(_) => return write_failure(failure("encode_failed", "failed to encode ${screamshot.format_name(format)} output", "output.format", "Try png or another quality."), EXIT_FAILURE),
-    }
+    let .Ok(encoded) = screamshot.encode_scaled(img, format, quality, scale) else { return write_failure(failure("encode_failed", "failed to encode ${screamshot.format_name(format)} output", "output.format", "Try png or another quality."), EXIT_FAILURE) }
     let bytes = encoded.len()
     std.sys.Fs.write(out_path, encoded) catch { std.sys.IoError =>
         return write_failure(failure("io_failed", "failed to write output file: ${out_path}", "output.path", "Check that the parent directory exists and is writable."), EXIT_FAILURE)
@@ -318,10 +315,7 @@ pub fn execute_request(req: RequestSpec) -> u8 needs { std.sys.Stdio, std.sys.Fs
         write_out(ocr_response(text, result.lines, result.qr, window))
         return EXIT_OK
     }
-    let output = match req.output {
-        .Some(o) => o,
-        .None => return write_failure(failure("usage", "output is required", "output", "Add output.path."), EXIT_USAGE),
-    }
+    let output = req.output ?? return write_failure(failure("usage", "output is required", "output", "Add output.path."), EXIT_USAGE)
     let result_img = if req.op.kind == .Annotate {
         match run_annotate(img, req.op.doc) {
             .Ok(i) => i,

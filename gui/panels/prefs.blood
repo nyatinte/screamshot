@@ -38,10 +38,7 @@ fn next_gradient_preset(preset: str) -> str {
 
 
 fn set_pref_field(mut s: GuiState, field: u8, value: str) {
-    let key = match pref_key(field) {
-        .Some(k) => k,
-        .None => return,
-    }
+    let key = pref_key(field) ?? return
     let typing_color = key == "general.window_background_color"
     if typing_color {
         s.window_color_draft = value.clone()
@@ -79,13 +76,11 @@ fn toggle_pref(mut s: GuiState, field: u8) {
 
 
 fn cycle_u32(v: u32, vals: [u32; 6], n: u64, up: bool) -> u32 {
-    let i: u64 = 0u64
-    while i < n {
+    for i in 0..n {
         if vals[i] == v {
             if up { return vals[(i + 1u64) % n] }
             return vals[if i == 0u64 { n - 1u64 } else { i - 1u64 }]
         }
-        i += 1u64
     }
     if up {
         let j: u64 = 0u64
@@ -219,7 +214,7 @@ fn open_settings(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Proce
     s.status = ""
     s.window_color_draft = s.cfg.general.window_background_color.clone()
     reload_prefs(mut s)
-    if !s.hotkeys_ok && s.status.len() == 0u64 {
+    if !s.hotkeys_ok && s.status.is_empty() {
         s.status = "一部のショートカットを登録できませんでした（他のアプリと競合している可能性があります）。"
     }
     screamshot.AppShell.resize_window(700u32, 680u32)
@@ -322,7 +317,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         }
     }
 
-    if s.status.len() > 0u64 {
+    if !s.status.is_empty() {
         v.text("pref_status", s.status, hint_st)
     }
 }

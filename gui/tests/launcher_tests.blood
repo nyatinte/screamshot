@@ -65,18 +65,14 @@ test "recent thumbnail keeps opaque pixels and alpha after downsampling" {
     let w = 640u32
     let h = 420u32
     let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
-    let y = 0u64
-    while y < h.to_u64() {
-        let x = 0u64
-        while x < w.to_u64() {
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
             let o = (y * w.to_u64() + x) * 4u64
             px[o] = 200u8
             px[o + 1u64] = 100u8
             px[o + 2u64] = 50u8
             px[o + 3u64] = 255u8
-            x += 1u64
         }
-        y += 1u64
     }
     let snap = screamshot.snapshot_encode(image.Image { w, h, pixels: move px })
     let thumb = match recent_thumb_frame(snap) {

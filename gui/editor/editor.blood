@@ -27,8 +27,8 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.row("actionbar", ui.Box { w: .Fill, gap: 6.0, align: .Center, justify: .SpaceBetween }) { mut v =>
         v.row("action_left", ui.Box { w: .Hug, gap: 6.0, align: .Center }) { mut v =>
             let has_base = s.has_base
-            let can_undo = s.undo_stack.len() > 0u64
-            let can_redo = s.redo_stack.len() > 0u64
+            let can_undo = !s.undo_stack.is_empty()
+            let can_redo = !s.redo_stack.is_empty()
             let has_selection = s.selected >= 0i64
             v.row("file_dock", ui.Box { w: .Hug, gap: 1.0, align: .Center, style: dock_st }) { mut v =>
                 action_icon_btn(mut v, "save", "保存", "square.and.arrow.down", .Save, 2u8, has_base)
@@ -122,10 +122,10 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
         }
     }
 
-    if s.has_base || s.status.len() > 0u64 {
+    if s.has_base || !s.status.is_empty() {
         v.spacer("status_spacer", .Fill, .Fill)
         v.row("statusbar", ui.Box { w: .Fill, h: .Fixed { pt: 16.0 }, gap: 6.0, align: .Center }) { mut v =>
-            if s.status.len() > 0u64 {
+            if !s.status.is_empty() {
                 v.system_symbol("status_dot", "circle.fill", 8.0, 6.0, ui.FACE_MEDIUM, .Color { color: if s.has_base { accent } else { dim } })
                 v.text("status", s.status, status_st)
             }

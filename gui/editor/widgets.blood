@@ -30,9 +30,9 @@ fn vsep(mut v: ui.View<GuiMsg>, key: str, color: ui.Color) {
 
 fn current_color_hex(s: GuiState) -> str {
     match selected_op(s) {
-        .Some(op) => if op.kind is .Text && op.fill.len() > 0u64 {
+        .Some(op) => if op.kind is .Text && !op.fill.is_empty() {
             op.fill.clone()
-        } else if op.color.len() > 0u64 {
+        } else if !op.color.is_empty() {
             op.color.clone()
         } else {
             tool_default_color(tool_style(s), s.tool)
@@ -103,7 +103,7 @@ fn zoom_label(s: GuiState) -> str {
 
 fn fill_active(s: GuiState) -> bool {
     match selected_op(s) {
-        .Some(op) => op.fill.len() > 0u64,
+        .Some(op) => !op.fill.is_empty(),
         .None => {
             let st = tool_style(s)
             if s.tool is .Text { st.text_label } else { st.ann.fill }

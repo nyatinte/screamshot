@@ -97,7 +97,7 @@ fn expect_key(f: std.json.Field, field: str) -> Result<str, RequestError> {
 
 fn field_key(f: std.json.Field, parent: str) -> Result<str, RequestError> {
     let k = std.text.from_utf8_slice(f.key_raw) catch { std.Malformed => return .Err(bad_json(parent)) }
-    if parent.len() == 0u64 {
+    if parent.is_empty() {
         return .Ok(k)
     }
     .Ok("${parent}.${k}")
@@ -193,7 +193,7 @@ fn parse_selector(c: std.json.Cursor, field: str) -> Result<(str, i32, str), Req
                 seen.push(key.clone())
                 if key == "app" {
                     app = expect_str(f.value, path)?
-                    if app.trim().len() == 0u64 {
+                    if app.trim().is_empty() {
                         return .Err(rerr("app must not be empty", path))
                     }
                 } else if key == "pid" {
@@ -204,7 +204,7 @@ fn parse_selector(c: std.json.Cursor, field: str) -> Result<(str, i32, str), Req
                     pid = v.to_i32()
                 } else if key == "title_contains" {
                     title = expect_str(f.value, path)?
-                    if title.trim().len() == 0u64 {
+                    if title.trim().is_empty() {
                         return .Err(rerr("title_contains must not be empty", path))
                     }
                 } else {
@@ -214,7 +214,7 @@ fn parse_selector(c: std.json.Cursor, field: str) -> Result<(str, i32, str), Req
             .None => more = false,
         }
     }
-    if app.len() == 0u64 && pid == 0i32 && title.len() == 0u64 {
+    if app.is_empty() && pid == 0i32 && title.is_empty() {
         return .Err(rerr("selector needs at least one of app, pid or title_contains", field))
     }
     .Ok((app, pid, title))
@@ -317,10 +317,7 @@ fn parse_background(c: std.json.Cursor, field: str) -> Result<BackgroundSpec, Re
                     has_mode = true
                 } else if key == "color" {
                     let v = expect_str(f.value, path)?
-                    let rgba = match screamshot.parse_color(v.trim()) {
-                        .Some(x) => x,
-                        .None => return .Err(rerr("color must be #rgb, #rgba, #rrggbb or #rrggbbaa", path)),
-                    }
+                    let rgba = screamshot.parse_color(v.trim()) ?? return .Err(rerr("color must be #rgb, #rgba, #rrggbb or #rrggbbaa", path))
                     bg.color = rgba
                     has_color = true
                 } else if key == "preset" {
@@ -416,7 +413,7 @@ fn parse_source(c: std.json.Cursor, field: str) -> Result<SourceSpec, RequestErr
         if has_selector { return .Err(rerr("selector is only valid with source.kind window", "${field}.selector")) }
         if has_rect { return .Err(rerr("rect is only valid with source.kind area", "${field}.rect")) }
         if has_background { return .Err(rerr("background is only valid with source.kind window", "${field}.background")) }
-        if !has_path || src.path.len() == 0u64 {
+        if !has_path || src.path.is_empty() {
             return .Err(rerr("file source needs path", "${field}.path"))
         }
     } else if src.kind == .Screen || src.kind == .Clipboard {
@@ -675,10 +672,7 @@ fn parse_op(c: std.json.Cursor, field: str) -> Result<OpSpec, RequestError> {
                     has_canvas = true
                 } else if key == "color" {
                     let c_raw = expect_str(f.value, path)?
-                    op.color = match screamshot.parse_color(c_raw.trim()) {
-                        .Some(x) => x,
-                        .None => return .Err(rerr("color must be #rgb, #rgba, #rrggbb or #rrggbbaa", path)),
-                    }
+                    op.color = screamshot.parse_color(c_raw.trim()) ?? return .Err(rerr("color must be #rgb, #rgba, #rrggbb or #rrggbbaa", path))
                     has_color = true
                 } else if key == "width" {
                     let v = expect_u64(f.value, path)?
@@ -719,7 +713,7 @@ fn parse_op(c: std.json.Cursor, field: str) -> Result<OpSpec, RequestError> {
         b.push_str("}")
         op.doc = match screamshot.parse_doc(b.finish()) {
             .Ok(d) => d,
-            .Err(e) => return .Err(rerr(e.message, if e.field.len() == 0u64 { field.clone() } else { "${field}.${e.field}" })),
+            .Err(e) => return .Err(rerr(e.message, if e.field.is_empty() { field.clone() } else { "${field}.${e.field}" })),
         }
     } else if op.kind == .Sticker {
         if has_ops || has_backdrop || has_canvas {
@@ -760,16 +754,13 @@ fn parse_output(c: std.json.Cursor, field: str, op_kind: OpKind) -> Result<Outpu
                 seen.push(key.clone())
                 if key == "path" {
                     path = expect_str(f.value, p)?
-                    if path.len() == 0u64 {
+                    if path.is_empty() {
                         return .Err(rerr("output.path must not be empty", p))
                     }
                     has_path = true
                 } else if key == "format" {
                     let raw = expect_str(f.value, p)?
-                    format = match screamshot.parse_format_value(raw.trim()) {
-                        .Some(x) => x,
-                        .None => return .Err(rerr("format must be png, jpeg or webp", p)),
-                    }
+                    format = screamshot.parse_format_value(raw.trim()) ?? return .Err(rerr("format must be png, jpeg or webp", p))
                     has_format = true
                 } else if key == "quality" {
                     let v = expect_u64(f.value, p)?
@@ -798,14 +789,11 @@ fn parse_output(c: std.json.Cursor, field: str, op_kind: OpKind) -> Result<Outpu
 
 
 pub fn parse_request(bytes: [u8]) -> Result<RequestSpec, RequestError> {
-    if bytes.len() == 0u64 {
+    if bytes.is_empty() {
         return .Err(RequestError { message: "empty request", field: "", hint: "Send one JSON object. See 'screamshot --help'." })
     }
     let docs = std.json.Cursor.new(bytes)
-    let cur = match docs.next_doc() catch { std.json.Bad => return .Err(bad_json("")) } {
-        .Some(c) => c,
-        .None => return .Err(bad_json("")),
-    }
+    let cur = docs.next_doc() catch { std.json.Bad => return .Err(bad_json("")) } ?? return .Err(bad_json(""))
     let extra = docs.next_doc() catch { std.json.Bad => return .Err(bad_json("")) }
     if extra is .Some(_) {
         return .Err(bad_json(""))
@@ -843,23 +831,14 @@ pub fn parse_request(bytes: [u8]) -> Result<RequestSpec, RequestError> {
             .None => more = false,
         }
     }
-    let source = match src {
-        .Some(s) => s,
-        .None => return .Err(rerr("source is required", "source")),
-    }
-    let operation = match op {
-        .Some(o) => o,
-        .None => OpSpec {},
-    }
+    let source = src ?? return .Err(rerr("source is required", "source"))
+    let operation = op ?? OpSpec {}
     if operation.kind == .Ocr {
         if out_raw is .Some(_) {
             return .Err(rerr("output must be omitted for ocr", "output"))
         }
     } else {
-        let raw = match out_raw {
-            .Some(c) => c,
-            .None => return .Err(rerr("output is required", "output")),
-        }
+        let raw = out_raw ?? return .Err(rerr("output is required", "output"))
         out = .Some(parse_output(raw, "output", operation.kind)?)
     }
     .Ok(RequestSpec { source, op: operation, output: out })

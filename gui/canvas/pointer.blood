@@ -35,7 +35,7 @@ fn hit_test(s: GuiState, bx: f64, by: f64) -> i64 {
 
 
 fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
-    if text.len() == 0u64 {
+    if text.is_empty() {
         return
     }
     let idx = match selected_index(s) { .Some(i) => i, .None => return }

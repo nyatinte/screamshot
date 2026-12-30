@@ -1,13 +1,11 @@
 namespace screamshot.gui
 
 test "action_help covers all toolbar actions and color swatches" {
-    let i = 0i64
-    while i < 13i64 {
+    for i in 0..13i64 {
         let (sym, name, desc) = (action_help(i).0, action_help(i).1, action_help(i).3)
-        assert sym.len() > 0u64
-        assert name.len() > 0u64
-        assert desc.len() > 0u64
-        i += 1i64
+        assert !sym.is_empty()
+        assert !name.is_empty()
+        assert !desc.is_empty()
     }
     assert action_help(0i64).2 == "⌘O"
     assert action_help(1i64).2 == "⌘⇧L"
@@ -24,10 +22,8 @@ test "action_help covers all toolbar actions and color swatches" {
     assert action_help(12i64).2 == ""
     assert action_help(13i64).1 == "出力設定"
     assert action_help(13i64).2 == "⌘E"
-    let j = 20i64
-    while j < 29i64 {
+    for j in 20..29i64 {
         assert action_help(j).1.starts_with("色: ")
-        j += 1i64
     }
     assert action_help(99i64).1 == ""
 }

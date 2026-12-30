@@ -99,7 +99,7 @@ fn canvas_icon_btn(mut v: ui.View<GuiMsg>, key: str, symbol: str, visible_label:
         v.row("overlay", ui.Box { w: .Fill, h: .Fill, gap: 3.0, align: .Center, justify: .Center }) { mut v =>
             v.decorative()
             v.system_symbol("icon", symbol.clone(), 16.0, 13.5, ui.FACE_MEDIUM, .Color { color: th.icon_fg })
-            if visible_label.len() > 0u64 {
+            if !visible_label.is_empty() {
                 v.text("label", visible_label.clone(), label_st)
             }
         }

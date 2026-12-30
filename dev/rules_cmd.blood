@@ -16,7 +16,7 @@ fn find_blood() -> Option<str> needs { std.sys.Fs, std.sys.Env } {
     match std.sys.Env.var("PATH") {
         .Some(path) => {
             for dir in path.split(":") {
-                let cand = if dir.len() == 0u64 { "blood" } else { "${dir}/blood" }
+                let cand = if dir.is_empty() { "blood" } else { "${dir}/blood" }
                 if is_regular(cand) { return .Some(cand) }
             }
         },
@@ -45,9 +45,9 @@ fn map_result(out: std.sys.Output) -> Result<Vec<MapEdge>, str> {
         _ => 0i64 - 1i64,
     }
     if code != 0i64 {
-        let src = if out.stderr.len() > 0u64 { out.stderr.clone() } else { out.stdout.clone() }
+        let src = if !out.stderr.is_empty() { out.stderr.clone() } else { out.stdout.clone() }
         let trimmed = src.trim()
-        if trimmed.len() == 0u64 { return .Err("map failed") }
+        if trimmed.is_empty() { return .Err("map failed") }
         let ls = trimmed.lines()
         let last = ls[ls.len() - 1u64].clone()
         let cut = if last.len() > 160u64 { last.floor_char_boundary(160u64) } else { last.len() }
@@ -65,16 +65,16 @@ fn read_text_opt(path: str) -> Option<str> needs { std.sys.Fs } {
 }
 
 fn walk_files(mut out: Vec<str>, dir: str) needs { std.sys.Fs } {
-    let target = if dir.len() == 0u64 { "." } else { dir.clone() }
+    let target = if dir.is_empty() { "." } else { dir.clone() }
     let entries = std.sys.Fs.list(target) catch { std.sys.IoError => return }
     for e in entries {
         if e.kind is .Dir {
             if is_skip_dir(e.name) { continue }
-            let child = if dir.len() == 0u64 { e.name.clone() } else { "${dir}/${e.name}" }
+            let child = if dir.is_empty() { e.name.clone() } else { "${dir}/${e.name}" }
             walk_files(mut out, child)
         } else if e.kind is .File {
             if is_skip_dir(e.name) { continue }
-            let rel = if dir.len() == 0u64 { e.name.clone() } else { "${dir}/${e.name}" }
+            let rel = if dir.is_empty() { e.name.clone() } else { "${dir}/${e.name}" }
             out.push(rel)
         }
     }
@@ -173,10 +173,8 @@ fn check_module_deps(files: [str], mut errors: Vec<str>) needs { std.sys.Stdio, 
                 }
             }
             if idx < blood_dirs.len() {
-                let j = idx
-                while j < blood_dirs.len() {
+                for j in idx..blood_dirs.len() {
                     push_err(mut errors, "dev/rules_cmd.blood", 0u64, "module dependency check failed for ${blood_dirs[j]}: map failed")
-                    j += 1u64
                 }
             }
             check_edge_allowlist(edges, mut errors)
@@ -200,7 +198,7 @@ fn check_icon_asset(asset: str, mut errors: Vec<str>) needs { std.sys.Fs } {
         push_err(mut errors, asset, 0u64, "missing app icon asset")
         return
     } }
-    if bytes.len() == 0u64 {
+    if bytes.is_empty() {
         push_err(mut errors, asset, 0u64, "missing app icon asset")
     }
 }
@@ -246,15 +244,13 @@ fn color_needle() -> str {
 }
 
 fn emit_rules_report(errors: [str]) -> u8 needs { std.sys.Stdio } {
-    if errors.len() == 0u64 {
+    if errors.is_empty() {
         write_out("rules: OK\n")
         return EXIT_OK
     }
     let limit = if errors.len() > 80u64 { 80u64 } else { errors.len() }
-    let i = 0u64
-    while i < limit {
+    for i in 0..limit {
         write_out("rules: ${errors[i]}\n")
-        i += 1u64
     }
     if errors.len() > 80u64 { write_out("rules: ... and ${errors.len() - 80u64} more\n") }
     write_out("rules: FAILED (${errors.len()} violations, 0 warnings)\n")
@@ -268,7 +264,7 @@ pub fn run_check_rules(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std
             return EXIT_OK
         }
     }
-    if args.len() > 0u64 {
+    if !args.is_empty() {
         return emit_error(CODE_USAGE, "unexpected argument '${args[0u64]}'", "Run 'screamshot-dev check-rules --help' for usage.", EXIT_USAGE, false)
     }
     let errors: Vec<str> = Vec.new()
@@ -279,10 +275,7 @@ pub fn run_check_rules(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std
         if rel == "package.blood" { continue }
         let suf = suffix_of(rel)
         if !is_comment_suffix(suf) { continue }
-        let text = match read_text_opt(rel) {
-            .Some(t) => t,
-            .None => continue,
-        }
+        let text = read_text_opt(rel) ?? continue
         let lines = text.lines()
         if suf == ".blood" {
             scan_os_boundary(rel, lines, mut errors)
@@ -293,21 +286,16 @@ pub fn run_check_rules(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std
     let needle = color_needle()
     for rel in files {
         if suffix_of(rel) != ".blood" || rel == "package.blood" { continue }
-        let text = match read_text_opt(rel) {
-            .Some(t) => t,
-            .None => continue,
-        }
+        let text = read_text_opt(rel) ?? continue
         let lines = text.lines()
         let n = lines.len()
         if n > MAX_FILE_LINES { push_err(mut errors, rel, n, "file has ${n} lines (>${MAX_FILE_LINES}); split it by feature/module") }
         if file_stem(rel).contains("tests") { continue }
         if rel == "gui/editor/theme.blood" { continue }
-        let i = 0u64
-        while i < lines.len() {
+        for i in 0..lines.len() {
             if lines[i].contains(needle) {
                 push_err(mut errors, rel, i + 1u64, "hard-coded UI color; use a Palette token from gui/editor/theme.blood")
             }
-            i += 1u64
         }
     }
     check_dirs(files, mut errors)

@@ -292,7 +292,7 @@ fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs, ui.WindowHo
         .Some(path) => std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] },
         .None => screamshot.Desktop.clipboard_image(),
     }
-    if bytes.len() == 0u64 {
+    if bytes.is_empty() {
         s.status = "クリップボードからの読み込みに失敗しました: PNG/TIFF 画像がありません。"
         std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=0")
         return false
@@ -459,8 +459,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
         let return_last = first_pixels.clone()
         let return_same = 0u32
         let step_limit = if down_moved == 0u32 { max_frames } else { down_moved + max_frames }
-        let up_i = 0u32
-        while up_i < step_limit {
+        for up_i in 0..step_limit {
             if !screamshot.CaptureSession.scroll_by(-(step_px.to_i32())) {
                 up_stop = "scroll"
                 break
@@ -517,7 +516,6 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
                 up_stop = "limit"
                 break
             }
-            up_i += 1u32
         }
         if !up_active && up_stop == "limit" {
             up_stop = "return"

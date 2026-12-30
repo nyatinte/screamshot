@@ -6,13 +6,11 @@ priv fn test_gray_pixels(w: u32, grays: [u8]) -> Vec<u8> {
     let y = 0u64
     for g in grays {
         let base = y * row_bytes
-        let x = 0u64
-        while x < w.to_u64() {
+        for x in 0..w.to_u64() {
             out[base + x * 4u64] = g
             out[base + x * 4u64 + 1u64] = g
             out[base + x * 4u64 + 2u64] = g
             out[base + x * 4u64 + 3u64] = 255u8
-            x += 1u64
         }
         y += 1u64
     }
@@ -70,8 +68,7 @@ priv fn test_frame(w: u32, labels: [u32]) -> ScrollFrame {
 priv fn test_noisy_rows(pixels: Vec<u8>, row_bytes: u64, from_row: u64, to_row: u64, amp: u8) -> Vec<u8> {
     let out = Vec.with_capacity<u8>(pixels.len())
     let n = pixels.len()
-    let i = 0u64
-    while i < n {
+    for i in 0..n {
         let row = i / row_bytes
         let v = pixels[i]
         let perturb = row >= from_row && row < to_row
@@ -83,7 +80,6 @@ priv fn test_noisy_rows(pixels: Vec<u8>, row_bytes: u64, from_row: u64, to_row: 
         } else {
             (v.to_u64() + delta).to_u8()
         })
-        i += 1u64
     }
     out
 }
@@ -332,10 +328,8 @@ test "scroll stitch: sparse text on a wide background is not mistaken for antial
     let row_bytes = w.to_u64() * 4u64
     let upper_px = Vec.zeroed_u8(h.to_u64() * row_bytes)
     let last = 9u64 * row_bytes
-    let i = 0u64
-    while i < 30u64 * 4u64 {
+    for i in 0..30u64 * 4u64 {
         upper_px[last + i] = 255u8
-        i += 1u64
     }
     let upper = ScrollFrame { w, h, pixels: upper_px }
     let lower = ScrollFrame { w, h, pixels: Vec.zeroed_u8(h.to_u64() * row_bytes) }
@@ -422,17 +416,14 @@ test "sparse text frames with blank rows prefer the true overlap" {
     let _ = row_bytes
     let frame1 = std.bytes.Bytes.new()
     let frame2 = std.bytes.Bytes.new()
-    let y = 0u32
-    while y < 80u32 {
+    for y in 0..80u32 {
         if y >= 30u32 && y < 50u32 {
             frame1.push_bytes(test_row(w, y - 29u32))
         } else {
             frame1.push_bytes(test_gray_pixels(w, [0u8]))
         }
-        y += 1u32
     }
-    let y2 = 0u32
-    while y2 < 80u32 {
+    for y2 in 0..80u32 {
         if y2 < 10u32 {
             let row = test_row(w, 11u32 + y2)
             let o = 0u64
@@ -444,7 +435,6 @@ test "sparse text frames with blank rows prefer the true overlap" {
         } else {
             frame2.push_bytes(test_gray_pixels(w, [0u8]))
         }
-        y2 += 1u32
     }
     let f1 = ScrollFrame { w, h: 80u32, pixels: std.bytes.Bytes.into_vec(move frame1) }
     let f2 = ScrollFrame { w, h: 80u32, pixels: std.bytes.Bytes.into_vec(move frame2) }
@@ -527,16 +517,12 @@ test "scroll stitch: tolerant search ignores candidates beyond max_k" {
     result_px.push_bytes(s2)
     result_px.push_bytes(s3)
     let frame_px = std.bytes.Bytes.with_capacity(row_bytes * 12u64)
-    let j = 0u32
-    while j < 8u32 {
+    for j in 0..8u32 {
         frame_px.push_bytes(s4)
-        j += 1u32
     }
     frame_px.push_bytes(r0)
-    let k = 0u32
-    while k < 3u32 {
+    for k in 0..3u32 {
         frame_px.push_bytes(s5)
-        k += 1u32
     }
     let result = ScrollFrame { w, h: 4u32, pixels: std.bytes.Bytes.into_vec(move result_px) }
     let frame = ScrollFrame { w, h: 12u32, pixels: std.bytes.Bytes.into_vec(move frame_px) }
@@ -557,11 +543,9 @@ test "scroll stitcher incremental matches stitch_vertical" {
             return
         },
     }
-    let i = 1u64
-    while i < frames.len() {
+    for i in 1..frames.len() {
         let res = scroll_stitcher_push(mut st, frames[i])
         assert res is .Ok
-        i += 1u64
     }
     let out = scroll_stitcher_into_frame(move st)
     assert out.w == w

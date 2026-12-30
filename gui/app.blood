@@ -26,13 +26,10 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
 
 fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState, dev: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Env, screamshot.AppShell } {
     let bytes = screamshot.app_icon_png(dev)
-    if bytes.len() == 0u64 {
+    if bytes.is_empty() {
         return false
     }
-    let img = match screamshot.decode_image(bytes) {
-        .Ok(v) => v,
-        .Err(_) => return false,
-    }
+    let .Ok(img) = screamshot.decode_image(bytes) else { return false }
     let id = ui.Window.upload_image(mut sh, img.pixels, img.w.to_u64(), img.h.to_u64())
     if id.is_none() {
         return false
@@ -43,10 +40,7 @@ fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState, dev: bool) -> bool
 
 
 fn env_str(name: str) -> str needs { std.sys.Env } {
-    match std.sys.Env.var_non_empty(name) {
-        .Some(v) => v,
-        .None => "",
-    }
+    std.sys.Env.var_non_empty(name) ?? ""
 }
 
 
@@ -75,8 +69,8 @@ fn load_startup_config(dev: bool) -> (screamshot.settings.Config, str, str) need
 
 
 fn startup_status(cfg_warn: str, worker_warn: str) -> str {
-    if cfg_warn.len() > 0u64 { return cfg_warn.clone() }
-    if worker_warn.len() > 0u64 { return worker_warn.clone() }
+    if !cfg_warn.is_empty() { return cfg_warn.clone() }
+    if !worker_warn.is_empty() { return worker_warn.clone() }
     ""
 }
 
@@ -100,19 +94,16 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     let status = startup_status(cfg_warn, worker_warn)
     let cfg_saved = cfg.clone()
     let state = GuiState { cfg_saved, host, dev_mode: dev, test_mode: test_mode, cfg, cfg_path, status }
-    let history_dir = match prepare_recent_dir(dev) {
-        .Some(d) => d,
-        .None => "",
-    }
-    let loaded_history = if history_dir.len() > 0u64 { load_history(history_dir) } else { [] }
-    if loaded_history.len() > 0u64 {
+    let history_dir = prepare_recent_dir(dev) ?? ""
+    let loaded_history = if !history_dir.is_empty() { load_history(history_dir) } else { [] }
+    if !loaded_history.is_empty() {
         state.history = loaded_history
         state.hist_index = state.history.len() - 1u64
     }
     state.history_dir = history_dir
     state.tool_styles = load_tool_styles(dev, state.cfg.annotation.clone())
     let login_ok = sync_launch_at_login(state)
-    if !login_ok && state.cfg.general.launch_at_login && state.status.len() == 0u64 {
+    if !login_ok && state.cfg.general.launch_at_login && state.status.is_empty() {
         state.status = "ログイン時の起動を設定できませんでした。アプリバンドルから起動した場合のみ設定できます。"
     }
     let text_ti = tool_index(.Text).to_u64()

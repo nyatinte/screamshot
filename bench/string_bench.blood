@@ -2,10 +2,8 @@ namespace screamshot
 
 priv fn string_repeat_ascii(n: u64) -> str {
     let b = std.text.Builder.new()
-    let i = 0u64
-    while i < n {
+    for i in 0..n {
         b.push_str("a")
-        i += 1u64
     }
     b.finish()
 }
@@ -70,10 +68,8 @@ pub fn bench_string_vec_inline(mut b: std.perf.Bencher) -> u64 {
     let acc: u64 = 0u64
     while b.step() {
         let items: Vec<str> = []
-        let i = 0u64
-        while i < 256u64 {
+        for i in 0..256u64 {
             items.push(s.clone())
-            i += 1u64
         }
         let sum = 0u64
         for item in items {
@@ -89,10 +85,8 @@ pub fn bench_string_vec_heap(mut b: std.perf.Bencher) -> u64 {
     let acc: u64 = 0u64
     while b.step() {
         let items: Vec<str> = []
-        let i = 0u64
-        while i < 256u64 {
+        for i in 0..256u64 {
             items.push(s.clone())
-            i += 1u64
         }
         let sum = 0u64
         for item in items {
