@@ -93,10 +93,10 @@ open /Applications/Screamshot.app
 
 | キー | 動作 |
 |---|---|
-| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>⌥</kbd> <kbd>3</kbd> | 全画面を撮る |
-| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>⌥</kbd> <kbd>4</kbd> | 範囲を撮る |
-| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>⌥</kbd> <kbd>5</kbd> | ウインドウを撮る |
-| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>⌥</kbd> <kbd>6</kbd> | スクロールして撮る |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>3</kbd> | 全画面を撮る |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>4</kbd> | 範囲を撮る |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>5</kbd> | ウインドウを撮る |
+| <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>6</kbd> | スクロールして撮る |
 
 Dock のアイコンをクリックするとランチャーが開きます。キーは設定で変えられます。
 
