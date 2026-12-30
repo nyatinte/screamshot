@@ -34,20 +34,6 @@ fn hit_test(s: GuiState, bx: f64, by: f64) -> i64 {
 }
 
 
-fn update_text_bounds(mut op: sanguine.AnnOp) needs { sanguine.TextRaster } {
-    let (w, h) = sanguine.measure_text(op.text, op.font_size)
-    if op.fill.len() > 0u64 {
-        let content_w = if w > 0.0f64 { w } else { op.font_size * 0.5f64 }
-        let content_h = if h > 0.0f64 { h } else { op.font_size * 1.25f64 }
-        op.w = content_w + sanguine.TEXT_BG_PAD_X * 2.0f64
-        op.h = content_h + sanguine.TEXT_BG_PAD_Y * 2.0f64
-    } else {
-        op.w = w
-        op.h = h
-    }
-}
-
-
 fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, sanguine.TextRaster, sanguine.AppShell } {
     if text.len() == 0u64 {
         return
@@ -63,7 +49,7 @@ fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, sanguine.TextR
     begin_undo(mut s)
     s.ops[idx].text = next_text
     s.text_caret = next_caret
-    update_text_bounds(mut s.ops[idx])
+    sanguine.fit_text_bounds(mut s.ops[idx])
     refresh(mut s)
 }
 
@@ -80,7 +66,7 @@ fn backspace_text(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster, s
     begin_undo(mut s)
     s.ops[idx].text = next_text
     s.text_caret = next_caret
-    update_text_bounds(mut s.ops[idx])
+    sanguine.fit_text_bounds(mut s.ops[idx])
     refresh(mut s)
 }
 
@@ -97,7 +83,7 @@ fn delete_forward_text(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRast
     begin_undo(mut s)
     s.ops[idx].text = next_text
     s.text_caret = next_caret
-    update_text_bounds(mut s.ops[idx])
+    sanguine.fit_text_bounds(mut s.ops[idx])
     refresh(mut s)
 }
 
@@ -329,7 +315,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.selected = idx.to_i64()
             s.editing_text = true
             s.text_caret = s.ops[idx].text.len()
-            update_text_bounds(mut s.ops[idx])
+            sanguine.fit_text_bounds(mut s.ops[idx])
             s.drag_kind = 0u8
             refresh(mut s)
             s.status = ""

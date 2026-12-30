@@ -356,7 +356,7 @@ test "window frame blends semi-transparent window pixels over the solid backgrou
     let (tr, tg, tb, ta) = wf_px(clear, 50u64, 50u64)
     assert tg == 0u8 && tb == 0u8
     assert ta > 100u8 && ta < 140u8
-    assert tr > 100u8 && tr < 140u8
+    assert tr > 250u8
     assert wf_px(clear, 48u64, 48u64) == (0u8, 0u8, 0u8, 0u8)
 }
 

@@ -460,7 +460,7 @@ fn draw_magnifier(mut img: image.Image, op: AnnOp, margin: f64) {
             let ti = trow + x2.to_u64() * 4u64
             let sa = ((tp[ti + 3u64].to_u32() * op_scale + 128u32) >> 8u32)
             if sa > 0u32 {
-                blend_premul_unchecked(mut dst, drow + x2.to_u64() * 4u64, tp[ti].to_u32(), tp[ti + 1u64].to_u32(), tp[ti + 2u64].to_u32(), sa)
+                blend_px_unchecked(mut dst, drow + x2.to_u64() * 4u64, tp[ti].to_u32(), tp[ti + 1u64].to_u32(), tp[ti + 2u64].to_u32(), sa)
             }
             x2 += 1i64
         }
@@ -516,7 +516,7 @@ fn draw_overlay_image(mut img: image.Image, op: AnnOp, ov: view image.Image, mar
             let si = srow + sxc.to_u64() * 4u64
             let sa = ((src[si + 3u64].to_u32() * op_scale + 128u32) >> 8u32)
             if sa > 0u32 {
-                blend_premul_unchecked(mut dst, drow + x.to_u64() * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa)
+                blend_px_unchecked(mut dst, drow + x.to_u64() * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa)
             }
             x += 1i64
         }

@@ -799,7 +799,15 @@ pub fn parse_request(bytes: [u8]) -> Result<RequestSpec, RequestError> {
     if bytes.len() == 0u64 {
         return .Err(RequestError { message: "empty request", field: "", hint: "Send one JSON object. See 'screamshot --help'." })
     }
-    let cur = std.json.Cursor.new(bytes)
+    let docs = std.json.Cursor.new(bytes)
+    let cur = match docs.next_doc() catch { std.json.Bad => return .Err(bad_json("")) } {
+        .Some(c) => c,
+        .None => return .Err(bad_json("")),
+    }
+    let extra = docs.next_doc() catch { std.json.Bad => return .Err(bad_json("")) }
+    if extra is .Some(_) {
+        return .Err(bad_json(""))
+    }
     match kind_of(cur, "")? {
         .Object => (),
         _ => return .Err(RequestError { message: "request must be one JSON object", field: "", hint: "See 'screamshot --help'." }),
@@ -863,6 +871,18 @@ test "request examples parse" {
             .Err(e) => {
                 assert false
             },
+        }
+    }
+}
+
+
+test "a request is exactly one JSON object" {
+    let one = "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/a.png\"},\"output\":{\"path\":\"/tmp/b.png\"}}"
+    assert parse_request(std.bytes.of_str(" ${one} \n")) is .Ok(_)
+    for tail in ["GARBAGE", one.clone(), "1", "}"] {
+        match parse_request(std.bytes.of_str("${one} ${tail}")) {
+            .Err(e) => assert e.message == "invalid JSON",
+            .Ok(_) => assert false,
         }
     }
 }

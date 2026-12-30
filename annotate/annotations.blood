@@ -775,6 +775,11 @@ fn rotate_op_cw(op: AnnOp, frame_h: f64) -> AnnOp {
     let old_h = n.h
     n.x = frame_h - (old_y + old_h)
     n.y = old_x
+    if n.kind is .Magnifier {
+        let src_x = n.src_x
+        n.src_x = frame_h - (n.src_y + old_h / n.zoom.max(1.0f64))
+        n.src_y = src_x
+    }
     n.w = old_h
     n.h = old_w
     n
@@ -817,6 +822,11 @@ fn rotate_op_ccw(op: AnnOp, frame_w: f64) -> AnnOp {
     let old_h = n.h
     n.x = old_y
     n.y = frame_w - (old_x + old_w)
+    if n.kind is .Magnifier {
+        let src_x = n.src_x
+        n.src_x = n.src_y
+        n.src_y = frame_w - (src_x + old_w / n.zoom.max(1.0f64))
+    }
     n.w = old_h
     n.h = old_w
     n

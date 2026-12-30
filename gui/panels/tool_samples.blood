@@ -173,7 +173,7 @@ fn round_sample_corners(mut img: image.Image) {
 
 
 fn centered_text(move op: sanguine.AnnOp) -> sanguine.AnnOp needs { sanguine.TextRaster } {
-    update_text_bounds(mut op)
+    sanguine.fit_text_bounds(mut op)
     op.x = (SAMPLE_W.to_f64() - op.w) * 0.5f64
     op.y = (SAMPLE_H.to_f64() - op.h) * 0.5f64
     op

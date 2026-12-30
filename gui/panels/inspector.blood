@@ -217,7 +217,7 @@ fn set_inspector_font_size(mut s: GuiState, value: f32) needs { ui.WindowHost, s
             begin_undo(mut s)
             s.ops[idx].font_size = v
             if s.ops[idx].kind is .Text {
-                update_text_bounds(mut s.ops[idx])
+                sanguine.fit_text_bounds(mut s.ops[idx])
             }
             remember_font(mut s, tool_for_op_kind(s.ops[idx].kind), v.to_u32())
             persist_tool_styles(s)

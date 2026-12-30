@@ -75,6 +75,14 @@ fn fill_span_blend(mut dst: [u8], byte_start: u64, count: u64, r: u8, g: u8, b: 
     let v_hi = std.simd.u32x8.splat(0xff00ff00u32)
     let v_sh8 = std.simd.u32x8.splat(8u32)
     while off + 32u64 <= end {
+        if !opaque_px8(dst, off) {
+            let stop = off + 32u64
+            while off < stop {
+                blend_px_unchecked(mut dst, off, r.to_u32(), g.to_u32(), b.to_u32(), sa)
+                off += 4u64
+            }
+            continue
+        }
         let px = std.simd.u32x8.load(dst, off)
         let rb = px & v_mask
         let ga = (px >> v_sh8) & v_mask
@@ -86,16 +94,18 @@ fn fill_span_blend(mut dst: [u8], byte_start: u64, count: u64, r: u8, g: u8, b: 
         off += 32u64
     }
     while off < end {
-        let dr = dst[off].to_u32()
-        let dg = dst[off + 1u64].to_u32()
-        let db = dst[off + 2u64].to_u32()
-        let da = dst[off + 3u64].to_u32()
-        dst[off] = div255_u32(sr + dr * inv).to_u8()
-        dst[off + 1u64] = div255_u32(sg + dg * inv).to_u8()
-        dst[off + 2u64] = div255_u32(sb + db * inv).to_u8()
-        dst[off + 3u64] = div255_u32(sa255 + da * inv).to_u8()
+        blend_px_unchecked(mut dst, off, r.to_u32(), g.to_u32(), b.to_u32(), sa)
         off += 4u64
     }
+}
+
+
+@overflow(wrap)
+@inline(always)
+fn opaque_px8(px: [u8], off: u64) -> bool {
+    let a = std.bytes.load_u64_le(px, off) & std.bytes.load_u64_le(px, off + 8u64)
+    let b = std.bytes.load_u64_le(px, off + 16u64) & std.bytes.load_u64_le(px, off + 24u64)
+    (a & b & 0xff000000ff000000u64) == 0xff000000ff000000u64
 }
 
 
@@ -114,6 +124,19 @@ fn blend_px_unchecked(mut dst: [u8], off: u64, r: u32, g: u32, b: u32, sa: u32) 
     let dg = dst[off + 1u64].to_u32()
     let db = dst[off + 2u64].to_u32()
     let da = dst[off + 3u64].to_u32()
+    if da != 255u32 {
+        let k = da * inv
+        let out = sa * 255u32 + k
+        if out == 0u32 {
+            return
+        }
+        let half = out / 2u32
+        dst[off] = ((r * sa * 255u32 + dr * k + half) / out).to_u8()
+        dst[off + 1u64] = ((g * sa * 255u32 + dg * k + half) / out).to_u8()
+        dst[off + 2u64] = ((b * sa * 255u32 + db * k + half) / out).to_u8()
+        dst[off + 3u64] = div255_u32(out).to_u8()
+        return
+    }
     dst[off] = div255_u32(r * sa + dr * inv).to_u8()
     dst[off + 1u64] = div255_u32(g * sa + dg * inv).to_u8()
     dst[off + 2u64] = div255_u32(b * sa + db * inv).to_u8()
@@ -132,6 +155,16 @@ fn blend_premul_unchecked(mut dst: [u8], off: u64, sr: u32, sg: u32, sb: u32, sa
     let dg = dst[off + 1u64].to_u32()
     let db = dst[off + 2u64].to_u32()
     let da = dst[off + 3u64].to_u32()
+    if da != 255u32 {
+        let k = da * inv
+        let out = sa * 255u32 + k
+        let half = out / 2u32
+        dst[off] = std.num.min((sr * 65025u32 + dr * k + half) / out, 255u32).to_u8()
+        dst[off + 1u64] = std.num.min((sg * 65025u32 + dg * k + half) / out, 255u32).to_u8()
+        dst[off + 2u64] = std.num.min((sb * 65025u32 + db * k + half) / out, 255u32).to_u8()
+        dst[off + 3u64] = div255_u32(out).to_u8()
+        return
+    }
     dst[off] = (sr + div255_u32(dr * inv)).to_u8()
     dst[off + 1u64] = (sg + div255_u32(dg * inv)).to_u8()
     dst[off + 2u64] = (sb + div255_u32(db * inv)).to_u8()

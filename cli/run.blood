@@ -248,7 +248,11 @@ fn run_annotate(move img: image.Image, doc: view sanguine.Doc) -> Result<image.I
         .Ok(p) => p,
         .Err(e) => return .Err(Failure { code: "usage", message: "invalid canvas ops: ${e.message}", field: "op.canvas", hint: "See docs/annotations.md for canvas crop/rotate/resize.", candidates: [] }),
     }
-    let rendered = sanguine.render_doc(sanguine.Doc { ops: pair.1, backdrop, canvas: sanguine.CanvasSpec {} }, pair.0, assets)
+    let ops = pair.1
+    for op in mut ops {
+        if op.kind is .Text { sanguine.fit_text_bounds(mut op) }
+    }
+    let rendered = sanguine.render_doc(sanguine.Doc { ops, backdrop, canvas: sanguine.CanvasSpec {} }, pair.0, assets)
     .Ok(rendered)
 }
 

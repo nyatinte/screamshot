@@ -245,7 +245,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
                 3u8 => {
                     if s.ops[idx].kind is .Text || s.ops[idx].kind is .Ruler {
                         s.ops[idx].font_size = font_cycle(s.ops[idx].font_size, up)
-                        if s.ops[idx].kind is .Text { update_text_bounds(mut s.ops[idx]) }
+                        if s.ops[idx].kind is .Text { sanguine.fit_text_bounds(mut s.ops[idx]) }
                     }
                 },
                 _ => (),
@@ -315,7 +315,7 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs
                     s.ops[idx].fill = label_color
                     s.ops[idx].color = "#ffffff"
                 }
-                update_text_bounds(mut s.ops[idx])
+                sanguine.fit_text_bounds(mut s.ops[idx])
                 let on = s.ops[idx].fill.len() > 0u64
                 let label_color = if on { s.ops[idx].fill.clone() } else { s.ops[idx].color.clone() }
                 remember_fill(mut s, .Text, on)

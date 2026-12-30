@@ -304,6 +304,16 @@ fn draw_line_shape(mut img: image.Image, op: AnnOp, margin: f64, is_arrow: bool)
 }
 
 
+fn axis_visible(start: f64, dir: f64, size: f64, reach: f64, len: f64) -> (f64, f64) {
+    if dir.abs() < 0.000001f64 {
+        return if start < -reach || start > size + reach { (1.0f64, 0.0f64) } else { (0.0f64, len) }
+    }
+    let a = (-reach - start) / dir
+    let b = (size + reach - start) / dir
+    (a.min(b).max(0.0f64), a.max(b).min(len))
+}
+
+
 fn draw_dashed_ticks(mut img: image.Image, op: AnnOp, margin: f64, rgba: u32) {
     let sx = margin + op.x
     let sy = margin + op.y
@@ -321,14 +331,17 @@ fn draw_dashed_ticks(mut img: image.Image, op: AnnOp, margin: f64, rgba: u32) {
     let ny = ux
     let tick = 9.0f64.max(op.width * 2.5f64)
     let step = 40.0f64.max(op.font_size * 1.2f64)
-    let count = (len / step).floor().to_u64()
-    let i = 0u64
-    while i <= count {
-        let t = step * i.to_f64()
+    let reach = tick + op.width + 2.0f64
+    let (x_from, x_to) = axis_visible(sx, ux, img.w.to_f64(), reach, len)
+    let (y_from, y_to) = axis_visible(sy, uy, img.h.to_f64(), reach, len)
+    let i = (x_from.max(y_from) / step).ceil()
+    let last = (x_to.min(y_to) / step).floor()
+    while i <= last {
+        let t = step * i
         let px = sx + ux * t
         let py = sy + uy * t
         stroke_segment(mut img, px - nx * tick, py - ny * tick, px + nx * tick, py + ny * tick, rgba, (op.width * 0.6f64).max(1.5f64), op.opacity)
-        i += 1u64
+        i += 1.0f64
     }
     stroke_segment(mut img, sx - nx * tick, sy - ny * tick, sx + nx * tick, sy + ny * tick, rgba, (op.width * 0.8f64).max(1.5f64), op.opacity)
     stroke_segment(mut img, ex - nx * tick, ey - ny * tick, ex + nx * tick, ey + ny * tick, rgba, (op.width * 0.8f64).max(1.5f64), op.opacity)

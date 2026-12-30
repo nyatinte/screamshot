@@ -50,3 +50,64 @@ test "downsample half fast keeps transparent alpha and averages channels indepen
     assert half.pixels[2u64] == 64u8
     assert half.pixels[3u64] == 191u8
 }
+
+
+fn clear_image(w: u32, h: u32) -> image.Image {
+    image.Image { w, h, pixels: Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64) }
+}
+
+fn px_at(img: view image.Image, x: u64, y: u64) -> (u8, u8, u8, u8) {
+    let i = (y * img.w.to_u64() + x) * 4u64
+    (img.pixels[i], img.pixels[i + 1u64], img.pixels[i + 2u64], img.pixels[i + 3u64])
+}
+
+test "a translucent fill keeps straight color on transparent pixels and blends on opaque ones" {
+    let img = clear_image(12u32, 2u32)
+    fill_box(mut img, 0.0, 0.0, 12.0, 1.0, 0xff0000ffu32, 0.5)
+    for x in [0u64, 7u64, 8u64, 11u64] {
+        assert px_at(img, x, 0u64) == (255u8, 0u8, 0u8, 128u8)
+    }
+    fill_box(mut img, 0.0, 1.0, 12.0, 2.0, 0xffffffffu32, 1.0)
+    fill_box(mut img, 0.0, 1.0, 12.0, 2.0, 0xff0000ffu32, 0.5)
+    for x in [0u64, 11u64] {
+        assert px_at(img, x, 1u64) == (255u8, 127u8, 127u8, 255u8)
+    }
+}
+
+test "a translucent overlay is scaled by its own alpha" {
+    let img = clear_image(4u32, 1u32)
+    fill_box(mut img, 0.0, 0.0, 2.0, 1.0, 0x000000ffu32, 1.0)
+    let ov = clear_image(1u32, 1u32)
+    ov.pixels = [255u8, 255u8, 255u8, 128u8]
+    draw_overlay_image(mut img, AnnOp { kind: .Overlay, w: 4.0, h: 1.0 }, ov, 0.0)
+    assert px_at(img, 0u64, 0u64) == (128u8, 128u8, 128u8, 255u8)
+    assert px_at(img, 3u64, 0u64) == (255u8, 255u8, 255u8, 128u8)
+}
+
+test "ruler ticks far outside the image are skipped" {
+    let img = clear_image(100u32, 20u32)
+    draw_dashed_ticks(mut img, AnnOp { kind: .Ruler, x: 5.0, y: 10.0, w: 1.0e20 }, 0.0, 0xff0000ffu32)
+    assert px_at(img, 53u64, 4u64).3 == 255u8
+    assert px_at(img, 30u64, 4u64).3 == 0u8
+    let (from, to) = axis_visible(500.0, 0.0, 100.0, 10.0, 1.0e20)
+    assert from > to
+}
+
+test "rotate 270 matches -90 and the magnifier source turns with the image" {
+    let base = image.Image { w: 4u32, h: 2u32, pixels: [
+        255u8, 0u8, 0u8, 255u8, 255u8, 0u8, 0u8, 255u8, 0u8, 0u8, 255u8, 255u8, 0u8, 0u8, 255u8, 255u8,
+        0u8, 255u8, 0u8, 255u8, 0u8, 255u8, 0u8, 255u8, 255u8, 255u8, 0u8, 255u8, 255u8, 255u8, 0u8, 255u8,
+    ] }
+    let op = AnnOp { kind: .Magnifier, w: 2.0, h: 2.0, src_x: 2.0, zoom: 1.0 }
+    for turn in [(90i32, 0.0f64, 2.0f64), (-90i32, 0.0f64, 0.0f64), (270i32, 0.0f64, 0.0f64)] {
+        let doc = Doc { ops: [op.clone()], canvas: CanvasSpec { rotate: turn.0 } }
+        match apply_canvas(doc, base.clone()) {
+            .Ok(r) => {
+                assert r.1[0u64].src_x == turn.1 && r.1[0u64].src_y == turn.2
+                let top = px_at(r.0, 0u64, 0u64)
+                assert if turn.0 == 90i32 { top == (0u8, 255u8, 0u8, 255u8) } else { top == (0u8, 0u8, 255u8, 255u8) }
+            },
+            .Err(_) => assert false,
+        }
+    }
+}

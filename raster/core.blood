@@ -625,13 +625,13 @@ pub fn apply_canvas(doc: view Doc, move base: image.Image) -> Result<(image.Imag
             ops = ops2
         },
     }
-    if cs.rotate == 90i32 || cs.rotate == 270i32 {
+    if cs.rotate == 90i32 {
         let old_h = img.h.to_f64()
         let rotated = rotate_image_cw(img)
         let ops2 = rotate_ops_cw(ops, old_h)
         img = rotated
         ops = ops2
-    } else if cs.rotate == -90i32 {
+    } else if cs.rotate == -90i32 || cs.rotate == 270i32 {
         let old_w = img.w.to_f64()
         let rotated = rotate_image_ccw(img)
         let ops2 = rotate_ops_ccw(ops, old_w)
@@ -702,6 +702,20 @@ pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { TextRaster 
         i += 1u64
     }
     (max_w, i.to_f64() * font_size * 1.25f64)
+}
+
+/// Sizes a text op to its rendered glyphs, plus the label padding when it has a background.
+pub fn fit_text_bounds(mut op: AnnOp) needs { TextRaster } {
+    let (w, h) = measure_text(op.text, op.font_size)
+    if op.fill.len() > 0u64 {
+        let content_w = if w > 0.0f64 { w } else { op.font_size * 0.5f64 }
+        let content_h = if h > 0.0f64 { h } else { op.font_size * 1.25f64 }
+        op.w = content_w + TEXT_BG_PAD_X * 2.0f64
+        op.h = content_h + TEXT_BG_PAD_Y * 2.0f64
+    } else {
+        op.w = w
+        op.h = h
+    }
 }
 
 
