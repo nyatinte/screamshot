@@ -2,7 +2,7 @@ namespace sanguine.dev
 
 /// Usage text for the `ui-smoke` command.
 pub fn ui_smoke_help() -> str {
-    "screamshot-dev ui-smoke - end-to-end GUI smoke test for the Screenshot editor\n\nUSAGE:\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n\nOPTIONS:\n    --retina-1x     Set save.retina_1x = true in the isolated config (also UI_SMOKE_RETINA_1X=1)\n    --bin <path>    Binary to test (default: /tmp/screamshot-bin)\n    --help, -h      Show this help\n\nFLOW:\n    Preflights a headless screen capture through `screamshot --request` (writes a screen\n    request to the temp dir; prints SKIPPED and exits 0 when the display is asleep/locked\n    or Screen Recording is not granted), then starts the GUI under an isolated HOME and\n    SCREAMSHOT_CONFIG with SCREAMSHOT_PROFILE=dev, SCREAMSHOT_TEST_MODE=1,\n    SCREAMSHOT_TEST_CLIPBOARD=<temp>/clipboard.png and\n    SCREAMSHOT_TEST_CHANNEL=/tmp/screamshot-ui-smoke-<pid>-<ns>.sock (short /tmp path for the\n    UNIX socket limit; dev profile, non-activating accessory; screenshot sound off in the\n    temp config), drives it with `screamshot-dev probe` keys injected over the test channel\n    (no HID events, no CGEventPostToPid, no activation; test-mode capture key\n    cmd+shift+opt+7), and checks stderr logs plus the saved PNG: window_open/resident,\n    hotkey capture, copy and auto-close, reopen, clipboard load, zoom, 14 tool shortcuts,\n    Preferences capture, OCR, save (PNG signature, dimensions, size > 10000 bytes) and\n    auto-close, reopen, pin (and close it again via the pinclose test command), then the optimize modal (Cmd+E, Esc cancel, key 4 -> light preset,\n    Enter apply, Cmd+Z / Cmd+Shift+Z, Cmd+S writing the cached bytes that match the apply log\n    and closing). It fails if the GUI under test becomes the foreground app or the foreground\n    app changes; it restarts under the isolated HOME (Screamshot Dev history) and checks\n    history load plus launcher restore, including the persisted preset.\n\nEXIT CODES:\n    0  OK, or SKIPPED because the capture preflight failed\n    1  a GUI log, saved-file or foreground check failed\n    2  usage error, or the binary is missing / not executable\n"
+    "screamshot-dev ui-smoke - end-to-end GUI smoke test for the Screenshot editor\n\nUSAGE:\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n\nOPTIONS:\n    --retina-1x     Set save.retina_1x = true in the isolated config (also UI_SMOKE_RETINA_1X=1)\n    --bin <path>    Binary to test (default: /tmp/screamshot-bin)\n    --help, -h      Show this help\n\nFLOW:\n    Preflights a headless screen capture through `screamshot --request` (writes a screen\n    request to the temp dir; prints SKIPPED and exits 0 when the display is asleep/locked\n    or Screen Recording is not granted), then starts the GUI under an isolated HOME and\n    SCREAMSHOT_CONFIG with SCREAMSHOT_PROFILE=dev, SCREAMSHOT_TEST_MODE=1,\n    SCREAMSHOT_TEST_CLIPBOARD=<temp>/clipboard.png and\n    SCREAMSHOT_TEST_CHANNEL=/tmp/screamshot-ui-smoke-<pid>-<ns>.sock (short /tmp path for the\n    UNIX socket limit; dev profile, non-activating accessory; screenshot sound off in the\n    temp config), drives it with `screamshot-dev probe` keys injected over the test channel\n    (no HID events, no CGEventPostToPid, no activation; test-mode capture key\n    cmd+shift+opt+7), and checks stderr logs plus the saved PNG: window_open/resident,\n    hotkey capture, copy and auto-close, reopen, clipboard load, zoom, 14 tool shortcuts,\n    an area capture through the live picker, Preferences capture, OCR, save (PNG signature, dimensions, size > 10000 bytes) and\n    auto-close, reopen, pin (and close it again via the pinclose test command), then the optimize modal (Cmd+E, Esc cancel, key 4 -> light preset,\n    Enter apply, Cmd+Z / Cmd+Shift+Z, Cmd+S writing the cached bytes that match the apply log\n    and closing). It fails if the GUI under test becomes the foreground app or the foreground\n    app changes; it restarts under the isolated HOME (Screamshot Dev history) and checks\n    history load plus launcher restore, including the persisted preset.\n\nEXIT CODES:\n    0  OK, or SKIPPED because the capture preflight failed\n    1  a GUI log, saved-file or foreground check failed\n    2  usage error, or the binary is missing / not executable\n"
 }
 
 
@@ -233,6 +233,22 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child, log, message)
     }
     std.time.sleep(std.time.millis(800i64))
+
+    let picker_count = ui_smoke_count_lines(log, "screamshot[gui]: picker open=1 mode=0 key=1")
+    let _ = ui_smoke_channel(test_channel, "action 2\n")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: picker open=1 mode=0 key=1", picker_count + 1u64, 5000u64) {
+        return ui_smoke_fail(move child, log, "area capture did not open a picker that takes keys")
+    }
+    if ui_smoke_front_guard(front_before, pid, "while the area picker is open") is .Some(message) {
+        return ui_smoke_fail(move child, log, message)
+    }
+    let _ = ui_smoke_channel(test_channel, "pickrect 40 60 320 200\n")
+    if !ui_smoke_wait_for(mut child, mut log, "capture_selection ok=1 mode=0 width=320 height=200 px=40,60", 15000u64) {
+        return ui_smoke_fail(move child, log, "area capture did not return the picked rectangle")
+    }
+    if ui_smoke_front_guard(front_before, pid, "after the area capture") is .Some(message) {
+        return ui_smoke_fail(move child, log, message)
+    }
 
     let clip_count = ui_smoke_count_lines(log, "screamshot[gui]: load_clipboard ok=1")
     let _ = ui_smoke_key(test_channel, "l", "cmd+shift")
