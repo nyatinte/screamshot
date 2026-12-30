@@ -63,11 +63,12 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { screa
     let cap_ms = (t_cap - t0).to_f64() / 1_000_000.0
     let w = shot.width
     let h = shot.height
+    let scale = shot.scale
     switch_to_editor_after_load(mut s)
     reveal_capture(s)
     let t_show = std.perf.now_ns()
     let img = screamshot.shot_to_image(move shot)
-    load_new_document(mut s, img, name, recent_kind_for(name))
+    load_new_document(mut s, img, scale, name, recent_kind_for(name))
     let t_load = std.perf.now_ns()
     s.tool = .Select
     s.status = ""
@@ -101,8 +102,9 @@ fn do_repeat(mut s: GuiState) -> bool needs { screamshot.CaptureSession, ui.Wind
     }
     switch_to_editor_after_load(mut s)
     reveal_capture(s)
+    let scale = shot.scale
     let img = screamshot.shot_to_image(move shot)
-    load_new_document(mut s, img, "再撮影", "再撮影")
+    load_new_document(mut s, img, scale, "再撮影", "再撮影")
     s.tool = .Select
     s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: capture_repeat ok=1 width=${s.base.w} height=${s.base.h}")
@@ -112,9 +114,10 @@ fn do_repeat(mut s: GuiState) -> bool needs { screamshot.CaptureSession, ui.Wind
 
 
 fn crop_shot(move frozen: screamshot.Shot, x: u32, y: u32, w: u32, h: u32) -> screamshot.Shot {
+    let scale = frozen.scale
     let img = screamshot.shot_to_image(move frozen)
     let cropped = screamshot.crop_image(img, x, y, w, h)
-    screamshot.Shot { rgba: cropped.pixels, width: cropped.w, height: cropped.h }
+    screamshot.Shot { rgba: cropped.pixels, width: cropped.w, height: cropped.h, scale }
 }
 
 
@@ -164,24 +167,7 @@ fn do_selection_capture(mut s: GuiState, kind: screamshot.PickKind, name: str) -
                 }
                 let win_bg = if target_window { screamshot.normalize_window_background(s.cfg.general.window_background) } else { "trim" }
                 let preset = if target_window { screamshot.normalize_gradient_preset(s.cfg.general.window_background_preset) } else { "sunset" }
-                let wallpaper_img: Option<image.Image> = if target_window && win_bg == "wallpaper" {
-                    match screamshot.Desktop.wallpaper() {
-                        .Some(bytes) => match screamshot.decode_image(bytes) {
-                            .Ok(wp) => .Some(wp),
-                            .Err(_) => .None,
-                        },
-                        .None => .None,
-                    }
-                } else {
-                    .None
-                }
-                let wallpaper_ready = wallpaper_img.is_some()
-                let wallpaper_fill: Option<u32> = if target_window && win_bg == "wallpaper" && !wallpaper_ready {
-                    screamshot.Desktop.wallpaper_color()
-                } else {
-                    .None
-                }
-                let wallpaper_fill_ready = wallpaper_fill.is_some()
+                let shot_scale = 1.0f64
                 let shot_img = if target_window {
                     let shot = match screamshot.Capture.window(window_id) {
                         .Ok(sh) => sh,
@@ -192,6 +178,7 @@ fn do_selection_capture(mut s: GuiState, kind: screamshot.PickKind, name: str) -
                             return false
                         },
                     }
+                    shot_scale = shot.scale
                     screamshot.shot_to_image(move shot)
                 } else {
                     let shot = match screamshot.CaptureSession.area(r.screen_x, r.screen_y, r.screen_w, r.screen_h) {
@@ -203,9 +190,25 @@ fn do_selection_capture(mut s: GuiState, kind: screamshot.PickKind, name: str) -
                             return false
                         },
                     }
+                    shot_scale = shot.scale
                     screamshot.shot_to_image(move shot)
                 }
                 let cap_ms = ms_between(t_pick, std.perf.now_ns())
+                let wallpaper_img: Option<image.Image> = if target_window && win_bg == "wallpaper" {
+                    match screamshot.Capture.wallpaper(window_id) {
+                        .Ok(wp) => .Some(screamshot.shot_to_image(move wp)),
+                        .Err(_) => .None,
+                    }
+                } else {
+                    .None
+                }
+                let wallpaper_ready = wallpaper_img.is_some()
+                let wallpaper_fill: Option<u32> = if target_window && win_bg == "wallpaper" && !wallpaper_ready {
+                    screamshot.Desktop.wallpaper_color()
+                } else {
+                    .None
+                }
+                let wallpaper_fill_ready = wallpaper_fill.is_some()
                 switch_to_editor_after_load(mut s)
                 reveal_capture(s)
                 let wp_source = if wallpaper_ready { "image" } else if wallpaper_fill_ready { "fill" } else { "transparent" }
@@ -229,7 +232,7 @@ fn do_selection_capture(mut s: GuiState, kind: screamshot.PickKind, name: str) -
                 } else {
                     shot_img
                 }
-                load_new_document(mut s, img, label, recent_kind_for(label))
+                load_new_document(mut s, img, shot_scale, label, recent_kind_for(label))
                 s.tool = .Select
                 s.status = ""
                 std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=1 mode=${chosen_mode} width=${s.base.w} height=${s.base.h} px=${r.x},${r.y} cap_ms=${cap_ms}${if target_window { " window_id=${window_id}" } else { "" }}")
@@ -274,7 +277,7 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, screamshot.Desktop, s
         },
     }
     let name = std.path.file_name_in(std.path.PathFlavor.Posix, path) ?? path.clone()
-    load_new_document(mut s, img, name, "画像を開く")
+    load_new_document(mut s, img, screamshot.png_scale(bytes), name, "画像を開く")
     switch_to_editor_after_load(mut s)
     s.tool = .Select
     s.status = ""
@@ -301,7 +304,7 @@ fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs, ui.WindowHo
             return false
         },
     }
-    load_new_document(mut s, img, "クリップボード画像", "クリップボード")
+    load_new_document(mut s, img, screamshot.png_scale(bytes), "クリップボード画像", "クリップボード")
     s.tool = .Select
     s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=1 width=${s.base.w} height=${s.base.h}")
@@ -535,7 +538,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
         .Ok(st) => {
             let shot = screamshot.Shot { rgba: st.pixels, width: st.w, height: st.h }
             let img = screamshot.shot_to_image(move shot)
-            load_new_document(mut s, img, "スクロール撮影", "スクロール")
+            load_new_document(mut s, img, first.scale, "スクロール撮影", "スクロール")
             s.tool = .Select
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=1 frames=${n_total} width=${st.w} height=${st.h} stop=${stop_reason} up=${n_up} down=${n_down} up_stop=${up_stop}")
             queue_capture_sound()

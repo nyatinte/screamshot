@@ -632,7 +632,7 @@ fn optimize_refresh_previews(mut s: GuiState) needs { ui.WindowHost, std.sys.Std
 }
 
 
-fn optimize_encode_img(src: view image.Image, preset: u8) -> Option<(Vec<u8>, u32, u32, bool)> {
+fn optimize_encode_img(src: view image.Image, preset: u8, scale: f64) -> Option<(Vec<u8>, u32, u32, bool)> {
     let max_edge = optimize_preset_max_edge(preset)
     let (tw, th) = optimize_target_size(src.w, src.h, max_edge)
     let fmt = optimize_preset_format(preset)
@@ -643,14 +643,14 @@ fn optimize_encode_img(src: view image.Image, preset: u8) -> Option<(Vec<u8>, u3
             image.Error.PixelLimit { .. } => return .None,
         }
         let alpha_lost = fmt is .Jpeg && screamshot.has_transparency(resized)
-        let encoded = match screamshot.encode_image(resized, fmt, optimize_preset_quality(preset)) {
+        let encoded = match screamshot.encode_scaled(resized, fmt, optimize_preset_quality(preset), screamshot.resized_scale(scale, src.w, resized.w)) {
             .Ok(b) => b,
             .Err(_) => return .None,
         }
         .Some((encoded, resized.w, resized.h, alpha_lost))
     } else {
         let alpha_lost = fmt is .Jpeg && screamshot.has_transparency(src)
-        let encoded = match screamshot.encode_image(src, fmt, optimize_preset_quality(preset)) {
+        let encoded = match screamshot.encode_scaled(src, fmt, optimize_preset_quality(preset), scale) {
             .Ok(b) => b,
             .Err(_) => return .None,
         }
@@ -664,9 +664,9 @@ fn optimize_encode(mut s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bo
         return .None
     }
     if s.render_cache.flat_uses_base {
-        optimize_encode_img(s.base, preset)
+        optimize_encode_img(s.base, preset, s.base_scale)
     } else {
-        optimize_encode_img(s.render_cache.flat_img, preset)
+        optimize_encode_img(s.render_cache.flat_img, preset, s.base_scale)
     }
 }
 
@@ -686,19 +686,19 @@ fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs
             image.Error.Unsupported => return .None,
             image.Error.PixelLimit { .. } => return .None,
         }
-        let encoded = match screamshot.encode_image(half, fmt, quality) {
+        let encoded = match screamshot.encode_scaled(half, fmt, quality, screamshot.resized_scale(s.base_scale, full.w, half.w)) {
             .Ok(b) => b,
             .Err(_) => return .None,
         }
         .Some((encoded, half.w, half.h))
     } else if s.render_cache.flat_uses_base {
-        let encoded = match screamshot.encode_image(s.base, fmt, quality) {
+        let encoded = match screamshot.encode_scaled(s.base, fmt, quality, s.base_scale) {
             .Ok(b) => b,
             .Err(_) => return .None,
         }
         .Some((encoded, s.base.w, s.base.h))
     } else {
-        let encoded = match screamshot.encode_image(s.render_cache.flat_img, fmt, quality) {
+        let encoded = match screamshot.encode_scaled(s.render_cache.flat_img, fmt, quality, s.base_scale) {
             .Ok(b) => b,
             .Err(_) => return .None,
         }
@@ -921,7 +921,8 @@ fn optimize_copy(mut s: GuiState) -> bool needs { ui.WindowHost, std.sys.Stdio, 
     }
     let preset = optimize_preset_slug(s.opt_preset)
     let (w, h) = (s.opt_w, s.opt_h)
-    let copied = match screamshot.encode_image(s.opt_after_src, .Png, 90u32) {
+    let full_w = if s.render_cache.flat_uses_base { s.base.w } else { s.render_cache.flat_img.w }
+    let copied = match screamshot.encode_png_quick(s.opt_after_src, screamshot.resized_scale(s.base_scale, full_w, w)) {
         .Ok(png) => put_clipboard_png(png),
         .Err(_) => false,
     }

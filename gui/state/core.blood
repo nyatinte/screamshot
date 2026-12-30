@@ -10,6 +10,7 @@ pub struct HistEntry {
     pub backdrop: screamshot.Backdrop
     pub kind: str = ""
     pub created_at_ms: u64 = 0u64
+    pub scale: f64 = 1.0f64
 }
 
 
@@ -53,6 +54,7 @@ pub struct GuiState {
     pub cfg_saved: screamshot.settings.Config = screamshot.settings.Config {}
     pub has_base: bool = false
     pub base_gen: u64 = 0u64
+    pub base_scale: f64 = 1.0f64
     pub base: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
     pub render_cache: screamshot.RenderCache = screamshot.RenderCache {}
     pub ops: Vec<screamshot.AnnOp> = []

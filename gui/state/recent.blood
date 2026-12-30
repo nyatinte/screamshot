@@ -16,6 +16,7 @@ struct StoredEntry {
     doc: str = ""
     kind: str = ""
     created_at_ms: u64 = 0u64
+    scale: f64 = 1.0f64
 }
 
 
@@ -100,7 +101,7 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
             let bytes = encode_snapshot(e.snap)
             std.sys.Fs.write_atomic(snap_path, bytes) catch { std.sys.IoError => return false }
             let doc = screamshot.encode_doc(e.ops, e.backdrop)
-            entries.push(StoredEntry { name: e.name.clone(), w: e.w, h: e.h, slot: slot.to_u32(), doc, kind: e.kind.clone(), created_at_ms: e.created_at_ms })
+            entries.push(StoredEntry { name: e.name.clone(), w: e.w, h: e.h, slot: slot.to_u32(), doc, kind: e.kind.clone(), created_at_ms: e.created_at_ms, scale: e.scale })
             slot += 1u64
         }
         i += 1u64
@@ -176,6 +177,7 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
                 backdrop: doc.backdrop,
                 kind: this_kind,
                 created_at_ms: this_created,
+                scale: se.scale,
             }
         } else {
             out.push(HistEntry {
@@ -188,6 +190,7 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
                 backdrop: doc.backdrop,
                 kind,
                 created_at_ms: se.created_at_ms,
+                scale: se.scale,
             })
         }
     }
@@ -237,6 +240,7 @@ fn test_entry(name: str, r: u8, with_ops: bool) -> HistEntry {
         snap: screamshot.snapshot_encode(img),
         ops,
         backdrop: screamshot.Backdrop { enabled: true, mode: .Solid, color: "#101820", color2: "#202830", margin: 7u32, radius: 4u32, shadow: false },
+        scale: 2.0f64,
     }
 }
 
@@ -252,7 +256,7 @@ test "recent history round-trips images, ops and backdrop" {
         let loaded = load_history(root)
         assert loaded.len() == 3u64
         assert loaded[0u64].name == "最初の撮影" && loaded[1u64].name == "二番目" && loaded[2u64].name == "最後の撮影"
-        assert loaded[2u64].w == 24u32 && loaded[2u64].h == 16u32
+        assert loaded[2u64].w == 24u32 && loaded[2u64].h == 16u32 && loaded[2u64].scale == 2.0f64
         assert loaded[0u64].ops.len() == 2u64 && loaded[0u64].ops[1u64].text == "最近の撮影"
         assert loaded[0u64].backdrop.enabled && loaded[0u64].backdrop.mode == .Solid && loaded[0u64].backdrop.color == "#101820" && loaded[0u64].backdrop.margin == 7u32
         assert loaded[1u64].ops.len() == 0u64
@@ -506,4 +510,11 @@ test "recent history deletes stale snapshot files on delete, trim and clear" {
             m += 1u64
         }
     }
+}
+
+
+test "history saved without a display scale still loads at 1x" {
+    let old = "{\"version\":3,\"entries\":[{\"name\":\"a\",\"w\":24,\"h\":16,\"slot\":0,\"doc\":\"\",\"kind\":\"\",\"created_at_ms\":5}]}"
+    let manifest = std.json.decode<StoredManifest>(old) catch { std.json.Bad => StoredManifest {} }
+    assert manifest.entries.len() == 1u64 && manifest.entries[0u64].scale == 1.0f64
 }

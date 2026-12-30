@@ -4,6 +4,8 @@ const CAPTURE_OK: i32 = 0i32
 const CAPTURE_DENIED: i32 = 1i32
 const CAPTURE_BUFFER_TOO_SMALL: i32 = 3i32
 
+const CAPTURE_META_BYTES: u64 = 20u64
+
 const WORKER_OK: i32 = 0i32
 const WORKER_DENIED: i32 = 3i32
 
@@ -18,6 +20,7 @@ pub extern service CaptureSys {
     fn capture_region(x: f64, y: f64, w: f64, h: f64, mut pixels: [u8], mut meta: [u8]) -> i32 = "scream_capture_region"
     fn capture_screen_rect(x: f64, y: f64, w: f64, h: f64, mut pixels: [u8], mut meta: [u8]) -> i32 = "scream_capture_screen_rect"
     fn capture_window(window_id: u32, mut pixels: [u8], mut meta: [u8]) -> i32 = "scream_capture_window"
+    fn capture_wallpaper(window_id: u32, mut pixels: [u8], mut meta: [u8]) -> i32 = "scream_capture_wallpaper"
     fn prepare_worker(mut out: [u8]) -> i64 = "scream_prepare_worker"
     fn run_capture_worker(worker: [u8], mode: [u8], x: f64, y: f64, w: f64, h: f64, out_path: [u8]) -> i32 = "scream_run_capture_worker"
     fn worker_shm_exec(worker: [u8], mode: [u8], x: f64, y: f64, w: f64, h: f64, mut meta: [u8]) -> i32 = "scream_worker_shm_exec"

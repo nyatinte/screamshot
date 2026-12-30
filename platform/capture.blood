@@ -12,6 +12,7 @@ pub service Capture {
     fn screen() -> Result<Shot, CaptureError>
     fn main_area(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError>
     fn window(id: u32) -> Result<Shot, CaptureError>
+    fn wallpaper(beside: u32) -> Result<Shot, CaptureError>
     fn windows(limit: u64) -> Vec<WindowChoice>
 }
 

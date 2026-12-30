@@ -44,7 +44,7 @@ priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: 
     }
     let bytes = std.sys.Fs.read(out_path) catch { _ => return .Err(.Failed) }
     let _ = remove_raw(out_path)
-    if bytes.len() < 16u64 {
+    if bytes.len() < CAPTURE_META_BYTES {
         return .Err(.Failed)
     }
     let ww = std.bytes.load_u32_le(bytes, 0)
@@ -53,17 +53,17 @@ priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: 
         return .Err(.Failed)
     }
     let need = ww.to_u64() * hh.to_u64() * 4u64
-    if bytes.len() < 16u64 + need {
+    if bytes.len() < CAPTURE_META_BYTES + need {
         return .Err(.Failed)
     }
-    let pixels = bytes.slice(16u64, 16u64 + need)
-    .Ok(Shot { rgba: move pixels, width: ww, height: hh })
+    let pixels = bytes.slice(CAPTURE_META_BYTES, CAPTURE_META_BYTES + need)
+    .Ok(Shot { rgba: move pixels, width: ww, height: hh, scale: std.bytes.load_u32_le(bytes, 16).to_f64() / 1000.0f64 })
 }
 
 pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { CaptureSys, std.sys.Fs } {
     let worker_b = std.bytes.of_str(worker)
     let mode_b = std.bytes.of_str(mode)
-    let meta: [u8; 16] = [0u8; 16]
+    let meta: [u8; 20] = [0u8; 20]
     let rc = CaptureSys.worker_shm_exec(worker_b, mode_b, x, y, w, h, mut meta)
     if rc == WORKER_OK {
         let ww = std.bytes.load_u32_le(meta, 0)
@@ -74,7 +74,7 @@ pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) ->
         let need = ww.to_u64() * hh.to_u64() * 4u64
         let pixels = Vec.zeroed_u8(need)
         if CaptureSys.worker_shm_read(mut pixels) == 0i32 {
-            return .Ok(Shot { rgba: move pixels, width: ww, height: hh })
+            return .Ok(Shot { rgba: move pixels, width: ww, height: hh, scale: meta_scale(meta) })
         }
         return .Err(.Failed)
     }
@@ -164,11 +164,12 @@ pub fn run_worker_command(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, 
     } else {
         return worker_fail(1u8, "unknown worker mode")
     }
-    let out = std.bytes.Bytes.with_capacity(16u64 + shot.rgba.len())
+    let out = std.bytes.Bytes.with_capacity(CAPTURE_META_BYTES + shot.rgba.len())
     out.push_u32_le(shot.width)
     out.push_u32_le(shot.height)
     out.push_u32_le(px_x)
     out.push_u32_le(px_y)
+    out.push_u32_le((shot.scale * 1000.0f64).round().to_u32())
     out.push_bytes(shot.rgba)
     let data = std.bytes.Bytes.into_vec(move out)
     std.sys.Fs.write(out_path, data) catch { std.sys.IoError => return worker_fail(1u8, "write failed") }

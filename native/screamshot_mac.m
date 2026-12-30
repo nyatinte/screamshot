@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
+#import <ImageIO/ImageIO.h>
 
 #include <mach-o/dyld.h>
 #include <limits.h>
@@ -51,6 +52,7 @@
 }
 @end
 
+static const size_t SCREAM_META_BYTES = 20u;
 static const int64_t SCREAM_TIMEOUT_NS = 15LL * NSEC_PER_SEC;
 
 static void scream_display_pixel_size(CGDirectDisplayID display_id, uint32_t *out_w, uint32_t *out_h) {
@@ -430,7 +432,7 @@ static CGColorSpaceRef scream_capture_srgb(void) {
 
 static int32_t scream_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t pixels_len,
                                       uint8_t *meta, size_t meta_len, uint32_t px_x, uint32_t px_y,
-                                      BOOL keep_alpha) {
+                                      double scale, BOOL keep_alpha) {
     size_t w = CGImageGetWidth(image);
     size_t h = CGImageGetHeight(image);
     if (w == 0 || h == 0 || w > UINT32_MAX || h > UINT32_MAX) {
@@ -441,6 +443,10 @@ static int32_t scream_emit_captured_image(CGImageRef image, uint8_t *pixels, siz
     if (meta != NULL && meta_len >= 16) {
         memcpy(meta + 8, &px_x, sizeof(px_x));
         memcpy(meta + 12, &px_y, sizeof(px_y));
+    }
+    if (meta != NULL && meta_len >= SCREAM_META_BYTES) {
+        uint32_t scale_milli = (uint32_t)llround(scale * 1000.0);
+        memcpy(meta + 16, &scale_milli, sizeof(scale_milli));
     }
     if (h > SIZE_MAX / 4 / w) {
         CGImageRelease(image);
@@ -516,7 +522,7 @@ static int32_t scream_capture_fullscreen_inner(uint8_t *pixels, size_t pixels_le
             scream_log_capture_error("screen capture", error);
             return 2;
         }
-        return scream_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u, NO);
+        return scream_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u, scream_display_scale(did), NO);
     }
 }
 
@@ -596,7 +602,7 @@ int32_t scream_capture_region(double x, double y, double w, double h,
         }
         uint32_t px_x = (uint32_t)llround(x * scale);
         uint32_t px_y = (uint32_t)llround(y * scale);
-        return scream_emit_captured_image(image, pixels, pixels_len, meta, meta_len, px_x, px_y, NO);
+        return scream_emit_captured_image(image, pixels, pixels_len, meta, meta_len, px_x, px_y, scale, NO);
     }
 }
 
@@ -638,134 +644,187 @@ int32_t scream_capture_screen_rect(double x, double y, double w, double h,
         CGImageRelease(full);
         if (image == NULL) return 4;
         return scream_emit_captured_image(image, pixels, pixels_len, meta, meta_len,
-                                      (uint32_t)crop.origin.x, (uint32_t)crop.origin.y, NO);
+                                      (uint32_t)crop.origin.x, (uint32_t)crop.origin.y, sx, NO);
     }
 }
 
-static CGImageRef scream_acquire_window(uint32_t window_id, NSError **out_error) {
-    if (@available(macOS 15.2, *)) {
-        ScreamShareBox *share = [[ScreamShareBox alloc] init];
-        [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *error) {
-            share.content = content;
-            share.error = error;
-            dispatch_semaphore_signal(share.sem);
-        }];
-        long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
-        if (waited != 0 || share.content == nil) {
-            if (out_error != NULL) {
-                *out_error = share.error != nil ? share.error : [NSError errorWithDomain:@"Screamshot" code:1001
-                                                                               userInfo:@{NSLocalizedDescriptionKey: @"shareable content lookup failed"}];
-            }
-            return NULL;
-        }
-        SCWindow *window = nil;
-        for (SCWindow *candidate in share.content.windows) {
-            if (candidate.windowID == window_id) {
-                window = candidate;
-                break;
-            }
-        }
-        if (window == nil) {
-            if (out_error != NULL) {
-                *out_error = [NSError errorWithDomain:@"Screamshot" code:1003
-                                             userInfo:@{NSLocalizedDescriptionKey: @"window not found"}];
-            }
-            return NULL;
-        }
-        CGRect frame = window.frame;
-        CGPoint center = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
-        SCDisplay *display = nil;
-        for (SCDisplay *candidate in share.content.displays) {
-            if (CGRectContainsPoint(CGDisplayBounds(candidate.displayID), center)) {
-                display = candidate;
-                break;
-            }
-        }
-        if (display == nil) {
-            for (SCDisplay *candidate in share.content.displays) {
-                if (candidate.displayID == CGMainDisplayID()) {
-                    display = candidate;
-                    break;
-                }
-            }
-        }
-        if (display == nil) display = share.content.displays.firstObject;
-        double scale_x = 1.0;
-        double scale_y = 1.0;
-        if (display != nil) {
-            uint32_t pw = 0u;
-            uint32_t ph = 0u;
-            scream_display_pixel_size(display.displayID, &pw, &ph);
-            CGRect db = CGDisplayBounds(display.displayID);
-            if (db.size.width > 0.0 && pw > 0u) scale_x = (double)pw / (double)db.size.width;
-            if (db.size.height > 0.0 && ph > 0u) scale_y = (double)ph / (double)db.size.height;
-        } else {
-            CGFloat scale = NSScreen.mainScreen != nil ? NSScreen.mainScreen.backingScaleFactor : 1.0;
-            scale_x = scale;
-            scale_y = scale;
-        }
-        double pw = frame.size.width * scale_x;
-        double ph = frame.size.height * scale_y;
-        if (!(pw >= 1.0) || !(ph >= 1.0) || pw > 32768.0 || ph > 32768.0) {
-            if (out_error != NULL) {
-                *out_error = [NSError errorWithDomain:@"Screamshot" code:1002
-                                             userInfo:@{NSLocalizedDescriptionKey: @"window has no capturable size"}];
-            }
-            return NULL;
-        }
-        SCContentFilter *filter = [[SCContentFilter alloc] initWithDesktopIndependentWindow:window];
-        SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
-        config.width = (size_t)llround(pw);
-        config.height = (size_t)llround(ph);
-        config.showsCursor = NO;
-        config.capturesAudio = NO;
-        config.ignoreShadowsSingleWindow = YES;
-        config.colorSpaceName = kCGColorSpaceSRGB;
-        ScreamCaptureBox *box = [[ScreamCaptureBox alloc] init];
-        [SCScreenshotManager captureImageWithFilter:filter
-                                      configuration:config
-                                   completionHandler:^(CGImageRef image, NSError *error) {
-                                       if (image != NULL) box.image = CGImageRetain(image);
-                                       box.error = error;
-                                       dispatch_semaphore_signal(box.sem);
-                                   }];
-        waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
-        if (waited != 0 || box.image == NULL) {
-            if (out_error != NULL) {
-                *out_error = box.error != nil ? box.error : [NSError errorWithDomain:@"Screamshot" code:1001
-                                                                           userInfo:@{NSLocalizedDescriptionKey: @"window capture timed out"}];
-            }
-            return NULL;
-        }
-        return CGImageRetain(box.image);
-    }
+static SCShareableContent *scream_shareable_content(NSError **out_error) {
+    ScreamShareBox *share = [[ScreamShareBox alloc] init];
+    [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *error) {
+        share.content = content;
+        share.error = error;
+        dispatch_semaphore_signal(share.sem);
+    }];
+    long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
+    if (waited == 0 && share.content != nil) return share.content;
     if (out_error != NULL) {
-        *out_error = [NSError errorWithDomain:@"Screamshot" code:1000
-                                     userInfo:@{NSLocalizedDescriptionKey: @"window capture requires macOS 15.2 or newer"}];
+        *out_error = share.error != nil ? share.error : [NSError errorWithDomain:@"Screamshot" code:1001
+                                                                       userInfo:@{NSLocalizedDescriptionKey: @"shareable content lookup failed"}];
+    }
+    return nil;
+}
+
+static SCWindow *scream_find_window(SCShareableContent *content, uint32_t window_id) {
+    for (SCWindow *candidate in content.windows) {
+        if (candidate.windowID == window_id) return candidate;
+    }
+    return nil;
+}
+
+static CGDirectDisplayID scream_display_of_window(SCShareableContent *content, SCWindow *window) {
+    CGPoint center = CGPointMake(CGRectGetMidX(window.frame), CGRectGetMidY(window.frame));
+    for (SCDisplay *candidate in content.displays) {
+        if (CGRectContainsPoint(CGDisplayBounds(candidate.displayID), center)) return candidate.displayID;
+    }
+    return CGMainDisplayID();
+}
+
+static CGImageRef scream_shoot_window(SCWindow *window, double scale, NSError **out_error) {
+    double pw = window.frame.size.width * scale;
+    double ph = window.frame.size.height * scale;
+    if (!(pw >= 1.0) || !(ph >= 1.0) || pw > 32768.0 || ph > 32768.0) {
+        if (out_error != NULL) {
+            *out_error = [NSError errorWithDomain:@"Screamshot" code:1002
+                                         userInfo:@{NSLocalizedDescriptionKey: @"window has no capturable size"}];
+        }
+        return NULL;
+    }
+    SCContentFilter *filter = [[SCContentFilter alloc] initWithDesktopIndependentWindow:window];
+    SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
+    config.width = (size_t)llround(pw);
+    config.height = (size_t)llround(ph);
+    config.showsCursor = NO;
+    config.capturesAudio = NO;
+    config.ignoreShadowsSingleWindow = YES;
+    config.colorSpaceName = kCGColorSpaceSRGB;
+    ScreamCaptureBox *box = [[ScreamCaptureBox alloc] init];
+    [SCScreenshotManager captureImageWithFilter:filter
+                                  configuration:config
+                               completionHandler:^(CGImageRef image, NSError *error) {
+                                   if (image != NULL) box.image = CGImageRetain(image);
+                                   box.error = error;
+                                   dispatch_semaphore_signal(box.sem);
+                               }];
+    long waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
+    if (waited == 0 && box.image != NULL) return CGImageRetain(box.image);
+    if (out_error != NULL) {
+        *out_error = box.error != nil ? box.error : [NSError errorWithDomain:@"Screamshot" code:1001
+                                                                   userInfo:@{NSLocalizedDescriptionKey: @"window capture timed out"}];
     }
     return NULL;
 }
 
-int32_t scream_capture_window(uint32_t window_id, uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
+static CGImageRef scream_acquire_window(uint32_t window_id, double *out_scale, NSError **out_error) {
+    SCShareableContent *content = scream_shareable_content(out_error);
+    if (content == nil) return NULL;
+    SCWindow *window = scream_find_window(content, window_id);
+    if (window == nil) {
+        if (out_error != NULL) {
+            *out_error = [NSError errorWithDomain:@"Screamshot" code:1003
+                                         userInfo:@{NSLocalizedDescriptionKey: @"window not found"}];
+        }
+        return NULL;
+    }
+    *out_scale = scream_display_scale(scream_display_of_window(content, window));
+    return scream_shoot_window(window, *out_scale, out_error);
+}
+
+static BOOL scream_is_wallpaper_window(SCWindow *window, CGRect display) {
+    CGRect f = window.frame;
+    return window.windowLayer < 0 && window.isOnScreen && [window.title hasPrefix:@"Wallpaper"] &&
+        fabs(f.origin.x - display.origin.x) < 2.0 && fabs(f.origin.y - display.origin.y) < 2.0 &&
+        fabs(f.size.width - display.size.width) < 2.0 && fabs(f.size.height - display.size.height) < 2.0;
+}
+
+static CGImageRef scream_wallpaper_file(CGDirectDisplayID display_id) {
+    for (NSScreen *screen in NSScreen.screens) {
+        if ([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue] != display_id) continue;
+        NSURL *url = [NSWorkspace.sharedWorkspace desktopImageURLForScreen:screen];
+        if (url == nil) return NULL;
+        CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+        if (source == NULL) return NULL;
+        uint32_t pw = 0u, ph = 0u;
+        scream_display_pixel_size(display_id, &pw, &ph);
+        NSDictionary *options = @{
+            (__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+            (__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform: @YES,
+            (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize: @(MAX(pw, ph)),
+        };
+        CGImageRef image = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
+        CFRelease(source);
+        return image;
+    }
+    return NULL;
+}
+
+static CGImageRef scream_acquire_wallpaper(uint32_t window_id, double *out_scale, NSError **out_error) {
+    SCShareableContent *content = scream_shareable_content(out_error);
+    SCWindow *beside = content != nil ? scream_find_window(content, window_id) : nil;
+    CGDirectDisplayID display_id = beside != nil ? scream_display_of_window(content, beside) : CGMainDisplayID();
+    CGRect bounds = CGDisplayBounds(display_id);
+    *out_scale = scream_display_scale(display_id);
+    for (SCWindow *candidate in content.windows) {
+        if (!scream_is_wallpaper_window(candidate, bounds)) continue;
+        CGImageRef live = scream_shoot_window(candidate, *out_scale, out_error);
+        if (live != NULL) return live;
+    }
+    return scream_wallpaper_file(display_id);
+}
+
+typedef CGImageRef (*ScreamAcquire)(uint32_t window_id, double *out_scale, NSError **out_error);
+
+static CGImageRef g_unread_image = NULL;
+static ScreamAcquire g_unread_source = NULL;
+static uint32_t g_unread_window = 0u;
+static double g_unread_scale = 1.0;
+
+static CGImageRef scream_take_unread(ScreamAcquire source, uint32_t window_id, double *out_scale) {
+    CGImageRef image = g_unread_image;
+    g_unread_image = NULL;
+    if (image == NULL) return NULL;
+    if (g_unread_source == source && g_unread_window == window_id) {
+        *out_scale = g_unread_scale;
+        return image;
+    }
+    CGImageRelease(image);
+    return NULL;
+}
+
+static int32_t scream_capture_from(ScreamAcquire source, const char *what, BOOL keep_alpha, uint32_t window_id,
+                                   uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
         scream_set_meta(meta, meta_len, 0, 0);
-        if (meta == NULL || meta_len < 8) {
-            return 4;
-        }
-        if (!CGPreflightScreenCaptureAccess()) {
-            return 1;
-        }
+        if (meta == NULL || meta_len < SCREAM_META_BYTES) return 4;
+        if (!CGPreflightScreenCaptureAccess()) return 1;
         NSError *error = nil;
-        CGImageRef image = scream_acquire_window(window_id, &error);
+        double scale = 1.0;
+        CGImageRef image = scream_take_unread(source, window_id, &scale);
+        if (image == NULL) image = source(window_id, &scale, &error);
         if (image == NULL) {
-            if (scream_is_permission_error(error)) {
-                return 1;
-            }
-            scream_log_capture_error("window capture", error);
+            if (scream_is_permission_error(error)) return 1;
+            scream_log_capture_error(what, error);
             return 2;
         }
-        return scream_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u, YES);
+        CGImageRetain(image);
+        int32_t rc = scream_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u, scale, keep_alpha);
+        if (rc != 3) {
+            CGImageRelease(image);
+            return rc;
+        }
+        g_unread_image = image;
+        g_unread_source = source;
+        g_unread_window = window_id;
+        g_unread_scale = scale;
+        return rc;
     }
+}
+
+int32_t scream_capture_window(uint32_t window_id, uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
+    return scream_capture_from(scream_acquire_window, "window capture", YES, window_id, pixels, pixels_len, meta, meta_len);
+}
+
+int32_t scream_capture_wallpaper(uint32_t window_id, uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
+    return scream_capture_from(scream_acquire_wallpaper, "wallpaper capture", NO, window_id, pixels, pixels_len, meta, meta_len);
 }
 
 #include <stdlib.h>
@@ -883,7 +942,7 @@ typedef struct {
     uint32_t h;
     uint32_t px_x;
     uint32_t px_y;
-    uint32_t reserved;
+    uint32_t scale_milli;
 } ScreamWorkerRep;
 
 static int scream_write_exact(int fd, const void *buf, size_t len) {
@@ -1034,7 +1093,7 @@ int32_t scream_worker_shm_exec(const uint8_t *worker, size_t worker_len,
                            const uint8_t *mode, size_t mode_len,
                            double x, double y, double w, double h,
                            uint8_t *meta, size_t meta_len) {
-    if (worker == NULL || mode == NULL || meta == NULL || meta_len < 16u) return -1;
+    if (worker == NULL || mode == NULL || meta == NULL || meta_len < SCREAM_META_BYTES) return -1;
     char *c_worker = scream_copy_cstr(worker, worker_len);
     char *c_mode = scream_copy_cstr(mode, mode_len);
     if (c_worker == NULL || c_mode == NULL) {
@@ -1071,6 +1130,7 @@ int32_t scream_worker_shm_exec(const uint8_t *worker, size_t worker_len,
     memcpy(meta + 4u, &rep.h, 4u);
     memcpy(meta + 8u, &rep.px_x, 4u);
     memcpy(meta + 12u, &rep.px_y, 4u);
+    memcpy(meta + 16u, &rep.scale_milli, 4u);
     return 0;
 }
 
@@ -1149,7 +1209,7 @@ static void scream_wait_for_hidden_parent(void) {
 
 int32_t scream_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, double h) {
     if (g_daemon_shm == NULL) return scream_daemon_reply_err(1);
-    uint8_t meta[16];
+    uint8_t meta[SCREAM_META_BYTES];
     memset(meta, 0, sizeof(meta));
     g_worker_keep_hidden = (mode_id == 2u || mode_id == 5u) ? 1 : 0;
     g_capture_include_parent = (mode_id == 5u) ? 1 : 0;
@@ -1165,11 +1225,12 @@ int32_t scream_daemon_capture_reply(uint32_t mode_id, double x, double y, double
     g_capture_include_parent = 0;
     if (st == 1) return scream_daemon_reply_err(3);
     if (st != 0) return scream_daemon_reply_err(1);
-    uint32_t gw = 0u, gh = 0u, px_x = 0u, px_y = 0u;
+    uint32_t gw = 0u, gh = 0u, px_x = 0u, px_y = 0u, scale_milli = 0u;
     memcpy(&gw, meta, 4u);
     memcpy(&gh, meta + 4u, 4u);
     memcpy(&px_x, meta + 8u, 4u);
     memcpy(&px_y, meta + 12u, 4u);
-    ScreamWorkerRep rep = { 0, gw, gh, px_x, px_y, 0u };
+    memcpy(&scale_milli, meta + 16u, 4u);
+    ScreamWorkerRep rep = { 0, gw, gh, px_x, px_y, scale_milli };
     return scream_daemon_send_reply(rep);
 }

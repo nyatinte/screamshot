@@ -118,10 +118,11 @@ fn capture_failed_status(mut s: GuiState, err: screamshot.CaptureError, what: st
 }
 
 
-fn load_new_document(mut s: GuiState, move base: image.Image, name: str, kind: str) needs { ui.WindowHost, std.sys.Fs, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
+fn load_new_document(mut s: GuiState, move base: image.Image, scale: f64, name: str, kind: str) needs { ui.WindowHost, std.sys.Fs, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     optimize_dismiss(mut s)
     sync_history_current(mut s)
     set_base_image(mut s, move base)
+    s.base_scale = scale
     s.ops = []
     s.backdrop = backdrop_from_cfg(s.cfg)
     s.selected = -1i64

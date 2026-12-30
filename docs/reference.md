@@ -9,6 +9,8 @@ screamshot --help                入力の全項目、エラーコード、例
 
 1回の呼び出しで行う加工は1つです。続けて加工するときは、前の `output.path` を次の `source.path` に渡します。CLI は設定ファイルを読みません。
 
+PNG には撮影した画面の倍率を書き込みます（Retina なら 144 dpi）。入力の PNG に倍率があれば引き継ぎます。JPEG と WebP には書き込みません。
+
 ### 注釈（`op.kind: "annotate"`）
 
 ```json
@@ -61,7 +63,7 @@ screamshot --help                入力の全項目、エラーコード、例
 | `general.delay_seconds` | `3` | 0–60。遅延撮影の秒数 |
 | `general.ocr_strip_newlines` | `false` | 読み取った文字の改行を除く |
 | `general.scroll_pan_invert` | `false` | 2本指スクロールの向きを逆にする |
-| `general.window_background` | `trim` | `trim` / `wallpaper` / `transparent` / `solid` / `gradient` |
+| `general.window_background` | `trim` | `trim` / `wallpaper` / `transparent` / `solid` / `gradient`。`wallpaper` は、そのウインドウがある画面に表示中の壁紙を使う |
 | `general.window_background_color` | `#ffffff` | `solid` の色 |
 | `general.window_background_preset` | `sunset` | `gradient` の色。`sunset` / `ocean` / `aurora` / `mint` / `peach` / `midnight` |
 | `scroll.max_height` | `20000` | 100–100000 px |

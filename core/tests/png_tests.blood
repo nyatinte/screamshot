@@ -1,0 +1,67 @@
+namespace screamshot
+
+priv fn png_test_image(w: u32, h: u32, alpha: u8) -> image.Image {
+    let px = tiny_rgba(w, h)
+    px[3u64] = alpha
+    px[4u64] = 200u8
+    image.Image { w, h, pixels: px }
+}
+
+priv fn made(move encoded: Result<Vec<u8>, EncodeError>) -> Vec<u8> {
+    match encoded { .Ok(bytes) => bytes, .Err(_) => [] }
+}
+
+priv fn read_back(png: [u8]) -> image.Image {
+    match decode_image(png) { .Ok(img) => img, .Err(_) => image.Image { w: 0u32, h: 0u32, pixels: [] } }
+}
+
+test "quick PNG keeps every pixel, with and without transparency" {
+    for alpha in [255u8, 128u8, 0u8] {
+        for size in [(1u32, 1u32), (17u32, 9u32), (320u32, 200u32)] {
+            if size.0 == 1u32 && alpha != 255u8 { continue }
+            let img = if size.0 == 1u32 { image.Image { w: 1u32, h: 1u32, pixels: [9u8, 8u8, 7u8, 255u8] } } else { png_test_image(size.0, size.1, alpha) }
+            let png = made(encode_png_quick(img, 2.0f64))
+            let back = read_back(png)
+            assert back.w == img.w && back.h == img.h
+            assert std.bytes.eq(back.pixels, img.pixels)
+        }
+    }
+    assert encode_png_quick(image.Image { w: 0u32, h: 0u32, pixels: [] }, 1.0f64) is .Err
+    assert encode_png_quick(image.Image { w: 4u32, h: 4u32, pixels: [1u8] }, 1.0f64) is .Err
+}
+
+test "PNG carries the display scale and gives it back" {
+    let img = png_test_image(16u32, 12u32, 255u8)
+    for scale in [1.0f64, 1.5f64, 2.0f64, 3.0f64] {
+        let kept = made(encode_scaled(img, .Png, 90u32, scale))
+        let quick = made(encode_png_quick(img, scale))
+        assert png_scale(kept) == scale && png_scale(quick) == scale
+        let back = read_back(kept)
+        assert std.bytes.eq(back.pixels, img.pixels)
+    }
+    let retina = made(encode_scaled(img, .Png, 90u32, 2.0f64))
+    assert std.bytes.load_u32_be(retina, 41u64) == 5669u32
+    assert std.bytes.eq(made(encode_scaled(img, .Png, 90u32, 1.0f64)), made(encode_image(img, .Png, 90u32)))
+    assert std.bytes.eq(made(encode_scaled(img, .Jpeg, 90u32, 2.0f64)), made(encode_image(img, .Jpeg, 90u32)))
+}
+
+test "unreadable PNG density falls back to 1x" {
+    assert png_scale([]) == 1.0f64
+    assert png_scale(Vec.zeroed_u8(64u64)) == 1.0f64
+    let png = made(encode_png_quick(png_test_image(16u32, 12u32, 255u8), 2.0f64))
+    let i = 0u64
+    while i < png.len() {
+        let _ = png_scale(png[0u64..i])
+        i += 1u64
+    }
+    png[49u64] = 0u8
+    assert png_scale(png) == 1.0f64
+}
+
+test "shrinking keeps the size in points until 1x" {
+    assert resized_scale(2.0f64, 3000u32, 1500u32) == 1.0f64
+    assert resized_scale(2.0f64, 3000u32, 2250u32) == 1.5f64
+    assert resized_scale(2.0f64, 3000u32, 300u32) == 1.0f64
+    assert resized_scale(2.0f64, 3000u32, 3000u32) == 2.0f64
+    assert resized_scale(1.0f64, 0u32, 10u32) == 1.0f64
+}

@@ -9,6 +9,7 @@ pub layer Capture.MacOs: Capture needs { CaptureSys, Mac } {
         }
     }
     fn window(id: u32) -> Result<Shot, CaptureError> { capture_window(id) }
+    fn wallpaper(beside: u32) -> Result<Shot, CaptureError> { capture_wallpaper(beside) }
     fn windows(limit: u64) -> Vec<WindowChoice> { layer0_windows(limit) }
 }
 

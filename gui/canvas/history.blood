@@ -151,6 +151,7 @@ fn sync_history_current(mut s: GuiState) {
         s.history[idx].w = s.base.w
         s.history[idx].h = s.base.h
         s.history[idx].base_gen = s.base_gen
+        s.history[idx].scale = s.base_scale
         s.history[idx].snap = screamshot.snapshot_encode(s.base)
     }
     s.history[idx].ops = s.ops.clone()
@@ -169,6 +170,7 @@ fn push_history(mut s: GuiState, move name: str, move kind: str) needs { std.sys
         backdrop: s.backdrop.clone(),
         kind,
         created_at_ms: wall_now_ms(),
+        scale: s.base_scale,
     })
     if s.history.len() > 8u64 {
         s.history.remove(0u64) catch { NotFound => return }
@@ -190,6 +192,7 @@ fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, screamshot.
     let backdrop = s.history[idx].backdrop.clone()
     set_base_image(mut s, move img)
     s.history[idx].base_gen = s.base_gen
+    s.base_scale = s.history[idx].scale
     s.ops = ops
     s.backdrop = backdrop
     s.hist_index = idx

@@ -64,6 +64,7 @@ blood build --release -o /tmp/screamshot-dev-bin devtool_main.blood
 - ScreenCaptureKit の `excludingApplications` は黒い画像を返し、`excludingWindows` は失敗やクラッシュを起こす。自分のウインドウを写さないときは `[NSApp hide:]` で隠す。
 - `[NSApp unhide:]` を UI のイベント処理から同期で呼ぶと戻ってこない。
 - 撮影前とピッカーの表示中にメインウインドウを出したりアプリを前面にしたりすると、macOS が別のデスクトップへ切り替わる。
+- `desktopImageURLForScreen:` は、もうないファイルや表示中と違う壁紙を返すことがある。壁紙は壁紙ウインドウを撮影して取り、このパスは撮れなかったときだけ使う。
 - `CGDisplayPixelsWide()` は Retina で論理サイズを返す。ピクセル数はディスプレイモードから取る。
 - `pkg/ui` の `set_logical_size` は `EV_RESIZE` を送らないので、Blood 側で送る。
 - 画面収録の許可は署名に紐づく。`scripts/lib/setup-signing.sh` で作る「Screamshot Local Signing」で署名すると、再ビルドしても許可が残る。ad-hoc 署名では毎回消える。

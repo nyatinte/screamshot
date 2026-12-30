@@ -87,10 +87,6 @@ pub extern service Mac {
     @objc("mainScreen") fn main_screen(class: Ref) -> Option<Ref>
     @objc_class("NSWorkspace") fn workspaces() -> Ref
     @objc("sharedWorkspace") fn workspace(class: Ref) -> Ref
-    @objc("desktopImageURLForScreen:") fn desktop_url(ws: Ref, screen: Ref) -> Option<Ref>
-    @objc_class("NSImage") fn images() -> Ref
-    @objc("initWithContentsOfURL:") fn init_with_url(img: Ref, url: Ref) -> Option<Ref>
-    @objc("TIFFRepresentation") fn tiff(img: Ref) -> Option<Ref>
     @objc("desktopImageOptionsForScreen:") fn desktop_options(ws: Ref, screen: Ref) -> Option<Ref>
     @objc_class("NSColor") fn colors() -> Ref
     @objc("redComponent") fn red(c: Ref) -> f64
@@ -447,42 +443,6 @@ pub fn activate_app(pid: i32) needs { Mac, std.sys.Env } {
         if Mac.running_app(Mac.running_apps(), pid) is .Some(app) {
             let _ = Mac.activate_with(app, 3u64)
         }
-    })
-}
-
-
-fn desktop_wallpaper_png() -> Option<Vec<u8>> needs { Mac } {
-    briefly(|| -> Option<Vec<u8>> {
-        let screen = match Mac.main_screen(Mac.screens()) {
-            .Some(found) => found,
-            .None => return .None,
-        }
-        let ws = Mac.workspace(Mac.workspaces())
-        let url = match Mac.desktop_url(ws, screen) {
-            .Some(found) => found,
-            .None => return .None,
-        }
-        let img = match Mac.init_with_url(Mac.alloc(Mac.images()), url) {
-            .Some(found) => found,
-            .None => return .None,
-        }
-        let tiff = match Mac.tiff(img) {
-            .Some(found) => found,
-            .None => return .None,
-        }
-        let rep = match Mac.bitmap(Mac.bitmaps(), tiff) {
-            .Some(found) => found,
-            .None => return .None,
-        }
-        let png = match Mac.encoded_as(rep, 4u64, Mac.map(Mac.maps())) {
-            .Some(found) => found,
-            .None => return .None,
-        }
-        let bytes = bytes_of(png, 1u64 << 28u64)
-        if bytes.len() == 0u64 {
-            return .None
-        }
-        .Some(bytes)
     })
 }
 

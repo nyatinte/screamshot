@@ -115,7 +115,7 @@ fn save_to(mut s: GuiState, path: str, fmt: screamshot.OutputFormat, quality: u3
                 return false
             },
         }
-        let enc = match screamshot.encode_image(half, fmt, quality) {
+        let enc = match screamshot.encode_scaled(half, fmt, quality, screamshot.resized_scale(s.base_scale, full.w, half.w)) {
             .Ok(b) => b,
             .Err(_) => {
                 s.status = "保存に失敗しました: エンコードに失敗しました。"
@@ -124,7 +124,7 @@ fn save_to(mut s: GuiState, path: str, fmt: screamshot.OutputFormat, quality: u3
         }
         (half.w, half.h, enc)
     } else if s.render_cache.flat_uses_base {
-        let enc = match screamshot.encode_image(s.base, fmt, quality) {
+        let enc = match screamshot.encode_scaled(s.base, fmt, quality, s.base_scale) {
             .Ok(b) => b,
             .Err(_) => {
                 s.status = "保存に失敗しました: エンコードに失敗しました。"
@@ -133,7 +133,7 @@ fn save_to(mut s: GuiState, path: str, fmt: screamshot.OutputFormat, quality: u3
         }
         (s.base.w, s.base.h, enc)
     } else {
-        let enc = match screamshot.encode_image(s.render_cache.flat_img, fmt, quality) {
+        let enc = match screamshot.encode_scaled(s.render_cache.flat_img, fmt, quality, s.base_scale) {
             .Ok(b) => b,
             .Err(_) => {
                 s.status = "保存に失敗しました: エンコードに失敗しました。"
@@ -210,7 +210,7 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Deskt
         return false
     }
     let png = if s.render_cache.flat_uses_base {
-        match screamshot.encode_image(s.base, .Png, 90u32) {
+        match screamshot.encode_png_quick(s.base, s.base_scale) {
             .Ok(b) => b,
             .Err(_) => {
                 s.status = "コピーに失敗しました: PNG エンコードに失敗しました。"
@@ -218,7 +218,7 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Deskt
             },
         }
     } else {
-        match screamshot.encode_image(s.render_cache.flat_img, .Png, 90u32) {
+        match screamshot.encode_png_quick(s.render_cache.flat_img, s.base_scale) {
             .Ok(b) => b,
             .Err(_) => {
                 s.status = "コピーに失敗しました: PNG エンコードに失敗しました。"
