@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/readme/hero.webp" alt="Screamshot。撮って描いてすぐ渡す。macOSのスクリーンショット＆注釈ツール" width="100%">
+  <img src="assets/readme/hero.webp" alt="Screamshot。撮って描いてすぐ渡す。macOSのスクリーンショット＆注釈ツール" width="100%">
 </p>
 
 <p align="center"><b>日本語</b> ・ <a href="README.en.md">English</a></p>
@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://x.com/nyatinte/status/2137388403176198581"><img src="docs/readme/movie.webp" alt="ペンギンの絵を切り抜いてステッカーにする場面" width="82%"></a>
+  <a href="https://x.com/nyatinte/status/2137388403176198581"><img src="assets/readme/movie.webp" alt="ペンギンの絵を切り抜いてステッカーにする場面" width="82%"></a>
   <br>
   <a href="https://x.com/nyatinte/status/2137388403176198581"><b>▶ 動画を X で見る</b></a>
 </p>
@@ -24,20 +24,20 @@
 
 ## できること
 
-<img src="docs/readme/sticker.jpg" alt="ステッカーにする。縁の色も太さも影も、あとから何度でも変えられる" width="100%">
+<img src="assets/readme/sticker.jpg" alt="ステッカーにする。縁の色も太さも影も、あとから何度でも変えられる" width="100%">
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/readme/capture.jpg" alt="撮る。全画面、範囲、ウインドウ、スクロール"></td>
-    <td width="50%"><img src="docs/readme/scroll.jpg" alt="スクロールして撮る。長いページもつないで1枚にする"></td>
+    <td width="50%"><img src="assets/readme/capture.jpg" alt="撮る。全画面、範囲、ウインドウ、スクロール"></td>
+    <td width="50%"><img src="assets/readme/scroll.jpg" alt="スクロールして撮る。長いページもつないで1枚にする"></td>
   </tr>
   <tr>
-    <td><img src="docs/readme/annotate.jpg" alt="描く。注釈は何度でも直せる"></td>
-    <td><img src="docs/readme/hide.jpg" alt="隠す。モザイクとぼかし"></td>
+    <td><img src="assets/readme/annotate.jpg" alt="描く。注釈は何度でも直せる"></td>
+    <td><img src="assets/readme/hide.jpg" alt="隠す。モザイクとぼかし"></td>
   </tr>
   <tr>
-    <td><img src="docs/readme/read.jpg" alt="読み取る。画像の文字とQRコードをテキストにする"></td>
-    <td><img src="docs/readme/finish.jpg" alt="整える。背景、角丸、影を付けてPNG、JPEG、WebPで保存する"></td>
+    <td><img src="assets/readme/read.jpg" alt="読み取る。画像の文字とQRコードをテキストにする"></td>
+    <td><img src="assets/readme/finish.jpg" alt="整える。背景、角丸、影を付けてPNG、JPEG、WebPで保存する"></td>
   </tr>
 </table>
 
@@ -45,8 +45,8 @@
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/ui/inspector.jpg" alt="エディタ。右のパネルで矢印の太さと色を選ぶ"></td>
-    <td width="50%"><img src="docs/ui/optimize.jpg" alt="出力設定。形式ごとの容量と画質を見比べて、コピーか書き出しを選ぶ"></td>
+    <td width="50%"><img src="assets/readme/inspector.jpg" alt="エディタ。右のパネルで矢印の太さと色を選ぶ"></td>
+    <td width="50%"><img src="assets/readme/optimize.jpg" alt="出力設定。形式ごとの容量と画質を見比べて、コピーか書き出しを選ぶ"></td>
   </tr>
   <tr>
     <td align="center">エディタ</td>

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/readme/en/hero.webp" alt="Screamshot. Shoot it. Draw on it. Hand it off. Screenshots and annotation for macOS" width="100%">
+  <img src="assets/readme/en/hero.webp" alt="Screamshot. Shoot it. Draw on it. Hand it off. Screenshots and annotation for macOS" width="100%">
 </p>
 
 <p align="center"><a href="README.md">日本語</a> ・ <b>English</b></p>
@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://x.com/nyatinte/status/2137388403176198581"><img src="docs/readme/movie.webp" alt="Cutting a penguin out of a picture and turning it into a sticker" width="82%"></a>
+  <a href="https://x.com/nyatinte/status/2137388403176198581"><img src="assets/readme/movie.webp" alt="Cutting a penguin out of a picture and turning it into a sticker" width="82%"></a>
   <br>
   <a href="https://x.com/nyatinte/status/2137388403176198581"><b>▶ Watch the video on X</b></a>
 </p>
@@ -23,22 +23,22 @@
 
 ## Features
 
-<img src="docs/readme/en/sticker.jpg" alt="Stickers" width="100%">
+<img src="assets/readme/en/sticker.jpg" alt="Stickers" width="100%">
 
 **Stickers** · Cut out the subject and add an outline in one click.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/readme/en/capture.jpg" alt="Capture"><br><b>Capture</b> · Full screen, area or window.</td>
-    <td width="50%"><img src="docs/readme/en/scroll.jpg" alt="Scroll"><br><b>Scroll</b> · Long pages, stitched into one image.</td>
+    <td width="50%"><img src="assets/readme/en/capture.jpg" alt="Capture"><br><b>Capture</b> · Full screen, area or window.</td>
+    <td width="50%"><img src="assets/readme/en/scroll.jpg" alt="Scroll"><br><b>Scroll</b> · Long pages, stitched into one image.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/readme/en/annotate.jpg" alt="Annotate"><br><b>Annotate</b> · Every mark stays editable.</td>
-    <td width="50%"><img src="docs/readme/en/hide.jpg" alt="Hide"><br><b>Hide</b> · Pixelate or blur private details.</td>
+    <td width="50%"><img src="assets/readme/en/annotate.jpg" alt="Annotate"><br><b>Annotate</b> · Every mark stays editable.</td>
+    <td width="50%"><img src="assets/readme/en/hide.jpg" alt="Hide"><br><b>Hide</b> · Pixelate or blur private details.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/readme/en/read.jpg" alt="Read"><br><b>Read</b> · Text and QR codes, copied as text.</td>
-    <td width="50%"><img src="docs/readme/en/finish.jpg" alt="Finish"><br><b>Finish</b> · Backdrop, corners, shadow. PNG, JPEG, WebP.</td>
+    <td width="50%"><img src="assets/readme/en/read.jpg" alt="Read"><br><b>Read</b> · Text and QR codes, copied as text.</td>
+    <td width="50%"><img src="assets/readme/en/finish.jpg" alt="Finish"><br><b>Finish</b> · Backdrop, corners, shadow. PNG, JPEG, WebP.</td>
   </tr>
 </table>
 
@@ -46,8 +46,8 @@
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/ui/inspector.jpg" alt="The editor, with arrow weight and color in the right panel"></td>
-    <td width="50%"><img src="docs/ui/optimize.jpg" alt="Output settings, comparing size and quality before copying or exporting"></td>
+    <td width="50%"><img src="assets/readme/inspector.jpg" alt="The editor, with arrow weight and color in the right panel"></td>
+    <td width="50%"><img src="assets/readme/optimize.jpg" alt="Output settings, comparing size and quality before copying or exporting"></td>
   </tr>
   <tr>
     <td align="center">Editor</td>

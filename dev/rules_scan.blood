@@ -271,8 +271,7 @@ pub fn scan_docs(files: [str], mut errors: Vec<str>) {
     for rel in files {
         if !rel.starts_with("docs/") || base_name(rel).starts_with(".") { continue }
         if rel == "docs/reference.md" || rel == "docs/releasing.md" || rel == "docs/credits.md" || rel.starts_with("docs/releases/") { continue }
-        if (rel.starts_with("docs/readme/") || rel.starts_with("docs/ui/")) && suffix_of(rel) != ".md" { continue }
-        push_err(mut errors, rel, 0u64, "docs/ holds only the reference, release and credit documents; put findings in the commit message")
+        push_err(mut errors, rel, 0u64, "docs/ holds only the reference, release and credit documents; put findings in the commit message and images in assets/")
     }
 }
 
@@ -568,9 +567,9 @@ test "every comment is rejected" {
 
 test "docs hold only the listed documents" {
     let errs: Vec<str> = Vec.new()
-    scan_docs(["docs/reference.md", "docs/releases/v0.1.0.md", "docs/readme/en/hero.webp", "docs/ui/editor.jpg", "main.blood"], mut errs)
+    scan_docs(["docs/reference.md", "docs/releases/v0.1.0.md", "main.blood"], mut errs)
     assert errs.len() == 0u64
-    scan_docs(["docs/notes.md", "docs/readme/plan.md", "docs/measurements/a.jpg"], mut errs)
+    scan_docs(["docs/notes.md", "docs/readme/hero.webp", "docs/measurements/a.md"], mut errs)
     assert errs.len() == 3u64 && errs[0u64].contains("docs/notes.md:0: ")
 }
 
