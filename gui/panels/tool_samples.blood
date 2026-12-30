@@ -1,0 +1,273 @@
+namespace sanguine.gui
+
+const SAMPLE_COUNT: u64 = 4u64
+const SAMPLE_W: u32 = 192u32
+const SAMPLE_H: u32 = 104u32
+const SAMPLE_RADIUS: f64 = 14.0f64
+
+@derive(Copy, Eq)
+enum SampleAxis {
+    Width
+    Strength
+    Font
+    Opacity
+}
+
+
+fn sample_axis(kind: sanguine.OpKind) -> SampleAxis {
+    match kind {
+        .Blur | .Pixelate => .Strength,
+        .Text => .Font,
+        .Highlight | .Spotlight => .Opacity,
+        _ => .Width,
+    }
+}
+
+
+fn sample_step(kind: sanguine.OpKind, index: u64) -> (str, f32) {
+    let i = std.num.min(index, SAMPLE_COUNT - 1u64)
+    let widths: [(str, f32); 4] = [("細い", 2.0f32), ("ふつう", 4.0f32), ("太い", 8.0f32), ("極太", 16.0f32)]
+    let strengths: [(str, f32); 4] = [("弱い", 6.0f32), ("ふつう", 12.0f32), ("強い", 24.0f32), ("最強", 48.0f32)]
+    let fonts: [(str, f32); 4] = [("小", 20.0f32), ("中", 40.0f32), ("大", 64.0f32), ("特大", 96.0f32)]
+    let dims: [(str, f32); 4] = [("うっすら", 0.3f32), ("ふつう", 0.55f32), ("暗い", 0.75f32), ("真っ暗", 0.9f32)]
+    let tints: [(str, f32); 4] = [("薄い", 0.2f32), ("ふつう", 0.4f32), ("濃い", 0.6f32), ("くっきり", 0.8f32)]
+    match sample_axis(kind) {
+        .Width => widths[i].clone(),
+        .Strength => strengths[i].clone(),
+        .Font => fonts[i].clone(),
+        .Opacity => if kind is .Spotlight { dims[i].clone() } else { tints[i].clone() },
+    }
+}
+
+
+fn sample_value(s: GuiState, kind: sanguine.OpKind) -> f32 {
+    match sample_axis(kind) {
+        .Width => inspector_width_value(s),
+        .Strength => inspector_strength_value(s),
+        .Font => inspector_font_value(s),
+        .Opacity => inspector_opacity_value(s),
+    }
+}
+
+
+fn sample_msg(kind: sanguine.OpKind, value: f32) -> GuiMsg {
+    match sample_axis(kind) {
+        .Width => .SetInspectorWidth { value },
+        .Strength => .SetInspectorStrength { value },
+        .Font => .SetInspectorFontSize { value },
+        .Opacity => .SetInspectorOpacity { value },
+    }
+}
+
+
+fn sample_choice(s: GuiState, kind: sanguine.OpKind) -> u64 {
+    let current = sample_value(s, kind)
+    for i in 0u64..SAMPLE_COUNT {
+        let (_, value) = sample_step(kind, i)
+        if (value - current).abs() < 0.005f32 {
+            return i
+        }
+    }
+    SAMPLE_COUNT
+}
+
+
+fn sample_source_op(s: GuiState) -> sanguine.AnnOp {
+    match selected_op(s) {
+        .Some(op) => op,
+        .None => default_op_for(tool_style(s), s.tool, 0.0f64, 0.0f64),
+    }
+}
+
+
+fn sample_op(source: sanguine.AnnOp, value: f32) -> sanguine.AnnOp {
+    let op = source.clone()
+    let v = value.to_f64()
+    match sample_axis(op.kind) {
+        .Width => op.width = v * 1.2f64,
+        .Strength => {
+            op.radius = v * 0.8f64
+            op.block = v * 0.8f64
+        },
+        .Font => op.font_size = v * 0.6f64,
+        .Opacity => op.opacity = v,
+    }
+    let (x, y, w, h) = match op.kind {
+        .Line | .Arrow => (40.0f64, 80.0f64, 112.0f64, -56.0f64),
+        .Ruler => (24.0f64, 38.0f64, 144.0f64, 0.0f64),
+        .Highlight => (20.0f64, 30.0f64, 152.0f64, 44.0f64),
+        .Blur | .Pixelate => (12.0f64, 24.0f64, 168.0f64, 56.0f64),
+        .Spotlight => (42.0f64, 16.0f64, 108.0f64, 72.0f64),
+        _ => (40.0f64, 26.0f64, 112.0f64, 52.0f64),
+    }
+    op.x = x
+    op.y = y
+    op.w = w
+    op.h = h
+    if op.kind is .Ruler {
+        op.font_size = 22.0f64
+    }
+    if op.kind is .Text {
+        op.text = "あいう"
+    }
+    if op.kind is .Freehand {
+        op.points = []
+        for i in 0u64..25u64 {
+            let t = i.to_f64() / 24.0f64
+            op.points.push(sanguine.Pt { x: 30.0f64 + 132.0f64 * t, y: 52.0f64 - 24.0f64 * (t * 9.4f64).sin() })
+        }
+    }
+    op
+}
+
+
+fn sample_subject(kind: sanguine.OpKind) -> str {
+    match kind {
+        .Highlight => "4,980円",
+        .Blur | .Pixelate => "1042-7781",
+        .Spotlight => "ここ",
+        _ => "",
+    }
+}
+
+
+fn sample_on_dark(op: sanguine.AnnOp) -> bool {
+    let shown = if op.kind is .Text && op.fill.len() > 0u64 { op.fill.clone() } else { op.color.clone() }
+    if !op_accepts_color(op.kind) {
+        return false
+    }
+    let (r, g, b, _) = sanguine.color_channels(sanguine.parse_color(shown) ?? 0x000000ffu32)
+    color.Rgb.relative_luminance(color.Rgb.from_srgb_u8(r, g, b)) > 0.9
+}
+
+
+fn sample_canvas(dark: bool) -> image.Image {
+    let fill: [u8; 4] = if dark { [0x3du8, 0x43u8, 0x54u8, 0xffu8] } else { [0xf4u8, 0xf5u8, 0xf8u8, 0xffu8] }
+    let len = SAMPLE_W.to_u64() * SAMPLE_H.to_u64() * 4u64
+    let pixels = Vec.with_capacity<u8>(len)
+    for i in 0u64..len {
+        pixels.push(fill[i % 4u64])
+    }
+    image.Image { w: SAMPLE_W, h: SAMPLE_H, pixels: move pixels }
+}
+
+
+fn round_sample_corners(mut img: image.Image) {
+    let w = img.w.to_f64()
+    let h = img.h.to_f64()
+    for y in 0u32..img.h {
+        for x in 0u32..img.w {
+            let px = x.to_f64() + 0.5f64
+            let py = y.to_f64() + 0.5f64
+            let dx = (SAMPLE_RADIUS - px).max(px - (w - SAMPLE_RADIUS)).max(0.0f64)
+            let dy = (SAMPLE_RADIUS - py).max(py - (h - SAMPLE_RADIUS)).max(0.0f64)
+            if dx * dx + dy * dy > SAMPLE_RADIUS * SAMPLE_RADIUS {
+                let i = (y.to_u64() * img.w.to_u64() + x.to_u64()) * 4u64
+                for c in 0u64..4u64 {
+                    img.pixels[i + c] = 0u8
+                }
+            }
+        }
+    }
+}
+
+
+fn centered_text(move op: sanguine.AnnOp) -> sanguine.AnnOp needs { sanguine.SanguineOs } {
+    update_text_bounds(mut op)
+    op.x = (SAMPLE_W.to_f64() - op.w) * 0.5f64
+    op.y = (SAMPLE_H.to_f64() - op.h) * 0.5f64
+    op
+}
+
+
+fn render_sample(source: sanguine.AnnOp, value: f32) -> image.Image needs { sanguine.SanguineOs } {
+    let dark = sample_on_dark(source)
+    let canvas = sample_canvas(dark)
+    let ops: Vec<sanguine.AnnOp> = []
+    let subject = sample_subject(source.kind)
+    if subject.len() > 0u64 {
+        let ink = if dark { "#f4f5f8" } else { "#3d4354" }
+        ops.push(centered_text(sanguine.AnnOp { kind: .Text, text: subject, color: ink, font_size: 30.0f64 }))
+    }
+    let op = sample_op(source, value)
+    ops.push(if op.kind is .Text { centered_text(move op) } else { op })
+    sanguine.render_doc(sanguine.Doc { ops }, canvas, sanguine.new_assets())
+}
+
+
+fn sample_key(op: sanguine.AnnOp) -> str {
+    "${sanguine.kind_name(op.kind)} ${op.color} ${op.fill} ${op.opacity}"
+}
+
+
+fn sync_tool_samples(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+    let kind = match inspector_kind(s) {
+        .Some(k) => k,
+        .None => return,
+    }
+    if !inspector_visible(s) {
+        return
+    }
+    let source = sample_source_op(s)
+    let key = sample_key(source)
+    if key == s.sample_key {
+        return
+    }
+    for id in s.sample_images {
+        if !id.is_none() {
+            let _ = ui.WindowHost.release_image(s.host, id.raw.to_u64())
+        }
+    }
+    s.sample_images = []
+    for i in 0u64..SAMPLE_COUNT {
+        let (_, value) = sample_step(kind, i)
+        let img = render_sample(source, value)
+        round_sample_corners(mut img)
+        let id = ui.WindowHost.image(s.host, 0u64, img.pixels, img.w.to_u64(), img.h.to_u64())
+        s.sample_images.push(ui.ImageId { raw: id.to_u32() })
+    }
+    s.sample_key = key
+}
+
+
+fn sample_tile(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguine.OpKind, index: u64, selected: bool) {
+    let th = dark_palette()
+    let (name, value) = sample_step(kind, index)
+    v.stack("sample_${index}", ui.Box { w: .Fixed { pt: 102.0 }, h: .Fixed { pt: 80.0 } }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let hit_st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, 0u8)
+            bg: .Some(th.field_bg)
+            hover_bg: .Some(th.hover_bg)
+            pressed_bg: .Some(th.pressed_bg)
+            radius: 10.0
+            border_w: if selected { 2.0 } else { 1.0 }
+            border: .Some(if selected { th.white } else { th.border })
+            focus_for: action_id
+        })
+        v.button_box("action", name, .Fill, .Fill, hit_st, sample_msg(kind, value))
+        let label_st = v.style(ui.Style { font: ui.Font.sized(11.0, if selected { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM }), color: .Some(if selected { th.text } else { th.muted }) })
+        v.col("face", ui.Box { w: .Fill, h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets.all(3.0) }) { mut v =>
+            v.decorative()
+            if index < s.sample_images.len() {
+                v.image("image", ui.Size { w: SAMPLE_W.to_f32() * 0.5f32, h: SAMPLE_H.to_f32() * 0.5f32 }, s.sample_images[index])
+            }
+            v.text("label", name, label_st)
+        }
+    }
+}
+
+
+fn sample_grid(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguine.OpKind) {
+    let choice = sample_choice(s, kind)
+    v.col("insp_samples", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+        for row in 0u64..2u64 {
+            v.row("sample_row_${row}", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                for col in 0u64..2u64 {
+                    let i = row * 2u64 + col
+                    sample_tile(s, mut v, kind, i, i == choice)
+                }
+            }
+        }
+    }
+}

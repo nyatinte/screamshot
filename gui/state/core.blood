@@ -122,6 +122,11 @@ pub struct GuiState {
     pub sticker_width: u32 = sanguine.STICKER_DEFAULT_WIDTH
     pub sticker_shadow: bool = sanguine.STICKER_DEFAULT_SHADOW
     pub color_pick_target: u8 = 0u8
+    /// The inspector's exact-value sliders are shown.
+    pub insp_more: bool = false
+    pub sample_images: Vec<ui.ImageId> = []
+    /// `sample_key` of the op the sample images were rendered from.
+    pub sample_key: str = ""
     pub logo_face: u8 = 2u8
     pub logo_image: ui.ImageId = ui.ImageId.none()
     pub opt_open: bool = false

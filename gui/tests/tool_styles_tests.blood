@@ -166,6 +166,59 @@ test "tool styles save to the production and dev app support directories" {
 }
 
 
+test "every drawing tool offers four rising samples and starts on one of them" {
+    let st = style_state()
+    let kinds = 0u64
+    for t in all_tools() {
+        st.tool = t
+        if tool_op_kind(t) is .Some(kind) {
+            kinds += 1u64
+            assert sample_choice(st, kind) == 1u64
+            for i in 1u64..SAMPLE_COUNT {
+                let (_, lower) = sample_step(kind, i - 1u64)
+                let (_, higher) = sample_step(kind, i)
+                assert lower < higher
+            }
+        }
+    }
+    assert kinds == 11u64
+    remember_width(mut st, .Rect, 5.0)
+    st.tool = .Rect
+    assert sample_choice(st, .Rect) == SAMPLE_COUNT
+}
+
+
+test "samples follow the selected annotation and draw every step differently" {
+    let blue = sanguine.AnnOp { kind: .Ellipse, color: "#0a84ff", width: 8.0, opacity: 0.5 }
+    let st = GuiState { ops: [blue], selected: 0, tool: .Select }
+    let source = sample_source_op(st)
+    assert source.kind is .Ellipse && source.color == "#0a84ff"
+    assert sample_choice(st, .Ellipse) == 2u64
+    for kind in [sanguine.OpKind.Rect, .Ellipse, .Line, .Arrow, .Freehand, .Highlight, .Spotlight] {
+        let previous: Vec<u8> = sample_canvas(false).pixels
+        for i in 0u64..SAMPLE_COUNT {
+            let (_, value) = sample_step(kind, i)
+            let op = sample_op(sanguine.AnnOp { kind }, value)
+            let img = sanguine.render_doc_shapes(sanguine.Doc { ops: [op] }, sample_canvas(false), sanguine.new_assets())
+            assert img.pixels != previous
+            previous = img.pixels
+        }
+    }
+}
+
+
+test "sample images are redrawn only for what they show" {
+    let op = sanguine.AnnOp { kind: .Text, text: "a", color: "#ffffff", fill: "#ff3b30" }
+    let key = sample_key(op)
+    op.text = "ab"
+    op.x = 40.0
+    op.font_size = 64.0
+    assert sample_key(op) == key
+    op.fill = ""
+    assert sample_key(op) != key
+}
+
+
 test "a spotlight dims with its own color, black until changed" {
     let st = style_state()
     st.tool = .Spotlight

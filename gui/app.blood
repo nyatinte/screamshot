@@ -172,6 +172,7 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
             autosave_fired(mut s)
         } else {
             handle_msg(mut s, move msg)
+            sync_tool_samples(mut s)
             schedule_autosave(mut s)
         }
         move cmds

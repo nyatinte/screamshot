@@ -64,7 +64,8 @@ pub enum GuiMsg {
     SetColor { color: str }
     WidthDown
     WidthUp
-    FillToggle
+    SetFill { on: bool }
+    InspectorMore
     OpacityDown
     OpacityUp
     SizeDown

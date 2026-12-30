@@ -338,10 +338,13 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             mutate_selected_or_default(mut s, 1u8, true, 0.0f64)
             log_style(s)
         },
-        .FillToggle => {
-            toggle_fill(mut s)
-            log_style(s)
+        .SetFill { on } => {
+            if fill_active(s) != on {
+                toggle_fill(mut s)
+                log_style(s)
+            }
         },
+        .InspectorMore => s.insp_more = !s.insp_more,
         .OpacityDown => {
             mutate_selected_or_default(mut s, 2u8, false, 0.0f64)
             log_style(s)

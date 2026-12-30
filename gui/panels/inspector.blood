@@ -243,6 +243,109 @@ fn sticker_inspector_visible(s: GuiState) -> bool {
 }
 
 
+fn inspector_color_cell(mut v: ui.View<GuiMsg>, key: str, name: str, fill: Option<ui.Color>, selected: bool, move msg: GuiMsg) {
+    let th = dark_palette()
+    let ring_st = v.style(ui.Style {
+        radius: 9.0
+        border_w: 2.0
+        border: .Some(if selected { th.white } else { ui.Color.clear() })
+        pad: ui.Insets.all(3.0)
+    })
+    v.stack(key, ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, style: ring_st }) { mut v =>
+        let action_id = v.scope_id().child("action")
+        let st = v.style(ui.Style {
+            font: ui.Font.sized(0.0, 0u8)
+            bg: .Some(fill ?? th.field_bg)
+            radius: 6.0
+            border_w: 1.0
+            border: .Some(if fill is .Some(_) { th.white.with_alpha(0.32) } else { th.border_strong })
+            focus_for: action_id
+        })
+        v.button_box("action", name, .Fill, .Fill, st, move msg)
+        if fill is .None {
+            v.col("plus", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                v.decorative()
+                v.system_symbol("icon", "plus", 12.0, 10.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: th.muted })
+            }
+        }
+    }
+}
+
+
+fn inspector_colors(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let current = current_color_hex(s)
+    let count = color_preset_count()
+    let chosen = count
+    for i in 0u64..count {
+        if same_hex(color_preset(i), current) {
+            chosen = i
+        }
+    }
+    v.col("insp_colors", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+        for row in 0u64..2u64 {
+            v.row("insp_colors_${row}", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+                for col in 0u64..5u64 {
+                    let i = row * 5u64 + col
+                    if i < count {
+                        inspector_color_cell(mut v, "color_${i}", "色: ${color_preset_name(i)}", .Some(ui_color_of_rgba(color_preset_rgba(i))), i == chosen, .SetColor { color: color_preset(i) })
+                    } else {
+                        let custom: Option<ui.Color> = if chosen == count { .Some(ui_color_of_rgba(sanguine.parse_color(current) ?? 0xff3b30ffu32)) } else { .None }
+                        inspector_color_cell(mut v, "insp_color_btn", "ほかの色を選ぶ", custom, chosen == count, .PickColor { target: 0u8 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+fn inspector_slider(mut v: ui.View<GuiMsg>, key: str, label: str, value: f32, text: str, min: f32, max: f32, step: f32, on_change: |f32| -> GuiMsg) {
+    let th = dark_palette()
+    let label_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_MEDIUM), color: .Some(th.muted) })
+    let value_st = v.style(ui.Style { font: ui.Font.aligned(11.0, ui.FACE_SEMIBOLD, .Right), color: .Some(th.text) })
+    v.row("${key}_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+        v.text_box("${key}_label", label, .Fixed { pt: 46.0 }, .Hug, label_st)
+        ui.kit.slider(mut v, key, label, value, ui.kit.SliderSpec { min, max, step, width: 114.0 }, .Dark, on_change)
+        v.text_box("${key}_value", text, .Fixed { pt: 40.0 }, .Hug, value_st)
+    }
+}
+
+
+fn opacity_label(kind: sanguine.OpKind) -> str {
+    match kind {
+        .Spotlight => "暗さ",
+        .Highlight => "濃さ",
+        _ => "不透明度",
+    }
+}
+
+
+fn inspector_sliders(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguine.OpKind) {
+    if op_accepts_width(kind) {
+        let value = inspector_width_value(s)
+        inspector_slider(mut v, "insp_width", "太さ", value, "${value.to_u32()} px", 2.0, 24.0, 1.0, |value| GuiMsg.SetInspectorWidth { value })
+    }
+    if op_accepts_strength(kind) {
+        let value = inspector_strength_value(s)
+        inspector_slider(mut v, "insp_strength", "強さ", value, "${value.to_u32()} px", 2.0, 48.0, 1.0, |value| GuiMsg.SetInspectorStrength { value })
+    }
+    if op_accepts_font(kind) {
+        let value = inspector_font_value(s)
+        inspector_slider(mut v, "insp_font", if kind is .Ruler { "文字" } else { "サイズ" }, value, "${value.to_u32()} px", 12.0, 96.0, 2.0, |value| GuiMsg.SetInspectorFontSize { value })
+    }
+    if op_accepts_opacity(kind) {
+        let value = inspector_opacity_value(s)
+        inspector_slider(mut v, "insp_opacity", opacity_label(kind), value, "${(value * 100.0f32).round().to_u32()}%", 0.0, 1.0, 0.05, |value| GuiMsg.SetInspectorOpacity { value })
+    }
+}
+
+
+fn sample_value_text(s: GuiState, kind: sanguine.OpKind) -> str {
+    let value = sample_value(s, kind)
+    if sample_axis(kind) is .Opacity { "${(value * 100.0f32).round().to_u32()}%" } else { "${value.to_u32()} px" }
+}
+
+
 fn annotation_inspector_panel(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguine.OpKind) {
     let th = dark_palette()
     let panel_st = v.style(ui.Style {
@@ -252,89 +355,46 @@ fn annotation_inspector_panel(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguin
         radius: 14.0
         border_w: 1.0
         border: .Some(th.border)
-        pad: ui.Insets.all(10.0)
+        pad: ui.Insets.all(14.0)
         shadow_blur: 18.0
         shadow_dy: 6.0
         shadow_alpha: 0.34
     })
-    let title_st = v.style(ui.Style { font: ui.Font.sized(11.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
-    let label_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_MEDIUM), color: .Some(th.muted) })
-    let value_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
-    let hint_st = v.style(ui.Style { font: ui.Font.sized(9.5, ui.FACE_REGULAR), color: .Some(th.dim) })
-    v.col("inspector_panel", ui.Box { w: .Fixed { pt: 210.0 }, h: .Hug, gap: 8.0, style: panel_st }) { mut v =>
+    let title_st = v.style(ui.Style { font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    let hint_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_REGULAR), color: .Some(th.muted) })
+    let value_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD), color: .Some(th.text) })
+    v.col("inspector_panel", ui.Box { w: .Fixed { pt: 240.0 }, h: .Hug, gap: 12.0, style: panel_st }) { mut v =>
         v.row("insp_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-            v.system_symbol("insp_icon", "slider.horizontal.3", 14.0, 12.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
             v.text("insp_title", inspector_title(kind), title_st)
             v.spacer("insp_head_gap", .Fill, .Fill)
-            v.text("insp_scope", if s.selected >= 0i64 { "選択中" } else { "新規" }, hint_st)
+            v.text("insp_scope", if s.selected >= 0i64 { "選択中の注釈" } else { "次に描く注釈" }, hint_st)
+        }
+        sample_grid(s, mut v, kind)
+        if kind is .Text || op_accepts_fill(kind) {
+            let labels = if kind is .Text { ["文字だけ", "背景つき"] } else { ["枠だけ", "塗りつぶす"] }
+            ui.kit.segments(mut v, "insp_fill", labels, if fill_active(s) { 1u64 } else { 0u64 }, 212.0, .Dark, |index| GuiMsg.SetFill { on: index == 1u64 })
         }
         if op_accepts_color(kind) {
-            v.row("insp_color_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                v.text("insp_color_label", "色", label_st)
-                v.spacer("insp_color_gap", .Fill, .Fill)
-                pill_btn(mut v, "insp_color_btn", "カラー…", false, .PickColor { target: 0u8 })
-            }
-            v.row("insp_colors", ui.Box { w: .Fill, gap: 3.0, align: .Center, h: .Hug }) { mut v =>
-                let active_low = std.text.ascii_lower_str(current_color_hex(s))
-                let ci = 0u64
-                while ci < color_preset_count() {
-                    color_swatch_btn(mut v, ci, color_preset(ci) == active_low)
-                    ci += 1u64
-                }
+            v.col("insp_color", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+                v.text("insp_color_label", if kind is .Spotlight { "周りの色" } else { "色" }, hint_st)
+                inspector_colors(s, mut v)
             }
         }
-        if op_accepts_width(kind) {
-            let wv = inspector_width_value(s)
-            v.row("insp_width_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                v.text("insp_width_label", "太さ", label_st)
-                v.spacer("insp_width_gap", .Fill, .Fill)
-                v.text("insp_width_value", "${wv.to_u32()} px", value_st)
-            }
-            ui.kit.slider(mut v, "insp_width", "太さ", wv, ui.kit.SliderSpec { min: 2.0, max: 24.0, step: 1.0, width: 170.0 }, .Dark, |value| GuiMsg.SetInspectorWidth { value })
-        }
-        if kind is .Text || op_accepts_fill(kind) {
-            let fill_on = fill_active(s)
-            let fill_label = if kind is .Text { "背景" } else { "塗り" }
-            let fill_off = if kind is .Text { "透明" } else { "なし" }
-            v.row("insp_fill_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                v.text("insp_fill_label", fill_label, label_st)
-                v.spacer("insp_fill_gap", .Fill, .Fill)
-                pill_btn(mut v, "insp_fill_btn", if fill_on { "あり" } else { fill_off }, fill_on, .FillToggle)
+        v.row("insp_more_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            pill_btn(mut v, "insp_more", if s.insp_more { "細かい調整を閉じる" } else { "細かく調整…" }, false, .InspectorMore)
+            v.spacer("insp_more_gap", .Fill, .Fill)
+            if !s.insp_more && sample_choice(s, kind) == SAMPLE_COUNT {
+                v.text("insp_custom_value", sample_value_text(s, kind), value_st)
             }
         }
-        if op_accepts_opacity(kind) {
-            let ov = inspector_opacity_value(s)
-            v.row("insp_opacity_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                v.text("insp_opacity_label", "不透明度", label_st)
-                v.spacer("insp_opacity_gap", .Fill, .Fill)
-                v.text("insp_opacity_value", "${(ov * 100.0f32).round().to_u32()}%", value_st)
-            }
-            ui.kit.slider(mut v, "insp_opacity", "不透明度", ov, ui.kit.SliderSpec { min: 0.0, max: 1.0, step: 0.05, width: 170.0 }, .Dark, |value| GuiMsg.SetInspectorOpacity { value })
-        }
-        if op_accepts_strength(kind) {
-            let sv = inspector_strength_value(s)
-            v.row("insp_strength_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                v.text("insp_strength_label", "強さ", label_st)
-                v.spacer("insp_strength_gap", .Fill, .Fill)
-                v.text("insp_strength_value", "${sv.to_u32()} px", value_st)
-            }
-            ui.kit.slider(mut v, "insp_strength", "強さ", sv, ui.kit.SliderSpec { min: 2.0, max: 48.0, step: 1.0, width: 170.0 }, .Dark, |value| GuiMsg.SetInspectorStrength { value })
-        }
-        if op_accepts_font(kind) {
-            let fv = inspector_font_value(s)
-            v.row("insp_font_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                v.text("insp_font_label", "サイズ", label_st)
-                v.spacer("insp_font_gap", .Fill, .Fill)
-                v.text("insp_font_value", "${fv.to_u32()} px", value_st)
-            }
-            ui.kit.slider(mut v, "insp_font", "サイズ", fv, ui.kit.SliderSpec { min: 12.0, max: 96.0, step: 2.0, width: 170.0 }, .Dark, |value| GuiMsg.SetInspectorFontSize { value })
+        if s.insp_more {
+            inspector_sliders(s, mut v, kind)
         }
         if s.selected >= 0i64 {
-            v.row("insp_layer_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                v.text("insp_layer_label", "重ね順", label_st)
-                v.spacer("insp_layer_gap", .Fill, .Fill)
-                pill_btn(mut v, "insp_front_btn", "最前面", false, .Front)
-                pill_btn(mut v, "insp_dup_btn", "複製", false, .Duplicate)
+            v.row("insp_layer_row", ui.Box { w: .Fill, gap: 6.0, align: .Center, justify: .SpaceBetween }) { mut v =>
+                pill_btn(mut v, "insp_front_btn", "最前面", true, .Front)
+                pill_btn(mut v, "insp_dup_btn", "複製", true, .Duplicate)
+                pill_btn(mut v, "insp_delete_btn", "削除", true, .Delete)
             }
         }
     }
@@ -357,12 +417,12 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         v.spacer("insp_top", .Fill, .Fixed { pt: top })
         v.row("insp_row", ui.Box { w: .Fill, h: .Hug }) { mut v =>
             v.spacer("insp_left", .Fill, .Fill)
-            v.col("inspector_stack", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
-                if show_ann {
-                    annotation_inspector_panel(s, mut v, kind)
-                }
+            v.row("inspector_stack", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Start }) { mut v =>
                 if show_sticker {
                     sticker_panel(s, mut v)
+                }
+                if show_ann {
+                    annotation_inspector_panel(s, mut v, kind)
                 }
             }
             v.spacer("insp_right", .Fixed { pt: 24.0 }, .Fill)
