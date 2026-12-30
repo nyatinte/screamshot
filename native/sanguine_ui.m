@@ -68,6 +68,10 @@ static int sg_profile_dev(void) {
 }
 
 static void sg_post_action(int32_t action);
+@class SgPickerView;
+static SgPickerView *g_test_picker_view = nil;
+static void sg_test_pick_own(void);
+
 static int g_test_channel_fd = -1;
 static dispatch_source_t g_test_channel_source = nil;
 static char g_test_channel_path[512];
@@ -108,6 +112,8 @@ static void sg_test_channel_line(const char *line) {
             (void)blood_ui_post_event(g_ui_host, 4u, 0u, px, py);
             (void)blood_ui_post_event(g_ui_host, 5u, 0u, px, py);
         }
+    } else if (strncmp(line, "pickown", 7) == 0) {
+        sg_test_pick_own();
     } else if (strncmp(line, "pinclose", 8) == 0) {
         sg_close_all_pins();
     }
@@ -208,6 +214,13 @@ int32_t sg_is_dev_profile(void) {
 
 int32_t sg_is_test_mode(void) {
     return sg_test_mode();
+}
+
+int32_t sg_app_frontmost(void) {
+    @autoreleasepool {
+        NSRunningApplication *front = [[NSWorkspace sharedWorkspace] frontmostApplication];
+        return (front != nil && front.processIdentifier == getpid()) ? 1 : 0;
+    }
 }
 
 static void sg_force_activate(void) {
@@ -1137,18 +1150,20 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     return NSMakePoint(x, y);
 }
 
-- (BOOL)windowRectUnderCursor:(NSRect *)rect windowID:(uint32_t *)windowID {
+- (BOOL)windowRectAtPoint:(CGPoint)p rect:(NSRect *)rect windowID:(uint32_t *)windowID {
     if (windowID != NULL) *windowID = 0u;
-    CGPoint p = sg_cursor_point();
     CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
     if (list == NULL) return NO;
     pid_t selfPid = getpid();
+    uint32_t pickerNum = self.window != nil ? (uint32_t)self.window.windowNumber : 0u;
     BOOL found = NO;
     for (NSDictionary *info in (__bridge NSArray *)list) {
         NSNumber *layer = info[(id)kCGWindowLayer];
         if (layer.integerValue != 0) continue;
         NSNumber *owner = info[(id)kCGWindowOwnerPID];
-        if (owner.intValue == selfPid) continue;
+        NSNumber *num = info[(id)kCGWindowNumber];
+        uint32_t wid = num != nil ? (uint32_t)num.unsignedIntValue : 0u;
+        if (owner.intValue == selfPid && wid == pickerNum) continue;
         NSDictionary *b = info[(id)kCGWindowBounds];
         CGRect r = CGRectMake([b[@"X"] doubleValue], [b[@"Y"] doubleValue], [b[@"Width"] doubleValue], [b[@"Height"] doubleValue]);
         if (r.size.width < 20.0 || r.size.height < 20.0) continue;
@@ -1165,15 +1180,31 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
         if (y1 > _imgH) y1 = _imgH;
         if (x1 - x0 < 2.0 || y1 - y0 < 2.0) continue;
         *rect = NSMakeRect(x0, y0, x1 - x0, y1 - y0);
-        if (windowID != NULL) {
-            NSNumber *num = info[(id)kCGWindowNumber];
-            *windowID = (uint32_t)num.unsignedIntValue;
-        }
+        if (windowID != NULL) *windowID = wid;
         found = YES;
         break;
     }
     CFRelease(list);
     return found;
+}
+
+- (BOOL)windowRectUnderCursor:(NSRect *)rect windowID:(uint32_t *)windowID {
+    return [self windowRectAtPoint:sg_cursor_point() rect:rect windowID:windowID];
+}
+
+- (void)testPickAtX:(double)x y:(double)y {
+    if (_mode != 1 || _confirmed || _cancelled) return;
+    NSRect r;
+    uint32_t wid = 0u;
+    if (![self windowRectAtPoint:CGPointMake(x, y) rect:&r windowID:&wid]) return;
+    _selX = r.origin.x;
+    _selY = r.origin.y;
+    _selW = r.size.width;
+    _selH = r.size.height;
+    _selWindowID = wid;
+    _hasSelection = YES;
+    _confirmed = YES;
+    [NSApp stopModal];
 }
 
 - (void)mouseDown:(NSEvent *)event {
@@ -1453,6 +1484,7 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
         win.acceptsMouseMovedEvents = YES;
         win.contentView = root;
         g_picker_active = 1;
+        g_test_picker_view = view;
         [NSApp unhide:nil];
         sg_force_activate();
         [win makeKeyAndOrderFront:nil];
@@ -1467,6 +1499,7 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
         });
         [NSApp runModalForWindow:win];
         g_picker_active = 0;
+        g_test_picker_view = nil;
         int32_t rc = 1;
         if (view.confirmed && view.hasSelection) {
             uint32_t x = (uint32_t)llround(view.selX);
@@ -1492,6 +1525,42 @@ int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uin
         [win orderOut:nil];
         [win close];
         return rc;
+    }
+}
+
+
+static void sg_test_pick_own(void) {
+    @autoreleasepool {
+        SgPickerView *view = g_test_picker_view;
+        if (view == nil) return;
+        uint32_t pickerNum = view.window != nil ? (uint32_t)view.window.windowNumber : 0u;
+        CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+        if (list == NULL) return;
+        pid_t selfPid = getpid();
+        double best = 0.0;
+        double cx = 0.0;
+        double cy = 0.0;
+        BOOL found = NO;
+        for (NSDictionary *info in (__bridge NSArray *)list) {
+            if ([info[(id)kCGWindowLayer] intValue] != 0) continue;
+            if ([info[(id)kCGWindowOwnerPID] intValue] != selfPid) continue;
+            uint32_t wid = (uint32_t)[info[(id)kCGWindowNumber] unsignedIntValue];
+            if (wid == pickerNum) continue;
+            NSDictionary *b = info[(id)kCGWindowBounds];
+            double w = [b[@"Width"] doubleValue];
+            double h = [b[@"Height"] doubleValue];
+            if (w < 20.0 || h < 20.0) continue;
+            double area = w * h;
+            if (area > best) {
+                best = area;
+                cx = [b[@"X"] doubleValue] + w * 0.5;
+                cy = [b[@"Y"] doubleValue] + h * 0.5;
+                found = YES;
+            }
+        }
+        CFRelease(list);
+        fprintf(stderr, "screamshot[gui]: test_pick_own found=%d x=%.0f y=%.0f\n", found ? 1 : 0, cx, cy);
+        if (found) [view testPickAtX:cx y:cy];
     }
 }
 

@@ -167,6 +167,8 @@ static BOOL sg_should_use_filtered_capture(void) {
     return NO;
 }
 
+static int g_capture_include_parent = 0;
+
 static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
     SgShareBox *share = [[SgShareBox alloc] init];
     [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *error) {
@@ -219,7 +221,7 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
         if (win.windowLayer != 0) continue;
         if (!win.onScreen) continue;
         BOOL exclude = NO;
-        if (parent_pid > 0 && (int)opid == parent_pid) exclude = YES;
+        if (parent_pid > 0 && (int)opid == parent_pid && g_capture_include_parent == 0) exclude = YES;
         if (!exclude && self_path[0] != '\0') {
             NSRunningApplication *ra = [NSRunningApplication runningApplicationWithProcessIdentifier:opid];
             NSURL *url = ra.executableURL;
@@ -520,6 +522,11 @@ static int32_t g_worker_keep_hidden = 0;
 
 int32_t sg_set_worker_keep_hidden(int32_t keep) {
     g_worker_keep_hidden = keep ? 1 : 0;
+    return 0;
+}
+
+int32_t sg_set_capture_include_parent(int32_t include) {
+    g_capture_include_parent = include ? 1 : 0;
     return 0;
 }
 
@@ -998,6 +1005,7 @@ static uint32_t sg_parse_mode_id(const char *mode) {
     if (strcmp(mode, "scrollfull") == 0) return 2u;
     if (strcmp(mode, "region") == 0) return 3u;
     if (strcmp(mode, "repeat") == 0) return 4u;
+    if (strcmp(mode, "fullscreenall") == 0) return 5u;
     return 0u;
 }
 
@@ -1128,14 +1136,16 @@ int32_t sg_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, 
     if (g_daemon_shm == NULL) return sg_daemon_reply_err(1);
     uint8_t meta[16];
     memset(meta, 0, sizeof(meta));
-    g_worker_keep_hidden = (mode_id == 2u) ? 1 : 0;
+    g_worker_keep_hidden = (mode_id == 2u || mode_id == 5u) ? 1 : 0;
+    g_capture_include_parent = (mode_id == 5u) ? 1 : 0;
     int32_t st = 2;
-    sg_wait_for_hidden_parent();
-    if (mode_id == 1u || mode_id == 2u || mode_id == 4u) {
+    if (mode_id != 5u) sg_wait_for_hidden_parent();
+    if (mode_id == 1u || mode_id == 2u || mode_id == 4u || mode_id == 5u) {
         st = sg_capture_fullscreen(g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
     } else if (mode_id == 3u) {
         st = sg_capture_region(x, y, w, h, g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
     }
+    g_capture_include_parent = 0;
     if (st == 1) return sg_daemon_reply_err(3);
     if (st != 0) return sg_daemon_reply_err(1);
     uint32_t gw = 0u, gh = 0u, px_x = 0u, px_y = 0u;

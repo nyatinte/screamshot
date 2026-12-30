@@ -33,13 +33,17 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sangu
     let t_start = std.perf.now_ns()
     std.sys.Stdio.eprintln("screamshot[gui]: capture_start kind=fullscreen")
     if !ensure_worker(mut s) { return false }
-    set_main_visible(false)
+    let include_self = delay_s == 0u32 && sanguine.SanguineOs.is_app_frontmost() == 1i32
+    if !include_self {
+        set_main_visible(false)
+    }
     let t_hide = std.perf.now_ns()
     if delay_s > 0u32 {
         sleep_ms(delay_s.to_u64() * 1000u64)
     }
     let t0 = std.perf.now_ns()
-    let shot = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
+    let worker_mode = if include_self { "fullscreenall" } else { "fullscreen" }
+    let shot = match sanguine.worker_capture(s.worker, worker_mode, 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
             set_main_visible(true)
@@ -121,8 +125,12 @@ fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32, i3
 
 fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
     if !ensure_worker(mut s) { return false }
-    set_main_visible(false)
-    let frozen = match sanguine.worker_capture(s.worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) {
+    let include_self = mode == 1i32 || sanguine.SanguineOs.is_app_frontmost() == 1i32
+    if !include_self {
+        set_main_visible(false)
+    }
+    let worker_mode = if include_self { "fullscreenall" } else { "fullscreen" }
+    let frozen = match sanguine.worker_capture(s.worker, worker_mode, 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
             set_main_visible(true)
