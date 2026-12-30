@@ -61,6 +61,8 @@
 |:---:|:---:|:---:|:---:|
 | Full screen | Area | Window | Scrolling |
 
+All four can be changed. Open **設定 → ホットキー** (Settings → Hotkeys) and press the keys you want, or clear the ones you don't use. Settings also covers the save folder, file name, image format and what happens after a capture.
+
 ## Install
 
 1. [Download the DMG](https://github.com/nyatinte/screamshot/releases/latest) and drag Screamshot into Applications.
