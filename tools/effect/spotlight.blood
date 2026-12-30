@@ -15,5 +15,5 @@ pub fn spotlight_spec() -> ToolSpec {
 
 pub fn spotlight_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
     let ann = style.ann
-    sanguine.AnnOp { kind: .Spotlight, x, y, w: 0.0, h: 0.0, color: "#000000", opacity: ann.spotlight_opacity }
+    sanguine.AnnOp { kind: .Spotlight, x, y, w: 0.0, h: 0.0, color: ann.color.clone(), opacity: ann.spotlight_opacity }
 }

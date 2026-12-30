@@ -164,3 +164,35 @@ test "tool styles save to the production and dev app support directories" {
         }
     }
 }
+
+
+test "a spotlight dims with its own color, black until changed" {
+    let st = style_state()
+    st.tool = .Spotlight
+    assert current_color_hex(st) == "#000000"
+    remember_annotation_color_all(mut st, "#973eb5")
+    assert current_color_hex(st) == "#000000"
+    st.tool = .Rect
+    assert current_color_hex(st) == "#973eb5"
+    remember_color(mut st, .Spotlight, "#0a84ff")
+    st.tool = .Spotlight
+    assert default_op_for(tool_style(st), .Spotlight, 0.0, 0.0).color == "#0a84ff"
+}
+
+
+test "version 1 tool styles keep everything but the undrawn spotlight color" {
+    provide { std.sys.MemFs } {
+        let cfg = sanguine.settings.Config {}
+        let path = "/tool-styles-v1.json"
+        let old = "{\"version\":1,\"tools\":[{\"tool\":1,\"color\":\"#973eb5\",\"width\":9.0},{\"tool\":8,\"color\":\"#973eb5\",\"spotlight_opacity\":0.75}]}"
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(old)) catch { std.sys.IoError => assert false }
+        let styles = load_tool_styles_from(path, cfg.annotation.clone())
+        let rect = tool_index(.Rect).to_u64()
+        let spot = tool_index(.Spotlight).to_u64()
+        assert styles[rect].ann.color == "#973eb5" && styles[rect].ann.width == 9.0
+        assert styles[spot].ann.color == SPOTLIGHT_DEFAULT_COLOR && styles[spot].ann.spotlight_opacity == 0.75
+        styles[spot].ann.color = "#0a84ff"
+        assert save_tool_styles_to(path, styles)
+        assert load_tool_styles_from(path, cfg.annotation.clone())[spot].ann.color == "#0a84ff"
+    }
+}

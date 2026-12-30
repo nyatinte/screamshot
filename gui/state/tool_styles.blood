@@ -1,7 +1,10 @@
 namespace sanguine.gui
 
 /// Schema version of the per-tool style store (`tool-styles.json`).
-pub const TOOL_STYLES_VERSION: u32 = 1u32
+pub const TOOL_STYLES_VERSION: u32 = 2u32
+
+/// Color a new spotlight dims its surroundings with.
+pub const SPOTLIGHT_DEFAULT_COLOR: str = "#000000"
 
 @derive(std.Json)
 struct StoredToolStyle {
@@ -27,11 +30,16 @@ struct StoredToolStyles {
 }
 
 
-/// Initial per-tool styles: every tool starts from the annotation defaults.
+/// Initial per-tool styles: every tool starts from the annotation defaults, except that a
+/// spotlight dims with black.
 pub fn default_tool_styles(cfg: sanguine.settings.AnnotationConfig) -> Vec<ToolStyle> {
     let styles: Vec<ToolStyle> = []
     for t in all_tools() {
-        styles.push(ToolStyle { ann: cfg.clone(), text_label: true })
+        let ann = cfg.clone()
+        if t is .Spotlight {
+            ann.color = SPOTLIGHT_DEFAULT_COLOR
+        }
+        styles.push(ToolStyle { ann, text_label: true })
     }
     styles
 }
@@ -150,13 +158,15 @@ pub fn remember_fill(mut s: GuiState, tool: Tool, on: bool) {
 }
 
 
-/// Sets the annotation color on every tool (used by the eyedropper's default-color update).
+/// Sets the annotation color on every tool but the spotlight, whose color is the dimming
+/// around the subject (used by the eyedropper's default-color update).
 pub fn remember_annotation_color_all(mut s: GuiState, hex: str) {
     ensure_tool_styles(mut s)
-    let i = 0u64
-    while i < s.tool_styles.len() {
-        s.tool_styles[i].ann.color = hex.clone()
-        i += 1u64
+    for t in all_tools() {
+        let i = tool_index(t).to_u64()
+        if !(t is .Spotlight) && i < s.tool_styles.len() {
+            s.tool_styles[i].ann.color = hex.clone()
+        }
     }
 }
 
@@ -194,18 +204,21 @@ pub fn tool_styles_path(dev: bool) -> Option<str> needs { std.sys.Env } {
 
 
 /// Loads per-tool styles from an explicit path, falling back to the annotation defaults.
+/// Version 1 files carry a spotlight color that was never drawn, so it is not restored.
 pub fn load_tool_styles_from(path: str, cfg: sanguine.settings.AnnotationConfig) -> Vec<ToolStyle> needs { std.sys.Fs } {
     let styles = default_tool_styles(cfg)
     let bytes = std.sys.Fs.read(path) catch { std.sys.IoError => return styles }
     let text = std.text.from_utf8(bytes) catch { std.Malformed => return styles }
     let stored = std.json.decode<StoredToolStyles>(text) catch { std.json.Bad => return styles }
-    if stored.version != TOOL_STYLES_VERSION {
+    if stored.version == 0u32 || stored.version > TOOL_STYLES_VERSION {
         return styles
     }
     for rec in stored.tools {
         let idx = tool_index(tool_from_index(rec.tool.to_i64())).to_u64()
         if idx < styles.len() {
-            styles[idx].ann.color = rec.color.clone()
+            if stored.version > 1u32 || idx != tool_index(.Spotlight).to_u64() {
+                styles[idx].ann.color = rec.color.clone()
+            }
             styles[idx].ann.fill = rec.fill
             styles[idx].ann.width = rec.width
             styles[idx].ann.opacity = rec.opacity
