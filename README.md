@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/readme/hero.webp" alt="Screamshot。撮って描いてすぐ渡す。macOSのスクリーンショット＆注釈ツール" width="100%">
+  <img src="assets/readme/hero.webp" alt="Screamshot。よすぎて叫ぶ、スクショツール。macOSのスクリーンショット＆注釈ツール" width="100%">
 </p>
 
 <p align="center"><b>日本語</b> ・ <a href="README.en.md">English</a></p>
