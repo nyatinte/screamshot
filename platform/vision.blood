@@ -1,0 +1,19 @@
+namespace sanguine
+
+/// Thin macOS Vision/ImageIO boundary (native/sanguine_vision.m).
+///
+/// `ocr_image` takes encoded image file bytes (PNG/JPEG/WebP/HEIC/...) and
+/// writes compact UTF-8 JSON `{"text":"...","lines":[...],"qr":[...]}`:
+///   - `lines`: recognized text in reading order (top-to-bottom; observations
+///     sharing a visual row are joined left-to-right with one space),
+///   - `text`: `lines` joined with `\n`,
+///   - `qr`: QR payloads in reading order (duplicates dropped).
+/// It returns the required JSON byte count, writing nothing when `out` is too
+/// small, so callers size a second pass from the first result. Negative codes:
+/// -1 invalid arguments, -2 image decode failed, -3 Vision/JSON failed.
+pub extern service SanguineVision {
+    fn ocr_image(data: [u8], mut out: [u8]) -> i64 = "sg_ocr_image"
+    fn ocr_rgba(pixels: [u8], w: u32, h: u32, mut out: [u8]) -> i64 = "sg_ocr_rgba"
+    fn subject_cutout(data: [u8], mut out: [u8]) -> i64 = "sg_subject_cutout"
+    fn subject_cutout_rgba(pixels: [u8], w: u32, h: u32, mut out: [u8]) -> i64 = "sg_subject_cutout_rgba"
+}

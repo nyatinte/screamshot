@@ -24,6 +24,11 @@ pub fn worker_executable() -> Option<str> needs { CaptureSys } {
     .Some(s2)
 }
 
+priv fn remove_raw(path: str) -> bool needs { std.sys.Fs } {
+    std.sys.Fs.remove(path) catch { std.sys.IoError => return false }
+    true
+}
+
 priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { CaptureSys, std.sys.Fs } {
     let stamp = std.perf.now_ns()
     let out_path = "/tmp/screamshot-capture-${stamp}.raw"
@@ -38,7 +43,7 @@ priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: 
         return .Err(.Failed)
     }
     let bytes = std.sys.Fs.read(out_path) catch { _ => return .Err(.Failed) }
-    let _ = try std.sys.Fs.remove(out_path)
+    let _ = remove_raw(out_path)
     if bytes.len() < 16u64 {
         return .Err(.Failed)
     }

@@ -6,8 +6,8 @@ fn ms_between(a: u64, b: u64) -> str {
 }
 
 
-fn queue_capture_sound() needs { sanguine.SanguineOs } {
-    let _ = sanguine.SanguineOs.post_action_delayed(221i32, 40i32)
+fn queue_capture_sound() needs { sanguine.AppShell } {
+    let _ = sanguine.AppShell.post_action_delayed(221i32, 40i32)
 }
 
 
@@ -21,28 +21,28 @@ fn play_capture_sound(s: GuiState) needs { sanguine.Desktop, std.sys.Stdio } {
 }
 
 
-fn reveal_capture(s: GuiState) needs { sanguine.SanguineOs } {
+fn reveal_capture(s: GuiState) needs { sanguine.AppShell } {
     if opens_editor(s.cfg) {
         show_main()
     }
 }
 
 
-fn switch_to_editor_after_load(mut s: GuiState) needs { sanguine.SanguineOs } {
+fn switch_to_editor_after_load(mut s: GuiState) needs { sanguine.AppShell } {
     if s.screen != 0u8 {
-        sanguine.SanguineOs.resize_window(1400u32, 900u32)
+        sanguine.AppShell.resize_window(1400u32, 900u32)
     }
     s.screen = 0u8
 }
 
 
-fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sanguine.CaptureSession, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sanguine.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Clock, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
     let t_start = std.perf.now_ns()
     std.sys.Stdio.eprintln("screamshot[gui]: capture_start kind=fullscreen")
     if !capture_ready(mut s) { return false }
     let delayed = delay_s > 0u32
     if delayed {
-        let _ = sanguine.SanguineOs.step_aside()
+        let _ = sanguine.AppShell.step_aside()
     }
     let t_hide = std.perf.now_ns()
     if delayed {
@@ -78,9 +78,9 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sangu
 }
 
 
-fn do_repeat(mut s: GuiState) -> bool needs { sanguine.CaptureSession, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+fn do_repeat(mut s: GuiState) -> bool needs { sanguine.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Stdio, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
     if !capture_ready(mut s) { return false }
-    let _ = sanguine.SanguineOs.step_aside()
+    let _ = sanguine.AppShell.step_aside()
     let shot = match sanguine.CaptureSession.last_area() {
         .Ok(sh) => sh,
         .Err(e) => {
@@ -114,7 +114,7 @@ fn pick_code(kind: sanguine.PickKind) -> i32 {
 }
 
 
-fn do_selection_capture(mut s: GuiState, kind: sanguine.PickKind, name: str) -> bool needs { sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+fn do_selection_capture(mut s: GuiState, kind: sanguine.PickKind, name: str) -> bool needs { sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
     if !capture_ready(mut s) { return false }
     let mode = pick_code(kind)
     let picked = match sanguine.CaptureSession.pick(kind) {
@@ -240,7 +240,7 @@ fn do_selection_capture(mut s: GuiState, kind: sanguine.PickKind, name: str) -> 
 }
 
 
-fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
     let path = match sanguine.Desktop.choose_image() {
         .Some(chosen) => chosen,
         .None => {
@@ -274,7 +274,7 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, 
 }
 
 
-fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs, ui.WindowHost, sanguine.SanguineOs, sanguine.Desktop, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
+fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs, ui.WindowHost, sanguine.Desktop, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
     let bytes = match std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") {
         .Some(path) => std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] },
         .None => sanguine.Desktop.clipboard_image(),
@@ -299,11 +299,11 @@ fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs, ui.WindowHo
 }
 
 
-fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
     let _ = load_clipboard_image(mut s)
     s.screen = 0u8
     s.tool = .Select
-    sanguine.SanguineOs.resize_window(1400u32, 900u32)
+    sanguine.AppShell.resize_window(1400u32, 900u32)
     show_main()
 }
 
@@ -314,9 +314,9 @@ fn drop_last_frame(mut frames: Vec<sanguine.ScrollFrame>) -> bool {
 }
 
 
-fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Clock, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
     if !capture_ready(mut s) { return false }
-    let aside = sanguine.SanguineOs.step_aside()
+    let aside = sanguine.AppShell.step_aside()
     let picked = match sanguine.CaptureSession.pick(.Area) {
         .Ok(found) => found,
         .Err(e) => {
@@ -329,7 +329,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
     let rect = match picked {
         .Some(r) => r,
         .None => {
-            sanguine.SanguineOs.step_back(aside)
+            sanguine.AppShell.step_back(aside)
             s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=cancel")
             return false

@@ -35,14 +35,14 @@ fn carbon_mods(h: sanguine.settings.Hotkey) -> u32 {
 }
 
 
-fn reg_hotkey(slot: i32, text: str) -> bool needs { sanguine.SanguineOs, std.sys.Stdio } {
+fn reg_hotkey(slot: i32, text: str) -> bool needs { std.sys.Stdio, sanguine.AppShell } {
     if text.len() == 0u64 {
         std.sys.Stdio.eprintln("screamshot[gui]: hotkey ok=1 slot=${slot} unset=1")
         return true
     }
     match sanguine.settings.parse_hotkey(text) {
         .Some(h) => {
-            let rc = sanguine.SanguineOs.register_hotkey(slot, h.key_code, carbon_mods(h))
+            let rc = sanguine.AppShell.register_hotkey(slot, h.key_code, carbon_mods(h))
             if rc == 0i32 {
                 std.sys.Stdio.eprintln("screamshot[gui]: hotkey ok=1 slot=${slot} key=${text}")
                 true
@@ -59,16 +59,16 @@ fn reg_hotkey(slot: i32, text: str) -> bool needs { sanguine.SanguineOs, std.sys
 }
 
 
-fn unregister_hotkeys() needs { sanguine.SanguineOs } {
+fn unregister_hotkeys() needs { sanguine.AppShell } {
     let slot = 1i32
     while slot <= 4i32 {
-        let _ = sanguine.SanguineOs.unregister_hotkey(slot)
+        let _ = sanguine.AppShell.unregister_hotkey(slot)
         slot += 1i32
     }
 }
 
 
-fn register_hotkeys(s: GuiState) -> bool needs { sanguine.SanguineOs, std.sys.Stdio } {
+fn register_hotkeys(s: GuiState) -> bool needs { std.sys.Stdio, sanguine.AppShell } {
     unregister_hotkeys()
     if s.test_mode {
         return true
@@ -81,18 +81,18 @@ fn register_hotkeys(s: GuiState) -> bool needs { sanguine.SanguineOs, std.sys.St
 }
 
 
-fn set_main_visible(visible: bool) needs { sanguine.SanguineOs } {
-    let _ = sanguine.SanguineOs.set_main_visible(if visible { 1i32 } else { 0i32 })
+fn set_main_visible(visible: bool) needs { sanguine.AppShell } {
+    let _ = sanguine.AppShell.set_main_visible(if visible { 1i32 } else { 0i32 })
 }
 
 
-fn show_main() needs { sanguine.SanguineOs } {
+fn show_main() needs { sanguine.AppShell } {
     set_main_visible(true)
-    let _ = sanguine.SanguineOs.activate_app()
+    let _ = sanguine.AppShell.activate_app()
 }
 
 
-fn capture_ready(mut s: GuiState) -> bool needs { sanguine.SanguineOs, sanguine.CaptureSession } {
+fn capture_ready(mut s: GuiState) -> bool needs { sanguine.CaptureSession, sanguine.AppShell } {
     if sanguine.CaptureSession.ready() {
         return true
     }
@@ -117,7 +117,7 @@ fn capture_failed_status(mut s: GuiState, err: sanguine.CaptureError, what: str)
 }
 
 
-fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_ops: bool) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
+fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_ops: bool) needs { ui.WindowHost, std.sys.Fs, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
     optimize_dismiss(mut s)
     sync_history_current(mut s)
     set_base_image(mut s, move base)
@@ -136,7 +136,7 @@ fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_op
 }
 
 
-fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
     if s.cfg.general.after_capture_copy {
         let _ = copy_current(mut s)
     }

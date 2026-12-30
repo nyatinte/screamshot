@@ -87,7 +87,7 @@ test "ops geometry translate / scale / rotate" {
 }
 
 test "arrow tip ends at the endpoint without a protruding shaft cap" {
-    provide { SanguineOs } {
+    provide { TextRaster } {
         let base = test_rgba(120u32, 80u32)
         let ops: Vec<AnnOp> = [
             AnnOp { kind: .Arrow, x: 20.0, y: 36.0, w: 70.0, h: 4.0, color: "#ffffff", width: 12.0 },
@@ -103,7 +103,7 @@ test "arrow tip ends at the endpoint without a protruding shaft cap" {
 }
 
 test "rasterizer draws shapes and reports changed pixels" {
-    provide { SanguineOs } {
+    provide { TextRaster } {
         let base = test_rgba(120u32, 90u32)
         let ops: Vec<AnnOp> = [
             AnnOp { kind: .Rect, x: 5.0, y: 5.0, w: 25.0, h: 20.0, color: "#ff0000", fill: "#00ff00", width: 3.0 },
@@ -130,7 +130,7 @@ test "rasterizer draws shapes and reports changed pixels" {
 }
 
 test "overlapping spotlights share one dim mask and keep both holes bright" {
-    provide { SanguineOs } {
+    provide { TextRaster } {
         let base = test_rgba(100u32, 40u32)
         let ops: Vec<AnnOp> = [
             AnnOp { kind: .Spotlight, x: 10.0, y: 10.0, w: 30.0, h: 20.0, opacity: 0.8 },
@@ -146,7 +146,7 @@ test "overlapping spotlights share one dim mask and keep both holes bright" {
 }
 
 test "rasterizer text, ruler, blur, pixelate, spotlight, magnifier, overlay and backdrop" {
-    provide { SanguineOs } {
+    provide { TextRaster } {
         let base = test_rgba(160u32, 120u32)
         let ops: Vec<AnnOp> = [
             AnnOp { kind: .Text, x: 5.0, y: 5.0, text: "ABC\nxyz", color: "#ffffff", font_size: 24.0 },
@@ -202,7 +202,7 @@ test "rasterizer text, ruler, blur, pixelate, spotlight, magnifier, overlay and 
 }
 
 test "backdrop gradient runs from the top-left to the bottom-right corner" {
-    provide { SanguineOs } {
+    provide { TextRaster } {
         let base = test_rgba(60u32, 30u32)
         let bd = Backdrop { enabled: true, margin: 20u32, radius: 4u32, shadow: false, mode: .Gradient, color: "#ff0000", color2: "#0000ff" }
         let out = render_doc(Doc { backdrop: bd }, base, new_assets())
@@ -219,7 +219,7 @@ test "backdrop gradient runs from the top-left to the bottom-right corner" {
 
 
 test "backdrop composites transparent base over background" {
-    provide { SanguineOs } {
+    provide { TextRaster } {
         let base = image.Image { w: 3u32, h: 1u32, pixels: Vec.zeroed_u8(12u64) }
         base.pixels[0u64] = 10u8
         base.pixels[1u64] = 20u8
@@ -241,7 +241,7 @@ test "backdrop composites transparent base over background" {
 }
 
 test "backdrop shadow stays outside the base shape" {
-    provide { SanguineOs } {
+    provide { TextRaster } {
         let base = image.Image { w: 4u32, h: 4u32, pixels: Vec.zeroed_u8(64u64) }
         let bd = Backdrop { enabled: true, margin: 4u32, radius: 0u32, shadow: true, mode: .Solid, color: "#ffffff", color2: "#ffffff" }
         let out = render_doc(Doc { backdrop: bd }, base, new_assets())
@@ -255,7 +255,7 @@ test "backdrop shadow stays outside the base shape" {
 }
 
 test "canvas ops: crop, rotate, resize transform base and annotations" {
-    provide { SanguineOs } {
+    provide { TextRaster } {
         let base = test_rgba(40u32, 30u32)
         let ops: Vec<AnnOp> = [AnnOp { kind: .Rect, x: 10.0, y: 8.0, w: 6.0, h: 4.0 }]
         let doc = Doc { ops, canvas: CanvasSpec { crop: .Some((5.0, 2.0, 20.0, 16.0)) } }

@@ -256,7 +256,7 @@ fn check_icon(mut errors: Vec<str>) needs { std.sys.Fs } {
 }
 
 fn check_rules_help() -> str {
-    "screamshot-dev check-rules - static repository rules checker\n\nUSAGE:\n    screamshot-dev check-rules [--help]\n\nRun from the repository root. Rules:\n  - comments are limited to public API `///` docs; no TODO/FIXME/IMPORTANT idioms\n  - every .blood file is at most 1000 lines; at most 10 code files per directory\n  - hard-coded UI colors are limited to gui/editor/theme.blood\n  - root .blood files are limited to main.blood, devtool_main.blood and package.blood\n  - module dependencies match the allowlist and stay acyclic (via `blood map`)\n  - icon asset, Info.plist bundle names/URL scheme, and legacy names\n\nEXIT CODES:\n    0  all rules pass\n    1  violations found\n    2  usage error\n"
+    "screamshot-dev check-rules - static repository rules checker\n\nUSAGE:\n    screamshot-dev check-rules [--help]\n\nRun from the repository root. Rules:\n  - comments are limited to public API `///` docs; no TODO/FIXME/IMPORTANT idioms\n  - every .blood file is at most 1000 lines; at most 10 code files per directory\n  - hard-coded UI colors are limited to gui/editor/theme.blood\n  - root .blood files are limited to main.blood, devtool_main.blood and package.blood\n  - module dependencies match the allowlist and stay acyclic (via `blood map`)\n  - raw OS APIs and OS checks are limited to platform/\n  - icon asset, Info.plist bundle names/URL scheme, and legacy names\n\nEXIT CODES:\n    0  all rules pass\n    1  violations found\n    2  usage error\n"
 }
 
 fn color_needle() -> str {
@@ -306,7 +306,10 @@ pub fn run_check_rules(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std
             .None => continue,
         }
         let lines = text.lines()
-        if suf == ".blood" { scan_blood(rel, lines, mut errors) }
+        if suf == ".blood" {
+            scan_blood(rel, lines, mut errors)
+            scan_os_boundary(rel, lines, mut errors)
+        }
         if suf == ".m" || suf == ".swift" { scan_c(rel, lines, mut errors) }
         if suf == ".sh" { scan_hash_shell(rel, lines, mut errors) }
         if suf == ".py" { push_err(mut errors, rel, 0u64, "Python is not used in this project; write it in Blood (screamshot-dev)") }

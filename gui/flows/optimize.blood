@@ -661,7 +661,7 @@ fn optimize_encode_img(src: view image.Image, preset: u8) -> Option<(Vec<u8>, u3
 }
 
 
-fn optimize_encode(mut s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bool)> needs { sanguine.SanguineOs } {
+fn optimize_encode(mut s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bool)> needs { sanguine.TextRaster } {
     if !ensure_flat_ready(mut s) {
         return .None
     }
@@ -673,7 +673,7 @@ fn optimize_encode(mut s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bo
 }
 
 
-fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs { sanguine.SanguineOs } {
+fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs { sanguine.TextRaster } {
     let fmt = format_from_cfg(s.cfg)
     let quality = s.cfg.save.jpeg_quality
     if !ensure_flat_ready(mut s) {
@@ -709,7 +709,7 @@ fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs
 }
 
 
-fn optimize_measure_before(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs } {
+fn optimize_measure_before(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.TextRaster } {
     if !ensure_flat_ready(mut s) {
         return false
     }
@@ -750,7 +750,7 @@ fn optimize_measure_fail(mut s: GuiState) {
 }
 
 
-fn optimize_measure(mut s: GuiState, preset: u8) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+fn optimize_measure(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.Stdio, sanguine.TextRaster } {
     s.opt_preset = preset
     match optimize_encode(mut s, preset) {
         .Some(v) => {
@@ -805,7 +805,7 @@ fn optimize_close(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio } {
 }
 
 
-fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.TextRaster } {
     if s.opt_open {
         optimize_close(mut s)
         return
@@ -854,7 +854,7 @@ fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, 
 }
 
 
-fn optimize_select(mut s: GuiState, preset: u8) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+fn optimize_select(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.Stdio, sanguine.TextRaster } {
     if !s.opt_open || !s.has_base || preset >= optimize_preset_count().to_u8() {
         return
     }
@@ -879,7 +879,7 @@ fn optimize_save_fail(mut s: GuiState, message: str, reason: str) needs { std.sy
 }
 
 
-fn optimize_save(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+fn optimize_save(mut s: GuiState) -> bool needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.TextRaster } {
     if !s.opt_open || !s.opt_measured || !s.has_base {
         return false
     }

@@ -1,12 +1,8 @@
 namespace sanguine
 
-/// The OS boundary that still lives in Objective-C (`native/*.m`). Everything in this service
-/// is an AppKit / ScreenCaptureKit / Vision / CoreText / Carbon / pasteboard call that has to
-/// stay native or is cheaper as a native helper. Blood owns the logic around it: image
-/// encoding, formats, scroll stitching, annotations, settings, URL parsing, capture state,
-/// clipboard and sound policy, app icon loading, and the direct ObjC calls in `core/mac.blood`.
-pub extern service SanguineOs {
-    fn text_render(text: [u8], font_size: f64, rgba: u32, mut out: [u8], mut meta: [u8]) -> i64 = "sg_text_render"
+/// The app's own presence on the desktop: window, menu bar, global hotkeys, pins, color panel and
+/// URL events. Declared as a C ABI, so an OS supports it by implementing these `sg_*` symbols.
+pub extern service AppShell {
     fn set_ui_host(host: u64) = "sg_set_ui_host"
     fn resize_window(w: u32, h: u32) = "sg_resize_window"
     fn set_main_visible(visible: i32) -> i32 = "sg_set_main_visible"

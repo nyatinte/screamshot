@@ -1,6 +1,6 @@
 namespace sanguine.gui
 
-fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     if s.editing_text {
         match key {
             .Space => append_char(mut s, " "),
@@ -84,7 +84,7 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
 }
 
 
-fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     begin_undo(mut s)
     s.ops[idx] = sanguine.translate(s.ops[idx].clone(), dx, dy)
@@ -141,7 +141,7 @@ fn op_accepts_strength(kind: sanguine.OpKind) -> bool {
 }
 
 
-fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
@@ -179,18 +179,18 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, sangui
 }
 
 
-fn open_color_picker(mut s: GuiState, target: u8) needs { sanguine.SanguineOs, std.sys.Stdio } {
+fn open_color_picker(mut s: GuiState, target: u8) needs { std.sys.Stdio, sanguine.AppShell } {
     let initial = if target == 1u8 { s.sticker_color.clone() } else { current_color_hex(s) }
     let rgba = sanguine.parse_color(initial) ?? 0xff3b30ffu32
-    let rc = sanguine.SanguineOs.open_color_panel(rgba)
+    let rc = sanguine.AppShell.open_color_panel(rgba)
     s.color_pick_target = target
     s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: color_panel open=1 target=${target} rc=${rc}")
 }
 
 
-fn apply_picked_color(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
-    let picked = sanguine.SanguineOs.take_picked_color()
+fn apply_picked_color(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.AppShell, sanguine.TextRaster } {
+    let picked = sanguine.AppShell.take_picked_color()
     if picked == 0u64 { return }
     let rgba = (picked.to_u32() & 0xffffff00u32) | 0xffu32
     let hex = sanguine.format_color(rgba, false)
@@ -208,7 +208,7 @@ fn apply_picked_color(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineO
 }
 
 
-fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, sanguine.TextRaster, sanguine.AppShell } {
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
@@ -300,7 +300,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
 }
 
 
-fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.TextRaster, sanguine.AppShell } {
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
@@ -360,7 +360,7 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.
 }
 
 
-fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.TextRaster } {
     let had_crop = s.crop_pending
     let was_picker = s.tool is .Picker
     s.tool = tool
@@ -375,7 +375,7 @@ fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.Sang
 }
 
 
-fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHost, sanguine.SanguineOs } {
+fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHost, sanguine.TextRaster } {
     match shortcut_tool(ch) {
         .Some(t) => {
             select_tool(mut s, t)

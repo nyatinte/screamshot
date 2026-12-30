@@ -302,7 +302,7 @@ priv fn ops_need_text_service(ops: view Vec<AnnOp>) -> bool {
     false
 }
 
-/// Ensures Stage 2 flattened image is up to date using full CoreText rendering (`SanguineOs`).
+/// Ensures Stage 2 flattened image is up to date using full CoreText rendering (`TextRaster`).
 /// Delegates directly to `render_cache_ensure_flat_shapes` when no text/ruler ops are present.
 pub fn render_cache_ensure_flat(
     mut c: RenderCache,
@@ -311,7 +311,7 @@ pub fn render_cache_ensure_flat(
     ops: view Vec<AnnOp>,
     bd: view Backdrop,
     st: view StickerSpec,
-) needs { SanguineOs } {
+) needs { TextRaster } {
     if !ops_need_text_service(ops) {
         render_cache_ensure_flat_shapes(mut c, base, base_gen, ops, bd, st)
         return
@@ -337,7 +337,7 @@ pub fn render_cache_ensure_flat(
     stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margin, ow, oh, false, alpha, corners_only)
 }
 
-/// Service-free Stage 2 flattening for benchmarks and tests without `SanguineOs`.
+/// Service-free Stage 2 flattening for benchmarks and tests without `TextRaster`.
 pub fn render_cache_ensure_flat_shapes(
     mut c: RenderCache,
     base: view image.Image,

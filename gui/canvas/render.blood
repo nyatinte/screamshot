@@ -1,6 +1,6 @@
 namespace sanguine.gui
 
-fn ensure_flat_ready(mut s: GuiState) -> bool needs { sanguine.SanguineOs } {
+fn ensure_flat_ready(mut s: GuiState) -> bool needs { sanguine.TextRaster } {
     if !s.has_base {
         return false
     }
@@ -37,14 +37,14 @@ fn clear_preview(mut s: GuiState) needs { ui.WindowHost } {
 }
 
 
-fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn refresh(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     s.opt_measured = false
     sync_menu_state(s)
     refresh_overlay(mut s)
 }
 
 
-fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster } {
     if !s.has_base {
         clear_preview(mut s)
         return

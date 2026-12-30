@@ -151,13 +151,13 @@ fn flush_cfg(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio } {
 }
 
 
-fn schedule_autosave(mut s: GuiState) needs { sanguine.SanguineOs } {
+fn schedule_autosave(mut s: GuiState) needs { sanguine.AppShell } {
     if !s.cfg_dirty {
         return
     }
     s.cfg_dirty = false
     s.cfg_pending += 1u32
-    let _ = sanguine.SanguineOs.post_action_delayed(224i32, 600i32)
+    let _ = sanguine.AppShell.post_action_delayed(224i32, 600i32)
 }
 
 
@@ -182,7 +182,7 @@ fn toggle_opens_editor(mut cfg: sanguine.settings.Config) {
 }
 
 
-fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
+fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.AppShell } {
     let exists = std.sys.Fs.exists(s.cfg_path) catch { std.sys.IoError => false }
     if !exists {
         return
@@ -206,15 +206,15 @@ fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.San
 }
 
 
-fn open_settings(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
+fn open_settings(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, sanguine.AppShell } {
     s.screen = 1u8
     s.prefs_tab = 0u8
     s.hk_note = ""
     s.status = ""
     reload_prefs(mut s)
-    sanguine.SanguineOs.resize_window(700u32, 680u32)
+    sanguine.AppShell.resize_window(700u32, 680u32)
     set_main_visible(true)
-    let _ = sanguine.SanguineOs.activate_app()
+    let _ = sanguine.AppShell.activate_app()
 }
 
 

@@ -99,7 +99,7 @@ fn pick_backdrop_preset(mut s: GuiState, index: u64) {
 }
 
 
-fn handle_backdrop_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+fn handle_backdrop_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
     if !s.has_base {
         return
     }

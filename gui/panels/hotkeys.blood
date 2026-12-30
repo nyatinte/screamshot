@@ -111,14 +111,14 @@ fn ends_hotkey_recording(msg: GuiMsg) -> bool {
 }
 
 
-fn start_hotkey_recording(mut s: GuiState, field: u8) needs { sanguine.SanguineOs, std.sys.Stdio } {
+fn start_hotkey_recording(mut s: GuiState, field: u8) needs { std.sys.Stdio, sanguine.AppShell } {
     if field < 2u8 || field > 5u8 {
         return
     }
     unregister_hotkeys()
     s.hk_mods = 0u32
     s.hk_note = ""
-    if sanguine.SanguineOs.hotkey_record(1i32) != 0i32 {
+    if sanguine.AppShell.hotkey_record(1i32) != 0i32 {
         let _ = register_hotkeys(s)
         s.hk_note = "キー入力を受け付けられませんでした。もう一度お試しください。"
         return
@@ -128,11 +128,11 @@ fn start_hotkey_recording(mut s: GuiState, field: u8) needs { sanguine.SanguineO
 }
 
 
-fn stop_hotkey_recording(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio } {
+fn stop_hotkey_recording(mut s: GuiState) needs { std.sys.Stdio, sanguine.AppShell } {
     if s.hk_recording == 0u8 {
         return
     }
-    let _ = sanguine.SanguineOs.hotkey_record(0i32)
+    let _ = sanguine.AppShell.hotkey_record(0i32)
     s.hk_recording = 0u8
     s.hk_mods = 0u32
     s.hk_note = ""
@@ -141,11 +141,11 @@ fn stop_hotkey_recording(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.S
 }
 
 
-fn hotkey_recorded(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs } {
+fn hotkey_recorded(mut s: GuiState) needs { std.sys.Stdio, std.sys.Fs, sanguine.AppShell } {
     if s.hk_recording == 0u8 {
         return
     }
-    let packed = sanguine.SanguineOs.take_recorded_hotkey()
+    let packed = sanguine.AppShell.take_recorded_hotkey()
     let kind = packed >> 32u64
     let mods = ((packed >> 8u64) & 0xffffu64).to_u32()
     if kind == 1u64 {
@@ -173,7 +173,7 @@ fn hotkey_recorded(mut s: GuiState) needs { sanguine.SanguineOs, std.sys.Stdio, 
 }
 
 
-fn store_hotkey(mut s: GuiState, field: u8, text: str) needs { sanguine.SanguineOs, std.sys.Stdio, std.sys.Fs } {
+fn store_hotkey(mut s: GuiState, field: u8, text: str) needs { std.sys.Stdio, std.sys.Fs, sanguine.AppShell } {
     let key = match pref_key(field) {
         .Some(k) => k,
         .None => return,

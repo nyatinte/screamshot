@@ -172,7 +172,7 @@ fn round_sample_corners(mut img: image.Image) {
 }
 
 
-fn centered_text(move op: sanguine.AnnOp) -> sanguine.AnnOp needs { sanguine.SanguineOs } {
+fn centered_text(move op: sanguine.AnnOp) -> sanguine.AnnOp needs { sanguine.TextRaster } {
     update_text_bounds(mut op)
     op.x = (SAMPLE_W.to_f64() - op.w) * 0.5f64
     op.y = (SAMPLE_H.to_f64() - op.h) * 0.5f64
@@ -180,7 +180,7 @@ fn centered_text(move op: sanguine.AnnOp) -> sanguine.AnnOp needs { sanguine.San
 }
 
 
-fn render_sample(source: sanguine.AnnOp, value: f32) -> image.Image needs { sanguine.SanguineOs } {
+fn render_sample(source: sanguine.AnnOp, value: f32) -> image.Image needs { sanguine.TextRaster } {
     let dark = sample_on_dark(source)
     let canvas = sample_canvas(dark)
     let ops: Vec<sanguine.AnnOp> = []
@@ -200,7 +200,7 @@ fn sample_key(op: sanguine.AnnOp) -> str {
 }
 
 
-fn sync_tool_samples(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn sync_tool_samples(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster } {
     let kind = match inspector_kind(s) {
         .Some(k) => k,
         .None => return,

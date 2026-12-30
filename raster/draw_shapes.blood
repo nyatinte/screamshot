@@ -370,7 +370,7 @@ fn blit_text_bitmap(mut img: image.Image, tb: view TextBitmap, ax: i64, ay: i64)
 }
 
 
-fn draw_text_op(mut img: image.Image, op: AnnOp, margin: f64) needs { SanguineOs } {
+fn draw_text_op(mut img: image.Image, op: AnnOp, margin: f64) needs { TextRaster } {
     if op.text.len() == 0u64 {
         return
     }
@@ -423,7 +423,7 @@ fn draw_freehand(mut img: image.Image, op: AnnOp, margin: f64) {
 }
 
 
-fn draw_ruler(mut img: image.Image, op: AnnOp, margin: f64) needs { SanguineOs } {
+fn draw_ruler(mut img: image.Image, op: AnnOp, margin: f64) needs { TextRaster } {
     let col = parse_color(op.color) ?? 0xff3b30ffu32
     let sx = margin + op.x
     let sy = margin + op.y

@@ -26,14 +26,14 @@ pub struct TextBitmap {
 
 /// CoreText boundary wrapper: renders one line into premultiplied RGBA8. Layout (line
 /// splitting, alignment, compositing) stays in Blood; only glyph rasterization is native.
-pub fn text_bitmap(text: str, font_size: f64, rgba: u32) -> Option<TextBitmap> needs { SanguineOs } {
+pub fn text_bitmap(text: str, font_size: f64, rgba: u32) -> Option<TextBitmap> needs { TextRaster } {
     if text.len() == 0u64 || font_size <= 0.0 {
         return .Some(TextBitmap { w: 0u32, h: 0u32, pixels: [] })
     }
     let bytes = std.bytes.of_str(text)
     let meta: [u8; 8] = [0u8; 8]
     let empty = Vec.zeroed_u8(0u64)
-    let need = SanguineOs.text_render(bytes, font_size, rgba, mut empty, mut meta)
+    let need = TextRaster.text_render(bytes, font_size, rgba, mut empty, mut meta)
     if need <= 0i64 {
         return .None
     }
@@ -44,7 +44,7 @@ pub fn text_bitmap(text: str, font_size: f64, rgba: u32) -> Option<TextBitmap> n
     }
     let pixels = Vec.zeroed_u8(need.to_u64())
     let meta2: [u8; 8] = [0u8; 8]
-    let got = SanguineOs.text_render(bytes, font_size, rgba, mut pixels, mut meta2)
+    let got = TextRaster.text_render(bytes, font_size, rgba, mut pixels, mut meta2)
     if got != need {
         return .None
     }
@@ -199,7 +199,7 @@ fn fill_rounded_box(mut img: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, rg
 }
 
 
-fn draw_op(mut canvas: image.Image, op: AnnOp, base: view image.Image, assets: view Assets, margin: f64) needs { SanguineOs } {
+fn draw_op(mut canvas: image.Image, op: AnnOp, base: view image.Image, assets: view Assets, margin: f64) needs { TextRaster } {
     match op.kind {
         .Rect => draw_rect_shape(mut canvas, op, margin),
         .Ellipse => draw_ellipse_shape(mut canvas, op, margin),
@@ -446,7 +446,7 @@ pub fn render_stage_base_into(base: view image.Image, bd: Backdrop, mut out_pixe
 
 
 /// Renders all annotation ops onto an already-prepared canvas image (with backdrop applied).
-pub fn render_ops_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view image.Image, assets: view Assets, margin: f64) needs { SanguineOs } {
+pub fn render_ops_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view image.Image, assets: view Assets, margin: f64) needs { TextRaster } {
     for op in ops {
         draw_op(mut canvas, op, base, assets, margin)
     }
@@ -465,7 +465,7 @@ pub fn render_ops_shapes_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, bas
 
 /// Renders the base image, optional backdrop and all annotation ops to a new image.
 /// Op coordinates stay in source-image pixels; the backdrop margin shifts them on output.
-pub fn render_doc(doc: view Doc, base: view image.Image, assets: view Assets) -> image.Image needs { SanguineOs } {
+pub fn render_doc(doc: view Doc, base: view image.Image, assets: view Assets) -> image.Image needs { TextRaster } {
     let bd = doc.backdrop
     let margin: u32 = if bd.enabled { bd.margin } else { 0u32 }
     let out_w = base.w + margin * 2u32
@@ -505,7 +505,7 @@ fn draw_op_shapes(mut canvas: image.Image, op: AnnOp, base: view image.Image, as
 
 /// Service-free flattening of non-text annotations (shapes, pixellation, blur,
 /// spotlight, magnifier, overlays and backdrop). Text/ruler glyphs need CoreText
-/// via SanguineOs and are skipped here; `render_doc` is the complete renderer.
+/// via TextRaster and are skipped here; `render_doc` is the complete renderer.
 /// This exists so `blood bench` can measure the shape pipeline without a host service.
 pub fn render_doc_shapes(doc: view Doc, base: view image.Image, assets: view Assets) -> image.Image {
     let bd = doc.backdrop
@@ -679,7 +679,7 @@ pub fn load_assets(doc: view Doc) -> Result<Assets, OpsError> needs { std.sys.Fs
 
 /// Measures the rendered text box (widest line, total line height) in source pixels
 /// without allocating or rasterizing glyph bitmaps.
-pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { SanguineOs } {
+pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { TextRaster } {
     if text.len() == 0u64 || font_size <= 0.0f64 {
         return (0.0f64, 0.0f64)
     }
@@ -691,7 +691,7 @@ pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { SanguineOs 
         if line.len() > 0u64 {
             let bytes = std.bytes.of_str(line)
             let meta: [u8; 8] = [0u8; 8]
-            let need = SanguineOs.text_render(bytes, font_size, 0xffffffffu32, mut empty, mut meta)
+            let need = TextRaster.text_render(bytes, font_size, 0xffffffffu32, mut empty, mut meta)
             if need > 0i64 {
                 let w = std.bytes.load_u32_le(meta, 0).to_f64()
                 if w > max_w {

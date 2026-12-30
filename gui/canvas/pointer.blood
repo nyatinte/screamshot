@@ -34,7 +34,7 @@ fn hit_test(s: GuiState, bx: f64, by: f64) -> i64 {
 }
 
 
-fn update_text_bounds(mut op: sanguine.AnnOp) needs { sanguine.SanguineOs } {
+fn update_text_bounds(mut op: sanguine.AnnOp) needs { sanguine.TextRaster } {
     let (w, h) = sanguine.measure_text(op.text, op.font_size)
     if op.fill.len() > 0u64 {
         let content_w = if w > 0.0f64 { w } else { op.font_size * 0.5f64 }
@@ -48,7 +48,7 @@ fn update_text_bounds(mut op: sanguine.AnnOp) needs { sanguine.SanguineOs } {
 }
 
 
-fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, sanguine.TextRaster, sanguine.AppShell } {
     if text.len() == 0u64 {
         return
     }
@@ -68,7 +68,7 @@ fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, sanguine.Sangu
 }
 
 
-fn backspace_text(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn backspace_text(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster, sanguine.AppShell } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
@@ -85,7 +85,7 @@ fn backspace_text(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } 
 }
 
 
-fn delete_forward_text(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn delete_forward_text(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster, sanguine.AppShell } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
@@ -102,7 +102,7 @@ fn delete_forward_text(mut s: GuiState) needs { ui.WindowHost, sanguine.Sanguine
 }
 
 
-fn move_text_caret(mut s: GuiState, forward: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn move_text_caret(mut s: GuiState, forward: bool) needs { ui.WindowHost, sanguine.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
@@ -116,7 +116,7 @@ fn move_text_caret(mut s: GuiState, forward: bool) needs { ui.WindowHost, sangui
 }
 
 
-fn home_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn home_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
@@ -126,7 +126,7 @@ fn home_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
 }
 
 
-fn end_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn end_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
@@ -136,7 +136,7 @@ fn end_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } 
 }
 
 
-fn delete_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn delete_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => {
         s.status = "選択されていません。"
         return
@@ -151,7 +151,7 @@ fn delete_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
 }
 
 
-fn bring_front(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn bring_front(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => { s.status = "選択されていません。"; return } }
     if idx + 1u64 >= s.ops.len() {
         s.status = "この注釈はすでに最前面です。"
@@ -167,7 +167,7 @@ fn bring_front(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
 }
 
 
-fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => { s.status = "選択されていません。"; return } }
     begin_undo(mut s)
     let op = sanguine.translate(s.ops[idx].clone(), 16.0f64, 16.0f64)
@@ -178,7 +178,7 @@ fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineO
 }
 
 
-fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.TextRaster, sanguine.AppShell } {
     if !s.has_base {
         return
     }
@@ -564,7 +564,7 @@ fn log_zoom(s: GuiState) needs { std.sys.Stdio } {
 }
 
 
-fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     if !s.has_base {
         return
     }
@@ -590,7 +590,7 @@ fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHos
 }
 
 
-fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs { ui.WindowHost, std.sys.Stdio, sanguine.TextRaster } {
     if !s.has_base {
         return
     }
@@ -615,7 +615,7 @@ fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs {
 }
 
 
-fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
     if !s.has_base {
         return
     }
@@ -638,22 +638,22 @@ fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) ne
 }
 
 
-fn zoom_in(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn zoom_in(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     zoom_to(mut s, s.zoom * 1.25f64, false)
 }
 
 
-fn zoom_out(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn zoom_out(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     zoom_to(mut s, s.zoom / 1.25f64, false)
 }
 
 
-fn zoom_fit(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn zoom_fit(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     zoom_to(mut s, 1.0f64, true)
 }
 
 
-fn zoom_100(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn zoom_100(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     if !s.has_base {
         return
     }

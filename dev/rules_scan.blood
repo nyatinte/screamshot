@@ -355,6 +355,7 @@ pub fn scan_banned(path: str, lines: [str], suffix: str, mut errors: Vec<str>) {
 
 fn allowed_list(module: str) -> Vec<str> {
     if module == "platform" { return "core".split(" ") }
+    if module == "vision" { return "platform".split(" ") }
     if module == "raster" { return "annotate core platform".split(" ") }
     if module == "tools" { return "annotate settings".split(" ") }
     if module == "gui" { return "annotate core platform raster settings tools url vision".split(" ") }
@@ -366,6 +367,26 @@ fn allowed_list(module: str) -> Vec<str> {
 
 pub fn is_known_module(module: str) -> bool {
     module == "core" || module == "platform" || module == "settings" || module == "annotate" || module == "vision" || module == "url" || module == "raster" || module == "tools" || module == "gui" || module == "cli" || module == "bench" || module == "dev"
+}
+
+fn is_os_boundary_file(rel: str) -> bool {
+    let top = first_component(rel)
+    top == "platform" || top == "dev" || top == "main.blood" || top == "devtool_main.blood"
+}
+
+/// OS access has one home: `platform/`. Elsewhere, code names a service, never a raw OS API or
+/// the OS it runs on.
+pub fn scan_os_boundary(path: str, lines: [str], mut errors: Vec<str>) {
+    if is_os_boundary_file(path) { return }
+    let i = 0u64
+    while i < lines.len() {
+        let (ci, _) = find_comment(lines[i])
+        let line = strip_blood_strings(if ci < 0i64 { lines[i].clone() } else { lines[i][0u64..ci.to_u64()].clone() })
+        for word in ["extern service", "sanguine.Mac", "CaptureSys", "std.os.target", "std.os.macos", "std.os.windows", "std.os.linux", "@target("] {
+            if line.contains(word) { push_err(mut errors, path, i + 1u64, "'${word}' belongs in platform/; use or extend a service there") }
+        }
+        i += 1u64
+    }
 }
 
 pub fn check_root_files(files: [str], mut errors: Vec<str>) {
@@ -700,7 +721,7 @@ test "module allowlist and cycle detection" {
     for m in modules {
         for t in allowed_list(m) { edges.push(ModEdge { from: m.clone(), to: t.clone() }) }
     }
-    assert edges.len() == 26u64 && allowed_list("bench").contains("gui")
+    assert edges.len() == 27u64 && allowed_list("bench").contains("gui")
     let errs: Vec<str> = Vec.new()
     check_edge_allowlist(edges, mut errs)
     detect_cycles(modules, edges, mut errs)
@@ -757,4 +778,15 @@ test "root .blood allowlist" {
     check_root_files(["dev.blood", "extra.blood", "cli/x.blood"], mut bad)
     assert bad.len() == 2u64 && bad[0u64].contains("dev.blood:0: root .blood files are limited")
     assert bad[1u64].contains("extra.blood:0:")
+}
+
+test "raw OS access is limited to platform" {
+    let bad = ["fn f() needs { sanguine.Mac } {", "    if std.os.windows() { 1 } else { 2 }", "pub extern service X {"]
+    let errs: Vec<str> = Vec.new()
+    scan_os_boundary("gui/flows/io.blood", bad, mut errs)
+    assert errs.len() == 3u64
+    let ok: Vec<str> = Vec.new()
+    scan_os_boundary("platform/macos/objc.blood", bad, mut ok)
+    scan_os_boundary("gui/flows/io.blood", ["    let hint = \"sanguine.Mac\"", "fn g() needs { sanguine.Desktop } {"], mut ok)
+    assert ok.len() == 0u64
 }

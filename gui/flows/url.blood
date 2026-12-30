@@ -1,8 +1,8 @@
 namespace sanguine.gui
 
-fn take_pending_url() -> Option<str> needs { sanguine.SanguineOs } {
+fn take_pending_url() -> Option<str> needs { sanguine.AppShell } {
     let buf = Vec.zeroed_u8(8192u64)
-    let n = sanguine.SanguineOs.take_url(mut buf)
+    let n = sanguine.AppShell.take_url(mut buf)
     if n <= 0i64 {
         return .None
     }
@@ -14,7 +14,7 @@ fn take_pending_url() -> Option<str> needs { sanguine.SanguineOs } {
 }
 
 
-fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
     let url = match take_pending_url() {
         .Some(u) => u,
         .None => return,
@@ -24,7 +24,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         .Err(e) => {
             s.status = "URL エラー: ${sanguine.url.UrlError.describe(e)}"
             set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            let _ = sanguine.AppShell.activate_app()
             std.sys.Stdio.eprintln("screamshot[gui]: url ok=0 reason=parse")
             return
         },
@@ -43,7 +43,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
         .Ocr => {
             let ok = ocr_current(mut s)
             set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            let _ = sanguine.AppShell.activate_app()
             ok
         },
         .Show => {
@@ -63,9 +63,9 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
                 s.tool = .Select
             } else {
                 s.screen = 0u8
-                sanguine.SanguineOs.resize_window(1400u32, 900u32)
+                sanguine.AppShell.resize_window(1400u32, 900u32)
                 set_main_visible(true)
-                let _ = sanguine.SanguineOs.activate_app()
+                let _ = sanguine.AppShell.activate_app()
             }
             loaded
         },
@@ -93,9 +93,9 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
     if n == 0u64 || edit_seen {
         if s.has_base || s.screen == 1u8 {
             s.screen = 0u8
-            sanguine.SanguineOs.resize_window(1400u32, 900u32)
+            sanguine.AppShell.resize_window(1400u32, 900u32)
             set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            let _ = sanguine.AppShell.activate_app()
         } else {
             show_or_reopen(mut s)
         }

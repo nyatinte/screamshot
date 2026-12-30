@@ -24,7 +24,7 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
 }
 
 
-fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState, dev: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Env, sanguine.SanguineOs } {
+fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState, dev: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Env, sanguine.AppShell } {
     let bytes = sanguine.app_icon_png(dev)
     if bytes.len() == 0u64 {
         return false
@@ -81,9 +81,9 @@ fn startup_status(cfg_warn: str, worker_warn: str) -> str {
 }
 
 
-pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession } {
-    let dev = sanguine.SanguineOs.is_dev_profile() == 1i32
-    let test_mode = sanguine.SanguineOs.is_test_mode() == 1i32
+pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, sanguine.AppShell, sanguine.TextRaster } {
+    let dev = sanguine.AppShell.is_dev_profile() == 1i32
+    let test_mode = sanguine.AppShell.is_test_mode() == 1i32
     let title = if dev { "Screamshot Dev" } else { "Screamshot" }
     let surface = if dev { ui.SurfaceMode.Standard { start_hidden: true } } else { ui.SurfaceMode.Standard {} }
     let sh = ui.Window.open(1400.0, 900.0, title, ui.tokens.Theme.Dark, surface)
@@ -128,8 +128,8 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     let logo_ok = load_launcher_logo(mut sh, mut state, dev)
     std.sys.Stdio.eprintln("screamshot[gui]: logo_font ok=${if logo_font_ok { "1" } else { "0" }} face=Chalkduster")
     std.sys.Stdio.eprintln("screamshot[gui]: launcher_logo ok=${if logo_ok { "1" } else { "0" }}")
-    sanguine.SanguineOs.set_ui_host(host)
-    let _ = sanguine.SanguineOs.install_app()
+    sanguine.AppShell.set_ui_host(host)
+    let _ = sanguine.AppShell.install_app()
     if test_mode {
         std.sys.Stdio.eprintln("screamshot[gui]: hotkey skipped=1 reason=test_mode")
     } else {

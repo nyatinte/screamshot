@@ -88,7 +88,7 @@ pub fn parse_ui_smoke_args(args: [str]) -> UiSmokeParse {
 }
 
 
-fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.Mac, sanguine.SanguineOs } {
+fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.Mac, sanguine.AppShell } {
     let bin = opts.bin.clone()
     if !ui_smoke_is_executable(bin) {
         std.sys.Stdio.eprintln("ui-smoke: binary not found: ${bin} (run 'blood build --release -o /tmp/screamshot-bin')")
@@ -583,7 +583,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
 
 
 /// Runs the full GUI smoke test. Exit 0 = OK or SKIPPED, 1 = FAIL, 2 = usage/binary error.
-pub fn run_ui_smoke(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.Mac, sanguine.SanguineOs } {
+pub fn run_ui_smoke(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.Mac, sanguine.AppShell } {
     match parse_ui_smoke_args(args) {
         .Help => {
             write_out(ui_smoke_help())

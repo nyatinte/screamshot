@@ -1,7 +1,7 @@
 namespace sanguine.devtool
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
-    provide { sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
+    provide { sanguine.AppShell, sanguine.SanguineVision, sanguine.Mac } {
         let args = std.os.args()
         if args.len() == 0u64 {
             sanguine.dev.write_out(sanguine.dev.dev_help())

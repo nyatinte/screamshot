@@ -4,7 +4,7 @@ namespace sanguine
 /// executable first (bundled `.app`), then `assets/icon-1024.png` (development builds).
 /// In the dev profile the `-dev` (yellow DEV band) icon is preferred and the production
 /// icon is only a fallback.
-pub fn app_icon_png(dev: bool) -> Vec<u8> needs { std.sys.Fs, std.sys.Env, SanguineOs } {
+pub fn app_icon_png(dev: bool) -> Vec<u8> needs { std.sys.Fs, std.sys.Env, AppShell } {
     let args = std.os.args()
     let names: Vec<str> = []
     if dev {
@@ -32,7 +32,7 @@ pub fn app_icon_png(dev: bool) -> Vec<u8> needs { std.sys.Fs, std.sys.Env, Sangu
         }
     }
     let native = Vec.zeroed_u8(1048576u64)
-    let n = SanguineOs.app_icon_png(native)
+    let n = AppShell.app_icon_png(native)
     if n > 0i64 && n.to_u64() <= native.len() {
         return native[0u64..n.to_u64()].to_vec()
     }

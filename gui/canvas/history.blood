@@ -1,10 +1,10 @@
 namespace sanguine.gui
 
-fn sync_menu_state(s: GuiState) needs { sanguine.SanguineOs } {
+fn sync_menu_state(s: GuiState) needs { sanguine.AppShell } {
     let has_image = if s.has_base { 1i32 } else { 0i32 }
     let can_prev = if s.hist_index > 0u64 { 1i32 } else { 0i32 }
     let can_next = if s.hist_index + 1u64 < s.history.len() { 1i32 } else { 0i32 }
-    let _ = sanguine.SanguineOs.update_menu_state(has_image, can_prev, can_next)
+    let _ = sanguine.AppShell.update_menu_state(has_image, can_prev, can_next)
 }
 
 
@@ -34,7 +34,7 @@ fn record_sticker_undo(mut s: GuiState) {
 }
 
 
-fn apply_undo_image(mut s: GuiState, snap: view sanguine.ImageSnapshot, move ops: Vec<sanguine.AnnOp>, move backdrop: sanguine.Backdrop, move state: ImageUndoState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn apply_undo_image(mut s: GuiState, snap: view sanguine.ImageSnapshot, move ops: Vec<sanguine.AnnOp>, move backdrop: sanguine.Backdrop, move state: ImageUndoState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     let restored = sanguine.snapshot_decode(snap)
     set_base_image(mut s, move restored)
     s.ops = ops
@@ -56,7 +56,7 @@ fn apply_undo_image(mut s: GuiState, snap: view sanguine.ImageSnapshot, move ops
 }
 
 
-fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
     let prev = s.undo_stack.pop() catch { NotFound => return }
     match prev {
         .Ops { ops } => {
@@ -98,7 +98,7 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
 }
 
 
-fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Stdio } {
+fn redo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
     let next = s.redo_stack.pop() catch { NotFound => return }
     match next {
         .Ops { ops } => {
@@ -156,7 +156,7 @@ fn sync_history_current(mut s: GuiState) {
 }
 
 
-fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs, std.sys.Fs, std.sys.Clock } {
+fn push_history(mut s: GuiState, move name: str) needs { std.sys.Fs, std.sys.Clock, sanguine.AppShell } {
     if s.history.len() > 0u64 && s.hist_index + 1u64 < s.history.len() {
         s.history = s.history.slice(0u64, s.hist_index + 1u64)
     }
@@ -182,7 +182,7 @@ fn push_history(mut s: GuiState, move name: str) needs { sanguine.SanguineOs, st
 }
 
 
-fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     if idx >= s.history.len() {
         return
     }
@@ -207,16 +207,16 @@ fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.Sa
     reset_sticker(mut s)
     if s.screen != 0u8 {
         s.screen = 0u8
-        sanguine.SanguineOs.resize_window(1400u32, 900u32)
+        sanguine.AppShell.resize_window(1400u32, 900u32)
         set_main_visible(true)
-        let _ = sanguine.SanguineOs.activate_app()
+        let _ = sanguine.AppShell.activate_app()
     }
     refresh(mut s)
     s.status = ""
 }
 
 
-fn prev_history(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn prev_history(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     if s.hist_index == 0u64 {
         s.status = "すでに最も古い撮影です。"
         return
@@ -226,7 +226,7 @@ fn prev_history(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
 }
 
 
-fn next_history(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn next_history(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     if s.hist_index + 1u64 >= s.history.len() {
         s.status = "すでに最新の撮影です。"
         return
@@ -236,7 +236,7 @@ fn next_history(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
 }
 
 
-fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     optimize_dismiss(mut s)
     s.selected = -1i64
     s.editing_text = false
@@ -255,7 +255,7 @@ fn record_backdrop_undo(mut s: GuiState, move before: sanguine.Backdrop) {
 }
 
 
-fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     if !s.has_base { return }
     let ix = x.round().to_i64()
     let iy = y.round().to_i64()
@@ -277,7 +277,7 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
 }
 
 
-fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, sanguine.SanguineOs } {
+fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     if !s.has_base { return }
     let undo_entry = image_undo_entry(s)
     if clockwise {
@@ -310,7 +310,7 @@ fn scale_canvas_styles(mut s: GuiState, factor: f64) {
 }
 
 
-fn resize_canvas(mut s: GuiState, factor: f64) -> bool needs { ui.WindowHost, sanguine.SanguineOs } {
+fn resize_canvas(mut s: GuiState, factor: f64) -> bool needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     if !s.has_base { return false }
     let ow = s.base.w.to_f64()
     let oh = s.base.h.to_f64()

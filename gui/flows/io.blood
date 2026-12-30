@@ -48,7 +48,7 @@ fn default_save_path(s: GuiState) -> Option<(str, sanguine.OutputFormat)> needs 
 }
 
 
-fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32) -> bool needs { std.sys.Fs, std.sys.Stdio, sanguine.SanguineOs } {
+fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32) -> bool needs { std.sys.Fs, std.sys.Stdio, sanguine.TextRaster } {
     if !ensure_flat_ready(mut s) {
         s.status = "保存する画像がありません。"
         return false
@@ -113,7 +113,7 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
 }
 
 
-fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs } {
+fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.TextRaster } {
     let guard = if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
         s.cfg.save.format = "png"
         s.cfg_guard_format = "jpeg"
@@ -137,7 +137,7 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
 }
 
 
-fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.Desktop } {
+fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.Desktop, sanguine.TextRaster } {
     let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
@@ -163,7 +163,7 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
 }
 
 
-fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.Desktop, std.sys.Fs, std.sys.Env } {
+fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Desktop, std.sys.Fs, std.sys.Env, sanguine.TextRaster } {
     if !ensure_flat_ready(mut s) {
         s.status = "コピーする画像がありません。"
         return false
@@ -206,15 +206,15 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguin
 }
 
 
-fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs } {
+fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
     if !ensure_flat_ready(mut s) {
         s.status = "ピン留めする画像がありません。"
         return false
     }
     let id = if s.render_cache.flat_uses_base {
-        sanguine.SanguineOs.pin_rgba(s.base.pixels, s.base.w, s.base.h)
+        sanguine.AppShell.pin_rgba(s.base.pixels, s.base.w, s.base.h)
     } else {
-        sanguine.SanguineOs.pin_rgba(s.render_cache.flat_img.pixels, s.render_cache.flat_img.w, s.render_cache.flat_img.h)
+        sanguine.AppShell.pin_rgba(s.render_cache.flat_img.pixels, s.render_cache.flat_img.w, s.render_cache.flat_img.h)
     }
     if id > 0i64 {
         s.status = ""
@@ -228,7 +228,7 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 }
 
 
-fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Desktop, std.sys.Env } {
+fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineVision, sanguine.Desktop, std.sys.Env, sanguine.TextRaster } {
     if !ensure_flat_ready(mut s) {
         s.status = "OCR: エディタに画像がありません。"
         return false
@@ -280,7 +280,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 }
 
 
-fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, ui.WindowHost, std.sys.Fs, std.sys.Clock } {
+fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineVision, ui.WindowHost, std.sys.Fs, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
     if !s.has_base {
         s.status = "背景を透明化: エディタに画像がありません。"
         return false
