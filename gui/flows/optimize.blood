@@ -506,11 +506,7 @@ pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy
         let (fw, fh) = optimize_fit_size(src.w, src.h, OPT_PREVIEW_VIEW_W, OPT_PREVIEW_VIEW_H)
         let pw = (fw * OPT_PREVIEW_RENDER_SCALE).round().max(1.0f32).to_u32()
         let ph = (fh * OPT_PREVIEW_RENDER_SCALE).round().max(1.0f32).to_u32()
-        let resized = image.resize(src, pw, ph) catch {
-            image.Error.Malformed => return image.Image { w: out_w, h: out_h, pixels: px },
-            image.Error.Unsupported => return image.Image { w: out_w, h: out_h, pixels: px },
-            image.Error.PixelLimit { .. } => return image.Image { w: out_w, h: out_h, pixels: px },
-        }
+        let resized = image.resize(src, pw, ph) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return image.Image { w: out_w, h: out_h, pixels: px } }
         let rp: [u8] = resized.pixels.view_of()
         let dst: [u8] = px.view_of_mut()
         let x0 = (out_w - pw) / 2u32
@@ -627,11 +623,7 @@ fn optimize_encode_img(src: view image.Image, preset: u8, scale: f64) -> Option<
     let (tw, th) = optimize_target_size(src.w, src.h, max_edge)
     let fmt = optimize_preset_format(preset)
     if tw != src.w || th != src.h {
-        let resized = image.resize(src.clone(), tw, th) catch {
-            image.Error.Malformed => return .None,
-            image.Error.Unsupported => return .None,
-            image.Error.PixelLimit { .. } => return .None,
-        }
+        let resized = image.resize(src.clone(), tw, th) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return .None }
         let alpha_lost = fmt is .Jpeg && screamshot.has_transparency(resized)
         let .Ok(encoded) = screamshot.encode_scaled(resized, fmt, optimize_preset_quality(preset), screamshot.resized_scale(scale, src.w, resized.w)) else { return .None }
         .Some((encoded, resized.w, resized.h, alpha_lost))
@@ -665,11 +657,7 @@ fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs
         let full = if s.render_cache.flat_uses_base { s.base.clone() } else { s.render_cache.flat_img.clone() }
         let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
         let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
-        let half = image.resize(full, half_w, half_h) catch {
-            image.Error.Malformed => return .None,
-            image.Error.Unsupported => return .None,
-            image.Error.PixelLimit { .. } => return .None,
-        }
+        let half = image.resize(full, half_w, half_h) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return .None }
         let .Ok(encoded) = screamshot.encode_scaled(half, fmt, quality, screamshot.resized_scale(s.base_scale, full.w, half.w)) else { return .None }
         .Some((encoded, half.w, half.h))
     } else if s.render_cache.flat_uses_base {

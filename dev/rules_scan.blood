@@ -278,9 +278,9 @@ pub fn check_root_files(files: [str], mut errors: Vec<str>) {
 }
 
 fn visit_cycle(node: str, path: Vec<str>, visiting: Vec<str>, mut visited: Vec<str>, edges: [ModEdge], mut errors: Vec<str>) {
-    let cur_path = path.slice(0u64, path.len())
+    let cur_path = path.clone()
     cur_path.push(node.clone())
-    let cur_visiting = visiting.slice(0u64, visiting.len())
+    let cur_visiting = visiting.clone()
     cur_visiting.push(node.clone())
     let targets: Vec<str> = Vec.new()
     for e in edges {

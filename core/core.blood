@@ -57,10 +57,7 @@ pub fn save_last_area(area: ScreenArea, dev: bool) -> bool needs { std.sys.Fs, s
 
 pub fn load_last_area(dev: bool) -> Option<ScreenArea> needs { std.sys.Fs, std.sys.Env } {
     let path = last_area_path(dev) ?? return .None
-    let text = std.sys.Fs.read_text(path) catch {
-        std.sys.IoError => return .None,
-        std.Malformed => return .None,
-    }
+    let text = std.sys.Fs.read_text(path) catch { std.sys.IoError | std.Malformed => return .None }
     let parts = text.trim().split(" ")
     if parts.len() != 5u64 || parts[0u64] != "points" {
         return .None

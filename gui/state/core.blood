@@ -299,27 +299,20 @@ fn set_base_image(mut s: GuiState, move img: image.Image) {
 
 fn trim_image_stack(mut stack: Vec<UndoEntry>) {
     let count = 0u64
-    for i in 0..stack.len() {
-        if stack[i] is .Image {
+    for entry in stack {
+        if entry is .Image {
             count += 1u64
         }
     }
-    if count > 8u64 {
-        let j = 0u64
-        while j < stack.len() {
-            if stack[j] is .Image {
-                stack = stack.slice(j + 1u64, stack.len())
-                return
-            }
-            j += 1u64
-        }
+    if count > 8u64 && stack.find_index({ entry => entry is .Image }) is .Some(oldest) {
+        stack = stack.slice(oldest + 1u64, stack.len())
     }
 }
 
 fn push_undo_capped(mut s: GuiState, move entry: UndoEntry) {
     s.undo_stack.push(entry)
     if s.undo_stack.len() > 64u64 {
-        s.undo_stack = s.undo_stack.slice(1u64, s.undo_stack.len())
+        let _ = s.undo_stack.remove(0) catch { std.NotFound => return }
     }
     trim_image_stack(mut s.undo_stack)
 }
@@ -327,7 +320,7 @@ fn push_undo_capped(mut s: GuiState, move entry: UndoEntry) {
 fn push_redo_capped(mut s: GuiState, move entry: UndoEntry) {
     s.redo_stack.push(entry)
     if s.redo_stack.len() > 64u64 {
-        s.redo_stack = s.redo_stack.slice(1u64, s.redo_stack.len())
+        let _ = s.redo_stack.remove(0) catch { std.NotFound => return }
     }
     trim_image_stack(mut s.redo_stack)
 }

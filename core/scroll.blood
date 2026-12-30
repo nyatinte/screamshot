@@ -456,26 +456,10 @@ pub fn frames_overlap_above(upper: view ScrollFrame, lower: view ScrollFrame, mi
 }
 
 pub fn stitch_bidirectional(mut up_frames: Vec<ScrollFrame>, mut down_frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<ScrollFrame, ScrollError> {
-    let rev: Vec<ScrollFrame> = []
-    while !down_frames.is_empty() {
-        let f = down_frames.pop() catch { _ => return .Err(.NoFrames) }
-        rev.push(f)
-    }
-    let up_ordered: Vec<ScrollFrame> = []
-    while !up_frames.is_empty() {
-        let f = up_frames.pop() catch { _ => return .Err(.NoFrames) }
-        up_ordered.push(f)
-    }
-    while !up_ordered.is_empty() {
-        let f = up_ordered.pop() catch { _ => return .Err(.NoFrames) }
-        rev.push(f)
-    }
-    let final_frames: Vec<ScrollFrame> = []
-    while !rev.is_empty() {
-        let f = rev.pop() catch { _ => return .Err(.NoFrames) }
-        final_frames.push(f)
-    }
-    stitch_vertical(final_frames, opts)
+    let frames = std.mem.take(mut up_frames)
+    frames.reverse()
+    frames.append_move(std.mem.take(mut down_frames))
+    stitch_vertical(frames, opts)
 }
 
 pub fn stitch_vertical(frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<ScrollFrame, ScrollError> {

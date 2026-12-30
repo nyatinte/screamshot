@@ -73,10 +73,7 @@ fn parse_measure_args(args: [str]) -> MeasureParse {
             if i >= args.len() {
                 return .Error("--pid needs a value")
             }
-            let v = std.num.parse_i64(args[i].trim()) catch {
-                std.Malformed => return .Error("--pid must be an integer"),
-                std.Overflow => return .Error("--pid must be an integer"),
-            }
+            let v = std.num.parse_i64(args[i].trim()) catch { std.Malformed | std.Overflow => return .Error("--pid must be an integer") }
             if v <= 0i64 || v > 2147483647i64 {
                 return .Error("--pid must be a positive process id")
             }
@@ -89,10 +86,7 @@ fn parse_measure_args(args: [str]) -> MeasureParse {
             if i >= args.len() {
                 return .Error("--keycode needs a value")
             }
-            let v = std.num.parse_u64(args[i].trim()) catch {
-                std.Malformed => return .Error("--keycode must be an integer"),
-                std.Overflow => return .Error("--keycode must be an integer"),
-            }
+            let v = std.num.parse_u64(args[i].trim()) catch { std.Malformed | std.Overflow => return .Error("--keycode must be an integer") }
             if v > 65535u64 {
                 return .Error("--keycode must be 0..65535")
             }
@@ -118,10 +112,7 @@ fn parse_measure_args(args: [str]) -> MeasureParse {
             if i >= args.len() {
                 return .Error("--timeout-ms needs a value")
             }
-            let v = std.num.parse_u64(args[i].trim()) catch {
-                std.Malformed => return .Error("--timeout-ms must be an integer"),
-                std.Overflow => return .Error("--timeout-ms must be an integer"),
-            }
+            let v = std.num.parse_u64(args[i].trim()) catch { std.Malformed | std.Overflow => return .Error("--timeout-ms must be an integer") }
             if v == 0u64 || v > 60000u64 {
                 return .Error("--timeout-ms must be 1..60000")
             }

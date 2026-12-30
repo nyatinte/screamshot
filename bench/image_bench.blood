@@ -39,11 +39,7 @@ pub fn bench_png_encode_screen(mut b: std.perf.Bencher) -> u64 {
     let img = synthetic_image(3420u32, 2214u32) ?? return 0u64
     let acc: u64 = 0
     while b.step() {
-        let out = image.png_encode(img) catch {
-            image.Error.Malformed => return 0u64,
-            image.Error.Unsupported => return 0u64,
-            image.Error.PixelLimit { .. } => return 0u64,
-        }
+        let out = image.png_encode(img) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return 0u64 }
         acc = acc.wrapping_add(out.len() ^ frame_tag(img))
     }
     acc
@@ -61,19 +57,11 @@ pub fn bench_png_quick_encode_screen(mut b: std.perf.Bencher) -> u64 {
 
 pub fn bench_png_decode_screen(mut b: std.perf.Bencher) -> u64 {
     let img = synthetic_image(3420u32, 2214u32) ?? return 0u64
-    let png = image.png_encode(img) catch {
-        image.Error.Malformed => return 0u64,
-        image.Error.Unsupported => return 0u64,
-        image.Error.PixelLimit { .. } => return 0u64,
-    }
+    let png = image.png_encode(img) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return 0u64 }
     let caps = image.Caps.default()
     let acc: u64 = 0
     while b.step() {
-        let out = image.decode(png, caps) catch {
-            image.Error.Malformed => return 0u64,
-            image.Error.Unsupported => return 0u64,
-            image.Error.PixelLimit { .. } => return 0u64,
-        }
+        let out = image.decode(png, caps) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return 0u64 }
         acc = acc.wrapping_add(frame_tag(out))
     }
     acc
@@ -83,11 +71,7 @@ pub fn bench_jpeg_encode_screen(mut b: std.perf.Bencher) -> u64 {
     let img = synthetic_image(3420u32, 2214u32) ?? return 0u64
     let acc: u64 = 0
     while b.step() {
-        let out = image.jpeg_encode_420(img, 80u32) catch {
-            image.Error.Malformed => return 0u64,
-            image.Error.Unsupported => return 0u64,
-            image.Error.PixelLimit { .. } => return 0u64,
-        }
+        let out = image.jpeg_encode_420(img, 80u32) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return 0u64 }
         acc = acc.wrapping_add(out.len() ^ frame_tag(img))
     }
     acc
@@ -95,19 +79,11 @@ pub fn bench_jpeg_encode_screen(mut b: std.perf.Bencher) -> u64 {
 
 pub fn bench_jpeg_decode_screen(mut b: std.perf.Bencher) -> u64 {
     let img = synthetic_image(3420u32, 2214u32) ?? return 0u64
-    let jpg = image.jpeg_encode_420(img, 80u32) catch {
-        image.Error.Malformed => return 0u64,
-        image.Error.Unsupported => return 0u64,
-        image.Error.PixelLimit { .. } => return 0u64,
-    }
+    let jpg = image.jpeg_encode_420(img, 80u32) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return 0u64 }
     let caps = image.Caps.default()
     let acc: u64 = 0
     while b.step() {
-        let out = image.decode(jpg, caps) catch {
-            image.Error.Malformed => return 0u64,
-            image.Error.Unsupported => return 0u64,
-            image.Error.PixelLimit { .. } => return 0u64,
-        }
+        let out = image.decode(jpg, caps) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return 0u64 }
         acc = acc.wrapping_add(frame_tag(out))
     }
     acc
@@ -117,11 +93,7 @@ pub fn bench_resize_half_screen(mut b: std.perf.Bencher) -> u64 {
     let img = synthetic_image(3420u32, 2214u32) ?? return 0u64
     let acc: u64 = 0
     while b.step() {
-        let out = image.resize(img, 1710u32, 1107u32) catch {
-            image.Error.Malformed => return 0u64,
-            image.Error.Unsupported => return 0u64,
-            image.Error.PixelLimit { .. } => return 0u64,
-        }
+        let out = image.resize(img, 1710u32, 1107u32) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return 0u64 }
         acc = acc.wrapping_add(frame_tag(out))
     }
     acc
@@ -131,11 +103,7 @@ pub fn bench_diff_screen(mut b: std.perf.Bencher) -> u64 {
     let img = synthetic_image(3420u32, 2214u32) ?? return 0u64
     let acc: u64 = 0
     while b.step() {
-        let report = image.diff(img, img, image.DiffOptions.exact()) catch {
-            image.Error.Malformed => return 0u64,
-            image.Error.Unsupported => return 0u64,
-            image.Error.PixelLimit { .. } => return 0u64,
-        }
+        let report = image.diff(img, img, image.DiffOptions.exact()) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return 0u64 }
         acc = acc.wrapping_add(report.total_pixels() ^ report.max_delta.to_u64())
     }
     acc
@@ -146,11 +114,7 @@ pub fn bench_png_encode_area(mut b: std.perf.Bencher) -> u64 {
     let img = synthetic_image(1600u32, 1200u32) ?? return 0u64
     let acc: u64 = 0
     while b.step() {
-        let out = image.png_encode(img) catch {
-            image.Error.Malformed => return 0u64,
-            image.Error.Unsupported => return 0u64,
-            image.Error.PixelLimit { .. } => return 0u64,
-        }
+        let out = image.png_encode(img) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return 0u64 }
         acc = acc.wrapping_add(out.len() ^ frame_tag(img))
     }
     acc
@@ -158,19 +122,11 @@ pub fn bench_png_encode_area(mut b: std.perf.Bencher) -> u64 {
 
 pub fn bench_png_decode_area(mut b: std.perf.Bencher) -> u64 {
     let img = synthetic_image(1600u32, 1200u32) ?? return 0u64
-    let png = image.png_encode(img) catch {
-        image.Error.Malformed => return 0u64,
-        image.Error.Unsupported => return 0u64,
-        image.Error.PixelLimit { .. } => return 0u64,
-    }
+    let png = image.png_encode(img) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return 0u64 }
     let caps = image.Caps.default()
     let acc: u64 = 0
     while b.step() {
-        let out = image.decode(png, caps) catch {
-            image.Error.Malformed => return 0u64,
-            image.Error.Unsupported => return 0u64,
-            image.Error.PixelLimit { .. } => return 0u64,
-        }
+        let out = image.decode(png, caps) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return 0u64 }
         acc = acc.wrapping_add(frame_tag(out))
     }
     acc

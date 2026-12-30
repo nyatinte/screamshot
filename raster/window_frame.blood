@@ -203,11 +203,7 @@ pub fn cover_fit_image(src: view image.Image, out_w: u32, out_h: u32) -> image.I
     let raw_h = (sh.to_f64() * scale).ceil().to_u32()
     let scaled_w = if raw_w < out_w { out_w } else { raw_w }
     let scaled_h = if raw_h < out_h { out_h } else { raw_h }
-    let resized = image.resize(src, scaled_w, scaled_h) catch {
-        image.Error.Malformed => return image.Image { w: 0u32, h: 0u32, pixels: [] },
-        image.Error.Unsupported => return image.Image { w: 0u32, h: 0u32, pixels: [] },
-        image.Error.PixelLimit { .. } => return image.Image { w: 0u32, h: 0u32, pixels: [] },
-    }
+    let resized = image.resize(src, scaled_w, scaled_h) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return image.Image { w: 0u32, h: 0u32, pixels: [] } }
     if resized.w == out_w && resized.h == out_h {
         return resized
     }

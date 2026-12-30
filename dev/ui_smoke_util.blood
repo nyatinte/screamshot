@@ -35,10 +35,7 @@ fn ui_smoke_token_after(line: str, marker: str) -> Option<str> {
 
 fn ui_smoke_parse_u64_after(line: str, marker: str) -> Option<u64> {
     let token = ui_smoke_token_after(line, marker) ?? return .None
-    let value = std.num.parse_u64(token.trim()) catch {
-        std.Malformed => return .None,
-        std.Overflow => return .None,
-    }
+    let value = std.num.parse_u64(token.trim()) catch { std.Malformed | std.Overflow => return .None }
     .Some(value)
 }
 

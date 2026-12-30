@@ -76,10 +76,7 @@ fn utf16_of(c: u32) -> Vec<u16> {
 
 
 fn parse_pid(raw: str) -> Option<i32> {
-    let v = std.num.parse_i64(raw.trim()) catch {
-        std.Malformed => return .None,
-        std.Overflow => return .None,
-    }
+    let v = std.num.parse_i64(raw.trim()) catch { std.Malformed | std.Overflow => return .None }
     if v <= 0i64 || v > 2147483647i64 {
         return .None
     }
