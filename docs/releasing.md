@@ -1,6 +1,6 @@
 # リリース手順
 
-配布先は GitHub Releases。リポジトリが非公開の間は、招待した GitHub アカウントだけがダウンロードできる。
+配布先は GitHub Releases。
 
 1. バージョンを上げる。対象は `core/version.blood`、`package.blood`、`packaging/Info.plist`、`packaging/Info-dev.plist`、`README.md` と `README.en.md` のバッジ。`CFBundleVersion` もリリースごとに 1 増やす。
 2. `scripts/release.sh` を実行する。チェックとテストを通し、`dist/release/` に DMG、ZIP、`SHA256SUMS.txt` を作る。DMG と ZIP は中身を取り出し、署名、arm64、`--version` を確かめる。

@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/nyatinte/screamshot/releases/latest"><img src="https://img.shields.io/badge/Download-DMG-C8102E?style=for-the-badge&logo=apple&logoColor=white" alt="Download the DMG"></a>
-  <img src="https://img.shields.io/badge/version-0.1.0-E8712B?style=for-the-badge" alt="0.1.0">
+  <img src="https://img.shields.io/badge/version-0.2.0-E8712B?style=for-the-badge" alt="0.2.0">
   <img src="https://img.shields.io/badge/macOS-15.2%2B-7A1020?style=for-the-badge" alt="macOS 15.2 or later">
   <img src="https://img.shields.io/badge/Apple_Silicon-arm64-3B2A55?style=for-the-badge" alt="Apple Silicon">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2E7D5B?style=for-the-badge" alt="MIT License"></a>
@@ -77,7 +77,7 @@ Screamshot waits in the background. Click its Dock icon to open the launcher.
 Requires Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood) 0.0.26.
 
 ```sh
-gh repo clone nyatinte/screamshot && cd screamshot
+git clone https://github.com/nyatinte/screamshot.git && cd screamshot
 scripts/lib/setup-signing.sh
 scripts/install-app.sh
 ```
