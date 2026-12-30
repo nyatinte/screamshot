@@ -99,6 +99,7 @@ priv fn backdrop_eq(a: view Backdrop, b: view Backdrop) -> bool {
         && a.margin == b.margin
         && a.radius == b.radius
         && a.shadow == b.shadow
+        && a.shadow_scale == b.shadow_scale
 }
 
 priv fn backdrop_copy(b: view Backdrop) -> Backdrop {
@@ -110,6 +111,7 @@ priv fn backdrop_copy(b: view Backdrop) -> Backdrop {
         margin: b.margin,
         radius: b.radius,
         shadow: b.shadow,
+        shadow_scale: b.shadow_scale,
     }
 }
 

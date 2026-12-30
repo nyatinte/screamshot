@@ -32,6 +32,8 @@ pub enum BackdropMode {
     Gradient
 }
 
+const BACKDROP_MAX_PX: u32 = 1024u32
+
 /// Callout / backdrop configuration. Coordinates in ops stay in source-image pixels;
 /// the backdrop adds a margin around the base when rendering.
 @derive(Eq)
@@ -43,6 +45,8 @@ pub struct Backdrop {
     pub margin: u32 = 24u32
     pub radius: u32 = 12u32
     pub shadow: bool = true
+    /// How far the image has been resized since capture; scales the limits of the shadow blur.
+    pub shadow_scale: f64 = 1.0
 }
 
 /// Canvas transforms applied before annotation rendering (CLI `annotate` only; the GUI
@@ -135,6 +139,7 @@ struct RawBackdrop {
     margin: Option<u32> = .None
     radius: Option<u32> = .None
     shadow: Option<bool> = .None
+    shadow_scale: Option<f64> = .None
 }
 
 @derive(std.Json)
@@ -496,8 +501,10 @@ fn parse_backdrop(raw: Option<RawBackdrop>) -> Result<Backdrop, OpsError> {
             if r.margin is .Some(v) { bd.margin = v }
             if r.radius is .Some(v) { bd.radius = v }
             if r.shadow is .Some(v) { bd.shadow = v }
-            if bd.margin > 1024u32 { return .Err(field_error("backdrop.margin must be <= 1024", "backdrop.margin")) }
-            if bd.radius > 1024u32 { return .Err(field_error("backdrop.radius must be <= 1024", "backdrop.radius")) }
+            if r.shadow_scale is .Some(v) { bd.shadow_scale = v }
+            if !(bd.shadow_scale > 0.0f64 && bd.shadow_scale <= 4096.0f64) { return .Err(field_error("backdrop.shadow_scale must be between 0 and 4096", "backdrop.shadow_scale")) }
+            if bd.margin > BACKDROP_MAX_PX { return .Err(field_error("backdrop.margin must be <= 1024", "backdrop.margin")) }
+            if bd.radius > BACKDROP_MAX_PX { return .Err(field_error("backdrop.radius must be <= 1024", "backdrop.radius")) }
             validate_color(bd.color, "backdrop.color")?
             if bd.mode is .Gradient {
                 validate_color(bd.color2, "backdrop.color2")?
@@ -582,6 +589,7 @@ pub fn encode_doc(ops: view Vec<AnnOp>, backdrop: view Backdrop) -> str {
     rb.margin = .Some(backdrop.margin)
     rb.radius = .Some(backdrop.radius)
     rb.shadow = .Some(backdrop.shadow)
+    rb.shadow_scale = .Some(backdrop.shadow_scale)
     let raw = RawDoc { ops: raw_ops, backdrop: .Some(rb), canvas: .None }
     std.json.encode(raw)
 }
@@ -711,6 +719,21 @@ pub fn scale_ops(ops: Vec<AnnOp>, sx: f64, sy: f64) -> Vec<AnnOp> {
     for op in ops {
         out.push(scale_by(op, sx, sy))
     }
+    out
+}
+
+/// Scales a pixel length, keeping zero at zero and any other length within 1..=limit.
+pub fn scale_px(value: u32, factor: f64, limit: u32) -> u32 {
+    if value == 0u32 { return 0u32 }
+    (value.to_f64() * factor).round().max(1.0f64).min(limit.to_f64()).to_u32()
+}
+
+/// Scales the backdrop margin, corner radius and shadow along with a resized image.
+pub fn scale_backdrop(bd: view Backdrop, factor: f64) -> Backdrop {
+    let out = bd.to_owned()
+    out.margin = scale_px(bd.margin, factor, BACKDROP_MAX_PX)
+    out.radius = scale_px(bd.radius, factor, BACKDROP_MAX_PX)
+    out.shadow_scale = (bd.shadow_scale * factor).max(0.0001f64).min(4096.0f64)
     out
 }
 

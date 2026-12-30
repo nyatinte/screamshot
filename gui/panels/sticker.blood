@@ -3,6 +3,7 @@ namespace sanguine.gui
 fn reset_sticker(mut s: GuiState) {
     s.sticker_bar = false
     s.sticker_active = false
+    s.sticker_width = s.sticker_next_width
     s.sticker_hex_draft = s.sticker_color.clone()
 }
 
@@ -99,6 +100,7 @@ fn sticker_cycle_width(mut s: GuiState, up: bool) needs { ui.WindowHost, sanguin
     }
     record_sticker_undo(mut s)
     s.sticker_width = next_width
+    s.sticker_next_width = next_width
     s.sticker_active = true
     s.sticker_bar = true
     refresh(mut s)

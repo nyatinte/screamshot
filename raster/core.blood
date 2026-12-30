@@ -346,10 +346,10 @@ fn shadow_rect(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius:
 }
 
 
-fn soft_shadow(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64, margin: f64) {
-    let blur = (margin * 0.6f64).max(4.0f64).min(60.0f64)
+fn soft_shadow(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64, margin: f64, scale: f64) {
+    let blur = (margin * 0.6f64).max(4.0f64 * scale).min(60.0f64 * scale)
     let dy = blur * 0.4f64
-    let layers = blur.ceil().min(24.0f64)
+    let layers = blur.ceil().max(1.0f64).min(24.0f64)
     let k = layers
     while k >= 1.0f64 {
         let t = k / layers
@@ -377,7 +377,7 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
     let ex1 = ex0 + bw.to_f64()
     let ey1 = ey0 + bh.to_f64()
     if bd.shadow {
-        soft_shadow(mut out, ex0, ey0, ex1, ey1, radius, margin.to_f64())
+        soft_shadow(mut out, ex0, ey0, ex1, ey1, radius, margin.to_f64(), bd.shadow_scale)
     }
     let src: [u8] = base.pixels.view_of()
     let b_stride = base.w.to_u64() * 4u64

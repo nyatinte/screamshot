@@ -76,8 +76,10 @@ fn backdrop_step_index(value: u32, step: |u64| -> u32) -> u64 {
 fn remember_backdrop(mut s: GuiState) {
     s.cfg.annotation.backdrop_color = s.backdrop.color.clone()
     s.cfg.annotation.backdrop_color2 = s.backdrop.color2.clone()
-    s.cfg.annotation.backdrop_margin = s.backdrop.margin
-    s.cfg.annotation.backdrop_radius = s.backdrop.radius
+    if s.backdrop.shadow_scale == 1.0f64 {
+        s.cfg.annotation.backdrop_margin = s.backdrop.margin
+        s.cfg.annotation.backdrop_radius = s.backdrop.radius
+    }
     s.cfg.annotation.backdrop_shadow = s.backdrop.shadow
     s.cfg_dirty = true
 }
@@ -91,6 +93,7 @@ fn pick_backdrop_preset(mut s: GuiState, index: u64) {
     s.backdrop.color2 = to
     if s.backdrop.margin == 0u32 {
         s.backdrop.margin = backdrop_margin_step(1u64)
+        s.cfg.annotation.backdrop_margin = s.backdrop.margin
     }
     remember_backdrop(mut s)
 }
@@ -106,10 +109,12 @@ fn handle_backdrop_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost,
         .BackdropPreset { index } => pick_backdrop_preset(mut s, index),
         .BackdropMargin { index } => {
             s.backdrop.margin = backdrop_margin_step(index)
+            s.cfg.annotation.backdrop_margin = s.backdrop.margin
             remember_backdrop(mut s)
         },
         .BackdropRadius { index } => {
             s.backdrop.radius = backdrop_radius_step(index)
+            s.cfg.annotation.backdrop_radius = s.backdrop.radius
             remember_backdrop(mut s)
         },
         .ShadowToggle => {

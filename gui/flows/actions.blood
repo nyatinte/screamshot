@@ -222,12 +222,10 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             log_transform(s, "rotate_ccw")
         },
         .ResizeHalf => {
-            resize_canvas(mut s, 0.5f64)
-            log_transform(s, "resize_half")
+            if resize_canvas(mut s, 0.5f64) { log_transform(s, "resize_half") }
         },
         .ResizeDouble => {
-            resize_canvas(mut s, 2.0f64)
-            log_transform(s, "resize_double")
+            if resize_canvas(mut s, 2.0f64) { log_transform(s, "resize_double") }
         },
         .PrevCapture => {
             prev_history(mut s)

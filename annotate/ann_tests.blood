@@ -327,3 +327,14 @@ test "encode_doc round-trips ops and backdrop through parse_doc" {
     assert doc.backdrop.enabled && doc.backdrop.mode == .Solid && doc.backdrop.color == "#101010" && doc.backdrop.color2 == "#202020"
     assert doc.backdrop.margin == 18u32 && doc.backdrop.radius == 9u32 && !doc.backdrop.shadow
 }
+
+test "scale_backdrop keeps the look of a resized image and survives a JSON round trip" {
+    let bd = Backdrop { enabled: true, margin: 128u32, radius: 0u32 }
+    let half = scale_backdrop(bd, 0.5)
+    assert half.margin == 64u32 && half.radius == 0u32 && half.shadow_scale == 0.5
+    match parse_doc(encode_doc([], half)) {
+        .Ok(doc) => assert doc.backdrop == half
+        .Err(_) => assert false
+    }
+    assert parse_doc("{\"ops\":[],\"backdrop\":{\"enabled\":true,\"shadow_scale\":0}}") is .Err(_)
+}

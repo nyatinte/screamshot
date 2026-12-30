@@ -79,3 +79,20 @@ test "backdrop values outside the presets select nothing" {
     assert backdrop_step_index(128u32, backdrop_margin_step) == 2u64
     assert backdrop_step_index(0u32, backdrop_radius_step) == 0u64
 }
+
+
+test "resizing the image scales the backdrop and sticker but not the defaults for the next capture" {
+    let s = GuiState { sticker_active: true, sticker_width: 12u32 }
+    s.cfg.annotation.backdrop_margin = 128u32
+    s.cfg.annotation.backdrop_radius = 32u32
+    s.backdrop = backdrop_from_cfg(s.cfg)
+    scale_canvas_styles(mut s, 0.5)
+    assert s.backdrop.margin == 64u32 && s.backdrop.radius == 16u32 && s.backdrop.shadow_scale == 0.5
+    assert s.sticker_width == 6u32 && s.sticker_next_width == 12u32
+    pick_backdrop_preset(mut s, 1u64)
+    assert s.cfg.annotation.backdrop_margin == 128u32 && s.cfg.annotation.backdrop_radius == 32u32
+    scale_canvas_styles(mut s, 2.0)
+    assert s.backdrop.margin == 128u32 && s.backdrop.radius == 32u32 && s.backdrop.shadow_scale == 1.0
+    for _ in 0u64..5u64 { scale_canvas_styles(mut s, 2.0) }
+    assert s.backdrop.margin == 1024u32 && s.sticker_width == sanguine.STICKER_MAX_WIDTH
+}

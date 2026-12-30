@@ -299,33 +299,44 @@ fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, sangui
 }
 
 
-fn resize_canvas(mut s: GuiState, factor: f64) needs { ui.WindowHost, sanguine.SanguineOs } {
-    if !s.has_base { return }
+const CANVAS_MAX_SIDE: f64 = 16384.0
+
+
+fn scale_canvas_styles(mut s: GuiState, factor: f64) {
+    s.backdrop = sanguine.scale_backdrop(s.backdrop, factor)
+    if s.sticker_active {
+        s.sticker_width = sanguine.scale_px(s.sticker_width, factor, sanguine.STICKER_MAX_WIDTH)
+    }
+}
+
+
+fn resize_canvas(mut s: GuiState, factor: f64) -> bool needs { ui.WindowHost, sanguine.SanguineOs } {
+    if !s.has_base { return false }
     let ow = s.base.w.to_f64()
     let oh = s.base.h.to_f64()
-    let nw = (ow * factor).round().max(8.0f64).min(16384.0f64)
-    let nh = (oh * factor).round().max(8.0f64).min(16384.0f64)
-    let target_w = nw.to_u32()
-    let target_h = nh.to_u32()
-    let resized = image.resize(s.base.clone(), target_w, target_h) catch {
-        image.Error.Malformed => {
-            s.status = "リサイズに失敗しました。"
-            return
-        },
-        image.Error.Unsupported => {
-            s.status = "リサイズに失敗しました。"
-            return
-        },
+    let nw = (ow * factor).round().max(8.0f64)
+    let nh = (oh * factor).round().max(8.0f64)
+    if nw > CANVAS_MAX_SIDE || nh > CANVAS_MAX_SIDE {
+        s.status = "画像が大きすぎるため、これ以上拡大できません。"
+        return false
+    }
+    let resized = image.resize(s.base, nw.to_u32(), nh.to_u32()) catch {
         image.Error.PixelLimit { .. } => {
+            s.status = "画像が大きすぎるため、これ以上拡大できません。"
+            return false
+        },
+        image.Error.Malformed | image.Error.Unsupported => {
             s.status = "リサイズに失敗しました。"
-            return
+            return false
         },
     }
     let undo_entry = image_undo_entry(s)
     let ops2 = sanguine.scale_ops(s.ops, nw / ow, nh / oh)
     set_base_image(mut s, move resized)
     s.ops = ops2
+    scale_canvas_styles(mut s, factor)
     after_canvas_change(mut s)
     push_undo_entry(mut s, undo_entry)
     s.status = ""
+    true
 }

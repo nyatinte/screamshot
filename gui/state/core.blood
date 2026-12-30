@@ -121,6 +121,8 @@ pub struct GuiState {
     pub sticker_color: str = sanguine.STICKER_DEFAULT_COLOR
     pub sticker_hex_draft: str = sanguine.STICKER_DEFAULT_COLOR
     pub sticker_width: u32 = sanguine.STICKER_DEFAULT_WIDTH
+    /// Outline width for the next capture; resizing the image does not change it.
+    pub sticker_next_width: u32 = sanguine.STICKER_DEFAULT_WIDTH
     pub sticker_shadow: bool = sanguine.STICKER_DEFAULT_SHADOW
     pub color_pick_target: u8 = 0u8
     /// The inspector's exact-value sliders are shown.
