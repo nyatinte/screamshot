@@ -94,12 +94,12 @@ JSON
 open 'screamshot://grab/area?then=copy,save'
 ```
 
-Run `screamshot --help` for every field. The [detailed docs](docs/details.md) are in Japanese.
+Run `screamshot --help` for every field. The [reference](docs/reference.md) for annotations, settings and URLs is in Japanese.
 
 ---
 
 <p align="center">
   Made by <a href="https://github.com/nyatinte">NakamuraTakumi (@nyatinte)</a> ・ <a href="https://x.com/nyatinte">X</a> ・ <a href="https://nyatinte.pages.dev">Web</a>
   <br>
-  <sub>Code under the <a href="LICENSE">MIT License</a> ・ <a href="docs/credits.md">Credits</a> ・ <a href="CONTRIBUTING.md#english">Contributing</a> ・ Inspired by <a href="https://shottr.cc/">Shottr</a></sub>
+  <sub>Code under the <a href="LICENSE">MIT License</a>. The icon and penguin artwork are not covered and may not be used without permission ・ <a href="docs/credits.md">Credits</a> ・ <a href="CONTRIBUTING.md#english">Contributing</a> ・ Inspired by <a href="https://shottr.cc/">Shottr</a></sub>
 </p>

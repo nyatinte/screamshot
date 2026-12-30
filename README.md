@@ -95,12 +95,12 @@ open 'screamshot://grab/area?then=copy,save'
 
 ## もっと詳しく
 
-[仕様と制約](docs/details.md) ・ [CLI](docs/agent-cli-proposal.md) ・ [設定と URL](docs/config-and-url.md) ・ [注釈](docs/annotations.md) ・ [開発](docs/dev-workflow.md) ・ [コントリビュート](CONTRIBUTING.md)
+[CLI、設定、URL のリファレンス](docs/reference.md) ・ [コントリビュート](CONTRIBUTING.md)
 
 ---
 
 <p align="center">
   作者 <a href="https://github.com/nyatinte">NakamuraTakumi（@nyatinte）</a> ・ <a href="https://x.com/nyatinte">X</a> ・ <a href="https://nyatinte.pages.dev">Web</a>
   <br>
-  <sub>コードは <a href="LICENSE">MIT License</a> ・ <a href="docs/credits.md">クレジット</a> ・ 撮影体験は <a href="https://shottr.cc/">Shottr</a> を参考にしています</sub>
+  <sub>コードは <a href="LICENSE">MIT License</a>。アイコンとペンギンの絵は対象外で、無断で使えません ・ <a href="docs/credits.md">クレジット</a> ・ 撮影体験は <a href="https://shottr.cc/">Shottr</a> を参考にしています</sub>
 </p>

@@ -108,7 +108,7 @@ pub fn top_help() -> str needs { std.sys.Env } {
     b.push_line("  op (optional object; omit to load/capture and save only):")
     b.push_line("    kind: annotate | cutout | sticker | ocr")
     b.push_line("    annotate: ops (array of annotation ops; coordinates in image pixels), optional backdrop, optional canvas")
-    b.push_line("              annotation ops and fields: see docs/annotations.md")
+    b.push_line("              annotation ops and fields: see docs/reference.md")
     b.push_line("              backdrop {enabled,mode,color,color2,margin,radius,shadow}; canvas {crop,rotate,resize}")
     b.push_line("    cutout:   background transparent; always fills holes; cropped to the subject; output PNG/WebP only")
     b.push_line("    sticker:  color (#rrggbb, default #ffffff), width (0..64, default 12), shadow (bool, default false)")
@@ -123,7 +123,7 @@ pub fn top_help() -> str needs { std.sys.Env } {
     b.push_line("")
     b.push_line("CONFIG: ${config_path()}")
     b.push_line("  GUI and hotkey settings live in this TOML file; edit it directly. The JSON CLI does not read it.")
-    b.push_line("  References: docs/annotations.md, docs/config-and-url.md")
+    b.push_line("  Reference: docs/reference.md")
     b.push_line("")
     b.push_line("EXAMPLES:")
     for ex in examples() {

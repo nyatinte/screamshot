@@ -4,6 +4,10 @@
 
 Screamshot は [Blood](https://github.com/anomalyco/blood)（MIT License, Copyright (c) 2026 Anomaly）で書いている。Blood のライセンスと、Blood が含む第三者の著作物の表示は [`licenses/blood/`](../licenses/blood/) にあり、配布するアプリにも同梱する。
 
+## アイコンと絵
+
+Screamshot のアイコンとペンギンの絵は [MIT License](../LICENSE) の対象外で、無断では使えない。
+
 ## 紹介ムービーと README の画像
 
 ペンギンの鳴き声は次の資料から抜粋し、フィルター、フェード、音量の調整を加えた。ライセンスは [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。

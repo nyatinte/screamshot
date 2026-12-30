@@ -246,7 +246,7 @@ fn run_annotate(move img: image.Image, doc: view sanguine.Doc) -> Result<image.I
     let backdrop = doc.backdrop.clone()
     let pair = match sanguine.apply_canvas(doc, move img) {
         .Ok(p) => p,
-        .Err(e) => return .Err(Failure { code: "usage", message: "invalid canvas ops: ${e.message}", field: "op.canvas", hint: "See docs/annotations.md for canvas crop/rotate/resize.", candidates: [] }),
+        .Err(e) => return .Err(Failure { code: "usage", message: "invalid canvas ops: ${e.message}", field: "op.canvas", hint: "canvas takes crop [x,y,w,h], rotate 0|90|-90|270 and resize [w,h].", candidates: [] }),
     }
     let ops = pair.1
     for op in mut ops {

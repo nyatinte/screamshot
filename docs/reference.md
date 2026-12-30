@@ -1,0 +1,111 @@
+# リファレンス
+
+## CLI
+
+```text
+screamshot --request <file|->    JSON を1つ渡すと、JSON が1つ返る
+screamshot --help                入力の全項目、エラーコード、例
+```
+
+1回の呼び出しで行う加工は1つです。続けて加工するときは、前の `output.path` を次の `source.path` に渡します。CLI は設定ファイルを読みません。
+
+### 注釈（`op.kind: "annotate"`）
+
+```json
+{"source":{"kind":"file","path":"/tmp/in.png"},
+ "op":{"kind":"annotate","ops":[{"op":"arrow","x1":40,"y1":40,"x2":200,"y2":120}]},
+ "output":{"path":"/tmp/out.png"}}
+```
+
+座標は画像のピクセルです。色は `#rgb`、`#rgba`、`#rrggbb`、`#rrggbbaa` で書きます。`ops` は512個までです。
+
+| `op` | 必須 | 省略できる項目（既定値） |
+|---|---|---|
+| `rect` `ellipse` | `x y w h` | `color`（`#ff3b30`）`fill`（なし）`width`（4）`opacity`（1） |
+| `line` `arrow` | `x1 y1 x2 y2` | `color`（`#ff3b30`）`width`（4）`opacity`（1） |
+| `ruler` | `x1 y1 x2 y2` | `line` と同じ項目と `size`（32） |
+| `freehand` | `points`（`[[x,y],…]`、2点以上） | `color`（`#ff3b30`）`width`（4）`opacity`（1） |
+| `text` | `x y text` | `color`（`#ff3b30`）`fill`（なし）`size`（40）`opacity`（1） |
+| `highlight` | `x y w h` | `color`（`#ffeb3b`）`opacity`（0.4） |
+| `spotlight` | `x y w h` | `color`（`#000000`）`opacity`（0.55） |
+| `blur` | `x y w h` | `radius`（12） |
+| `pixelate` | `x y w h` | `block`（12） |
+| `magnifier` | `x y w h` | `zoom`（2）`src_x` `src_y`（`x` `y`）`color`（`#ff3b30`）`width`（3）`opacity`（1） |
+| `overlay` | `x y w h` | `src`（画像のパス。省くと元の画像）`opacity`（1） |
+
+`op` には `ops` のほかに次の2つを書けます。
+
+- `backdrop`: `enabled` `mode`（`solid` / `gradient`）`color` `color2` `margin` `radius` `shadow`
+- `canvas`: `crop`（`[x,y,w,h]`）→ `rotate`（0 / 90 / -90 / 270）→ `resize`（`[w,h]`）の順に、注釈より先に適用します。
+
+## 設定ファイル
+
+`$SCREAMSHOT_CONFIG`、`$XDG_CONFIG_HOME/screamshot/config.toml`、`~/.config/screamshot/config.toml` の順に探します。1行に `キー = 値` を1つ書きます。`[section]` は使えません。知らないキーや範囲外の値はエラーになります。
+
+| キー | 既定値 | 値 |
+|---|---|---|
+| `save.dir` | `~/Pictures/Screamshot` | 保存先 |
+| `save.format` | `png` | `png` / `jpeg` / `webp` |
+| `save.jpeg_quality` | `90` | 1–100 |
+| `save.template` | `screamshot-{date}-{time}` | `{date}` `{time}` `{unix_ms}` が使える |
+| `save.retina_1x` | `false` | 保存する画像を縦横半分にする（コピーとピンは等倍） |
+| `general.after_capture.show` | `true` | 撮影後にエディタを開く |
+| `general.after_capture.copy` | `false` | 撮影後にコピーする |
+| `general.after_capture.save` | `false` | 撮影後に保存する |
+| `general.close_after_export` | `true` | 保存かコピーのあとにエディタを閉じる |
+| `general.hide_preview` | `false` | 旧設定。`true` だと撮影後にエディタを開かない |
+| `general.screenshot_sound` | `true` | 撮影音を鳴らす |
+| `general.show_splash` | `false` | 起動時にランチャーを開く |
+| `general.launch_at_login` | `false` | ログイン時に起動する |
+| `general.fill_cutout_holes` | `true` | 切り抜いた被写体の内側の穴を埋める |
+| `general.delay_seconds` | `3` | 0–60。遅延撮影の秒数 |
+| `general.ocr_strip_newlines` | `false` | 読み取った文字の改行を除く |
+| `general.scroll_pan_invert` | `false` | 2本指スクロールの向きを逆にする |
+| `general.window_background` | `trim` | `trim` / `wallpaper` / `transparent` / `solid` / `gradient` |
+| `general.window_background_color` | `#ffffff` | `solid` の色 |
+| `general.window_background_preset` | `sunset` | `gradient` の色。`sunset` / `ocean` / `aurora` / `mint` / `peach` / `midnight` |
+| `scroll.max_height` | `20000` | 100–100000 px |
+| `scroll.step_px` | `200` | 1–10000 px |
+| `scroll.settle_ms` | `500` | 0–10000 ms。短くするとスクロールの途中が写り、つながらないことがある |
+| `scroll.overlap_min` | `24` | 0–10000 px |
+| `annotation.color` | `#ff3b30` | `#rrggbb` |
+| `annotation.fill` | `false` | 図形を塗る |
+| `annotation.width` | `4.0` | 1–100 |
+| `annotation.opacity` | `1.0` | 0–1 |
+| `annotation.font_size` | `40` | 4–400 |
+| `annotation.highlighter_color` | `#ffeb3b` | `#rrggbb` |
+| `annotation.highlighter_opacity` | `0.4` | 0–1 |
+| `annotation.spotlight_opacity` | `0.55` | 0–1 |
+| `annotation.blur_radius` | `12` | 1–100 |
+| `annotation.pixelate_block` | `12` | 1–200 |
+| `annotation.ruler_color` | `#ff3b30` | `#rrggbb` |
+| `annotation.backdrop_enabled` | `false` | 新しい画像に背景を付ける |
+| `annotation.backdrop_color` | `#ffffff` | 左上の色 |
+| `annotation.backdrop_color2` | `#e5e7eb` | 右下の色 |
+| `annotation.backdrop_margin` | `32` | 0–500 |
+| `annotation.backdrop_radius` | `16` | 0–200 |
+| `annotation.backdrop_shadow` | `true` | 影を付ける |
+| `hotkeys.fullscreen` | `cmd+shift+3` | `""` で無効 |
+| `hotkeys.area` | `cmd+shift+4` | 同上 |
+| `hotkeys.window` | `cmd+shift+5` | 同上 |
+| `hotkeys.scroll` | `cmd+shift+6` | 同上 |
+
+エディタで選んだツールごとの色や太さは、この設定ではなく `~/Library/Application Support/Screamshot/tool-styles.json` に保存されます。
+
+## URL
+
+| URL | 動作 |
+|---|---|
+| `screamshot://grab/fullscreen` | 全画面を撮る |
+| `screamshot://grab/area` | 範囲を撮る |
+| `screamshot://grab/window` | ウインドウを撮る |
+| `screamshot://grab/scrolling` | スクロールして撮る |
+| `screamshot://grab/delayed` | `general.delay_seconds` 秒後に全画面を撮る |
+| `screamshot://grab/delayed=N` | N 秒後（1–60）に全画面を撮る |
+| `screamshot://grab/repeat` | 直前と同じ範囲を撮る |
+| `screamshot://ocr` | 開いている画像の文字と QR コードをコピーする |
+| `screamshot://load/clipboard` | クリップボードの画像を開く |
+| `screamshot://show` | ウインドウを開く |
+| `screamshot://settings` | 設定を開く |
+
+末尾に `?then=copy,save,edit,pin` を付けると、成功したあとに並べた順で実行します。`then` があって `edit` がないときは、エディタを開きません。

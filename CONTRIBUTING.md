@@ -11,7 +11,7 @@ Screamshot は [@nyatinte](https://github.com/nyatinte) の個人プロジェク
 
 ## プルリクエストを出す前に
 
-1. [開発の進め方](docs/dev-workflow.md)と [AGENTS.md](AGENTS.md) の決まりに合わせます。
+1. [AGENTS.md](AGENTS.md) の決まりに合わせます。
 2. `scripts/verify.sh` を通します。
 3. 画面が変わるときは、変更前後のスクリーンショットを付けます。個人情報が写っていないか確かめてください。
 

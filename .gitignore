@@ -12,3 +12,4 @@
 .DS_Store
 .mutator/
 scripts/__pycache__/
+/bench/results/
