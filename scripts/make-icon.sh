@@ -22,5 +22,7 @@ mask "$TMP/final-2048.png" "$ICONSET/icon_256x256.png" 256
 mask "$TMP/final-2048.png" "$ICONSET/icon_256x256@2x.png" 512
 mask "$TMP/final-2048.png" "$ICONSET/icon_512x512.png" 512
 mask "$TMP/final-2048.png" "$ICONSET/icon_512x512@2x.png" 1024
+sips -s format png -z 24 24 assets/menubar.svg --out assets/menubar.png >/dev/null
+sips -s format png -z 48 48 assets/menubar.svg --out assets/menubar@2x.png >/dev/null
 iconutil -c icns "$ICONSET" -o assets/AppIcon.icns
-echo "icon: assets/icon-1024.png + assets/AppIcon.icns (final.svg / small.svg, inset art)"
+echo "icon: assets/icon-1024.png + assets/AppIcon.icns + assets/menubar.png (final.svg / small.svg, inset art)"

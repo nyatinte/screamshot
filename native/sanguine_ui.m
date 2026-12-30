@@ -632,13 +632,18 @@ int32_t sg_install_app(void) {
         sg_localize_system_menus();
         if (g_status_item == nil) {
             g_menu_target = [[SgMenuTarget alloc] init];
-            g_status_item = [[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength];
+            g_status_item = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
             NSStatusBarButton *button = g_status_item.button;
             button.toolTip = @"Screamshot — スクリーンショットと注釈";
-            NSImage *symbol = [NSImage imageWithSystemSymbolName:@"camera.viewfinder" accessibilityDescription:@"Screamshot"];
-            if (symbol != nil) {
-                [symbol setTemplate:YES];
-                button.image = symbol;
+            NSImage *icon = [[NSBundle mainBundle] imageForResource:@"menubar"];
+            if (icon == nil) {
+                icon = [NSImage imageWithSystemSymbolName:@"camera.viewfinder" accessibilityDescription:@"Screamshot"];
+            }
+            if (icon != nil) {
+                [icon setTemplate:YES];
+                icon.accessibilityDescription = @"Screamshot";
+                button.image = icon;
+                button.imageScaling = NSImageScaleNone;
             } else {
                 button.title = @"S";
             }

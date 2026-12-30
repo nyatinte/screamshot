@@ -48,6 +48,7 @@ fi
 cp "$PLIST" "$OUT/Contents/Info.plist"
 cp "$ICON" "$OUT/Contents/Resources/$ICON_RES"
 cp "$ICON1024" "$OUT/Contents/Resources/$ICON1024_RES"
+cp assets/menubar.png assets/menubar@2x.png "$OUT/Contents/Resources/"
 rm -rf "$OUT/Contents/Resources/ja.lproj" "$OUT/Contents/Resources/en.lproj"
 if [ "$MODE" = "dev" ]; then
   mkdir -p "$OUT/Contents/Resources/ja.lproj" "$OUT/Contents/Resources/en.lproj"

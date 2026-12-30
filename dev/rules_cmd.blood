@@ -229,6 +229,8 @@ fn check_icon_asset(asset: str, mut errors: Vec<str>) needs { std.sys.Fs } {
 fn check_icon(mut errors: Vec<str>) needs { std.sys.Fs } {
     check_icon_asset("assets/AppIcon.icns", mut errors)
     check_icon_asset("assets/AppIcon-Dev.icns", mut errors)
+    check_icon_asset("assets/menubar.png", mut errors)
+    check_icon_asset("assets/menubar@2x.png", mut errors)
     match read_text_opt("packaging/Info.plist") {
         .None => push_err(mut errors, "packaging/Info.plist", 0u64, "cannot read Info.plist: unreadable or invalid plist"),
         .Some(text) => if text.contains("<plist") && text.contains("</plist>") { check_plist(text, mut errors) } else { push_err(mut errors, "packaging/Info.plist", 0u64, "cannot read Info.plist: unreadable or invalid plist") },
@@ -244,6 +246,9 @@ fn check_icon(mut errors: Vec<str>) needs { std.sys.Fs } {
             }
             if !build.contains("assets/AppIcon-Dev.icns") {
                 push_err(mut errors, "scripts/build-app.sh", 0u64, "build-app.sh must ship assets/AppIcon-Dev.icns")
+            }
+            if !build.contains("assets/menubar.png assets/menubar@2x.png") {
+                push_err(mut errors, "scripts/build-app.sh", 0u64, "build-app.sh must ship assets/menubar.png and assets/menubar@2x.png")
             }
         },
         .None => push_err(mut errors, "scripts/build-app.sh", 0u64, "build-app.sh must ship assets/AppIcon.icns and assets/AppIcon-Dev.icns"),
