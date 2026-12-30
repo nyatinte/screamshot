@@ -137,7 +137,7 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
 }
 
 
-fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.Mac } {
+fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.Desktop, sanguine.Mac } {
     let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
@@ -146,7 +146,7 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
         },
     }
     let name = std.path.file_name_in(std.path.PathFlavor.Posix, pair.0) ?? "screamshot.png"
-    let path = match sanguine.save_panel(name) {
+    let path = match sanguine.Desktop.choose_save_path(name) {
         .Some(chosen) => chosen,
         .None => {
             s.status = ""
@@ -163,7 +163,7 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
 }
 
 
-fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.Mac, std.sys.Fs, std.sys.Env } {
+fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.Desktop, sanguine.Mac, std.sys.Fs, std.sys.Env } {
     if !ensure_flat_ready(mut s) {
         s.status = "コピーする画像がありません。"
         return false
@@ -192,7 +192,7 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguin
             std.sys.Fs.write(path, png) catch { std.sys.IoError { .. } => { ok = false } }
             ok
         },
-        .None => sanguine.copy_png_to_clipboard(png),
+        .None => sanguine.Desktop.set_clipboard_image(png),
     }
     if copied {
         s.status = "コピーしました"
@@ -228,7 +228,7 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 }
 
 
-fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac, std.sys.Env } {
+fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Mac, std.sys.Env } {
     if !ensure_flat_ready(mut s) {
         s.status = "OCR: エディタに画像がありません。"
         return false
@@ -264,7 +264,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
         copy_text.push("\nQR: ")
         copy_text.push(qr_joined)
     }
-    let copied = if std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") is .Some(_) { true } else { sanguine.clipboard_set_text(copy_text) }
+    let copied = if std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") is .Some(_) { true } else { sanguine.Desktop.set_clipboard_text(copy_text) }
     let has_qr = result.qr.len() > 0u64
     if text.len() > 0u64 {
         let short = if text.len() > 140u64 { text[0u64..std.text.floor_char_boundary(text, 140u64)].clone() } else { text.clone() }

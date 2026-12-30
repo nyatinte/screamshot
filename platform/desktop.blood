@@ -1,0 +1,20 @@
+namespace sanguine
+
+/// What the app asks of the user's desktop: clipboard, file pickers, sound and wallpaper.
+/// GUI and CLI code depends on this service only; each OS supplies one layer.
+pub service Desktop {
+    /// PNG bytes of the clipboard image, or empty when there is none.
+    fn clipboard_image() -> Vec<u8>
+    fn set_clipboard_image(png: [u8]) -> bool
+    fn set_clipboard_text(text: str) -> bool
+    /// Path of the image the user picked, or `.None` when cancelled.
+    fn choose_image() -> Option<str>
+    /// Destination the user picked, or `.None` when cancelled.
+    fn choose_save_path(default_name: str) -> Option<str>
+    fn play_capture_sound() -> bool
+    /// PNG bytes of the desktop wallpaper.
+    fn wallpaper() -> Option<Vec<u8>>
+    /// Packed RGBA desktop color, the fallback when `wallpaper` is unavailable.
+    fn wallpaper_color() -> Option<u32>
+    fn working_dir() -> Option<str>
+}

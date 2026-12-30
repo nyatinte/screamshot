@@ -219,7 +219,7 @@ fn is_pub_type_decl(code: str) -> bool {
     let ws_start = i
     while i < n && is_space_byte(b[i]) { i += 1u64 }
     if i == ws_start { return false }
-    if match_at_bytes(b, i, "struct") { i += 6u64 } else if match_at_bytes(b, i, "enum") { i += 4u64 } else { return false }
+    if match_at_bytes(b, i, "struct") { i += 6u64 } else if match_at_bytes(b, i, "enum") { i += 4u64 } else if match_at_bytes(b, i, "service") { i += 7u64 } else { return false }
     !(i < n && is_word_byte(b[i]))
 }
 
@@ -354,17 +354,18 @@ pub fn scan_banned(path: str, lines: [str], suffix: str, mut errors: Vec<str>) {
 }
 
 fn allowed_list(module: str) -> Vec<str> {
-    if module == "raster" { return "annotate core".split(" ") }
+    if module == "platform" { return "core".split(" ") }
+    if module == "raster" { return "annotate core platform".split(" ") }
     if module == "tools" { return "annotate settings".split(" ") }
-    if module == "gui" { return "annotate core raster settings tools url vision".split(" ") }
-    if module == "cli" { return "annotate core raster vision".split(" ") }
+    if module == "gui" { return "annotate core platform raster settings tools url vision".split(" ") }
+    if module == "cli" { return "annotate core platform raster vision".split(" ") }
     if module == "bench" { return "annotate core gui raster settings".split(" ") }
-    if module == "dev" { return "core".split(" ") }
+    if module == "dev" { return "core platform".split(" ") }
     Vec.new()
 }
 
 pub fn is_known_module(module: str) -> bool {
-    module == "core" || module == "settings" || module == "annotate" || module == "vision" || module == "url" || module == "raster" || module == "tools" || module == "gui" || module == "cli" || module == "bench" || module == "dev"
+    module == "core" || module == "platform" || module == "settings" || module == "annotate" || module == "vision" || module == "url" || module == "raster" || module == "tools" || module == "gui" || module == "cli" || module == "bench" || module == "dev"
 }
 
 pub fn check_root_files(files: [str], mut errors: Vec<str>) {
@@ -694,17 +695,17 @@ test "paths sort and split like tuples" {
 }
 
 test "module allowlist and cycle detection" {
-    let modules = "core settings annotate vision url raster tools gui cli bench dev".split(" ")
+    let modules = "core platform settings annotate vision url raster tools gui cli bench dev".split(" ")
     let edges: Vec<ModEdge> = Vec.new()
     for m in modules {
         for t in allowed_list(m) { edges.push(ModEdge { from: m.clone(), to: t.clone() }) }
     }
-    assert edges.len() == 21u64 && allowed_list("bench").contains("gui")
+    assert edges.len() == 26u64 && allowed_list("bench").contains("gui")
     let errs: Vec<str> = Vec.new()
     check_edge_allowlist(edges, mut errs)
     detect_cycles(modules, edges, mut errs)
-    assert errs.len() == 0u64 && allowed_list("core").len() == 0u64 && allowed_list("dev").len() == 1u64 && allowed_list("dev")[0u64] == "core"
-    assert allowed_list("cli").len() == 4u64 && !allowed_list("cli").contains("settings")
+    assert errs.len() == 0u64 && allowed_list("core").len() == 0u64 && allowed_list("dev").len() == 2u64 && allowed_list("platform").len() == 1u64 && allowed_list("platform")[0u64] == "core"
+    assert allowed_list("cli").len() == 5u64 && !allowed_list("cli").contains("settings")
     assert is_known_module("cli") && is_known_module("dev") && !is_known_module("toolbox")
     let cyc: Vec<ModEdge> = Vec.new()
     cyc.push(ModEdge { from: "a", to: "b" })

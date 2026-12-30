@@ -1,0 +1,14 @@
+namespace sanguine
+
+/// `Desktop` on AppKit.
+pub layer Desktop.MacOs: Desktop needs { Mac } {
+    fn clipboard_image() -> Vec<u8> { clipboard_read_png() }
+    fn set_clipboard_image(png: [u8]) -> bool { clipboard_set_png(png) }
+    fn set_clipboard_text(text: str) -> bool { clipboard_set_text(text) }
+    fn choose_image() -> Option<str> { open_panel() }
+    fn choose_save_path(default_name: str) -> Option<str> { save_panel(default_name) }
+    fn play_capture_sound() -> bool { play_screenshot_sound() }
+    fn wallpaper() -> Option<Vec<u8>> { desktop_wallpaper_png() }
+    fn wallpaper_color() -> Option<u32> { desktop_fill_color_rgba() }
+    fn working_dir() -> Option<str> { current_dir() }
+}

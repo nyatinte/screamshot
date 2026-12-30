@@ -89,7 +89,7 @@ fn prepare_startup_worker() -> (str, str) needs { sanguine.SanguineOs } {
 }
 
 
-pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Mac } {
+pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Mac } {
     let dev = sanguine.SanguineOs.is_dev_profile() == 1i32
     let test_mode = sanguine.SanguineOs.is_test_mode() == 1i32
     let title = if dev { "Screamshot Dev" } else { "Screamshot" }

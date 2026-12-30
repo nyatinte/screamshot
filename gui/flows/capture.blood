@@ -11,13 +11,13 @@ fn queue_capture_sound() needs { sanguine.SanguineOs } {
 }
 
 
-fn play_capture_sound(s: GuiState) needs { sanguine.Mac, std.sys.Stdio } {
+fn play_capture_sound(s: GuiState) needs { sanguine.Desktop, sanguine.Mac, std.sys.Stdio } {
     if s.test_mode || !s.cfg.general.screenshot_sound {
         std.sys.Stdio.eprintln("screamshot[gui]: sound skipped=1")
         return
     }
-    let rc = sanguine.play_screenshot_sound()
-    std.sys.Stdio.eprintln("screamshot[gui]: sound ok=${if rc == 0i32 { "1" } else { "0" }} rc=${rc}")
+    let ok = sanguine.Desktop.play_capture_sound()
+    std.sys.Stdio.eprintln("screamshot[gui]: sound ok=${if ok { "1" } else { "0" }} rc=${if ok { "0" } else { "1" }}")
 }
 
 
@@ -160,7 +160,7 @@ fn pick_rect(mode: i32) -> Result<Option<Picked>, sanguine.CaptureError> needs {
 }
 
 
-fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { sanguine.Desktop, sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
     if !ensure_worker(mut s) { return false }
     let picked = match pick_rect(mode) {
         .Ok(found) => found,
@@ -200,7 +200,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
                 let win_bg = if chosen_mode == 1i32 { sanguine.normalize_window_background(s.cfg.general.window_background) } else { "trim" }
                 let preset = if chosen_mode == 1i32 { sanguine.normalize_gradient_preset(s.cfg.general.window_background_preset) } else { "sunset" }
                 let wallpaper_img: Option<image.Image> = if chosen_mode == 1i32 && win_bg == "wallpaper" {
-                    match sanguine.desktop_wallpaper_png() {
+                    match sanguine.Desktop.wallpaper() {
                         .Some(bytes) => match sanguine.decode_image(bytes) {
                             .Ok(wp) => .Some(wp),
                             .Err(_) => .None,
@@ -212,7 +212,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
                 }
                 let wallpaper_ready = wallpaper_img.is_some()
                 let wallpaper_fill: Option<u32> = if chosen_mode == 1i32 && win_bg == "wallpaper" && !wallpaper_ready {
-                    sanguine.desktop_fill_color_rgba()
+                    sanguine.Desktop.wallpaper_color()
                 } else {
                     .None
                 }
@@ -285,8 +285,8 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
 }
 
 
-fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
-    let path = match sanguine.open_panel() {
+fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Desktop, sanguine.Mac, std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    let path = match sanguine.Desktop.choose_image() {
         .Some(chosen) => chosen,
         .None => {
             s.status = ""
@@ -319,10 +319,10 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, 
 }
 
 
-fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs,  ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
+fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs,  ui.WindowHost, sanguine.SanguineOs, sanguine.Desktop, sanguine.Mac, std.sys.Stdio, std.sys.Env, std.sys.Clock } {
     let bytes = match std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") {
         .Some(path) => std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] },
-        .None => sanguine.clipboard_read_png(),
+        .None => sanguine.Desktop.clipboard_image(),
     }
     if bytes.len() == 0u64 {
         s.status = "クリップボードからの読み込みに失敗しました: PNG/TIFF 画像がありません。"
@@ -344,7 +344,7 @@ fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs,  ui.WindowH
 }
 
 
-fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Mac, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Desktop, sanguine.Mac, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     let _ = load_clipboard_image(mut s)
     s.screen = 0u8
     s.tool = .Select
