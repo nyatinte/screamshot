@@ -73,7 +73,7 @@
 <details>
 <summary>ソースからビルドする</summary>
 
-Xcode Command Line Tools と [Blood](https://github.com/anomalyco/blood) 0.0.26 が必要です。
+Xcode Command Line Tools と [Blood](https://github.com/anomalyco/blood) 0.0.28 が必要です。
 
 ```sh
 git clone https://github.com/nyatinte/screamshot.git && cd screamshot

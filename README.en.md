@@ -74,7 +74,7 @@ Screamshot waits in the background. Click its Dock icon to open the launcher.
 <details>
 <summary>Build from source</summary>
 
-Requires Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood) 0.0.26.
+Requires Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood) 0.0.28.
 
 ```sh
 git clone https://github.com/nyatinte/screamshot.git && cd screamshot
