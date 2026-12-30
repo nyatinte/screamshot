@@ -1105,6 +1105,10 @@ static pid_t sg_window_pid_at_point(CGPoint p) {
 
 int32_t sg_scroll_prepare(double x, double y) {
     @autoreleasepool {
+        if (sg_test_mode()) {
+            fprintf(stderr, "screamshot[gui]: scroll_prepare skipped=1 reason=test_mode\n");
+            return 1;
+        }
         CGPoint p = CGPointMake(x, y);
         CGWarpMouseCursorPosition(p);
         pid_t pid = sg_window_pid_at_point(p);
@@ -1136,6 +1140,7 @@ int32_t sg_scroll_prepare(double x, double y) {
 
 int32_t sg_scroll_by_pixels(int32_t pixels) {
     if (pixels == 0) return 1;
+    if (sg_test_mode()) return 1;
     CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
     CGEventRef ev = CGEventCreateScrollWheelEvent(src, kCGScrollEventUnitPixel, 1, -(int32_t)pixels);
     if (src != NULL) CFRelease(src);
