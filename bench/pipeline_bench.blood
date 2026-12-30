@@ -107,7 +107,7 @@ pub fn bench_checkerboard_screen(mut b: std.perf.Bencher) -> u64 {
         std.Vec.copy_from_slice(mut scratch, 0u64, base.pixels, 0u64, base.pixels.len())
         let img = image.Image { w: base.w, h: base.h, pixels: move scratch }
         if alpha {
-            composite_checkerboard_offset_in_place(mut img, 16u32, 0u32, 0u32)
+            composite_over_backing(mut img, CHECKER, 16u32, 0u32, 0u32)
         }
         acc = acc.wrapping_add(img.pixels[0u64].to_u64() ^ (img.pixels[img.pixels.len() / 2u64].to_u64() << 8u64))
         scratch = move img.pixels

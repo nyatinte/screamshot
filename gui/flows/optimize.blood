@@ -452,13 +452,10 @@ fn optimize_preview_bg() -> (u8, u8, u8) {
 
 
 @inline(always)
-fn optimize_checker_rgb(ox: u64, oy: u64) -> (u8, u8, u8) {
+fn optimize_backing_rgb(backing: sanguine.Backing, ox: u64, oy: u64) -> (u8, u8, u8) {
     let cell = OPT_PREVIEW_CHECKER_PHYS
-    if ((ox / cell) + (oy / cell)) % 2u64 == 0u64 {
-        (0xf4u8, 0xf4u8, 0xf6u8)
-    } else {
-        (0xc8u8, 0xc8u8, 0xd0u8)
-    }
+    let rgb = if ((ox / cell) + (oy / cell)) % 2u64 == 0u64 { backing.light } else { backing.dark }
+    (((rgb >> 16u32) & 0xffu32).to_u8(), ((rgb >> 8u32) & 0xffu32).to_u8(), (rgb & 0xffu32).to_u8())
 }
 
 
@@ -470,7 +467,7 @@ fn optimize_src_rgba(sp: [u8], sw: u32, sx: u32, sy: u32) -> (u8, u8, u8, u8) {
 
 
 @inline(always)
-fn optimize_over_checker(mut dst: [u8], at: u64, r: u8, g: u8, b: u8, a: u8, ox: u64, oy: u64) {
+fn optimize_over_backing(mut dst: [u8], backing: sanguine.Backing, at: u64, r: u8, g: u8, b: u8, a: u8, ox: u64, oy: u64) {
     if a == 255u8 {
         dst[at] = r
         dst[at + 1u64] = g
@@ -478,7 +475,7 @@ fn optimize_over_checker(mut dst: [u8], at: u64, r: u8, g: u8, b: u8, a: u8, ox:
         dst[at + 3u64] = 255u8
         return
     }
-    let (cr, cg, cb) = optimize_checker_rgb(ox, oy)
+    let (cr, cg, cb) = optimize_backing_rgb(backing, ox, oy)
     let af = a.to_f64() / 255.0f64
     let inv = 1.0f64 - af
     dst[at] = (r.to_f64() * af + cr.to_f64() * inv + 0.5f64).to_u8()
@@ -507,6 +504,7 @@ pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy
     if src.w == 0u32 || src.h == 0u32 {
         return image.Image { w: out_w, h: out_h, pixels: px }
     }
+    let backing = sanguine.backing_for(src, RGB_PREVIEW)
     let rel = if zoom_rel < 1.0f32 { 1.0f32 } else { zoom_rel }
     if rel <= 1.0001f32 {
         let (fw, fh) = optimize_fit_size(src.w, src.h, OPT_PREVIEW_VIEW_W, OPT_PREVIEW_VIEW_H)
@@ -528,7 +526,7 @@ pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy
                 let ox = x0.to_u64() + ix
                 let oy = y0.to_u64() + iy
                 let (r, g, b, a) = optimize_src_rgba(rp, pw, ix.to_u32(), iy.to_u32())
-                optimize_over_checker(mut dst, (oy * out_w.to_u64() + ox) * 4u64, r, g, b, a, ox, oy)
+                optimize_over_backing(mut dst, backing, (oy * out_w.to_u64() + ox) * 4u64, r, g, b, a, ox, oy)
                 ix += 1u64
             }
             iy += 1u64
@@ -562,7 +560,7 @@ pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy
                     let sx = clamp_i(ix.floor().to_i64(), 0i64, src.w.to_i64() - 1i64).to_u32()
                     let sy = clamp_i(iy.floor().to_i64(), 0i64, src.h.to_i64() - 1i64).to_u32()
                     let (r, g, b, a) = optimize_src_rgba(sp, sw, sx, sy)
-                    optimize_over_checker(mut dst, at, r, g, b, a, ox, oy)
+                    optimize_over_backing(mut dst, backing, at, r, g, b, a, ox, oy)
                 } else {
                     let u = ix - 0.5f64
                     let v = iy - 0.5f64
@@ -586,7 +584,7 @@ pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy
                     let g = (g00.to_f64() * w00 + g10.to_f64() * w10 + g01.to_f64() * w01 + g11.to_f64() * w11 + 0.5f64).to_u8()
                     let b = (b00.to_f64() * w00 + b10.to_f64() * w10 + b01.to_f64() * w01 + b11.to_f64() * w11 + 0.5f64).to_u8()
                     let a = (a00.to_f64() * w00 + a10.to_f64() * w10 + a01.to_f64() * w01 + a11.to_f64() * w11 + 0.5f64).to_u8()
-                    optimize_over_checker(mut dst, at, r, g, b, a, ox, oy)
+                    optimize_over_backing(mut dst, backing, at, r, g, b, a, ox, oy)
                 }
             }
             ox += 1u64

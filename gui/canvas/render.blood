@@ -78,6 +78,7 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs }
         }
     }
     let ov = sanguine.PreviewOverlay {
+        plain_rgb: RGB_PREVIEW,
         selected: selected_op(s),
         crop_active: s.tool is .Crop && s.crop_pending,
         crop_x: s.crop_x,

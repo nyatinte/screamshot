@@ -1,45 +1,85 @@
 namespace sanguine
 
-const CHECKER_LIGHT_R: u8 = 0xf4u8
-const CHECKER_LIGHT_G: u8 = 0xf4u8
-const CHECKER_LIGHT_B: u8 = 0xf6u8
-const CHECKER_DARK_R: u8 = 0xc8u8
-const CHECKER_DARK_G: u8 = 0xc8u8
-const CHECKER_DARK_B: u8 = 0xd0u8
+const CORNER_REACH_MAX: u64 = 160u64
+
+/// Two 0xRRGGBB colors shown behind transparent pixels, alternating per tile.
+@derive(Copy, Eq)
+pub struct Backing {
+    pub light: u32
+    pub dark: u32
+}
+
+/// Gray/white checkerboard that marks transparent areas.
+pub const CHECKER: Backing = Backing { light: 0xf4f4f6u32, dark: 0xc8c8d0u32 }
 
 /// True when at least one pixel has alpha < 255.
-@overflow(wrap)
 pub fn has_transparency(img: view image.Image) -> bool {
-    let px: [u8] = img.pixels.view_of()
-    let n = px.len()
-    let off = 0u64
+    !span_opaque(img.pixels.view_of(), 0u64, img.pixels.len())
+}
+
+@overflow(wrap)
+priv fn span_opaque(px: [u8], from: u64, to: u64) -> bool {
+    let off = from
     let amask = std.simd.u32x8.splat(0xff000000u32)
-    while off + 128u64 <= n {
+    while off + 128u64 <= to {
         let a0 = std.simd.u32x8.load(px, off)
         let a1 = std.simd.u32x8.load(px, off + 32u64)
         let a2 = std.simd.u32x8.load(px, off + 64u64)
         let a3 = std.simd.u32x8.load(px, off + 96u64)
         let all = (a0 & a1 & a2 & a3) & amask
         if std.simd.u32x8.reduce_min(all) != 0xff000000u32 {
-            return true
+            return false
         }
         off += 128u64
     }
-    while off + 32u64 <= n {
+    while off + 32u64 <= to {
         let a0 = std.simd.u32x8.load(px, off) & amask
         if std.simd.u32x8.reduce_min(a0) != 0xff000000u32 {
-            return true
+            return false
         }
         off += 32u64
     }
     let i = off + 3u64
-    while i < n {
+    while i < to {
         if px[i] < 255u8 {
-            return true
+            return false
         }
         i += 4u64
     }
-    false
+    true
+}
+
+/// True when every transparent pixel sits in one of the four corners, as in a captured
+/// window with rounded corners. An opaque image also counts.
+pub fn transparent_only_in_corners(img: view image.Image) -> bool {
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    let short = if w < h { w } else { h }
+    let reach = if short / 4u64 < CORNER_REACH_MAX { short / 4u64 } else { CORNER_REACH_MAX }
+    let px: [u8] = img.pixels.view_of()
+    let stride = w * 4u64
+    if !span_opaque(px, reach * stride, (h - reach) * stride) {
+        return false
+    }
+    let i = 0u64
+    while i < reach {
+        for y in [i, h - 1u64 - i] {
+            if !span_opaque(px, y * stride + reach * 4u64, (y + 1u64) * stride - reach * 4u64) {
+                return false
+            }
+        }
+        i += 1u64
+    }
+    true
+}
+
+/// Backing for `img`: plain `rgb` behind rounded window corners, the checkerboard otherwise.
+pub fn backing_for(img: view image.Image, rgb: u32) -> Backing {
+    if transparent_only_in_corners(img) { Backing { light: rgb, dark: rgb } } else { CHECKER }
+}
+
+priv fn rgb_channels(rgb: u32) -> (u8, u8, u8) {
+    (((rgb >> 16u32) & 0xffu32).to_u8(), ((rgb >> 8u32) & 0xffu32).to_u8(), (rgb & 0xffu32).to_u8())
 }
 
 /// Output-pixel tile size that displays as roughly 10 view points at `scale`.
@@ -54,17 +94,19 @@ pub fn checker_tile_for_scale(scale: f64) -> u32 {
     raw.to_u32()
 }
 
-/// Composites `img` in place over a checkerboard offset by `(ox, oy)` output pixels.
+/// Composites `img` in place over `backing` tiles offset by `(ox, oy)` output pixels.
 @overflow(wrap)
-pub fn composite_checkerboard_offset_in_place(mut img: image.Image, tile: u32, ox: u32, oy: u32) {
+pub fn composite_over_backing(mut img: image.Image, backing: Backing, tile: u32, ox: u32, oy: u32) {
     let t = if tile == 0u32 { 1u64 } else { tile.to_u64() }
     let w = img.w.to_u64()
     let h = img.h.to_u64()
     if w == 0u64 || h == 0u64 {
         return
     }
-    let light_packed = pack_rgba_le(CHECKER_LIGHT_R, CHECKER_LIGHT_G, CHECKER_LIGHT_B, 255u8)
-    let dark_packed = pack_rgba_le(CHECKER_DARK_R, CHECKER_DARK_G, CHECKER_DARK_B, 255u8)
+    let (lr, lg, lb) = rgb_channels(backing.light)
+    let (dr, dg, db) = rgb_channels(backing.dark)
+    let light_packed = pack_rgba_le(lr, lg, lb, 255u8)
+    let dark_packed = pack_rgba_le(dr, dg, db, 255u8)
     let px: [u8] = img.pixels.view_of_mut()
     let stride = w * 4u64
     let oxu = ox.to_u64()
@@ -81,9 +123,9 @@ pub fn composite_checkerboard_offset_in_place(mut img: image.Image, tile: u32, o
             let x_end = x + seg_len
             let light = tx_parity == 0u64
             let packed = if light { light_packed } else { dark_packed }
-            let br = if light { CHECKER_LIGHT_R.to_u32() } else { CHECKER_DARK_R.to_u32() }
-            let bg = if light { CHECKER_LIGHT_G.to_u32() } else { CHECKER_DARK_G.to_u32() }
-            let bb = if light { CHECKER_LIGHT_B.to_u32() } else { CHECKER_DARK_B.to_u32() }
+            let br = if light { lr.to_u32() } else { dr.to_u32() }
+            let bg = if light { lg.to_u32() } else { dg.to_u32() }
+            let bb = if light { lb.to_u32() } else { db.to_u32() }
             let cx = x
             while cx < x_end {
                 let o = row + cx * 4u64
@@ -131,12 +173,12 @@ test "checkerboard: detects transparency and tiles gray/white pixels" {
     assert !has_transparency(opaque)
     let clear = checker_test_img(20u32, 20u32, Vec.zeroed_u8(20u64 * 20u64 * 4u64))
     assert has_transparency(clear)
-    composite_checkerboard_offset_in_place(mut clear, 10u32, 0u32, 0u32)
+    composite_over_backing(mut clear, CHECKER, 10u32, 0u32, 0u32)
     assert !has_transparency(clear)
-    assert checker_test_px(clear, 0u64, 0u64) == (CHECKER_LIGHT_R, CHECKER_LIGHT_G, CHECKER_LIGHT_B)
-    assert checker_test_px(clear, 10u64, 0u64) == (CHECKER_DARK_R, CHECKER_DARK_G, CHECKER_DARK_B)
-    assert checker_test_px(clear, 0u64, 10u64) == (CHECKER_DARK_R, CHECKER_DARK_G, CHECKER_DARK_B)
-    assert checker_test_px(clear, 10u64, 10u64) == (CHECKER_LIGHT_R, CHECKER_LIGHT_G, CHECKER_LIGHT_B)
+    assert checker_test_px(clear, 0u64, 0u64) == rgb_channels(CHECKER.light)
+    assert checker_test_px(clear, 10u64, 0u64) == rgb_channels(CHECKER.dark)
+    assert checker_test_px(clear, 0u64, 10u64) == rgb_channels(CHECKER.dark)
+    assert checker_test_px(clear, 10u64, 10u64) == rgb_channels(CHECKER.light)
     assert clear.pixels[3u64] == 255u8
     let tile = checker_tile_for_scale(0.25f64)
     assert tile == 40u32
@@ -146,13 +188,39 @@ test "checkerboard: detects transparency and tiles gray/white pixels" {
 test "checkerboard: opaque pixels stay unchanged and semi-transparent pixels blend" {
     let opaque = checker_test_img(2u32, 1u32, [10u8, 20u8, 30u8, 255u8, 40u8, 50u8, 60u8, 255u8])
     let orig = opaque.pixels.clone()
-    composite_checkerboard_offset_in_place(mut opaque, 10u32, 0u32, 0u32)
+    composite_over_backing(mut opaque, CHECKER, 10u32, 0u32, 0u32)
     assert opaque.pixels == orig
     let half = checker_test_img(1u32, 1u32, [255u8, 0u8, 0u8, 128u8])
     assert has_transparency(half)
-    composite_checkerboard_offset_in_place(mut half, 10u32, 0u32, 0u32)
+    composite_over_backing(mut half, CHECKER, 10u32, 0u32, 0u32)
     assert half.pixels[3u64] == 255u8
     assert half.pixels[0u64] > 220u8
     assert half.pixels[1u64] > 100u8
     assert half.pixels[2u64] > 100u8
+}
+
+test "rounded window corners get the plain backing, cutouts keep the checkerboard" {
+    let w = 40u64
+    let window = checker_test_img(40u32, 40u32, Vec.zeroed_u8(w * w * 4u64))
+    let i = 0u64
+    while i < w * w {
+        let x = i % w
+        let y = i / w
+        let corner = (x < 3u64 || x >= w - 3u64) && (y < 3u64 || y >= w - 3u64)
+        window.pixels[i * 4u64 + 3u64] = if corner { 0u8 } else { 255u8 }
+        i += 1u64
+    }
+    assert has_transparency(window) && transparent_only_in_corners(window)
+    let plain = backing_for(window, 0x08080au32)
+    assert plain == Backing { light: 0x08080au32, dark: 0x08080au32 }
+    let hole = window.clone()
+    hole.pixels[(20u64 * w + 20u64) * 4u64 + 3u64] = 0u8
+    assert backing_for(hole, 0x08080au32) == CHECKER
+    let edge = window.clone()
+    edge.pixels[20u64 * 4u64 + 3u64] = 254u8
+    assert backing_for(edge, 0x08080au32) == CHECKER
+    composite_over_backing(mut window, plain, 10u32, 0u32, 0u32)
+    assert checker_test_px(window, 0u64, 0u64) == (0x08u8, 0x08u8, 0x0au8)
+    assert checker_test_px(window, 39u64, 39u64) == (0x08u8, 0x08u8, 0x0au8)
+    assert !has_transparency(window)
 }

@@ -117,7 +117,7 @@ fn recent_thumb_frame(snap: view sanguine.ImageSnapshot) -> Option<image.Image> 
     if fitted.w != RECENT_THUMB_W || fitted.h != RECENT_THUMB_H || fitted.pixels.len() == 0u64 {
         return .None
     }
-    sanguine.composite_checkerboard_offset_in_place(mut fitted, RECENT_THUMB_CHECKER, 0u32, 0u32)
+    sanguine.composite_over_backing(mut fitted, sanguine.backing_for(img, RGB_PREVIEW), RECENT_THUMB_CHECKER, 0u32, 0u32)
     .Some(fitted)
 }
 

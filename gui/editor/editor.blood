@@ -80,7 +80,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             radius: 14.0
             border_w: 1.0
             border: .Some(border)
-            pad: ui.Insets.all(10.0)
+            pad: ui.Insets.all(24.0)
             shadow_blur: 22.0
             shadow_dy: 8.0
             shadow_alpha: 0.35

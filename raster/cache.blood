@@ -10,6 +10,8 @@ pub struct StickerSpec {
 
 /// Interactive preview overlays drawn onto the Stage 3 viewport crop (never into exported images).
 pub struct PreviewOverlay {
+    /// Color shown behind rounded window corners.
+    pub plain_rgb: u32 = 0u32
     pub selected: Option<AnnOp> = .None
     pub crop_active: bool = false
     pub crop_x: f64 = 0.0
@@ -61,6 +63,7 @@ pub struct RenderCache {
     pub flat_sticker_shadow: bool = false
     pub flat_backdrop: Backdrop = Backdrop {}
     pub flat_has_alpha: bool = false
+    pub flat_corners_only: bool = false
     pub flat_margin: u32 = 0u32
     pub flat_out_w: u32 = 0u32
     pub flat_out_h: u32 = 0u32
@@ -212,7 +215,7 @@ priv fn prepare_flat_target(mut c: RenderCache, base: view image.Image, active: 
     (sw, sh)
 }
 
-priv fn stamp_flat_meta(mut c: RenderCache, base_gen: u64, ops_fp: u64, st: view StickerSpec, bd: view Backdrop, margin: u32, ow: u32, oh: u32, uses_base: bool, has_alpha: bool) {
+priv fn stamp_flat_meta(mut c: RenderCache, base_gen: u64, ops_fp: u64, st: view StickerSpec, bd: view Backdrop, margin: u32, ow: u32, oh: u32, uses_base: bool, has_alpha: bool, corners_only: bool) {
     c.flat_valid = true
     c.flat_uses_base = uses_base
     c.flat_base_gen = base_gen
@@ -226,6 +229,7 @@ priv fn stamp_flat_meta(mut c: RenderCache, base_gen: u64, ops_fp: u64, st: view
     c.flat_out_w = ow
     c.flat_out_h = oh
     c.flat_has_alpha = has_alpha
+    c.flat_corners_only = corners_only
 }
 
 @overflow(wrap)
@@ -327,7 +331,8 @@ pub fn render_cache_ensure_flat(
         render_ops_onto(mut c.flat_img, ops, base, assets, bd_margin.to_f64())
     }
     let alpha = has_transparency(c.flat_img)
-    stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margin, ow, oh, false, alpha)
+    let corners_only = alpha && transparent_only_in_corners(c.flat_img)
+    stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margin, ow, oh, false, alpha, corners_only)
 }
 
 /// Service-free Stage 2 flattening for benchmarks and tests without `SanguineOs`.
@@ -349,7 +354,8 @@ pub fn render_cache_ensure_flat_shapes(
         c.stage1_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
         c.flat_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
         let alpha = has_transparency(base)
-        stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, 0u32, base.w, base.h, true, alpha)
+        let corners_only = alpha && transparent_only_in_corners(base)
+        stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, 0u32, base.w, base.h, true, alpha, corners_only)
         return
     }
     ensure_stage1(mut c, base, base_gen, st, bd)
@@ -366,7 +372,8 @@ pub fn render_cache_ensure_flat_shapes(
         }
     }
     let alpha = has_transparency(c.flat_img)
-    stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margin, ow, oh, false, alpha)
+    let corners_only = alpha && transparent_only_in_corners(c.flat_img)
+    stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margin, ow, oh, false, alpha, corners_only)
 }
 
 /// Selects which pixel buffer backs the uploaded preview texture (zero-copy when full + no overlay).
@@ -419,7 +426,8 @@ pub fn render_cache_build_preview(
         let tmp = image.Image { w: cw, h: ch, pixels: move c.preview_buf }
         if c.flat_has_alpha {
             let tile = checker_tile_for_scale(vm.scale)
-            composite_checkerboard_offset_in_place(mut tmp, tile, vm.crop_x, vm.crop_y)
+            let backing = if c.flat_corners_only { Backing { light: ov.plain_rgb, dark: ov.plain_rgb } } else { CHECKER }
+            composite_over_backing(mut tmp, backing, tile, vm.crop_x, vm.crop_y)
         }
         let margin_f = c.flat_margin.to_f64()
         let ox = vm.crop_x.to_f64()
