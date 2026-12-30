@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/macOS-15.2%2B-7A1020?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 15.2 以降">
   <img src="https://img.shields.io/badge/Apple_Silicon-arm64-3B2A55?style=for-the-badge" alt="Apple Silicon">
   <img src="https://img.shields.io/badge/Blood-0.0.26-C8102E?style=for-the-badge" alt="Blood 0.0.26">
-  <img src="https://img.shields.io/badge/version-1.0.0-E8712B?style=for-the-badge" alt="バージョン 1.0.0">
+  <img src="https://img.shields.io/badge/version-0.1.0-E8712B?style=for-the-badge" alt="バージョン 0.1.0">
 </p>
 
 <p align="center">
@@ -72,7 +72,16 @@
 
 ## インストール
 
-Apple Silicon の Mac と macOS 15.2 以降、Xcode Command Line Tools、[Blood](https://github.com/anomalyco/blood) 0.0.26 が必要です。
+Apple Silicon の Mac と macOS 15.2 以降で動きます。
+
+1. [Releases](https://github.com/nyatinte/screamshot/releases/latest) から `Screamshot-<バージョン>-arm64.dmg` をダウンロードします（リポジトリが非公開の間は、招待された GitHub アカウントでのログインが必要です）。
+2. DMG を開き、Screamshot を Applications フォルダへドラッグします。
+3. Screamshot を開きます。Apple の公証を受けていないため、初回は警告で止まります。警告を閉じて、**システム設定 → プライバシーとセキュリティ** の下のほうにある **「このまま開く」** を押してください。
+4. **システム設定 → プライバシーとセキュリティ → 画面収録** で Screamshot を ON にして、アプリを開き直します。
+
+### ソースからビルドする
+
+Xcode Command Line Tools、[Blood](https://github.com/anomalyco/blood) 0.0.26 が必要です。
 
 ```sh
 gh repo clone nyatinte/screamshot

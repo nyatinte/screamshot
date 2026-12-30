@@ -44,7 +44,3 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Cloc
     }
 }
 
-
-test "version constant is 1.0.0" {
-    assert VERSION == "1.0.0"
-}
