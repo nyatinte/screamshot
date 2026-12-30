@@ -1,6 +1,6 @@
 namespace sanguine.gui
 
-fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.TextRaster, sanguine.AppShell } {
     if s.editing_text {
         match key {
             .Space => append_char(mut s, " "),

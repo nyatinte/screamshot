@@ -280,7 +280,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 }
 
 
-fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineVision, ui.WindowHost, std.sys.Fs, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
+fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineVision, ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
     if !s.has_base {
         s.status = "背景を透明化: エディタに画像がありません。"
         return false
@@ -314,7 +314,6 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     s.backdrop.enabled = false
     after_canvas_change(mut s)
     push_undo_entry(mut s, undo_entry)
-    push_history(mut s, "背景を透明化")
     s.tool = .Select
     let switched = if format_from_cfg(s.cfg) is .Jpeg && doc_has_transparency(s) {
         s.cfg.save.format = "png"
