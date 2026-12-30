@@ -21,6 +21,13 @@ fn play_capture_sound(s: GuiState) needs { sanguine.Mac, std.sys.Stdio } {
 }
 
 
+fn reveal_capture(s: GuiState) needs { sanguine.SanguineOs } {
+    if opens_editor(s.cfg) {
+        show_main()
+    }
+}
+
+
 fn switch_to_editor_after_load(mut s: GuiState) needs { sanguine.SanguineOs } {
     if s.screen != 0u8 {
         sanguine.SanguineOs.resize_window(1400u32, 900u32)
@@ -33,21 +40,20 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sangu
     let t_start = std.perf.now_ns()
     std.sys.Stdio.eprintln("screamshot[gui]: capture_start kind=fullscreen")
     if !ensure_worker(mut s) { return false }
-    let include_self = delay_s == 0u32 && sanguine.SanguineOs.is_app_frontmost() == 1i32
-    if !include_self {
-        set_main_visible(false)
+    let delayed = delay_s > 0u32
+    if delayed {
+        let _ = sanguine.SanguineOs.step_aside()
     }
     let t_hide = std.perf.now_ns()
-    if delay_s > 0u32 {
+    if delayed {
         sleep_ms(delay_s.to_u64() * 1000u64)
     }
     let t0 = std.perf.now_ns()
-    let worker_mode = if include_self { "fullscreenall" } else { "fullscreen" }
+    let worker_mode = if delayed { "fullscreen" } else { "fullscreenall" }
     let shot = match sanguine.worker_capture(s.worker, worker_mode, 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            show_main()
             capture_failed_status(mut s, e, "フルスクリーン")
             std.sys.Stdio.eprintln("screamshot[gui]: capture_fullscreen ok=0")
             return false
@@ -58,8 +64,7 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sangu
     let w = shot.width
     let h = shot.height
     switch_to_editor_after_load(mut s)
-    set_main_visible(true)
-    let _ = sanguine.SanguineOs.activate_app()
+    reveal_capture(s)
     let t_show = std.perf.now_ns()
     let img = sanguine.shot_to_image(move shot)
     load_new_document(mut s, img, name, false)
@@ -75,20 +80,18 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sangu
 
 fn do_repeat(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
     if !ensure_worker(mut s) { return false }
-    set_main_visible(false)
+    let _ = sanguine.SanguineOs.step_aside()
     let shot = match sanguine.worker_capture(s.worker, "repeat", 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            show_main()
             capture_failed_status(mut s, e, "再撮影")
             std.sys.Stdio.eprintln("screamshot[gui]: capture_repeat ok=0")
             return false
         },
     }
     switch_to_editor_after_load(mut s)
-    set_main_visible(true)
-    let _ = sanguine.SanguineOs.activate_app()
+    reveal_capture(s)
     let img = sanguine.shot_to_image(move shot)
     load_new_document(mut s, img, "再撮影", false)
     s.tool = .Select
@@ -106,71 +109,93 @@ fn crop_shot(move frozen: sanguine.Shot, x: u32, y: u32, w: u32, h: u32) -> sang
 }
 
 
-fn decode_pick_meta(meta: [u8; 24]) -> (u32, u32, u32, u32, i32, u32) {
-    let picked_mode = std.bytes.load_u32_le(meta, 16).to_i32()
-    let window_id = std.bytes.load_u32_le(meta, 20)
-    (std.bytes.load_u32_le(meta, 0), std.bytes.load_u32_le(meta, 4), std.bytes.load_u32_le(meta, 8), std.bytes.load_u32_le(meta, 12), picked_mode, window_id)
+@derive(Copy)
+struct Picked {
+    x: u32
+    y: u32
+    w: u32
+    h: u32
+    mode: i32
+    window_id: u32
+    display_w: u32
+    display_h: u32
+    screen_x: f64
+    screen_y: f64
+    screen_w: f64
+    screen_h: f64
 }
 
 
-fn pick_rect(frozen: sanguine.Shot, mode: i32) -> Option<(u32, u32, u32, u32, i32, u32)> needs { sanguine.SanguineOs } {
-    let meta: [u8; 24] = [0u8; 24]
-    let rc = sanguine.SanguineOs.pick_region(frozen.rgba, frozen.width, frozen.height, mode, mut meta)
-    if rc != 0i32 {
-        return .None
+fn load_f64_le(bytes: [u8], at: u64) -> f64 {
+    std.f64.from_bits(std.bytes.load_u64_le(bytes, at))
+}
+
+
+fn decode_pick_meta(meta: [u8; 64]) -> Picked {
+    Picked {
+        x: std.bytes.load_u32_le(meta, 0),
+        y: std.bytes.load_u32_le(meta, 4),
+        w: std.bytes.load_u32_le(meta, 8),
+        h: std.bytes.load_u32_le(meta, 12),
+        mode: std.bytes.load_u32_le(meta, 16).to_i32(),
+        window_id: std.bytes.load_u32_le(meta, 20),
+        display_w: std.bytes.load_u32_le(meta, 24),
+        display_h: std.bytes.load_u32_le(meta, 28),
+        screen_x: load_f64_le(meta, 32u64),
+        screen_y: load_f64_le(meta, 40u64),
+        screen_w: load_f64_le(meta, 48u64),
+        screen_h: load_f64_le(meta, 56u64),
     }
-    .Some(decode_pick_meta(meta))
+}
+
+
+fn pick_rect(mode: i32) -> Result<Option<Picked>, sanguine.CaptureError> needs { sanguine.SanguineOs } {
+    let meta: [u8; 64] = [0u8; 64]
+    match sanguine.SanguineOs.pick_region(mode, mut meta) {
+        0i32 => .Ok(.Some(decode_pick_meta(meta))),
+        1i32 => .Ok(.None),
+        3i32 => .Err(.PermissionDenied),
+        _ => .Err(.Failed),
+    }
 }
 
 
 fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
     if !ensure_worker(mut s) { return false }
-    let include_self = mode == 1i32 || sanguine.SanguineOs.is_app_frontmost() == 1i32
-    if !include_self {
-        set_main_visible(false)
-    }
-    let worker_mode = if include_self { "fullscreenall" } else { "fullscreen" }
-    let frozen = match sanguine.worker_capture(s.worker, worker_mode, 0.0, 0.0, 0.0, 0.0) {
-        .Ok(sh) => sh,
+    let picked = match pick_rect(mode) {
+        .Ok(found) => found,
         .Err(e) => {
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            show_main()
             capture_failed_status(mut s, e, "選択範囲")
+            std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=0 mode=${mode} reason=picker")
             return false
         },
     }
-    set_main_visible(true)
-    let picked = pick_rect(frozen, mode)
     match picked {
         .None => {
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
             s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=0 mode=${mode}")
             false
         },
         .Some(r) => {
-            let fw = frozen.width
-            let fh = frozen.height
-            let chosen_mode = r.4
-            let window_id = r.5
+            let chosen_mode = r.mode
+            let window_id = r.window_id
             let target_window = chosen_mode == 1i32
             if target_window && window_id == 0u32 {
-                set_main_visible(true)
-                let _ = sanguine.SanguineOs.activate_app()
+                show_main()
                 s.status = "撮影に失敗しました: ウィンドウを特定できませんでした。"
                 std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=0 mode=1 reason=no_window_id")
                 return false
             }
-            if r.2 == 0u32 || r.3 == 0u32 || (!target_window && (r.0 + r.2 > fw || r.1 + r.3 > fh)) {
-                set_main_visible(true)
-                let _ = sanguine.SanguineOs.activate_app()
+            if r.w == 0u32 || r.h == 0u32 || (!target_window && (r.x + r.w > r.display_w || r.y + r.h > r.display_h)) {
+                show_main()
                 s.status = "撮影に失敗しました: 選択範囲が不正です。"
                 std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=0 mode=${mode} reason=invalid_rect")
                 false
             } else {
+                let t_pick = std.perf.now_ns()
                 if mode == 0i32 && chosen_mode == 0i32 {
-                    let _ = sanguine.save_last_area(r.0, r.1, r.2, r.3)
+                    let _ = sanguine.save_last_area(r.x, r.y, r.w, r.h)
                 }
                 let win_bg = if chosen_mode == 1i32 { sanguine.normalize_window_background(s.cfg.general.window_background) } else { "trim" }
                 let preset = if chosen_mode == 1i32 { sanguine.normalize_gradient_preset(s.cfg.general.window_background_preset) } else { "sunset" }
@@ -196,8 +221,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
                     let shot = match sanguine.capture_window(window_id) {
                         .Ok(sh) => sh,
                         .Err(e) => {
-                            set_main_visible(true)
-                            let _ = sanguine.SanguineOs.activate_app()
+                            show_main()
                             capture_failed_status(mut s, e, "ウィンドウ")
                             std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=0 mode=1 window_id=${window_id} reason=capture")
                             return false
@@ -205,12 +229,20 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
                     }
                     sanguine.shot_to_image(move shot)
                 } else {
-                    let shot = crop_shot(frozen, r.0, r.1, r.2, r.3)
+                    let shot = match sanguine.worker_capture(s.worker, "area", r.screen_x, r.screen_y, r.screen_w, r.screen_h) {
+                        .Ok(sh) => sh,
+                        .Err(e) => {
+                            show_main()
+                            capture_failed_status(mut s, e, "選択範囲")
+                            std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=0 mode=0 reason=capture")
+                            return false
+                        },
+                    }
                     sanguine.shot_to_image(move shot)
                 }
+                let cap_ms = ms_between(t_pick, std.perf.now_ns())
                 switch_to_editor_after_load(mut s)
-                set_main_visible(true)
-                let _ = sanguine.SanguineOs.activate_app()
+                reveal_capture(s)
                 let wp_source = if wallpaper_ready { "image" } else if wallpaper_fill_ready { "fill" } else { "transparent" }
                 let img = if chosen_mode == 1i32 {
                     if win_bg == "wallpaper" {
@@ -235,7 +267,7 @@ fn do_selection_capture(mut s: GuiState, mode: i32, name: str) -> bool needs { s
                 load_new_document(mut s, img, name, false)
                 s.tool = .Select
                 s.status = ""
-                std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=1 mode=${chosen_mode} width=${s.base.w} height=${s.base.h} px=${r.0},${r.1}${if target_window { " window_id=${window_id}" } else { "" }}")
+                std.sys.Stdio.eprintln("screamshot[gui]: capture_selection ok=1 mode=${chosen_mode} width=${s.base.w} height=${s.base.h} px=${r.x},${r.y} cap_ms=${cap_ms}${if target_window { " window_id=${window_id}" } else { "" }}")
                 if chosen_mode == 1i32 {
                     if win_bg == "wallpaper" {
                         std.sys.Stdio.eprintln("screamshot[gui]: window_bg mode=wallpaper fallback=${wp_source} width=${s.base.w} height=${s.base.h}")
@@ -281,8 +313,7 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.SanguineOs, 
     switch_to_editor_after_load(mut s)
     s.tool = .Select
     s.status = ""
-    set_main_visible(true)
-    let _ = sanguine.SanguineOs.activate_app()
+    show_main()
     std.sys.Stdio.eprintln("screamshot[gui]: open ok=1 width=${s.base.w} height=${s.base.h}")
     true
 }
@@ -318,8 +349,7 @@ fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.Sa
     s.screen = 0u8
     s.tool = .Select
     sanguine.SanguineOs.resize_window(1400u32, 900u32)
-    set_main_visible(true)
-    let _ = sanguine.SanguineOs.activate_app()
+    show_main()
 }
 
 
@@ -331,51 +361,45 @@ fn drop_last_frame(mut frames: Vec<sanguine.ScrollFrame>) -> bool {
 
 fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHost, sanguine.SanguineOs, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
     if !ensure_worker(mut s) { return false }
-    set_main_visible(false)
-    let frozen = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
-        .Ok(sh) => sh,
+    let aside = sanguine.SanguineOs.step_aside()
+    let picked = match pick_rect(0i32) {
+        .Ok(found) => found,
         .Err(e) => {
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            show_main()
             capture_failed_status(mut s, e, "スクロール")
-            std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=capture")
+            std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=picker")
             return false
         },
     }
-    let picked = pick_rect(frozen, 0i32)
     let rect = match picked {
         .Some(r) => r,
         .None => {
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            sanguine.SanguineOs.step_back(aside)
             s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=cancel")
             return false
         },
     }
-    if rect.2 < 16u32 || rect.3 < 32u32 {
-        set_main_visible(true)
-        let _ = sanguine.SanguineOs.activate_app()
+    if rect.w < 16u32 || rect.h < 32u32 {
+        show_main()
         s.status = "スクロール撮影: 選択範囲が小さすぎます。"
         std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=small_rect")
         return false
     }
-    let fw = frozen.width
-    let fh = frozen.height
-    if rect.0 + rect.2 > fw || rect.1 + rect.3 > fh {
-        set_main_visible(true)
-        let _ = sanguine.SanguineOs.activate_app()
+    let fw = rect.display_w
+    let fh = rect.display_h
+    if rect.x + rect.w > fw || rect.y + rect.h > fh {
+        show_main()
         s.status = "スクロール撮影: 選択範囲が不正です。"
         std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=invalid_rect")
         return false
     }
-    let center_x = rect.0.to_f64() + rect.2.to_f64() * 0.5f64
-    let center_y = rect.1.to_f64() + rect.3.to_f64() * 0.5f64
+    let center_x = rect.x.to_f64() + rect.w.to_f64() * 0.5f64
+    let center_y = rect.y.to_f64() + rect.h.to_f64() * 0.5f64
     let prep = sanguine.SanguineOs.scroll_prepare_px(center_x, center_y, fw.to_f64(), fh.to_f64())
-    std.sys.Stdio.eprintln("screamshot[gui]: scroll rect=${rect.0},${rect.1},${rect.2},${rect.3} prep=${prep}")
+    std.sys.Stdio.eprintln("screamshot[gui]: scroll rect=${rect.x},${rect.y},${rect.w},${rect.h} prep=${prep}")
     if prep != 0i32 {
-        set_main_visible(true)
-        let _ = sanguine.SanguineOs.activate_app()
+        show_main()
         s.status = "スクロール撮影: スクロール対象のウィンドウを特定できませんでした（カーソルを対象ウィンドウ上に置いてください）。"
         std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=prepare")
         return false
@@ -384,30 +408,28 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
     let first_full = match sanguine.worker_capture(s.worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) {
         .Ok(sh) => sh,
         .Err(e) => {
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            show_main()
             capture_failed_status(mut s, e, "スクロール")
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=capture")
             return false
         },
     }
-    let first = crop_shot(first_full, rect.0, rect.1, rect.2, rect.3)
+    let first = crop_shot(first_full, rect.x, rect.y, rect.w, rect.h)
     let first_pixels = first.rgba.clone()
     let first_frame = sanguine.ScrollFrame { w: first.width, h: first.height, pixels: first.rgba }
-    let overlap = max_u32(min_u32(s.cfg.scroll.overlap_min, rect.3 / 2u32), 2u32)
+    let overlap = max_u32(min_u32(s.cfg.scroll.overlap_min, rect.h / 2u32), 2u32)
     let opt = sanguine.ScrollOptions { max_height: s.cfg.scroll.max_height, min_overlap: overlap }
     let down_stitcher = match sanguine.scroll_stitcher_new(first_frame, opt) {
         .Ok(st) => st,
         .Err(_) => {
-            set_main_visible(true)
-            let _ = sanguine.SanguineOs.activate_app()
+            show_main()
             s.status = "スクロール撮影に失敗しました: 初期フレームが無効です。"
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=init")
             return false
         },
     }
     let n_down = 1u64
-    let step_px = max_u32(min_u32(s.cfg.scroll.step_px, rect.3 / 2u32), 16u32)
+    let step_px = max_u32(min_u32(s.cfg.scroll.step_px, rect.h / 2u32), 16u32)
     let settle = s.cfg.scroll.settle_ms
     let step_i = 0u32
     let down_moved = 0u32
@@ -427,7 +449,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
                 break
             },
         }
-        let frame = crop_shot(full, rect.0, rect.1, rect.2, rect.3)
+        let frame = crop_shot(full, rect.x, rect.y, rect.w, rect.h)
         let pixels = frame.rgba
         if pixels == last_pixels {
             stop_reason = "bottom"
@@ -484,7 +506,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
                     break
                 },
             }
-            let frame = crop_shot(full, rect.0, rect.1, rect.2, rect.3)
+            let frame = crop_shot(full, rect.x, rect.y, rect.w, rect.h)
             let pixels = frame.rgba
             let candidate = sanguine.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels.clone() }
             if !up_active {
@@ -544,8 +566,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.Mac, ui.WindowHos
         sanguine.stitch_bidirectional(mut up_frames, mut down_vec, opt)
     }
     switch_to_editor_after_load(mut s)
-    set_main_visible(true)
-    let _ = sanguine.SanguineOs.activate_app()
+    reveal_capture(s)
     match result {
         .Ok(st) => {
             let shot = sanguine.Shot { rgba: st.pixels, width: st.w, height: st.h }
@@ -588,12 +609,25 @@ fn scroll_error_text(e: sanguine.ScrollError) -> str {
 }
 
 
-test "pick meta carries mode and window id" {
-    let meta: [u8; 24] = [182u8, 0u8, 0u8, 0u8, 83u8, 0u8, 0u8, 0u8, 144u8, 2u8, 0u8, 0u8, 166u8, 1u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 121u8, 130u8, 0u8, 0u8]
+test "pick meta carries the display pixels, window id and global points" {
+    let bytes = std.bytes.Bytes.with_capacity(64u64)
+    for v in [182u32, 83u32, 656u32, 422u32, 1u32, 33401u32, 3420u32, 2214u32] {
+        bytes.push_u32_le(v)
+    }
+    for p in [-1619.0f64, 41.5f64, 328.0f64, 211.0f64] {
+        bytes.push_u64_le(p.to_bits())
+    }
+    let raw = std.bytes.Bytes.into_vec(move bytes)
+    let meta: [u8; 64] = [0u8; 64]
+    let i = 0u64
+    while i < 64u64 {
+        meta[i] = raw[i]
+        i += 1u64
+    }
     let picked = decode_pick_meta(meta)
-    assert picked.0 == 182u32 && picked.1 == 83u32 && picked.2 == 656u32 && picked.3 == 422u32
-    assert picked.4 == 1i32 && picked.5 == 33401u32
-    let range: [u8; 24] = [0u8; 24]
-    let empty = decode_pick_meta(range)
-    assert empty.0 == 0u32 && empty.5 == 0u32 && empty.4 == 0i32
+    assert picked.x == 182u32 && picked.y == 83u32 && picked.w == 656u32 && picked.h == 422u32
+    assert picked.mode == 1i32 && picked.window_id == 33401u32
+    assert picked.display_w == 3420u32 && picked.display_h == 2214u32
+    assert picked.screen_x == -1619.0f64 && picked.screen_y == 41.5f64
+    assert picked.screen_w == 328.0f64 && picked.screen_h == 211.0f64
 }

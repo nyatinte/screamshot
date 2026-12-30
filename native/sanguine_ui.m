@@ -17,6 +17,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <fcntl.h>
+#include <dlfcn.h>
 #include <stdio.h>
 
 @class SgAppDelegate;
@@ -25,6 +26,7 @@ extern uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods,
 extern uint64_t blood_ui_set_visible(uint64_t host, uint64_t visible);
 extern void blood_ui_set_logical_size(uint64_t host, uint32_t w_pt, uint32_t h_pt);
 static CGDirectDisplayID sg_ui_cursor_display(void);
+extern uint64_t sg_display_pixels(uint32_t display_id);
 
 static uint64_t g_ui_host = 0u;
 static NSStatusItem *g_status_item = nil;
@@ -71,6 +73,7 @@ static void sg_post_action(int32_t action);
 @class SgPickerView;
 static SgPickerView *g_test_picker_view = nil;
 static void sg_test_pick_own(void);
+static void sg_test_pick_rect(double x, double y, double w, double h);
 
 static int g_test_channel_fd = -1;
 static dispatch_source_t g_test_channel_source = nil;
@@ -114,6 +117,12 @@ static void sg_test_channel_line(const char *line) {
         }
     } else if (strncmp(line, "pickown", 7) == 0) {
         sg_test_pick_own();
+    } else if (strncmp(line, "pickrect ", 9) == 0) {
+        double x = 0.0;
+        double y = 0.0;
+        double w = 0.0;
+        double h = 0.0;
+        if (sscanf(line + 9, "%lf %lf %lf %lf", &x, &y, &w, &h) == 4) sg_test_pick_rect(x, y, w, h);
     } else if (strncmp(line, "pinclose", 8) == 0) {
         sg_close_all_pins();
     }
@@ -216,13 +225,6 @@ int32_t sg_is_test_mode(void) {
     return sg_test_mode();
 }
 
-int32_t sg_app_frontmost(void) {
-    @autoreleasepool {
-        NSRunningApplication *front = [[NSWorkspace sharedWorkspace] frontmostApplication];
-        return (front != nil && front.processIdentifier == getpid()) ? 1 : 0;
-    }
-}
-
 static void sg_force_activate(void) {
     if (sg_test_mode()) return;
     NSRunningApplication *selfApp = [NSRunningApplication currentApplication];
@@ -293,6 +295,57 @@ void sg_resize_window(uint32_t w_pt, uint32_t h_pt) {
     }
 }
 
+static NSWindow *sg_main_window(void) {
+    for (NSWindow *w in [NSApp windows]) {
+        if ([w isKindOfClass:[NSPanel class]]) continue;
+        if (w.title != nil && [w.title hasPrefix:@"Screamshot"]) return w;
+    }
+    return nil;
+}
+
+static NSUInteger g_pull_generation = 0u;
+
+static void sg_pull_main_to_active_space(void) {
+    NSWindow *w = sg_main_window();
+    if (w == nil || (w.styleMask & NSWindowStyleMaskFullScreen) != 0) return;
+    if (!w.isOnActiveSpace || [NSApp isHidden]) [w orderOut:nil];
+    w.collectionBehavior |= NSWindowCollectionBehaviorMoveToActiveSpace;
+    NSUInteger generation = ++g_pull_generation;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 600 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (generation == g_pull_generation) w.collectionBehavior &= ~NSWindowCollectionBehaviorMoveToActiveSpace;
+    });
+}
+
+static BOOL sg_shows_window_here(void) {
+    if ([NSApp isHidden]) return NO;
+    for (NSWindow *w in [NSApp windows]) {
+        if (w.title != nil && [w.title hasPrefix:@"Item-"]) continue;
+        if (w.isVisible && w.isOnActiveSpace && w.alphaValue > 0.0) return YES;
+    }
+    return NO;
+}
+
+int32_t sg_step_aside(void) {
+    @autoreleasepool {
+        if (sg_test_mode() || !sg_shows_window_here()) return 0;
+        int32_t state = [NSApp isActive] ? 3 : 1;
+        for (NSWindow *w in [NSApp windows]) w.animationBehavior = NSWindowAnimationBehaviorNone;
+        [NSApp hide:nil];
+        for (int i = 0; i < 40 && (![NSApp isHidden] || [NSApp isActive]); i++) {
+            [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];
+        }
+        return state;
+    }
+}
+
+void sg_step_back(int32_t state) {
+    if ((state & 1) == 0) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        [NSApp unhideWithoutActivation];
+        if ((state & 2) != 0 && sg_shows_window_here()) sg_force_activate();
+    });
+}
+
 int32_t sg_set_main_visible(int32_t visible) {
     @autoreleasepool {
         if (sg_test_mode()) {
@@ -313,6 +366,8 @@ int32_t sg_set_main_visible(int32_t visible) {
         uint64_t ok = 1u;
         if (!visible) {
             for (NSWindow *w in [NSApp windows]) w.animationBehavior = NSWindowAnimationBehaviorNone;
+        } else {
+            sg_pull_main_to_active_space();
         }
         if (g_ui_host != 0u) {
             ok = blood_ui_set_visible(g_ui_host, visible ? 1u : 0u);
@@ -638,7 +693,7 @@ static OSStatus sg_hotkey_cb(EventHandlerCallRef next, EventRef event, void *use
     (void)next; (void)user_data;
     EventHotKeyID hk;
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(hk), NULL, &hk) == noErr) {
-        if (hk.id >= 1u && hk.id <= 4u) sg_post_action((int32_t)hk.id);
+        if (hk.id >= 1u && hk.id <= 4u && !g_picker_active) sg_post_action((int32_t)hk.id);
     }
     return noErr;
 }
@@ -1104,15 +1159,24 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     return [NSScreen mainScreen];
 }
 
-@interface SgPickerWindow : NSWindow
+static void sg_allow_background_cursor(BOOL allow) {
+    typedef int (*SgConnectionFn)(void);
+    typedef int (*SgSetPropertyFn)(int, int, CFStringRef, CFTypeRef);
+    SgConnectionFn connection = (SgConnectionFn)dlsym(RTLD_DEFAULT, "CGSMainConnectionID");
+    SgSetPropertyFn set_property = (SgSetPropertyFn)dlsym(RTLD_DEFAULT, "CGSSetConnectionProperty");
+    if (connection == NULL || set_property == NULL) return;
+    int cid = connection();
+    (void)set_property(cid, cid, CFSTR("SetsCursorInBackground"), allow ? kCFBooleanTrue : kCFBooleanFalse);
+}
+
+@interface SgPickerPanel : NSPanel
 @end
-@implementation SgPickerWindow
+@implementation SgPickerPanel
 - (BOOL)canBecomeKeyWindow { return YES; }
-- (BOOL)canBecomeMainWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return NO; }
 @end
 
 @interface SgPickerView : NSView
-@property (nonatomic, strong) NSImage *frozen;
 @property (nonatomic) double imgW;
 @property (nonatomic) double imgH;
 @property (nonatomic) double dispX;
@@ -1207,6 +1271,17 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     [NSApp stopModal];
 }
 
+- (void)testPickRect:(NSRect)r {
+    if (_mode != 0 || _confirmed || _cancelled) return;
+    _selX = r.origin.x;
+    _selY = r.origin.y;
+    _selW = r.size.width;
+    _selH = r.size.height;
+    _hasSelection = YES;
+    _confirmed = YES;
+    [NSApp stopModal];
+}
+
 - (void)mouseDown:(NSEvent *)event {
     NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
     if (_mode == 1) {
@@ -1289,12 +1364,16 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
 
 - (void)mouseMoved:(NSEvent *)event {
     (void)event;
+    [[self pickerCursor] set];
     [self refreshWindowHover];
 }
 
+- (NSCursor *)pickerCursor {
+    return _mode == 1 ? [NSCursor pointingHandCursor] : [NSCursor crosshairCursor];
+}
+
 - (void)resetCursorRects {
-    NSCursor *cursor = _mode == 1 ? [NSCursor pointingHandCursor] : [NSCursor crosshairCursor];
-    [self addCursorRect:self.bounds cursor:cursor];
+    [self addCursorRect:self.bounds cursor:[self pickerCursor]];
 }
 
 - (void)keyDown:(NSEvent *)event {
@@ -1321,6 +1400,7 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
             _hasSelection = NO;
             _confirmed = NO;
             [self.window invalidateCursorRectsForView:self];
+            [[self pickerCursor] set];
             [self refreshWindowHover];
             [self setNeedsDisplay:YES];
             return;
@@ -1421,113 +1501,144 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
 }
 @end
 
-int32_t sg_pick_region(const uint8_t *frozen, size_t frozen_len, uint32_t w, uint32_t h, int32_t mode,
-                       uint8_t *out, size_t out_len) {
+static void sg_wait_until_offscreen(CGWindowID number) {
+    for (int i = 0; i < 100; i++) {
+        const void *ids[1] = { (const void *)(uintptr_t)number };
+        CFArrayRef wanted = CFArrayCreate(NULL, ids, 1, NULL);
+        CFArrayRef info = CGWindowListCreateDescriptionFromArray(wanted);
+        BOOL shown = NO;
+        for (NSDictionary *d in (__bridge NSArray *)info) {
+            if ([d[(id)kCGWindowIsOnscreen] boolValue]) shown = YES;
+        }
+        if (info != NULL) CFRelease(info);
+        CFRelease(wanted);
+        if (!shown) break;
+        usleep(2000);
+    }
+    usleep(20000);
+}
+
+static void sg_put_f64(uint8_t *out, size_t at, double v) {
+    memcpy(out + at, &v, sizeof(v));
+}
+
+int32_t sg_pick_region(int32_t mode, uint8_t *out, size_t out_len) {
     @autoreleasepool {
-        if (frozen == NULL || out == NULL || out_len < 16u || (mode != 0 && mode != 1)) return -1;
-        if (w == 0u || h == 0u || frozen_len < (size_t)w * (size_t)h * 4u) return -1;
+        if (out == NULL || out_len < 64u || (mode != 0 && mode != 1)) return -1;
+        if (g_picker_active) return 1;
+        if (!CGPreflightScreenCaptureAccess()) return 3;
         CGDirectDisplayID did = sg_ui_cursor_display();
         NSScreen *screen = sg_screen_for_display(did);
         if (screen == nil) return -2;
         CGRect db = CGDisplayBounds(did);
+        uint64_t packed = sg_display_pixels(did);
+        uint32_t w = (uint32_t)(packed >> 32);
+        uint32_t h = (uint32_t)packed;
+        if (w == 0u || h == 0u || !(db.size.width > 0.0) || !(db.size.height > 0.0)) return -2;
         NSRect sframe = screen.frame;
-        CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-        NSData *frozenData = [NSData dataWithBytes:frozen length:(size_t)w * (size_t)h * 4u];
-        CGDataProviderRef prov = CGDataProviderCreateWithCFData((__bridge CFDataRef)frozenData);
-        CGImageRef cg = CGImageCreate((size_t)w, (size_t)h, 8u, 32u, (size_t)w * 4u, cs,
-                                      kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big,
-                                      prov, NULL, false, kCGRenderingIntentDefault);
-        if (cg == NULL) {
-            if (prov) CGDataProviderRelease(prov);
-            if (cs) CGColorSpaceRelease(cs);
-            return -2;
-        }
-        NSImage *img = [[NSImage alloc] initWithCGImage:cg size:sframe.size];
-        CGImageRelease(cg);
-        CGDataProviderRelease(prov);
-        CGColorSpaceRelease(cs);
-        NSRect rootFrame = NSMakeRect(0.0, 0.0, sframe.size.width, sframe.size.height);
-        NSView *root = [[NSView alloc] initWithFrame:rootFrame];
-        NSImageView *imageView = [[NSImageView alloc] initWithFrame:rootFrame];
-        imageView.image = img;
-        imageView.imageScaling = NSImageScaleAxesIndependently;
-        imageView.imageFrameStyle = NSImageFrameNone;
-        imageView.editable = NO;
-        imageView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-        [root addSubview:imageView];
-        SgPickerView *view = [[SgPickerView alloc] initWithFrame:rootFrame];
+        SgPickerView *view = [[SgPickerView alloc] initWithFrame:NSMakeRect(0.0, 0.0, sframe.size.width, sframe.size.height)];
         view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-        [root addSubview:view];
         view.imgW = (double)w;
         view.imgH = (double)h;
         view.dispX = db.origin.x;
         view.dispY = db.origin.y;
         view.dispW = db.size.width;
         view.dispH = db.size.height;
-        view.scaleX = db.size.width > 0.0 ? (double)w / db.size.width : 1.0;
-        view.scaleY = db.size.height > 0.0 ? (double)h / db.size.height : 1.0;
+        view.scaleX = (double)w / db.size.width;
+        view.scaleY = (double)h / db.size.height;
         view.mode = mode;
         view.hasSelection = NO;
         view.confirmed = NO;
         view.cancelled = NO;
-        SgPickerWindow *win = [[SgPickerWindow alloc] initWithContentRect:sframe
-                                                    styleMask:NSWindowStyleMaskBorderless
-                                                      backing:NSBackingStoreBuffered
-                                                        defer:NO
-                                                       screen:screen];
-        win.opaque = YES;
-        win.backgroundColor = [NSColor blackColor];
+        SgPickerPanel *win = [[SgPickerPanel alloc] initWithContentRect:sframe
+                                                  styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+                                                    backing:NSBackingStoreBuffered
+                                                      defer:NO];
+        [win setFrame:sframe display:NO];
+        win.opaque = NO;
+        win.backgroundColor = [NSColor clearColor];
         win.hasShadow = NO;
         win.level = NSScreenSaverWindowLevel;
-        win.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+        win.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary |
+                                 NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
         win.releasedWhenClosed = NO;
+        win.hidesOnDeactivate = NO;
+        win.canHide = NO;
+        win.animationBehavior = NSWindowAnimationBehaviorNone;
+        win.ignoresMouseEvents = NO;
         win.acceptsMouseMovedEvents = YES;
-        win.contentView = root;
+        win.contentView = view;
         g_picker_active = 1;
         g_test_picker_view = view;
-        [NSApp unhide:nil];
-        sg_force_activate();
+        sg_allow_background_cursor(YES);
         [win makeKeyAndOrderFront:nil];
+        [win orderFrontRegardless];
         [win makeFirstResponder:view];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-            if (g_picker_active) {
-                [NSApp unhide:nil];
-                sg_force_activate();
-                [win makeKeyAndOrderFront:nil];
-                [win makeFirstResponder:view];
-            }
-        });
+        [[view pickerCursor] set];
+        [view refreshWindowHover];
+        void (^refocus)(NSNotification *) = ^(NSNotification *note) {
+            (void)note;
+            if (!g_picker_active) return;
+            [win orderFrontRegardless];
+            [win makeKeyWindow];
+            [[view pickerCursor] set];
+        };
+        NSNotificationCenter *center = [[NSWorkspace sharedWorkspace] notificationCenter];
+        id spaceObserver = [center addObserverForName:NSWorkspaceActiveSpaceDidChangeNotification object:nil queue:nil usingBlock:refocus];
+        id keyObserver = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidResignKeyNotification object:win queue:nil usingBlock:^(NSNotification *note) {
+            (void)note;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ refocus(nil); });
+        }];
+        id appObserver = [center addObserverForName:NSWorkspaceDidActivateApplicationNotification object:nil queue:nil usingBlock:refocus];
+        fprintf(stderr, "screamshot[gui]: picker open=1 mode=%d key=%d active=%d\n", mode, win.isKeyWindow ? 1 : 0, [NSApp isActive] ? 1 : 0);
         [NSApp runModalForWindow:win];
+        [center removeObserver:spaceObserver];
+        [center removeObserver:appObserver];
+        [[NSNotificationCenter defaultCenter] removeObserver:keyObserver];
         g_picker_active = 0;
         g_test_picker_view = nil;
+        [[NSCursor arrowCursor] set];
+        sg_allow_background_cursor(NO);
+        CGWindowID number = (CGWindowID)win.windowNumber;
+        [win orderOut:nil];
+        [CATransaction flush];
         int32_t rc = 1;
         if (view.confirmed && view.hasSelection) {
             uint32_t x = (uint32_t)llround(view.selX);
             uint32_t y = (uint32_t)llround(view.selY);
             uint32_t sw = (uint32_t)llround(view.selW);
             uint32_t sh = (uint32_t)llround(view.selH);
+            if (x < w && sw > w - x) sw = w - x;
+            if (y < h && sh > h - y) sh = h - y;
             if (sw > 0u && sh > 0u) {
+                int32_t picked_mode = view.mode;
+                uint32_t picked_window = view.selWindowID;
                 memcpy(out, &x, 4u);
                 memcpy(out + 4u, &y, 4u);
                 memcpy(out + 8u, &sw, 4u);
                 memcpy(out + 12u, &sh, 4u);
-                if (out_len >= 20u) {
-                    int32_t picked_mode = view.mode;
-                    memcpy(out + 16u, &picked_mode, 4u);
-                }
-                if (out_len >= 24u) {
-                    uint32_t picked_window = view.selWindowID;
-                    memcpy(out + 20u, &picked_window, 4u);
-                }
+                memcpy(out + 16u, &picked_mode, 4u);
+                memcpy(out + 20u, &picked_window, 4u);
+                memcpy(out + 24u, &w, 4u);
+                memcpy(out + 28u, &h, 4u);
+                sg_put_f64(out, 32u, db.origin.x + (double)x / view.scaleX);
+                sg_put_f64(out, 40u, db.origin.y + (double)y / view.scaleY);
+                sg_put_f64(out, 48u, (double)sw / view.scaleX);
+                sg_put_f64(out, 56u, (double)sh / view.scaleY);
                 rc = 0;
             }
         }
-        [win orderOut:nil];
+        if (rc == 0) sg_wait_until_offscreen(number);
         [win close];
         return rc;
     }
 }
 
+static void sg_test_pick_rect(double x, double y, double w, double h) {
+    @autoreleasepool {
+        [g_test_picker_view testPickRect:NSMakeRect(x, y, w, h)];
+    }
+}
 
 static void sg_test_pick_own(void) {
     @autoreleasepool {

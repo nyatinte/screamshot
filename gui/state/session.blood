@@ -86,6 +86,12 @@ fn set_main_visible(visible: bool) needs { sanguine.SanguineOs } {
 }
 
 
+fn show_main() needs { sanguine.SanguineOs } {
+    set_main_visible(true)
+    let _ = sanguine.SanguineOs.activate_app()
+}
+
+
 fn ensure_worker(mut s: GuiState) -> bool needs { sanguine.SanguineOs } {
     if s.worker.len() > 0u64 {
         return true
