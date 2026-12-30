@@ -1,4 +1,4 @@
-namespace sanguine.dev
+namespace screamshot.dev
 
 pub struct SmokeOptions {
     pub bin: str = "/tmp/screamshot-bin"
@@ -457,7 +457,7 @@ fn verify_dims(img: SmokeImage, w: u32, h: u32, what: str) -> Result<(), SmokeFa
     .Ok(())
 }
 fn expect_alpha(data: [u8], want_transparent: bool, what: str) -> Result<(), SmokeFail> {
-    let img = match sanguine.decode_image(data) {
+    let img = match screamshot.decode_image(data) {
         .Ok(i) => i,
         .Err(_) => return .Err(problem("${what}: output image cannot be decoded")),
     }
@@ -533,7 +533,7 @@ fn expect_message(err: SmokeErrorBody, needle: str, what: str) -> Result<(), Smo
 fn smoke_body(e: SmokeEnv) -> Result<(), SmokeFail> needs { std.sys.Fs, std.sys.Process } {
     let ver = exec(e, ["--version"])?
     reject(ver.code != 0, exit_detail("--version", ver))?
-    reject(!has_exact_line(ver.stdout, "screamshot ${sanguine.VERSION}"), "--version mismatch: ${ver.stdout.trim()}")?
+    reject(!has_exact_line(ver.stdout, "screamshot ${screamshot.VERSION}"), "--version mismatch: ${ver.stdout.trim()}")?
     let help = exec(e, ["--help"])?
     reject(help.code != 0, exit_detail("--help", help))?
     for needle in ["--request", "--version", "kind: screen | window | area | clipboard | file", "op (optional", "output (required", "annotate | cutout | sticker | ocr", "ERROR CODES", "window_not_found", "no_subject", "EXAMPLES:", e.config.clone()] {

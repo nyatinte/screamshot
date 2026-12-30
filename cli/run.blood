@@ -1,11 +1,11 @@
-namespace sanguine.cli
+namespace screamshot.cli
 
 pub struct Failure {
     pub code: str
     pub message: str
     pub field: str
     pub hint: str
-    pub candidates: Vec<sanguine.WindowChoice> = []
+    pub candidates: Vec<screamshot.WindowChoice> = []
 }
 
 
@@ -14,11 +14,11 @@ fn failure(code: str, message: str, field: str, hint: str) -> Failure {
 }
 
 
-fn abs_path(path: str) -> str needs { sanguine.Desktop } {
+fn abs_path(path: str) -> str needs { screamshot.Desktop } {
     if path.starts_with("/") {
         return path.clone()
     }
-    match sanguine.Desktop.working_dir() {
+    match screamshot.Desktop.working_dir() {
         .Some(dir) => std.path.join(dir, path),
         .None => path.clone(),
     }
@@ -30,7 +30,7 @@ fn lower(s: str) -> str {
 }
 
 
-fn window_matches(w: sanguine.WindowChoice, app: str, pid: i32, title: str) -> bool {
+fn window_matches(w: screamshot.WindowChoice, app: str, pid: i32, title: str) -> bool {
     if pid > 0i32 && w.pid != pid {
         return false
     }
@@ -44,7 +44,7 @@ fn window_matches(w: sanguine.WindowChoice, app: str, pid: i32, title: str) -> b
 }
 
 
-fn window_json(w: sanguine.WindowChoice) -> str {
+fn window_json(w: screamshot.WindowChoice) -> str {
     let b = std.text.Builder.new()
     b.push_str("{\"window_id\":${w.id.to_u64()},\"app\":")
     b.push_str(json_quote(w.app))
@@ -78,7 +78,7 @@ fn write_failure(f: Failure, exit_code: u8) -> u8 needs { std.sys.Stdio } {
 }
 
 
-fn window_meta_suffix(w: Option<sanguine.WindowChoice>) -> str {
+fn window_meta_suffix(w: Option<screamshot.WindowChoice>) -> str {
     match w {
         .Some(win) => ",\"window\":${window_json(win)}",
         .None => "",
@@ -86,12 +86,12 @@ fn window_meta_suffix(w: Option<sanguine.WindowChoice>) -> str {
 }
 
 
-fn image_response(path: str, format: sanguine.OutputFormat, w: u32, h: u32, bytes: u64, window: Option<sanguine.WindowChoice>) -> str {
+fn image_response(path: str, format: screamshot.OutputFormat, w: u32, h: u32, bytes: u64, window: Option<screamshot.WindowChoice>) -> str {
     let b = std.text.Builder.new()
     b.push_str("{\"ok\":true,\"result\":{\"image\":{\"path\":")
     b.push_str(json_quote(path))
     b.push_str(",\"format\":")
-    b.push_str(json_quote(sanguine.format_name(format)))
+    b.push_str(json_quote(screamshot.format_name(format)))
     b.push_str(",\"width\":${w.to_u64()},\"height\":${h.to_u64()},\"bytes\":${bytes}")
     b.push_str("}")
     b.push_str(window_meta_suffix(window))
@@ -114,7 +114,7 @@ fn str_array(items: Vec<str>) -> str {
 }
 
 
-fn ocr_response(text: str, lines: Vec<str>, qr: Vec<str>, window: Option<sanguine.WindowChoice>) -> str {
+fn ocr_response(text: str, lines: Vec<str>, qr: Vec<str>, window: Option<screamshot.WindowChoice>) -> str {
     let b = std.text.Builder.new()
     b.push_str("{\"ok\":true,\"result\":{\"text\":")
     b.push_str(json_quote(text))
@@ -130,7 +130,7 @@ fn ocr_response(text: str, lines: Vec<str>, qr: Vec<str>, window: Option<sanguin
 }
 
 
-fn capture_error(e: sanguine.CaptureError, field: str) -> Failure {
+fn capture_error(e: screamshot.CaptureError, field: str) -> Failure {
     match e {
         .PermissionDenied => Failure { code: "permission_denied", message: "Screen Recording permission is required to capture the screen", field: field.clone(), hint: "System Settings -> Privacy & Security -> Screen Recording で Screamshot（または実行元のターミナル）を許可し、再実行してください。", candidates: [] },
         .Failed => Failure { code: "capture_failed", message: "screen capture failed", field: field.clone(), hint: "Ensure the display is awake and unlocked, then retry.", candidates: [] },
@@ -139,9 +139,9 @@ fn capture_error(e: sanguine.CaptureError, field: str) -> Failure {
 }
 
 
-fn pick_window(app: str, pid: i32, title: str) -> Result<sanguine.WindowChoice, Failure> needs { sanguine.Capture } {
-    let wins = sanguine.Capture.windows(64u64)
-    let chosen: Option<sanguine.WindowChoice> = .None
+fn pick_window(app: str, pid: i32, title: str) -> Result<screamshot.WindowChoice, Failure> needs { screamshot.Capture } {
+    let wins = screamshot.Capture.windows(64u64)
+    let chosen: Option<screamshot.WindowChoice> = .None
     for w in wins.clone() {
         if chosen is .None && window_matches(w, app, pid, title) {
             chosen = .Some(w.clone())
@@ -150,7 +150,7 @@ fn pick_window(app: str, pid: i32, title: str) -> Result<sanguine.WindowChoice, 
     match chosen {
         .Some(w) => .Ok(w),
         .None => {
-            let cands: Vec<sanguine.WindowChoice> = []
+            let cands: Vec<screamshot.WindowChoice> = []
             let i = 0u64
             for w in wins {
                 if i < 10u64 {
@@ -169,35 +169,35 @@ fn decode_failure(path: str) -> Failure {
 }
 
 
-fn load_source(src: SourceSpec, mut window: Option<sanguine.WindowChoice>) -> Result<image.Image, Failure> needs { std.sys.Fs, sanguine.Desktop, sanguine.Capture } {
+fn load_source(src: SourceSpec, mut window: Option<screamshot.WindowChoice>) -> Result<image.Image, Failure> needs { std.sys.Fs, screamshot.Desktop, screamshot.Capture } {
     if src.kind == .File {
         let bytes = std.sys.Fs.read(src.path) catch { std.sys.IoError =>
             return .Err(failure("io_failed", "failed to read input image: ${src.path}", "source.path", "Check that the path exists and is readable."))
         }
-        return match sanguine.decode_image(bytes) {
+        return match screamshot.decode_image(bytes) {
             .Ok(img) => .Ok(img),
             .Err(_) => .Err(decode_failure(src.path)),
         }
     }
     if src.kind == .Clipboard {
-        let png = sanguine.Desktop.clipboard_image()
+        let png = screamshot.Desktop.clipboard_image()
         if png.len() == 0u64 {
             return .Err(failure("source_not_found", "clipboard has no image", "source", "Copy a PNG/TIFF image to the clipboard, or use a file source."))
         }
-        return match sanguine.decode_image(png) {
+        return match screamshot.decode_image(png) {
             .Ok(img) => .Ok(img),
             .Err(_) => .Err(decode_failure("clipboard")),
         }
     }
     if src.kind == .Screen {
-        return match sanguine.Capture.screen() {
-            .Ok(shot) => .Ok(sanguine.shot_to_image(move shot)),
+        return match screamshot.Capture.screen() {
+            .Ok(shot) => .Ok(screamshot.shot_to_image(move shot)),
             .Err(e) => .Err(capture_error(e, "source")),
         }
     }
     if src.kind == .Area {
-        return match sanguine.Capture.main_area(src.x, src.y, src.w, src.h) {
-            .Ok(shot) => .Ok(sanguine.shot_to_image(move shot)),
+        return match screamshot.Capture.main_area(src.x, src.y, src.w, src.h) {
+            .Ok(shot) => .Ok(screamshot.shot_to_image(move shot)),
             .Err(e) => .Err(capture_error(e, "source.rect")),
         }
     }
@@ -205,25 +205,25 @@ fn load_source(src: SourceSpec, mut window: Option<sanguine.WindowChoice>) -> Re
         .Ok(w) => w,
         .Err(f) => return .Err(f),
     }
-    let shot = match sanguine.Capture.window(win.id) {
+    let shot = match screamshot.Capture.window(win.id) {
         .Ok(s) => s,
         .Err(e) => return .Err(capture_error(e, "source.selector")),
     }
     window = .Some(win)
-    let img = sanguine.shot_to_image(move shot)
+    let img = screamshot.shot_to_image(move shot)
     if src.background.mode == .Trim {
         return .Ok(img)
     }
     if src.background.mode == .Wallpaper {
-        match sanguine.Desktop.wallpaper() {
-            .Some(png) => match sanguine.decode_image(png) {
-                .Ok(wp) => return .Ok(sanguine.compose_wallpaper_frame(img, wp)),
+        match screamshot.Desktop.wallpaper() {
+            .Some(png) => match screamshot.decode_image(png) {
+                .Ok(wp) => return .Ok(screamshot.compose_wallpaper_frame(img, wp)),
                 .Err(_) => (),
             },
             .None => (),
         }
-        match sanguine.Desktop.wallpaper_color() {
-            .Some(fill) => return .Ok(sanguine.compose_window_frame(img, .Solid, fill, "sunset")),
+        match screamshot.Desktop.wallpaper_color() {
+            .Some(fill) => return .Ok(screamshot.compose_window_frame(img, .Solid, fill, "sunset")),
             .None => (),
         }
         return .Err(failure("wallpaper_unavailable", "desktop wallpaper image and fill color are unavailable", "source.background", "Use mode trim, transparent, solid or gradient."))
@@ -234,31 +234,31 @@ fn load_source(src: SourceSpec, mut window: Option<sanguine.WindowChoice>) -> Re
         .Gradient => "gradient",
         _ => "trim",
     }
-    .Ok(sanguine.apply_window_background(img, mode_name, src.background.color, src.background.preset))
+    .Ok(screamshot.apply_window_background(img, mode_name, src.background.color, src.background.preset))
 }
 
 
-fn run_annotate(move img: image.Image, doc: view sanguine.Doc) -> Result<image.Image, Failure> needs { std.sys.Fs, sanguine.TextRaster } {
-    let assets = match sanguine.load_assets(doc) {
+fn run_annotate(move img: image.Image, doc: view screamshot.Doc) -> Result<image.Image, Failure> needs { std.sys.Fs, screamshot.TextRaster } {
+    let assets = match screamshot.load_assets(doc) {
         .Ok(a) => a,
         .Err(e) => return .Err(Failure { code: "io_failed", message: "overlay asset error: ${e.message}", field: "op.ops", hint: "Check overlay src paths and image files.", candidates: [] }),
     }
     let backdrop = doc.backdrop.clone()
-    let pair = match sanguine.apply_canvas(doc, move img) {
+    let pair = match screamshot.apply_canvas(doc, move img) {
         .Ok(p) => p,
         .Err(e) => return .Err(Failure { code: "usage", message: "invalid canvas ops: ${e.message}", field: "op.canvas", hint: "canvas takes crop [x,y,w,h], rotate 0|90|-90|270 and resize [w,h].", candidates: [] }),
     }
     let ops = pair.1
     for op in mut ops {
-        if op.kind is .Text { sanguine.fit_text_bounds(mut op) }
+        if op.kind is .Text { screamshot.fit_text_bounds(mut op) }
     }
-    let rendered = sanguine.render_doc(sanguine.Doc { ops, backdrop, canvas: sanguine.CanvasSpec {} }, pair.0, assets)
+    let rendered = screamshot.render_doc(screamshot.Doc { ops, backdrop, canvas: screamshot.CanvasSpec {} }, pair.0, assets)
     .Ok(rendered)
 }
 
 
-fn run_cutout(img: image.Image) -> Result<image.Image, Failure> needs { sanguine.SanguineVision } {
-    match sanguine.subject_cutout_rgba(img, true) {
+fn run_cutout(img: image.Image) -> Result<image.Image, Failure> needs { screamshot.ScreamshotVision } {
+    match screamshot.subject_cutout_rgba(img, true) {
         .Ok(cut) => .Ok(cut.image),
         .Err(e) => match e {
             .NoSubject => .Err(Failure { code: "no_subject", message: "no main subject was detected", field: "op", hint: "cutout works on photos and objects; UI screenshots often have no subject. For a window sticker, use source.background.mode transparent, then op sticker.", candidates: [] }),
@@ -272,15 +272,15 @@ fn run_cutout(img: image.Image) -> Result<image.Image, Failure> needs { sanguine
 
 
 fn run_sticker(img: image.Image, op: OpSpec) -> image.Image {
-    let opts = sanguine.StickerOptions { color: sanguine.format_color(op.color, false), width: op.width, shadow: op.shadow }
-    sanguine.apply_sticker(img, opts)
+    let opts = screamshot.StickerOptions { color: screamshot.format_color(op.color, false), width: op.width, shadow: op.shadow }
+    screamshot.apply_sticker(img, opts)
 }
 
 
-fn write_image_result(out_path: str, format: sanguine.OutputFormat, quality: u32, img: image.Image, window: Option<sanguine.WindowChoice>) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.Desktop } {
-    let encoded = match sanguine.encode_image(img, format, quality) {
+fn write_image_result(out_path: str, format: screamshot.OutputFormat, quality: u32, img: image.Image, window: Option<screamshot.WindowChoice>) -> u8 needs { std.sys.Stdio, std.sys.Fs, screamshot.Desktop } {
+    let encoded = match screamshot.encode_image(img, format, quality) {
         .Ok(b) => b,
-        .Err(_) => return write_failure(failure("encode_failed", "failed to encode ${sanguine.format_name(format)} output", "output.format", "Try png or another quality."), EXIT_FAILURE),
+        .Err(_) => return write_failure(failure("encode_failed", "failed to encode ${screamshot.format_name(format)} output", "output.format", "Try png or another quality."), EXIT_FAILURE),
     }
     let bytes = encoded.len()
     std.sys.Fs.write(out_path, encoded) catch { std.sys.IoError =>
@@ -292,21 +292,21 @@ fn write_image_result(out_path: str, format: sanguine.OutputFormat, quality: u32
 }
 
 
-pub fn execute_request(req: RequestSpec) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.TextRaster } {
-    let window: Option<sanguine.WindowChoice> = .None
+pub fn execute_request(req: RequestSpec) -> u8 needs { std.sys.Stdio, std.sys.Fs, screamshot.ScreamshotVision, screamshot.Desktop, screamshot.Capture, screamshot.TextRaster } {
+    let window: Option<screamshot.WindowChoice> = .None
     let img = match load_source(req.source, mut window) {
         .Ok(i) => i,
         .Err(f) => return write_failure(f, exit_for_code(f.code)),
     }
     if req.op.kind == .Ocr {
-        let result = match sanguine.recognize_rgba(img) {
+        let result = match screamshot.recognize_rgba(img) {
             .Ok(r) => r,
             .Err(e) => match e {
                 .ImageDecode => return write_failure(failure("decode_failed", "failed to decode input image for OCR", "source", "Use a PNG, JPEG, WebP, GIF, BMP, QOI or PPM image."), EXIT_FAILURE),
                 .VisionFailed => return write_failure(failure("ocr_failed", "Vision text recognition failed", "op", "Retry with a clearer image or run outside a restricted sandbox."), EXIT_FAILURE),
             },
         }
-        let text = sanguine.normalize_text(result.text, false)
+        let text = screamshot.normalize_text(result.text, false)
         write_out(ocr_response(text, result.lines, result.qr, window))
         return EXIT_OK
     }
@@ -344,7 +344,7 @@ fn exit_for_code(code: str) -> u8 {
 }
 
 
-pub fn run_request(bytes: [u8]) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.TextRaster } {
+pub fn run_request(bytes: [u8]) -> u8 needs { std.sys.Stdio, std.sys.Fs, screamshot.ScreamshotVision, screamshot.Desktop, screamshot.Capture, screamshot.TextRaster } {
     match parse_request(bytes) {
         .Ok(req) => execute_request(req),
         .Err(e) => write_failure(Failure { code: "usage", message: e.message, field: e.field, hint: e.hint, candidates: [] }, EXIT_USAGE),
@@ -353,7 +353,7 @@ pub fn run_request(bytes: [u8]) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguin
 
 
 test "window selector matches app case-insensitively and requires pid equality" {
-    let w = sanguine.WindowChoice { id: 7u32, pid: 42i32, app: "TextEdit", title: "Untitled - Edited" }
+    let w = screamshot.WindowChoice { id: 7u32, pid: 42i32, app: "TextEdit", title: "Untitled - Edited" }
     assert window_matches(w, "textedit", 0i32, "")
     assert window_matches(w, "", 42i32, "")
     assert window_matches(w, "", 0i32, "untitled")

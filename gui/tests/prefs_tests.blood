@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 test "cycle_u32 steps, wraps and preserves non-preset values" {
     let vals: [u32; 6] = [70u32, 80u32, 85u32, 90u32, 95u32, 100u32]
@@ -71,7 +71,7 @@ test "pref_key maps the window background fields" {
 }
 
 test "the editor switch reflects and clears the legacy hide_preview flag" {
-    let cfg = sanguine.settings.Config.default()
+    let cfg = screamshot.settings.Config.default()
     assert opens_editor(cfg)
     cfg.general.hide_preview = true
     assert !opens_editor(cfg)

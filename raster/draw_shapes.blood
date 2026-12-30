@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 fn draw_rect_shape(mut img: image.Image, op: AnnOp, margin: f64) {
     let ax = margin + op.x

@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 const OPT_MODAL_W: f32 = 1000.0f32
 const OPT_PRESET_CARD_W: f32 = 152.0f32
@@ -168,7 +168,7 @@ fn optimize_preview_card(s: GuiState, mut v: ui.View<GuiMsg>, before: bool) {
     let th = dark_palette()
     let key = if before { "opt_before" } else { "opt_after" }
     let title = if before { "現在" } else { "設定後" }
-    let fmt = if before { format_pill_label(sanguine.format_name(save_format(s))) } else { optimize_format_label(s.opt_preset) }
+    let fmt = if before { format_pill_label(screamshot.format_name(save_format(s))) } else { optimize_format_label(s.opt_preset) }
     let ready = if before { s.opt_before_ready } else { s.opt_measured }
     let src_w = if before { s.opt_before_w } else { s.opt_w }
     let src_h = if before { s.opt_before_h } else { s.opt_h }

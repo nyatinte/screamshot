@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 
 priv fn scroll_synthetic_strip(w: u32, y0: u32, rows: u32) -> ScrollFrame {

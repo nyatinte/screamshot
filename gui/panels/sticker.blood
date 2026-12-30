@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn reset_sticker(mut s: GuiState) {
     s.sticker_bar = false
@@ -13,7 +13,7 @@ fn sticker_log_state(s: GuiState) needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("screamshot[gui]: sticker active=${active} color=${s.sticker_color} width=${s.sticker_width} shadow=${shadow} out=${s.out_w}x${s.out_h}")
 }
 
-fn sticker_apply(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn sticker_apply(mut s: GuiState) needs { ui.WindowHost, screamshot.ScreamshotVision, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if !s.has_base {
         s.status = "ステッカー: エディタに画像がありません。"
         return
@@ -27,7 +27,7 @@ fn sticker_apply(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision
         return
     }
     s.status = ""
-    if !sanguine.has_transparency(s.base) {
+    if !screamshot.has_transparency(s.base) {
         if !cutout_current(mut s) {
             return
         }
@@ -45,7 +45,7 @@ fn sticker_apply(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision
     sticker_log_state(s)
 }
 
-fn sticker_remove(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn sticker_remove(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if !s.sticker_active {
         return
     }
@@ -58,16 +58,16 @@ fn sticker_remove(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguin
     sticker_log_state(s)
 }
 
-fn sticker_dismiss(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn sticker_dismiss(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     s.sticker_bar = false
     refresh(mut s)
     s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: sticker bar=0")
 }
 
-fn set_sticker_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn set_sticker_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     s.sticker_hex_draft = hex.clone()
-    let rgba = match sanguine.parse_color(hex) {
+    let rgba = match screamshot.parse_color(hex) {
         .Some(c) => c,
         .None => {
             s.status = "枠色は #rrggbb 形式で入力してください。"
@@ -75,7 +75,7 @@ fn set_sticker_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sys.S
         },
     }
     let rgb = (rgba & 0xffffff00u32) | 0xffu32
-    let next_color = sanguine.format_color(rgb, false)
+    let next_color = screamshot.format_color(rgb, false)
     if s.sticker_active && next_color == s.sticker_color {
         return
     }
@@ -88,8 +88,8 @@ fn set_sticker_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sys.S
     std.sys.Stdio.eprintln("screamshot[gui]: sticker ok=1 color=${s.sticker_color}")
 }
 
-fn sticker_cycle_width(mut s: GuiState, up: bool) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
-    let next_width = sanguine.cycle_sticker_width(s.sticker_width, up)
+fn sticker_cycle_width(mut s: GuiState, up: bool) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
+    let next_width = screamshot.cycle_sticker_width(s.sticker_width, up)
     if next_width == s.sticker_width {
         return
     }
@@ -103,7 +103,7 @@ fn sticker_cycle_width(mut s: GuiState, up: bool) needs { ui.WindowHost, std.sys
     std.sys.Stdio.eprintln("screamshot[gui]: sticker ok=1 width=${s.sticker_width}")
 }
 
-fn sticker_toggle_shadow(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn sticker_toggle_shadow(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     record_sticker_undo(mut s)
     s.sticker_shadow = !s.sticker_shadow
     s.sticker_active = true

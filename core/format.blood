@@ -1,7 +1,7 @@
-namespace sanguine
+namespace screamshot
 
 
-pub fn parse_format_value(raw: str) -> Option<sanguine.OutputFormat> {
+pub fn parse_format_value(raw: str) -> Option<screamshot.OutputFormat> {
     let low = std.text.ascii_lower_str(raw)
     if low == "png" {
         return .Some(.Png)
@@ -15,7 +15,7 @@ pub fn parse_format_value(raw: str) -> Option<sanguine.OutputFormat> {
     .None
 }
 
-pub fn format_for_path(path: str) -> sanguine.OutputFormat {
+pub fn format_for_path(path: str) -> screamshot.OutputFormat {
     let ext = std.path.extension_in(std.path.PathFlavor.Posix, path) catch { std.NotFound => return .Png }
     let low = std.text.ascii_lower_str(ext)
     if low == "jpg" || low == "jpeg" {
@@ -27,7 +27,7 @@ pub fn format_for_path(path: str) -> sanguine.OutputFormat {
     .Png
 }
 
-pub fn format_name(format: sanguine.OutputFormat) -> str {
+pub fn format_name(format: screamshot.OutputFormat) -> str {
     match format {
         .Png => "png",
         .Jpeg => "jpeg",

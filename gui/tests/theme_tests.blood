@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 test "dim and muted text meet WCAG AA on every flat surface" {
     let surfaces: [u32; 5] = [RGB_BG, RGB_SURFACE, RGB_CHIP, RGB_FIELD, RGB_PREVIEW]

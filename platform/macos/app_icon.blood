@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 pub fn app_icon_png(dev: bool) -> Vec<u8> needs { std.sys.Fs, std.sys.Env, AppShell } {
     let args = std.os.args()

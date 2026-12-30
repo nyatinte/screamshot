@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 pub layer Desktop.MacOs: Desktop needs { Mac } {
     fn clipboard_image() -> Vec<u8> { clipboard_read_png() }

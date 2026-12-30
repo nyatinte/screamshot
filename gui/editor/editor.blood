@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let th = dark_palette()

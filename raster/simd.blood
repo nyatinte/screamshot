@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 @overflow(wrap)
 @inline(always)

@@ -1,4 +1,4 @@
-namespace sanguine.settings
+namespace screamshot.settings
 
 @derive(Eq)
 pub struct SaveConfig {

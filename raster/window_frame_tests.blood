@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 priv fn wf_solid(w: u32, h: u32, r: u8, g: u8, b: u8, a: u8) -> image.Image {
     let n = w.to_u64() * h.to_u64() * 4u64

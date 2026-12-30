@@ -1,4 +1,4 @@
-namespace sanguine.settings
+namespace screamshot.settings
 
 test "config_path_for_profile: dev profile uses the screamshot-dev directory" {
     assert config_path_for_profile("", "", "/Users/me", true) == "/Users/me/.config/screamshot-dev/config.toml"

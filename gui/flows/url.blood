@@ -1,8 +1,8 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
-fn take_pending_url() -> Option<str> needs { sanguine.AppShell } {
+fn take_pending_url() -> Option<str> needs { screamshot.AppShell } {
     let buf = Vec.zeroed_u8(8192u64)
-    let n = sanguine.AppShell.take_url(mut buf)
+    let n = screamshot.AppShell.take_url(mut buf)
     if n <= 0i64 {
         return .None
     }
@@ -14,17 +14,17 @@ fn take_pending_url() -> Option<str> needs { sanguine.AppShell } {
 }
 
 
-fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
+fn handle_url(mut s: GuiState) needs { ui.WindowHost, screamshot.ScreamshotVision, screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     let url = match take_pending_url() {
         .Some(u) => u,
         .None => return,
     }
-    let req = match sanguine.url.parse_url(url) {
+    let req = match screamshot.url.parse_url(url) {
         .Ok(r) => r,
         .Err(e) => {
-            s.status = "URL エラー: ${sanguine.url.UrlError.describe(e)}"
+            s.status = "URL エラー: ${screamshot.url.UrlError.describe(e)}"
             set_main_visible(true)
-            let _ = sanguine.AppShell.activate_app()
+            let _ = screamshot.AppShell.activate_app()
             std.sys.Stdio.eprintln("screamshot[gui]: url ok=0 reason=parse")
             return
         },
@@ -43,7 +43,7 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision, s
         .Ocr => {
             let ok = ocr_current(mut s)
             set_main_visible(true)
-            let _ = sanguine.AppShell.activate_app()
+            let _ = screamshot.AppShell.activate_app()
             ok
         },
         .Show => {
@@ -65,9 +65,9 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision, s
                 s.tool = .Select
             } else {
                 s.screen = 0u8
-                sanguine.AppShell.resize_window(1400u32, 900u32)
+                screamshot.AppShell.resize_window(1400u32, 900u32)
                 set_main_visible(true)
-                let _ = sanguine.AppShell.activate_app()
+                let _ = screamshot.AppShell.activate_app()
             }
             loaded
         },
@@ -99,9 +99,9 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision, s
     if n == 0u64 || edit_seen {
         if s.has_base || s.screen == 1u8 {
             s.screen = 0u8
-            sanguine.AppShell.resize_window(1400u32, 900u32)
+            screamshot.AppShell.resize_window(1400u32, 900u32)
             set_main_visible(true)
-            let _ = sanguine.AppShell.activate_app()
+            let _ = screamshot.AppShell.activate_app()
         } else {
             show_or_reopen(mut s)
         }
@@ -112,6 +112,6 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineVision, s
 }
 
 
-fn copy_text(text: str) -> bool needs { sanguine.Desktop } {
-    sanguine.Desktop.set_clipboard_text(text)
+fn copy_text(text: str) -> bool needs { screamshot.Desktop } {
+    screamshot.Desktop.set_clipboard_text(text)
 }

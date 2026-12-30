@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 
 priv fn annotate_base_image() -> image.Image {

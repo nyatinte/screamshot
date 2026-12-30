@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 
 pub fn text_spec() -> ToolSpec {
@@ -13,10 +13,10 @@ pub fn text_spec() -> ToolSpec {
     }
 }
 
-pub fn text_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn text_default_op(style: ToolStyle, x: f64, y: f64) -> screamshot.AnnOp {
     let ann = style.ann
     let label = style.text_label
-    sanguine.AnnOp {
+    screamshot.AnnOp {
         kind: .Text
         x
         y

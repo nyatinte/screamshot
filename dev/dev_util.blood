@@ -1,4 +1,4 @@
-namespace sanguine.dev
+namespace screamshot.dev
 
 pub const EXIT_OK: u8 = 0u8
 pub const EXIT_FAILURE: u8 = 1u8

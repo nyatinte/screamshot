@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 
 fn test_rgba(w: u32, h: u32) -> image.Image {
@@ -290,18 +290,18 @@ test "canvas ops: crop, rotate, resize transform base and annotations" {
 
 
 test "encode_doc round-trips ops and backdrop through parse_doc" {
-    let ops: Vec<sanguine.AnnOp> = []
-    let rect = sanguine.AnnOp { kind: .Rect, x: 10.5, y: 20.25, w: 120.0, h: 44.5, color: "#ff3b30", fill: "#11223380", width: 6.0, opacity: 0.75 }
-    let text = sanguine.AnnOp { kind: .Text, x: 30.0, y: 40.0, text: "日本語 label", color: "#ffffff", fill: "#00000080", font_size: 28.0 }
-    let pts: Vec<sanguine.Pt> = []
-    pts.push(sanguine.Pt { x: 1.0, y: 2.0 })
-    pts.push(sanguine.Pt { x: 3.5, y: 4.25 })
-    pts.push(sanguine.Pt { x: 8.0, y: 9.0 })
-    let free = sanguine.AnnOp { kind: .Freehand, points: pts, color: "#34c759", width: 3.0, opacity: 0.9 }
-    let arrow = sanguine.AnnOp { kind: .Arrow, x: 5.0, y: 6.0, w: 40.0, h: -12.0, color: "#ffd60a", width: 5.0 }
-    let blur = sanguine.AnnOp { kind: .Blur, x: 1.0, y: 2.0, w: 30.0, h: 20.0, radius: 14.0 }
-    let pixel = sanguine.AnnOp { kind: .Pixelate, x: 1.0, y: 2.0, w: 30.0, h: 20.0, block: 10.0 }
-    let ruler = sanguine.AnnOp { kind: .Ruler, x: 0.0, y: 0.0, w: 100.0, h: 0.0, color: "#0a84ff", font_size: 24.0 }
+    let ops: Vec<screamshot.AnnOp> = []
+    let rect = screamshot.AnnOp { kind: .Rect, x: 10.5, y: 20.25, w: 120.0, h: 44.5, color: "#ff3b30", fill: "#11223380", width: 6.0, opacity: 0.75 }
+    let text = screamshot.AnnOp { kind: .Text, x: 30.0, y: 40.0, text: "日本語 label", color: "#ffffff", fill: "#00000080", font_size: 28.0 }
+    let pts: Vec<screamshot.Pt> = []
+    pts.push(screamshot.Pt { x: 1.0, y: 2.0 })
+    pts.push(screamshot.Pt { x: 3.5, y: 4.25 })
+    pts.push(screamshot.Pt { x: 8.0, y: 9.0 })
+    let free = screamshot.AnnOp { kind: .Freehand, points: pts, color: "#34c759", width: 3.0, opacity: 0.9 }
+    let arrow = screamshot.AnnOp { kind: .Arrow, x: 5.0, y: 6.0, w: 40.0, h: -12.0, color: "#ffd60a", width: 5.0 }
+    let blur = screamshot.AnnOp { kind: .Blur, x: 1.0, y: 2.0, w: 30.0, h: 20.0, radius: 14.0 }
+    let pixel = screamshot.AnnOp { kind: .Pixelate, x: 1.0, y: 2.0, w: 30.0, h: 20.0, block: 10.0 }
+    let ruler = screamshot.AnnOp { kind: .Ruler, x: 0.0, y: 0.0, w: 100.0, h: 0.0, color: "#0a84ff", font_size: 24.0 }
     ops.push(rect)
     ops.push(text)
     ops.push(free)
@@ -309,9 +309,9 @@ test "encode_doc round-trips ops and backdrop through parse_doc" {
     ops.push(blur)
     ops.push(pixel)
     ops.push(ruler)
-    let backdrop = sanguine.Backdrop { enabled: true, mode: .Solid, color: "#101010", color2: "#202020", margin: 18u32, radius: 9u32, shadow: false }
-    let json = sanguine.encode_doc(ops, backdrop)
-    let doc = match sanguine.parse_doc(json) {
+    let backdrop = screamshot.Backdrop { enabled: true, mode: .Solid, color: "#101010", color2: "#202020", margin: 18u32, radius: 9u32, shadow: false }
+    let json = screamshot.encode_doc(ops, backdrop)
+    let doc = match screamshot.parse_doc(json) {
         .Ok(d) => d,
         .Err(e) => { assert false; return },
     }

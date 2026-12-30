@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 
 fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {

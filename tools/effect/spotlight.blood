@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 
 pub fn spotlight_spec() -> ToolSpec {
@@ -13,7 +13,7 @@ pub fn spotlight_spec() -> ToolSpec {
     }
 }
 
-pub fn spotlight_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn spotlight_default_op(style: ToolStyle, x: f64, y: f64) -> screamshot.AnnOp {
     let ann = style.ann
-    sanguine.AnnOp { kind: .Spotlight, x, y, w: 0.0, h: 0.0, color: ann.color.clone(), opacity: ann.spotlight_opacity }
+    screamshot.AnnOp { kind: .Spotlight, x, y, w: 0.0, h: 0.0, color: ann.color.clone(), opacity: ann.spotlight_opacity }
 }

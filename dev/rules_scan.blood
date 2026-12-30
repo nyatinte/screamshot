@@ -1,4 +1,7 @@
-namespace sanguine.dev
+namespace screamshot.dev
+
+const OLD_NAME_HEAD: str = "sang"
+const OLD_NAME_TAIL: str = "uine"
 
 pub struct ModEdge {
     pub from: str
@@ -260,7 +263,7 @@ pub fn scan_os_boundary(path: str, lines: [str], mut errors: Vec<str>) {
     while i < lines.len() {
         let ci = find_comment(lines[i])
         let line = strip_blood_strings(if ci < 0i64 { lines[i].clone() } else { lines[i][0u64..ci.to_u64()].clone() })
-        for word in ["extern service", "sanguine.Mac", "CaptureSys", "std.os.target", "std.os.macos", "std.os.windows", "std.os.linux", "@target("] {
+        for word in ["extern service", "screamshot.Mac", "CaptureSys", "std.os.target", "std.os.macos", "std.os.windows", "std.os.linux", "@target("] {
             if line.contains(word) { push_err(mut errors, path, i + 1u64, "'${word}' belongs in platform/; use or extend a service there") }
         }
         i += 1u64
@@ -438,6 +441,12 @@ fn plist_schemes(text: str) -> Vec<str> {
     out
 }
 
+pub fn scan_old_name(path: str, text: str, mut errors: Vec<str>) {
+    if ascii_lower_contains(text, "${OLD_NAME_HEAD}${OLD_NAME_TAIL}") {
+        push_err(mut errors, path, 0u64, "old project name; use screamshot")
+    }
+}
+
 fn ascii_lower_contains(text: str, needle: str) -> bool {
     std.text.ascii_lower_str(text).contains(needle)
 }
@@ -493,17 +502,6 @@ pub fn check_plist(text: str, mut errors: Vec<str>) {
     if !schemes.contains("screamshot") {
         push_err(mut errors, "packaging/Info.plist", 0u64, "CFBundleURLSchemes must include screamshot")
     }
-    let legacy = false
-    for key in "CFBundleDisplayName CFBundleName CFBundleExecutable CFBundleIdentifier".split(" ") {
-        let (found, _, value) = plist_lookup(text, key)
-        if found && ascii_lower_contains(value, "sanguine") { legacy = true }
-    }
-    for s in schemes {
-        if ascii_lower_contains(s, "sanguine") { legacy = true }
-    }
-    if legacy {
-        push_err(mut errors, "packaging/Info.plist", 0u64, "legacy Sanguine naming in Info.plist")
-    }
 }
 
 pub fn check_dev_plist(text: str, mut errors: Vec<str>) {
@@ -519,17 +517,6 @@ pub fn check_dev_plist(text: str, mut errors: Vec<str>) {
     let schemes = plist_schemes(text)
     if !schemes.contains("screamshot") {
         push_err(mut errors, path, 0u64, "CFBundleURLSchemes must include screamshot")
-    }
-    let legacy = false
-    for key in "CFBundleDisplayName CFBundleName CFBundleExecutable CFBundleIdentifier".split(" ") {
-        let (found, _, value) = plist_lookup(text, key)
-        if found && ascii_lower_contains(value, "sanguine") { legacy = true }
-    }
-    for s in schemes {
-        if ascii_lower_contains(s, "sanguine") { legacy = true }
-    }
-    if legacy {
-        push_err(mut errors, path, 0u64, "legacy Sanguine naming in Info.plist")
     }
 }
 
@@ -630,13 +617,17 @@ test "plist parsing and bundle metadata checks" {
     let ok: Vec<str> = Vec.new()
     check_plist(good, mut ok)
     assert ok.len() == 0u64
-    let broken = "<plist><dict><key>CFBundleDisplayName</key><string>Sanguine</string><key>CFBundleName</key><string>Screamshot</string><key>CFBundleExecutable</key><string>sanguine</string><key>CFBundleIdentifier</key><string>dev.sanguine.app</string><key>CFBundleIconFile</key><string>OldIcon</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>sanguine</string></array></dict></array></dict></plist>"
+    let broken = "<plist><dict><key>CFBundleDisplayName</key><string>OldName</string><key>CFBundleName</key><string>Screamshot</string><key>CFBundleExecutable</key><string>oldname</string><key>CFBundleIdentifier</key><string>dev.oldname.app</string><key>CFBundleIconFile</key><string>OldIcon</string><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>oldname</string></array></dict></array></dict></plist>"
     let errs: Vec<str> = Vec.new()
     check_plist(broken, mut errs)
-    assert errs.len() == 6u64
-    assert errs[0u64].contains("CFBundleIconFile must be AppIcon") && errs[1u64].contains("CFBundleDisplayName must be 'Screamshot' (got 'Sanguine')")
-    assert errs[2u64].contains("CFBundleExecutable must be 'screamshot' (got 'sanguine')") && errs[3u64].contains("CFBundleIdentifier must be 'dev.screamshot.app' (got 'dev.sanguine.app')")
-    assert errs[4u64].contains("CFBundleURLSchemes must include screamshot") && errs[5u64].contains("legacy Sanguine naming in Info.plist")
+    assert errs.len() == 5u64
+    assert errs[0u64].contains("CFBundleIconFile must be AppIcon") && errs[1u64].contains("CFBundleDisplayName must be 'Screamshot' (got 'OldName')")
+    assert errs[2u64].contains("CFBundleExecutable must be 'screamshot' (got 'oldname')") && errs[3u64].contains("CFBundleIdentifier must be 'dev.screamshot.app' (got 'dev.oldname.app')")
+    assert errs[4u64].contains("CFBundleURLSchemes must include screamshot")
+    let old: Vec<str> = Vec.new()
+    scan_old_name("a.md", "Screamshot", mut old)
+    scan_old_name("b.md", "the Sang${OLD_NAME_TAIL} app", mut old)
+    assert old.len() == 1u64 && old[0u64].contains("b.md:0: old project name")
 }
 
 test "root .blood allowlist" {
@@ -650,12 +641,12 @@ test "root .blood allowlist" {
 }
 
 test "raw OS access is limited to platform" {
-    let bad = ["fn f() needs { sanguine.Mac } {", "    if std.os.windows() { 1 } else { 2 }", "pub extern service X {"]
+    let bad = ["fn f() needs { screamshot.Mac } {", "    if std.os.windows() { 1 } else { 2 }", "pub extern service X {"]
     let errs: Vec<str> = Vec.new()
     scan_os_boundary("gui/flows/io.blood", bad, mut errs)
     assert errs.len() == 3u64
     let ok: Vec<str> = Vec.new()
     scan_os_boundary("platform/macos/objc.blood", bad, mut ok)
-    scan_os_boundary("gui/flows/io.blood", ["    let hint = \"sanguine.Mac\"", "fn g() needs { sanguine.Desktop } {"], mut ok)
+    scan_os_boundary("gui/flows/io.blood", ["    let hint = \"screamshot.Mac\"", "fn g() needs { screamshot.Desktop } {"], mut ok)
     assert ok.len() == 0u64
 }

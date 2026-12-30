@@ -1,6 +1,6 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
-fn tool_op_kind(t: Tool) -> Option<sanguine.OpKind> {
+fn tool_op_kind(t: Tool) -> Option<screamshot.OpKind> {
     match t {
         .Rect => .Some(.Rect),
         .Ellipse => .Some(.Ellipse),
@@ -18,7 +18,7 @@ fn tool_op_kind(t: Tool) -> Option<sanguine.OpKind> {
 }
 
 
-fn inspector_kind(s: GuiState) -> Option<sanguine.OpKind> {
+fn inspector_kind(s: GuiState) -> Option<screamshot.OpKind> {
     match selected_index(s) {
         .Some(idx) => if idx < s.ops.len() { .Some(s.ops[idx].kind) } else { .None },
         .None => tool_op_kind(s.tool),
@@ -26,7 +26,7 @@ fn inspector_kind(s: GuiState) -> Option<sanguine.OpKind> {
 }
 
 
-fn inspector_title(kind: sanguine.OpKind) -> str {
+fn inspector_title(kind: screamshot.OpKind) -> str {
     match kind {
         .Rect => "矩形",
         .Ellipse => "楕円",
@@ -72,7 +72,7 @@ fn inspector_font_value(s: GuiState) -> f32 {
 }
 
 
-fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.AppShell, sanguine.TextRaster } {
+fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
     let v = clamp_f(value.to_f64(), 2.0f64, 24.0f64)
     match selected_index(s) {
         .Some(idx) => {
@@ -120,7 +120,7 @@ fn inspector_opacity_value(s: GuiState) -> f32 {
 }
 
 
-fn set_inspector_opacity(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.AppShell, sanguine.TextRaster } {
+fn set_inspector_opacity(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
     let kind = match inspector_kind(s) {
         .Some(k) => k,
         .None => return,
@@ -170,7 +170,7 @@ fn inspector_strength_value(s: GuiState) -> f32 {
 }
 
 
-fn set_inspector_strength(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.AppShell, sanguine.TextRaster } {
+fn set_inspector_strength(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
     let kind = match inspector_kind(s) {
         .Some(k) => k,
         .None => return,
@@ -205,7 +205,7 @@ fn set_inspector_strength(mut s: GuiState, value: f32) needs { ui.WindowHost, st
 }
 
 
-fn set_inspector_font_size(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.TextRaster, sanguine.AppShell } {
+fn set_inspector_font_size(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.TextRaster, screamshot.AppShell } {
     let v = clamp_f(value.to_f64(), 12.0f64, 96.0f64)
     match selected_index(s) {
         .Some(idx) => {
@@ -217,7 +217,7 @@ fn set_inspector_font_size(mut s: GuiState, value: f32) needs { ui.WindowHost, s
             begin_slider_undo(mut s, 4u8)
             s.ops[idx].font_size = v
             if s.ops[idx].kind is .Text {
-                sanguine.fit_text_bounds(mut s.ops[idx])
+                screamshot.fit_text_bounds(mut s.ops[idx])
             }
             remember_font(mut s, tool_for_op_kind(s.ops[idx].kind), v.to_u32())
             persist_tool_styles(s)
@@ -289,7 +289,7 @@ fn inspector_colors(s: GuiState, mut v: ui.View<GuiMsg>) {
                     if i < count {
                         inspector_color_cell(mut v, "color_${i}", "色: ${color_preset_name(i)}", .Some(ui_color_of_rgba(color_preset_rgba(i))), i == chosen, .SetColor { color: color_preset(i) })
                     } else {
-                        let custom: Option<ui.Color> = if chosen == count { .Some(ui_color_of_rgba(sanguine.parse_color(current) ?? 0xff3b30ffu32)) } else { .None }
+                        let custom: Option<ui.Color> = if chosen == count { .Some(ui_color_of_rgba(screamshot.parse_color(current) ?? 0xff3b30ffu32)) } else { .None }
                         inspector_color_cell(mut v, "insp_color_btn", "ほかの色を選ぶ", custom, chosen == count, .PickColor { target: 0u8 })
                     }
                 }
@@ -311,7 +311,7 @@ fn inspector_slider(mut v: ui.View<GuiMsg>, key: str, label: str, value: f32, te
 }
 
 
-fn opacity_label(kind: sanguine.OpKind) -> str {
+fn opacity_label(kind: screamshot.OpKind) -> str {
     match kind {
         .Spotlight => "暗さ",
         .Highlight => "濃さ",
@@ -320,7 +320,7 @@ fn opacity_label(kind: sanguine.OpKind) -> str {
 }
 
 
-fn inspector_sliders(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguine.OpKind) {
+fn inspector_sliders(s: GuiState, mut v: ui.View<GuiMsg>, kind: screamshot.OpKind) {
     if op_accepts_width(kind) {
         let value = inspector_width_value(s)
         inspector_slider(mut v, "insp_width", "太さ", value, "${value.to_u32()} px", 2.0, 24.0, 1.0, |value| GuiMsg.SetInspectorWidth { value })
@@ -340,13 +340,13 @@ fn inspector_sliders(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguine.OpKind)
 }
 
 
-fn sample_value_text(s: GuiState, kind: sanguine.OpKind) -> str {
+fn sample_value_text(s: GuiState, kind: screamshot.OpKind) -> str {
     let value = sample_value(s, kind)
     if sample_axis(kind) is .Opacity { "${(value * 100.0f32).round().to_u32()}%" } else { "${value.to_u32()} px" }
 }
 
 
-fn annotation_inspector_panel(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguine.OpKind) {
+fn annotation_inspector_panel(s: GuiState, mut v: ui.View<GuiMsg>, kind: screamshot.OpKind) {
     let th = dark_palette()
     let panel_st = v.style(ui.Style {
         overlay: true
@@ -409,7 +409,7 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
     }
     let kind = match inspector_kind(s) {
         .Some(k) => k,
-        .None => sanguine.OpKind.Rect,
+        .None => screamshot.OpKind.Rect,
     }
     let top = 258.0f32
     let layer_st = v.style(ui.Style { overlay: true, blocks_input: false })

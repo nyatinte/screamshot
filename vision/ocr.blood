@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 pub struct OcrResult {
     pub text: str
@@ -32,12 +32,12 @@ fn decode_ocr_json(bytes: [u8]) -> Result<OcrResult, OcrError> {
     .Ok(OcrResult { text: raw.text, lines: raw.lines, qr: raw.qr })
 }
 
-pub fn recognize(bytes: [u8]) -> Result<OcrResult, OcrError> needs { SanguineVision } {
+pub fn recognize(bytes: [u8]) -> Result<OcrResult, OcrError> needs { ScreamshotVision } {
     if bytes.len() == 0u64 {
         return .Err(.ImageDecode)
     }
     let buf = Vec.zeroed_u8(65536u64)
-    let needed = SanguineVision.ocr_image(bytes, mut buf)
+    let needed = ScreamshotVision.ocr_image(bytes, mut buf)
     if needed < 0i64 {
         return .Err(helper_error(needed))
     }
@@ -49,7 +49,7 @@ pub fn recognize(bytes: [u8]) -> Result<OcrResult, OcrError> needs { SanguineVis
         return decode_ocr_json(buf[0..size])
     }
     let out = Vec.zeroed_u8(size)
-    let written = SanguineVision.ocr_image(bytes, mut out)
+    let written = ScreamshotVision.ocr_image(bytes, mut out)
     if written < 0i64 {
         return .Err(helper_error(written))
     }
@@ -59,12 +59,12 @@ pub fn recognize(bytes: [u8]) -> Result<OcrResult, OcrError> needs { SanguineVis
     decode_ocr_json(out[0..size])
 }
 
-pub fn recognize_rgba(img: view image.Image) -> Result<OcrResult, OcrError> needs { SanguineVision } {
+pub fn recognize_rgba(img: view image.Image) -> Result<OcrResult, OcrError> needs { ScreamshotVision } {
     if img.w == 0u32 || img.h == 0u32 {
         return .Err(.ImageDecode)
     }
     let buf = Vec.zeroed_u8(65536u64)
-    let needed = SanguineVision.ocr_rgba(img.pixels, img.w, img.h, mut buf)
+    let needed = ScreamshotVision.ocr_rgba(img.pixels, img.w, img.h, mut buf)
     if needed < 0i64 {
         return .Err(helper_error(needed))
     }
@@ -76,7 +76,7 @@ pub fn recognize_rgba(img: view image.Image) -> Result<OcrResult, OcrError> need
         return decode_ocr_json(buf[0..size])
     }
     let out = Vec.zeroed_u8(size)
-    let written = SanguineVision.ocr_rgba(img.pixels, img.w, img.h, mut out)
+    let written = ScreamshotVision.ocr_rgba(img.pixels, img.w, img.h, mut out)
     if written < 0i64 {
         return .Err(helper_error(written))
     }

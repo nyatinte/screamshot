@@ -1,9 +1,9 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 test "GUI sticker defaults use the shared sticker constants" {
     let s = GuiState {}
-    assert s.sticker_color == sanguine.STICKER_DEFAULT_COLOR
-    assert s.sticker_hex_draft == sanguine.STICKER_DEFAULT_COLOR
-    assert s.sticker_width == sanguine.STICKER_DEFAULT_WIDTH
-    assert s.sticker_shadow == sanguine.STICKER_DEFAULT_SHADOW
+    assert s.sticker_color == screamshot.STICKER_DEFAULT_COLOR
+    assert s.sticker_hex_draft == screamshot.STICKER_DEFAULT_COLOR
+    assert s.sticker_width == screamshot.STICKER_DEFAULT_WIDTH
+    assert s.sticker_shadow == screamshot.STICKER_DEFAULT_SHADOW
 }

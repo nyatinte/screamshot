@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 test "recent kind labels are derived from capture names and keep the legacy add-capture label" {
     assert recent_kind_for("クリップボード画像") == "クリップボード"
@@ -78,7 +78,7 @@ test "recent thumbnail keeps opaque pixels and alpha after downsampling" {
         }
         y += 1u64
     }
-    let snap = sanguine.snapshot_encode(image.Image { w, h, pixels: move px })
+    let snap = screamshot.snapshot_encode(image.Image { w, h, pixels: move px })
     let thumb = match recent_thumb_frame(snap) {
         .Some(t) => t,
         .None => {

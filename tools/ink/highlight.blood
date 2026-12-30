@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 
 pub fn highlight_spec() -> ToolSpec {
@@ -13,7 +13,7 @@ pub fn highlight_spec() -> ToolSpec {
     }
 }
 
-pub fn highlight_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn highlight_default_op(style: ToolStyle, x: f64, y: f64) -> screamshot.AnnOp {
     let ann = style.ann
-    sanguine.AnnOp { kind: .Highlight, x, y, w: 0.0, h: 0.0, color: ann.highlighter_color.clone(), opacity: ann.highlighter_opacity }
+    screamshot.AnnOp { kind: .Highlight, x, y, w: 0.0, h: 0.0, color: ann.highlighter_color.clone(), opacity: ann.highlighter_opacity }
 }

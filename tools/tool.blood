@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 @derive(Copy, Eq, Show)
 pub enum Tool {

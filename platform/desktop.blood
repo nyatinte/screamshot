@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 pub service Desktop {
     fn clipboard_image() -> Vec<u8>

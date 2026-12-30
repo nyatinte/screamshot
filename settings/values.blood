@@ -1,4 +1,4 @@
-namespace sanguine.settings
+namespace screamshot.settings
 
 fn bool_text(b: bool) -> str {
     if b { "true" } else { "false" }

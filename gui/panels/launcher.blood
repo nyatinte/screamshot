@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 const DOUBLE_CLICK_MS: u64 = 500
 const RECENT_CARD_H: f32 = 70.0f32
@@ -109,16 +109,16 @@ fn clear_launcher_thumbs(mut s: GuiState) needs { ui.WindowHost } {
 }
 
 
-fn recent_thumb_frame(snap: view sanguine.ImageSnapshot) -> Option<image.Image> {
-    let img = sanguine.snapshot_decode(snap)
+fn recent_thumb_frame(snap: view screamshot.ImageSnapshot) -> Option<image.Image> {
+    let img = screamshot.snapshot_decode(snap)
     if img.w == 0u32 || img.h == 0u32 || img.pixels.len() == 0u64 {
         return .None
     }
-    let fitted = sanguine.cover_fit_image(img, RECENT_THUMB_W, RECENT_THUMB_H)
+    let fitted = screamshot.cover_fit_image(img, RECENT_THUMB_W, RECENT_THUMB_H)
     if fitted.w != RECENT_THUMB_W || fitted.h != RECENT_THUMB_H || fitted.pixels.len() == 0u64 {
         return .None
     }
-    sanguine.composite_over_backing(mut fitted, sanguine.backing_for(img, RGB_PREVIEW), RECENT_THUMB_CHECKER, 0u32, 0u32)
+    screamshot.composite_over_backing(mut fitted, screamshot.backing_for(img, RGB_PREVIEW), RECENT_THUMB_CHECKER, 0u32, 0u32)
     .Some(fitted)
 }
 
@@ -144,24 +144,24 @@ fn refresh_launcher_thumbs(mut s: GuiState) needs { ui.WindowHost } {
 }
 
 
-fn show_launcher(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Clock, sanguine.AppShell } {
+fn show_launcher(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Clock, screamshot.AppShell } {
     s.screen = 2u8
     s.tool = .Select
     s.launcher_clear_confirm = false
     s.launcher_now_ms = wall_now_ms()
     refresh_launcher_thumbs(mut s)
-    sanguine.AppShell.resize_window(720u32, 560u32)
+    screamshot.AppShell.resize_window(720u32, 560u32)
     set_main_visible(true)
-    let _ = sanguine.AppShell.activate_app()
+    let _ = screamshot.AppShell.activate_app()
     std.sys.Stdio.eprintln("screamshot[gui]: launcher open=1 recent=${s.history.len()}")
     std.sys.Stdio.eprintln("screamshot[gui]: launcher thumbs ok=1 count=${s.launcher_thumbs.len()}")
 }
 
 
-fn show_or_reopen(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Clock, sanguine.AppShell } {
+fn show_or_reopen(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Clock, screamshot.AppShell } {
     if s.screen == 1u8 {
         set_main_visible(true)
-        let _ = sanguine.AppShell.activate_app()
+        let _ = screamshot.AppShell.activate_app()
         std.sys.Stdio.eprintln("screamshot[gui]: reopen ok=1 kind=settings")
         return
     }
@@ -172,9 +172,9 @@ fn show_or_reopen(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys
     }
     if s.has_base {
         s.screen = 0u8
-        sanguine.AppShell.resize_window(1400u32, 900u32)
+        screamshot.AppShell.resize_window(1400u32, 900u32)
         set_main_visible(true)
-        let _ = sanguine.AppShell.activate_app()
+        let _ = screamshot.AppShell.activate_app()
         std.sys.Stdio.eprintln("screamshot[gui]: reopen ok=1 kind=editor")
         return
     }
@@ -183,7 +183,7 @@ fn show_or_reopen(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys
 }
 
 
-fn hide_to_launcher(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, sanguine.AppShell, sanguine.TextRaster } {
+fn hide_to_launcher(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, screamshot.AppShell, screamshot.TextRaster } {
     sync_history_current(mut s)
     let _ = persist_history(s)
     optimize_dismiss(mut s)
@@ -191,7 +191,7 @@ fn hide_to_launcher(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.s
     s.has_base = false
     s.base = image.Image { w: 0u32, h: 0u32, pixels: [] }
     s.base_gen += 1u64
-    sanguine.render_cache_clear(mut s.render_cache)
+    screamshot.render_cache_clear(mut s.render_cache)
     s.undo_stack.clear()
     s.redo_stack.clear()
     reset_sticker(mut s)
@@ -201,12 +201,12 @@ fn hide_to_launcher(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.s
     s.crop_pending = false
     refresh(mut s)
     set_main_visible(false)
-    sanguine.AppShell.resize_window(720u32, 560u32)
+    screamshot.AppShell.resize_window(720u32, 560u32)
     std.sys.Stdio.eprintln("screamshot[gui]: launcher hide=1 recent=${s.history.len()}")
 }
 
 
-fn restore_recent(mut s: GuiState, index: u64) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn restore_recent(mut s: GuiState, index: u64) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if index >= s.history.len() {
         s.status = "最近の撮影を復元できませんでした。"
         return
@@ -214,15 +214,15 @@ fn restore_recent(mut s: GuiState, index: u64) needs { ui.WindowHost, std.sys.St
     clear_launcher_thumbs(mut s)
     s.launcher_clear_confirm = false
     s.screen = 0u8
-    sanguine.AppShell.resize_window(1400u32, 900u32)
+    screamshot.AppShell.resize_window(1400u32, 900u32)
     set_main_visible(true)
-    let _ = sanguine.AppShell.activate_app()
+    let _ = screamshot.AppShell.activate_app()
     restore_history(mut s, index)
     std.sys.Stdio.eprintln("screamshot[gui]: launcher restore ok=1 index=${index}")
 }
 
 
-fn restore_recent_latest(mut s: GuiState, offset: u8) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn restore_recent_latest(mut s: GuiState, offset: u8) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if s.screen != 2u8 || s.history.len() == 0u64 {
         return
     }
@@ -234,7 +234,7 @@ fn restore_recent_latest(mut s: GuiState, offset: u8) needs { ui.WindowHost, std
 }
 
 
-fn recent_delete(mut s: GuiState, index: u64) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, sanguine.AppShell } {
+fn recent_delete(mut s: GuiState, index: u64) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, screamshot.AppShell } {
     if s.screen != 2u8 || index >= s.history.len() {
         return
     }
@@ -272,7 +272,7 @@ fn recent_clear_cancel(mut s: GuiState) {
 }
 
 
-fn recent_clear_confirm(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, sanguine.AppShell } {
+fn recent_clear_confirm(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, screamshot.AppShell } {
     if s.screen != 2u8 || !s.launcher_clear_confirm {
         return
     }

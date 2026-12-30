@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 const SAMPLE_COUNT: u64 = 4u64
 const SAMPLE_W: u32 = 192u32
@@ -14,7 +14,7 @@ enum SampleAxis {
 }
 
 
-fn sample_axis(kind: sanguine.OpKind) -> SampleAxis {
+fn sample_axis(kind: screamshot.OpKind) -> SampleAxis {
     match kind {
         .Blur | .Pixelate => .Strength,
         .Text => .Font,
@@ -24,7 +24,7 @@ fn sample_axis(kind: sanguine.OpKind) -> SampleAxis {
 }
 
 
-fn sample_step(kind: sanguine.OpKind, index: u64) -> (str, f32) {
+fn sample_step(kind: screamshot.OpKind, index: u64) -> (str, f32) {
     let i = std.num.min(index, SAMPLE_COUNT - 1u64)
     let widths: [(str, f32); 4] = [("細い", 2.0f32), ("ふつう", 4.0f32), ("太い", 8.0f32), ("極太", 16.0f32)]
     let strengths: [(str, f32); 4] = [("弱い", 6.0f32), ("ふつう", 12.0f32), ("強い", 24.0f32), ("最強", 48.0f32)]
@@ -40,7 +40,7 @@ fn sample_step(kind: sanguine.OpKind, index: u64) -> (str, f32) {
 }
 
 
-fn sample_value(s: GuiState, kind: sanguine.OpKind) -> f32 {
+fn sample_value(s: GuiState, kind: screamshot.OpKind) -> f32 {
     match sample_axis(kind) {
         .Width => inspector_width_value(s),
         .Strength => inspector_strength_value(s),
@@ -50,7 +50,7 @@ fn sample_value(s: GuiState, kind: sanguine.OpKind) -> f32 {
 }
 
 
-fn sample_msg(kind: sanguine.OpKind, value: f32) -> GuiMsg {
+fn sample_msg(kind: screamshot.OpKind, value: f32) -> GuiMsg {
     match sample_axis(kind) {
         .Width => .SetInspectorWidth { value },
         .Strength => .SetInspectorStrength { value },
@@ -60,7 +60,7 @@ fn sample_msg(kind: sanguine.OpKind, value: f32) -> GuiMsg {
 }
 
 
-fn sample_choice(s: GuiState, kind: sanguine.OpKind) -> u64 {
+fn sample_choice(s: GuiState, kind: screamshot.OpKind) -> u64 {
     let current = sample_value(s, kind)
     for i in 0u64..SAMPLE_COUNT {
         let (_, value) = sample_step(kind, i)
@@ -72,7 +72,7 @@ fn sample_choice(s: GuiState, kind: sanguine.OpKind) -> u64 {
 }
 
 
-fn sample_source_op(s: GuiState) -> sanguine.AnnOp {
+fn sample_source_op(s: GuiState) -> screamshot.AnnOp {
     match selected_op(s) {
         .Some(op) => op,
         .None => default_op_for(tool_style(s), s.tool, 0.0f64, 0.0f64),
@@ -80,7 +80,7 @@ fn sample_source_op(s: GuiState) -> sanguine.AnnOp {
 }
 
 
-fn sample_op(source: sanguine.AnnOp, value: f32) -> sanguine.AnnOp {
+fn sample_op(source: screamshot.AnnOp, value: f32) -> screamshot.AnnOp {
     let op = source.clone()
     let v = value.to_f64()
     match sample_axis(op.kind) {
@@ -114,14 +114,14 @@ fn sample_op(source: sanguine.AnnOp, value: f32) -> sanguine.AnnOp {
         op.points = []
         for i in 0u64..25u64 {
             let t = i.to_f64() / 24.0f64
-            op.points.push(sanguine.Pt { x: 30.0f64 + 132.0f64 * t, y: 52.0f64 - 24.0f64 * (t * 9.4f64).sin() })
+            op.points.push(screamshot.Pt { x: 30.0f64 + 132.0f64 * t, y: 52.0f64 - 24.0f64 * (t * 9.4f64).sin() })
         }
     }
     op
 }
 
 
-fn sample_subject(kind: sanguine.OpKind) -> str {
+fn sample_subject(kind: screamshot.OpKind) -> str {
     match kind {
         .Highlight => "4,980円",
         .Blur | .Pixelate => "1042-7781",
@@ -131,12 +131,12 @@ fn sample_subject(kind: sanguine.OpKind) -> str {
 }
 
 
-fn sample_on_dark(op: sanguine.AnnOp) -> bool {
+fn sample_on_dark(op: screamshot.AnnOp) -> bool {
     let shown = if op.kind is .Text && op.fill.len() > 0u64 { op.fill.clone() } else { op.color.clone() }
     if !op_accepts_color(op.kind) {
         return false
     }
-    let (r, g, b, _) = sanguine.color_channels(sanguine.parse_color(shown) ?? 0x000000ffu32)
+    let (r, g, b, _) = screamshot.color_channels(screamshot.parse_color(shown) ?? 0x000000ffu32)
     color.Rgb.relative_luminance(color.Rgb.from_srgb_u8(r, g, b)) > 0.9
 }
 
@@ -172,35 +172,35 @@ fn round_sample_corners(mut img: image.Image) {
 }
 
 
-fn centered_text(move op: sanguine.AnnOp) -> sanguine.AnnOp needs { sanguine.TextRaster } {
-    sanguine.fit_text_bounds(mut op)
+fn centered_text(move op: screamshot.AnnOp) -> screamshot.AnnOp needs { screamshot.TextRaster } {
+    screamshot.fit_text_bounds(mut op)
     op.x = (SAMPLE_W.to_f64() - op.w) * 0.5f64
     op.y = (SAMPLE_H.to_f64() - op.h) * 0.5f64
     op
 }
 
 
-fn render_sample(source: sanguine.AnnOp, value: f32) -> image.Image needs { sanguine.TextRaster } {
+fn render_sample(source: screamshot.AnnOp, value: f32) -> image.Image needs { screamshot.TextRaster } {
     let dark = sample_on_dark(source)
     let canvas = sample_canvas(dark)
-    let ops: Vec<sanguine.AnnOp> = []
+    let ops: Vec<screamshot.AnnOp> = []
     let subject = sample_subject(source.kind)
     if subject.len() > 0u64 {
         let ink = if dark { "#f4f5f8" } else { "#3d4354" }
-        ops.push(centered_text(sanguine.AnnOp { kind: .Text, text: subject, color: ink, font_size: 30.0f64 }))
+        ops.push(centered_text(screamshot.AnnOp { kind: .Text, text: subject, color: ink, font_size: 30.0f64 }))
     }
     let op = sample_op(source, value)
     ops.push(if op.kind is .Text { centered_text(move op) } else { op })
-    sanguine.render_doc(sanguine.Doc { ops }, canvas, sanguine.new_assets())
+    screamshot.render_doc(screamshot.Doc { ops }, canvas, screamshot.new_assets())
 }
 
 
-fn sample_key(op: sanguine.AnnOp) -> str {
-    "${sanguine.kind_name(op.kind)} ${op.color} ${op.fill} ${op.opacity}"
+fn sample_key(op: screamshot.AnnOp) -> str {
+    "${screamshot.kind_name(op.kind)} ${op.color} ${op.fill} ${op.opacity}"
 }
 
 
-fn sync_tool_samples(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster } {
+fn sync_tool_samples(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster } {
     let kind = match inspector_kind(s) {
         .Some(k) => k,
         .None => return,
@@ -230,7 +230,7 @@ fn sync_tool_samples(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster
 }
 
 
-fn sample_tile(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguine.OpKind, index: u64, selected: bool) {
+fn sample_tile(s: GuiState, mut v: ui.View<GuiMsg>, kind: screamshot.OpKind, index: u64, selected: bool) {
     let th = dark_palette()
     let (name, value) = sample_step(kind, index)
     v.stack("sample_${index}", ui.Box { w: .Fixed { pt: 102.0 }, h: .Fixed { pt: 80.0 } }) { mut v =>
@@ -258,7 +258,7 @@ fn sample_tile(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguine.OpKind, index
 }
 
 
-fn sample_grid(s: GuiState, mut v: ui.View<GuiMsg>, kind: sanguine.OpKind) {
+fn sample_grid(s: GuiState, mut v: ui.View<GuiMsg>, kind: screamshot.OpKind) {
     let choice = sample_choice(s, kind)
     v.col("insp_samples", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
         for row in 0u64..2u64 {

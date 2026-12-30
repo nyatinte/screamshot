@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 const CORNER_REACH_MAX: u64 = 160u64
 

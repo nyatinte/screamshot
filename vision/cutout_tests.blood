@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 priv fn hole_px(img: view image.Image, x: u64, y: u64) -> (u8, u8, u8, u8) {
     let i = (y * img.w.to_u64() + x) * 4u64

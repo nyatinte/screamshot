@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn launch_at_login_label(dev: bool) -> str {
     if dev { "dev.screamshot.app.dev" } else { "dev.screamshot.app" }

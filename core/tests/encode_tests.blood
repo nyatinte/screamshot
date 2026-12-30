@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 test "shared encode core rejects malformed dimensions and inputs" {
     assert encode_rgba([], 0u32, 0u32, .Png, 90u32) is .Err

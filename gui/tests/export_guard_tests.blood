@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn guard_image(alpha: u8) -> image.Image {
     image.Image { w: 1u32, h: 1u32, pixels: [10u8, 20u8, 30u8, alpha] }
@@ -6,7 +6,7 @@ fn guard_image(alpha: u8) -> image.Image {
 
 
 fn guard_state(alpha: u8, format: str) -> GuiState {
-    let cfg = sanguine.settings.Config.default()
+    let cfg = screamshot.settings.Config.default()
     cfg.save.format = format.clone()
     GuiState { base: guard_image(alpha), cfg: cfg }
 }

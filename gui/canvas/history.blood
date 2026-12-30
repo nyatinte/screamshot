@@ -1,10 +1,10 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
-fn sync_menu_state(s: GuiState) needs { sanguine.AppShell } {
+fn sync_menu_state(s: GuiState) needs { screamshot.AppShell } {
     let has_image = if s.has_base { 1i32 } else { 0i32 }
     let can_prev = if s.hist_index > 0u64 { 1i32 } else { 0i32 }
     let can_next = if s.hist_index + 1u64 < s.history.len() { 1i32 } else { 0i32 }
-    let _ = sanguine.AppShell.update_menu_state(has_image, can_prev, can_next)
+    let _ = screamshot.AppShell.update_menu_state(has_image, can_prev, can_next)
 }
 
 
@@ -15,7 +15,7 @@ fn sticker_undo_entry(s: GuiState) -> UndoEntry {
 
 fn image_undo_entry(s: GuiState) -> UndoEntry {
     UndoEntry.Image {
-        snap: sanguine.snapshot_encode(s.base),
+        snap: screamshot.snapshot_encode(s.base),
         ops: s.ops.clone(),
         backdrop: s.backdrop.clone(),
         state: ImageUndoState {
@@ -34,8 +34,8 @@ fn record_sticker_undo(mut s: GuiState) {
 }
 
 
-fn apply_undo_image(mut s: GuiState, snap: view sanguine.ImageSnapshot, move ops: Vec<sanguine.AnnOp>, move backdrop: sanguine.Backdrop, move state: ImageUndoState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
-    let restored = sanguine.snapshot_decode(snap)
+fn apply_undo_image(mut s: GuiState, snap: view screamshot.ImageSnapshot, move ops: Vec<screamshot.AnnOp>, move backdrop: screamshot.Backdrop, move state: ImageUndoState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
+    let restored = screamshot.snapshot_decode(snap)
     set_base_image(mut s, move restored)
     s.ops = ops
     s.backdrop = backdrop
@@ -56,7 +56,7 @@ fn apply_undo_image(mut s: GuiState, snap: view sanguine.ImageSnapshot, move ops
 }
 
 
-fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if cancel_drag(mut s) { return }
     let prev = s.undo_stack.pop() catch { NotFound => return }
     match prev {
@@ -99,7 +99,7 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell
 }
 
 
-fn redo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn redo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if cancel_drag(mut s) { return }
     let next = s.redo_stack.pop() catch { NotFound => return }
     match next {
@@ -147,24 +147,24 @@ fn sync_history_current(mut s: GuiState) {
         return
     }
     let idx = s.hist_index
-    if sanguine.snapshot_is_empty(s.history[idx].snap) || s.history[idx].base_gen != s.base_gen {
+    if screamshot.snapshot_is_empty(s.history[idx].snap) || s.history[idx].base_gen != s.base_gen {
         s.history[idx].w = s.base.w
         s.history[idx].h = s.base.h
         s.history[idx].base_gen = s.base_gen
-        s.history[idx].snap = sanguine.snapshot_encode(s.base)
+        s.history[idx].snap = screamshot.snapshot_encode(s.base)
     }
     s.history[idx].ops = s.ops.clone()
     s.history[idx].backdrop = s.backdrop.clone()
 }
 
 
-fn push_history(mut s: GuiState, move name: str, move kind: str) needs { std.sys.Fs, std.sys.Clock, sanguine.AppShell } {
+fn push_history(mut s: GuiState, move name: str, move kind: str) needs { std.sys.Fs, std.sys.Clock, screamshot.AppShell } {
     s.history.push(HistEntry {
         name,
         w: s.base.w,
         h: s.base.h,
         base_gen: s.base_gen,
-        snap: sanguine.snapshot_empty(),
+        snap: screamshot.snapshot_empty(),
         ops: s.ops.clone(),
         backdrop: s.backdrop.clone(),
         kind,
@@ -180,12 +180,12 @@ fn push_history(mut s: GuiState, move name: str, move kind: str) needs { std.sys
 }
 
 
-fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     if idx >= s.history.len() {
         return
     }
     optimize_dismiss(mut s)
-    let img = sanguine.snapshot_decode(s.history[idx].snap)
+    let img = screamshot.snapshot_decode(s.history[idx].snap)
     let ops = s.history[idx].ops.clone()
     let backdrop = s.history[idx].backdrop.clone()
     set_base_image(mut s, move img)
@@ -205,16 +205,16 @@ fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, sanguine.Ap
     reset_sticker(mut s)
     if s.screen != 0u8 {
         s.screen = 0u8
-        sanguine.AppShell.resize_window(1400u32, 900u32)
+        screamshot.AppShell.resize_window(1400u32, 900u32)
         set_main_visible(true)
-        let _ = sanguine.AppShell.activate_app()
+        let _ = screamshot.AppShell.activate_app()
     }
     refresh(mut s)
     s.status = ""
 }
 
 
-fn prev_history(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn prev_history(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     if s.hist_index == 0u64 {
         s.status = "すでに最も古い撮影です。"
         return
@@ -224,7 +224,7 @@ fn prev_history(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sangu
 }
 
 
-fn next_history(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn next_history(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     if s.hist_index + 1u64 >= s.history.len() {
         s.status = "すでに最新の撮影です。"
         return
@@ -234,7 +234,7 @@ fn next_history(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sangu
 }
 
 
-fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     optimize_dismiss(mut s)
     s.selected = -1i64
     s.editing_text = false
@@ -248,12 +248,12 @@ fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell
 }
 
 
-fn record_backdrop_undo(mut s: GuiState, move before: sanguine.Backdrop) {
+fn record_backdrop_undo(mut s: GuiState, move before: screamshot.Backdrop) {
     push_undo_entry(mut s, UndoEntry.Backdrop { backdrop: before })
 }
 
 
-fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     if !s.has_base { return }
     let ix = x.round().to_i64()
     let iy = y.round().to_i64()
@@ -264,8 +264,8 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
         return
     }
     let undo_entry = image_undo_entry(s)
-    let cropped = sanguine.crop_image(s.base, ix.to_u32(), iy.to_u32(), iw.to_u32(), ih.to_u32())
-    let ops2 = sanguine.translate_ops(s.ops, -ix.to_f64(), -iy.to_f64())
+    let cropped = screamshot.crop_image(s.base, ix.to_u32(), iy.to_u32(), iw.to_u32(), ih.to_u32())
+    let ops2 = screamshot.translate_ops(s.ops, -ix.to_f64(), -iy.to_f64())
     set_base_image(mut s, move cropped)
     s.ops = ops2
     after_canvas_change(mut s)
@@ -275,19 +275,19 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
 }
 
 
-fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     if !s.has_base { return }
     let undo_entry = image_undo_entry(s)
     if clockwise {
         let old_h = s.base.h.to_f64()
-        let img = sanguine.rotate_image_cw(s.base)
-        let ops2 = sanguine.rotate_ops_cw(s.ops, old_h)
+        let img = screamshot.rotate_image_cw(s.base)
+        let ops2 = screamshot.rotate_ops_cw(s.ops, old_h)
         set_base_image(mut s, move img)
         s.ops = ops2
     } else {
         let old_w = s.base.w.to_f64()
-        let img = sanguine.rotate_image_ccw(s.base)
-        let ops2 = sanguine.rotate_ops_ccw(s.ops, old_w)
+        let img = screamshot.rotate_image_ccw(s.base)
+        let ops2 = screamshot.rotate_ops_ccw(s.ops, old_w)
         set_base_image(mut s, move img)
         s.ops = ops2
     }
@@ -301,14 +301,14 @@ const CANVAS_MAX_SIDE: f64 = 16384.0
 
 
 fn scale_canvas_styles(mut s: GuiState, factor: f64) {
-    s.backdrop = sanguine.scale_backdrop(s.backdrop, factor)
+    s.backdrop = screamshot.scale_backdrop(s.backdrop, factor)
     if s.sticker_active {
-        s.sticker_width = sanguine.scale_px(s.sticker_width, factor, sanguine.STICKER_MAX_WIDTH)
+        s.sticker_width = screamshot.scale_px(s.sticker_width, factor, screamshot.STICKER_MAX_WIDTH)
     }
 }
 
 
-fn resize_canvas(mut s: GuiState, factor: f64) -> bool needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn resize_canvas(mut s: GuiState, factor: f64) -> bool needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     if !s.has_base { return false }
     let ow = s.base.w.to_f64()
     let oh = s.base.h.to_f64()
@@ -329,7 +329,7 @@ fn resize_canvas(mut s: GuiState, factor: f64) -> bool needs { ui.WindowHost, sa
         },
     }
     let undo_entry = image_undo_entry(s)
-    let ops2 = sanguine.scale_ops(s.ops, nw / ow, nh / oh)
+    let ops2 = screamshot.scale_ops(s.ops, nw / ow, nh / oh)
     set_base_image(mut s, move resized)
     s.ops = ops2
     scale_canvas_styles(mut s, factor)

@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 @derive(Eq)
 pub enum HotkeyInput {
@@ -20,7 +20,7 @@ fn hotkey_field_label(field: u8) -> str {
 }
 
 
-fn hotkey_field_value(hk: sanguine.settings.HotkeysConfig, field: u8) -> str {
+fn hotkey_field_value(hk: screamshot.settings.HotkeysConfig, field: u8) -> str {
     match field {
         2u8 => hk.fullscreen.clone()
         3u8 => hk.area.clone()
@@ -31,11 +31,11 @@ fn hotkey_field_value(hk: sanguine.settings.HotkeysConfig, field: u8) -> str {
 }
 
 
-fn capture_hotkey_hint(hk: sanguine.settings.HotkeysConfig) -> str {
+fn capture_hotkey_hint(hk: screamshot.settings.HotkeysConfig) -> str {
     let parts: Vec<str> = Vec.new<str>()
     let field = 2u8
     while field <= 5u8 {
-        let keys = sanguine.settings.hotkey_symbols(hotkey_field_value(hk, field))
+        let keys = screamshot.settings.hotkey_symbols(hotkey_field_value(hk, field))
         if keys.len() > 0u64 {
             let name = if field == 2u8 { "全画面" } else { hotkey_field_label(field) }
             parts.push("${keys} ${name}")
@@ -60,8 +60,8 @@ fn is_function_key(code: u32) -> bool {
 }
 
 
-fn recorded_key(code: u32, mods: u32) -> sanguine.settings.Hotkey {
-    sanguine.settings.Hotkey {
+fn recorded_key(code: u32, mods: u32) -> screamshot.settings.Hotkey {
+    screamshot.settings.Hotkey {
         key_code: code,
         cmd: (mods & 0x0100u32) != 0u32,
         shift: (mods & 0x0200u32) != 0u32,
@@ -71,14 +71,14 @@ fn recorded_key(code: u32, mods: u32) -> sanguine.settings.Hotkey {
 }
 
 
-fn classify_hotkey(hk: sanguine.settings.HotkeysConfig, field: u8, code: u32, mods: u32) -> HotkeyInput {
+fn classify_hotkey(hk: screamshot.settings.HotkeysConfig, field: u8, code: u32, mods: u32) -> HotkeyInput {
     if mods == 0u32 {
         if code == 53u32 { return .Cancel }
         if code == 51u32 || code == 117u32 { return .Clear }
     }
     let key = recorded_key(code, mods)
-    let text = sanguine.settings.format_hotkey(key)
-    if sanguine.settings.parse_hotkey(text) is .None {
+    let text = screamshot.settings.format_hotkey(key)
+    if screamshot.settings.parse_hotkey(text) is .None {
         return .Reject { reason: "このキーはショートカットに使えません。別のキーを押してください。" }
     }
     if !key.cmd && !key.opt && !key.ctrl && !is_function_key(code) {
@@ -87,7 +87,7 @@ fn classify_hotkey(hk: sanguine.settings.HotkeysConfig, field: u8, code: u32, mo
     let other = 2u8
     while other <= 5u8 {
         if other != field && hotkey_field_value(hk, other) == text {
-            return .Reject { reason: "${sanguine.settings.hotkey_symbols(text)} は「${hotkey_field_label(other)}」で使用中です。別のキーを押してください。" }
+            return .Reject { reason: "${screamshot.settings.hotkey_symbols(text)} は「${hotkey_field_label(other)}」で使用中です。別のキーを押してください。" }
         }
         other += 1u8
     }
@@ -110,14 +110,14 @@ fn ends_hotkey_recording(msg: GuiMsg) -> bool {
 }
 
 
-fn start_hotkey_recording(mut s: GuiState, field: u8) needs { std.sys.Stdio, sanguine.AppShell } {
+fn start_hotkey_recording(mut s: GuiState, field: u8) needs { std.sys.Stdio, screamshot.AppShell } {
     if field < 2u8 || field > 5u8 {
         return
     }
     unregister_hotkeys()
     s.hk_mods = 0u32
     s.hk_note = ""
-    if sanguine.AppShell.hotkey_record(1i32) != 0i32 {
+    if screamshot.AppShell.hotkey_record(1i32) != 0i32 {
         let _ = register_hotkeys(mut s)
         s.hk_note = "キー入力を受け付けられませんでした。もう一度お試しください。"
         return
@@ -127,11 +127,11 @@ fn start_hotkey_recording(mut s: GuiState, field: u8) needs { std.sys.Stdio, san
 }
 
 
-fn stop_hotkey_recording(mut s: GuiState) needs { std.sys.Stdio, sanguine.AppShell } {
+fn stop_hotkey_recording(mut s: GuiState) needs { std.sys.Stdio, screamshot.AppShell } {
     if s.hk_recording == 0u8 {
         return
     }
-    let _ = sanguine.AppShell.hotkey_record(0i32)
+    let _ = screamshot.AppShell.hotkey_record(0i32)
     s.hk_recording = 0u8
     s.hk_mods = 0u32
     s.hk_note = ""
@@ -140,11 +140,11 @@ fn stop_hotkey_recording(mut s: GuiState) needs { std.sys.Stdio, sanguine.AppShe
 }
 
 
-fn hotkey_recorded(mut s: GuiState) needs { std.sys.Stdio, std.sys.Fs, sanguine.AppShell } {
+fn hotkey_recorded(mut s: GuiState) needs { std.sys.Stdio, std.sys.Fs, screamshot.AppShell } {
     if s.hk_recording == 0u8 {
         return
     }
-    let packed = sanguine.AppShell.take_recorded_hotkey()
+    let packed = screamshot.AppShell.take_recorded_hotkey()
     let kind = packed >> 32u64
     let mods = ((packed >> 8u64) & 0xffffu64).to_u32()
     if kind == 1u64 {
@@ -172,12 +172,12 @@ fn hotkey_recorded(mut s: GuiState) needs { std.sys.Stdio, std.sys.Fs, sanguine.
 }
 
 
-fn store_hotkey(mut s: GuiState, field: u8, text: str) needs { std.sys.Stdio, std.sys.Fs, sanguine.AppShell } {
+fn store_hotkey(mut s: GuiState, field: u8, text: str) needs { std.sys.Stdio, std.sys.Fs, screamshot.AppShell } {
     let key = match pref_key(field) {
         .Some(k) => k,
         .None => return,
     }
-    if !sanguine.settings.set_value(mut s.cfg, key, text) {
+    if !screamshot.settings.set_value(mut s.cfg, key, text) {
         return
     }
     let saved = persist_cfg(mut s)
@@ -197,8 +197,8 @@ fn hotkey_row(s: GuiState, mut v: ui.View<GuiMsg>, field: u8) {
     let th = dark_palette()
     let name = hotkey_field_label(field)
     let recording = s.hk_recording == field
-    let keys = sanguine.settings.hotkey_symbols(hotkey_field_value(s.cfg.hotkeys, field))
-    let held = sanguine.settings.modifier_symbols(recorded_key(0u32, s.hk_mods))
+    let keys = screamshot.settings.hotkey_symbols(hotkey_field_value(s.cfg.hotkeys, field))
+    let held = screamshot.settings.modifier_symbols(recorded_key(0u32, s.hk_mods))
     let shown = if recording { if held.len() > 0u64 { "${held}…" } else { "キーを押してください" } } else if keys.len() > 0u64 { keys.clone() } else { "未設定" }
     let strong = held.len() > 0u64 && recording || !recording && keys.len() > 0u64
     let label_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(th.text) })

@@ -1,4 +1,4 @@
-namespace sanguine.url
+namespace screamshot.url
 
 
 @derive(Copy, Eq)

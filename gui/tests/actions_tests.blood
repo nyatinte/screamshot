@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 test "action_help covers all toolbar actions and color swatches" {
     let i = 0i64

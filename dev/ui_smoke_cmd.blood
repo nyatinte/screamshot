@@ -1,4 +1,4 @@
-namespace sanguine.dev
+namespace screamshot.dev
 
 pub fn ui_smoke_help() -> str {
     "screamshot-dev ui-smoke - end-to-end GUI smoke test for the Screenshot editor\n\nUSAGE:\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n\nOPTIONS:\n    --retina-1x     Set save.retina_1x = true in the isolated config (also UI_SMOKE_RETINA_1X=1)\n    --bin <path>    Binary to test (default: /tmp/screamshot-bin)\n    --help, -h      Show this help\n\nFLOW:\n    Preflights a headless screen capture through `screamshot --request` (writes a screen\n    request to the temp dir; prints SKIPPED and exits 0 when the display is asleep/locked\n    or Screen Recording is not granted), then starts the GUI under an isolated HOME and\n    SCREAMSHOT_CONFIG with SCREAMSHOT_PROFILE=dev, SCREAMSHOT_TEST_MODE=1,\n    SCREAMSHOT_TEST_CLIPBOARD=<temp>/clipboard.png and\n    SCREAMSHOT_TEST_CHANNEL=/tmp/screamshot-ui-smoke-<pid>-<ns>.sock (short /tmp path for the\n    UNIX socket limit; dev profile, non-activating accessory; screenshot sound off in the\n    temp config), drives it with `screamshot-dev probe` keys injected over the test channel\n    (no HID events, no CGEventPostToPid, no activation; test-mode capture key\n    cmd+shift+opt+7), and checks stderr logs plus the saved PNG: window_open/resident,\n    hotkey capture, copy and auto-close, reopen, clipboard load, zoom, 14 tool shortcuts,\n    an area capture through the live picker, Preferences capture, OCR, save (PNG signature, dimensions, size > 10000 bytes) and\n    auto-close, reopen, pin (and close it again via the pinclose test command), then the optimize modal (Cmd+E, Esc cancel, key 4 -> light preset,\n    Enter apply, Cmd+Z / Cmd+Shift+Z, Cmd+S writing the cached bytes that match the apply log\n    and closing). It fails if the GUI under test becomes the foreground app or the foreground\n    app changes; it restarts under the isolated HOME (Screamshot Dev history) and checks\n    history load plus launcher restore, including the persisted preset.\n\nEXIT CODES:\n    0  OK, or SKIPPED because the capture preflight failed\n    1  a GUI log, saved-file or foreground check failed\n    2  usage error, or the binary is missing / not executable\n"
@@ -86,7 +86,7 @@ pub fn parse_ui_smoke_args(args: [str]) -> UiSmokeParse {
 }
 
 
-fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.Mac, sanguine.AppShell } {
+fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, screamshot.Mac, screamshot.AppShell } {
     let bin = opts.bin.clone()
     if !ui_smoke_is_executable(bin) {
         std.sys.Stdio.eprintln("ui-smoke: binary not found: ${bin} (run 'blood build --release -o /tmp/screamshot-bin')")
@@ -116,7 +116,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     let tcc_request = "${work}/tcc-request.json"
     let test_clipboard = "${work}/clipboard.png"
     let test_channel = ui_smoke_test_channel_path(std.sys.Process.pid(), std.perf.now_ns())
-    defer sanguine.remove_file(test_channel)
+    defer screamshot.remove_file(test_channel)
     std.sys.Fs.make_dir_all(home) catch { std.sys.IoError { .. } => {
         std.sys.Stdio.eprintln("ui-smoke: FAIL: could not create isolated HOME under ${work}")
         return EXIT_FAILURE
@@ -508,7 +508,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
         return ui_smoke_fail(move child, log, "Cmd+C did not copy the optimized image")
     }
     let opt_clip_bytes = std.sys.Fs.read(test_clipboard) catch { std.sys.IoError => return ui_smoke_fail(move child, log, "could not read the optimized clipboard image") }
-    let opt_clip = match sanguine.decode_image(opt_clip_bytes) {
+    let opt_clip = match screamshot.decode_image(opt_clip_bytes) {
         .Ok(img) => img,
         .Err(_) => return ui_smoke_fail(move child, log, "the optimized clipboard image is not decodable"),
     }
@@ -602,7 +602,7 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
 }
 
 
-pub fn run_ui_smoke(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.Mac, sanguine.AppShell } {
+pub fn run_ui_smoke(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, screamshot.Mac, screamshot.AppShell } {
     match parse_ui_smoke_args(args) {
         .Help => {
             write_out(ui_smoke_help())

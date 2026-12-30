@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn pref_key(field: u8) -> Option<str> {
     match field {
@@ -27,13 +27,13 @@ fn window_bg_value(index: u64) -> str {
 
 
 fn gradient_preset_label(preset: str) -> str {
-    let i = sanguine.gradient_preset_index(preset)
+    let i = screamshot.gradient_preset_index(preset)
     if i == 1u64 { "オーシャン" } else if i == 2u64 { "オーロラ" } else if i == 3u64 { "ミント" } else if i == 4u64 { "ピーチ" } else if i == 5u64 { "ミッドナイト" } else { "夕焼け" }
 }
 
 
 fn next_gradient_preset(preset: str) -> str {
-    sanguine.gradient_preset_name(sanguine.gradient_preset_index(preset) + 1u64)
+    screamshot.gradient_preset_name(screamshot.gradient_preset_index(preset) + 1u64)
 }
 
 
@@ -46,7 +46,7 @@ fn set_pref_field(mut s: GuiState, field: u8, value: str) {
     if typing_color {
         s.window_color_draft = value.clone()
     }
-    if sanguine.settings.set_value(mut s.cfg, key, value) {
+    if screamshot.settings.set_value(mut s.cfg, key, value) {
         s.cfg_dirty = true
         s.status = ""
     } else if typing_color {
@@ -128,15 +128,15 @@ fn persist_cfg(mut s: GuiState) -> bool needs { std.sys.Fs } {
         std.sys.IoError { .. } => return false,
     }
     let disk = if exists {
-        match sanguine.settings.try_load_config_from(s.cfg_path) {
+        match screamshot.settings.try_load_config_from(s.cfg_path) {
             .Ok(c) => c,
             .Err(_) => return false,
         }
     } else {
         want.clone()
     }
-    sanguine.settings.merge_changes(mut disk, s.cfg_saved, want)
-    if !sanguine.settings.save_config_to(disk, s.cfg_path) {
+    screamshot.settings.merge_changes(mut disk, s.cfg_saved, want)
+    if !screamshot.settings.save_config_to(disk, s.cfg_path) {
         return false
     }
     s.cfg_saved = want
@@ -153,13 +153,13 @@ fn flush_cfg(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio } {
 }
 
 
-fn schedule_autosave(mut s: GuiState) needs { sanguine.AppShell } {
+fn schedule_autosave(mut s: GuiState) needs { screamshot.AppShell } {
     if !s.cfg_dirty {
         return
     }
     s.cfg_dirty = false
     s.cfg_pending += 1u32
-    let _ = sanguine.AppShell.post_action_delayed(224i32, 600i32)
+    let _ = screamshot.AppShell.post_action_delayed(224i32, 600i32)
 }
 
 
@@ -173,24 +173,24 @@ fn autosave_fired(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio } {
 }
 
 
-fn opens_editor(cfg: sanguine.settings.Config) -> bool {
+fn opens_editor(cfg: screamshot.settings.Config) -> bool {
     cfg.general.after_capture_show && !cfg.general.hide_preview
 }
 
 
-fn toggle_opens_editor(mut cfg: sanguine.settings.Config) {
+fn toggle_opens_editor(mut cfg: screamshot.settings.Config) {
     cfg.general.after_capture_show = !opens_editor(cfg)
     cfg.general.hide_preview = false
 }
 
 
-fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, sanguine.AppShell } {
+fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, screamshot.AppShell } {
     let exists = std.sys.Fs.exists(s.cfg_path) catch { std.sys.IoError => false }
     if !exists {
         return
     }
     let _ = persist_cfg(mut s)
-    match sanguine.settings.try_load_config_from(s.cfg_path) {
+    match screamshot.settings.try_load_config_from(s.cfg_path) {
         .Ok(c) => {
             let login_changed = c.general.launch_at_login != s.cfg.general.launch_at_login
             let hotkeys_changed = c.hotkeys != s.cfg.hotkeys
@@ -206,13 +206,13 @@ fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Proces
             }
         },
         .Err(e) => {
-            s.status = "設定ファイルを読み込めませんでした: ${sanguine.settings.ConfigError.describe(e)}"
+            s.status = "設定ファイルを読み込めませんでした: ${screamshot.settings.ConfigError.describe(e)}"
         },
     }
 }
 
 
-fn open_settings(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, sanguine.AppShell } {
+fn open_settings(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, screamshot.AppShell } {
     s.screen = 1u8
     s.prefs_tab = 0u8
     s.hk_note = ""
@@ -222,9 +222,9 @@ fn open_settings(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Proce
     if !s.hotkeys_ok && s.status.len() == 0u64 {
         s.status = "一部のショートカットを登録できませんでした（他のアプリと競合している可能性があります）。"
     }
-    sanguine.AppShell.resize_window(700u32, 680u32)
+    screamshot.AppShell.resize_window(700u32, 680u32)
     set_main_visible(true)
-    let _ = sanguine.AppShell.activate_app()
+    let _ = screamshot.AppShell.activate_app()
 }
 
 

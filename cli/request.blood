@@ -1,4 +1,4 @@
-namespace sanguine.cli
+namespace screamshot.cli
 
 @derive(Copy, Eq)
 pub enum SourceKind {
@@ -48,15 +48,15 @@ pub enum OpKind {
 
 pub struct OpSpec {
     pub kind: OpKind = .None
-    pub doc: sanguine.Doc = sanguine.Doc {}
+    pub doc: screamshot.Doc = screamshot.Doc {}
     pub color: u32 = 0xffffffffu32
-    pub width: u32 = sanguine.STICKER_DEFAULT_WIDTH
-    pub shadow: bool = sanguine.STICKER_DEFAULT_SHADOW
+    pub width: u32 = screamshot.STICKER_DEFAULT_WIDTH
+    pub shadow: bool = screamshot.STICKER_DEFAULT_SHADOW
 }
 
 pub struct OutputSpec {
     pub path: str
-    pub format: sanguine.OutputFormat
+    pub format: screamshot.OutputFormat
     pub quality: u32
 }
 
@@ -317,7 +317,7 @@ fn parse_background(c: std.json.Cursor, field: str) -> Result<BackgroundSpec, Re
                     has_mode = true
                 } else if key == "color" {
                     let v = expect_str(f.value, path)?
-                    let rgba = match sanguine.parse_color(v.trim()) {
+                    let rgba = match screamshot.parse_color(v.trim()) {
                         .Some(x) => x,
                         .None => return .Err(rerr("color must be #rgb, #rgba, #rrggbb or #rrggbbaa", path)),
                     }
@@ -675,7 +675,7 @@ fn parse_op(c: std.json.Cursor, field: str) -> Result<OpSpec, RequestError> {
                     has_canvas = true
                 } else if key == "color" {
                     let c_raw = expect_str(f.value, path)?
-                    op.color = match sanguine.parse_color(c_raw.trim()) {
+                    op.color = match screamshot.parse_color(c_raw.trim()) {
                         .Some(x) => x,
                         .None => return .Err(rerr("color must be #rgb, #rgba, #rrggbb or #rrggbbaa", path)),
                     }
@@ -717,7 +717,7 @@ fn parse_op(c: std.json.Cursor, field: str) -> Result<OpSpec, RequestError> {
             b.push_str(canvas_raw)
         }
         b.push_str("}")
-        op.doc = match sanguine.parse_doc(b.finish()) {
+        op.doc = match screamshot.parse_doc(b.finish()) {
             .Ok(d) => d,
             .Err(e) => return .Err(rerr(e.message, if e.field.len() == 0u64 { field.clone() } else { "${field}.${e.field}" })),
         }
@@ -744,7 +744,7 @@ fn parse_output(c: std.json.Cursor, field: str, op_kind: OpKind) -> Result<Outpu
     }
     let path = ""
     let has_path = false
-    let format = sanguine.OutputFormat.Png
+    let format = screamshot.OutputFormat.Png
     let has_format = false
     let quality = 90u32
     let seen: Vec<str> = []
@@ -766,7 +766,7 @@ fn parse_output(c: std.json.Cursor, field: str, op_kind: OpKind) -> Result<Outpu
                     has_path = true
                 } else if key == "format" {
                     let raw = expect_str(f.value, p)?
-                    format = match sanguine.parse_format_value(raw.trim()) {
+                    format = match screamshot.parse_format_value(raw.trim()) {
                         .Some(x) => x,
                         .None => return .Err(rerr("format must be png, jpeg or webp", p)),
                     }
@@ -788,7 +788,7 @@ fn parse_output(c: std.json.Cursor, field: str, op_kind: OpKind) -> Result<Outpu
         return .Err(rerr("output.path is required", "${field}.path"))
     }
     if !has_format {
-        format = sanguine.format_for_path(path)
+        format = screamshot.format_for_path(path)
     }
     if (op_kind == .Cutout || op_kind == .Sticker) && format == .Jpeg {
         return .Err(rerr("cutout and sticker cannot write jpeg (alpha would be lost); use png or webp", "${field}.format"))
@@ -990,9 +990,9 @@ test "sticker request defaults use the shared sticker constants" {
     match parse_request(std.bytes.of_str(req)) {
         .Ok(r) => {
             assert r.op.kind == .Sticker
-            assert r.op.width == sanguine.STICKER_DEFAULT_WIDTH
-            assert r.op.shadow == sanguine.STICKER_DEFAULT_SHADOW
-            assert sanguine.format_color(r.op.color, false) == sanguine.STICKER_DEFAULT_COLOR
+            assert r.op.width == screamshot.STICKER_DEFAULT_WIDTH
+            assert r.op.shadow == screamshot.STICKER_DEFAULT_SHADOW
+            assert screamshot.format_color(r.op.color, false) == screamshot.STICKER_DEFAULT_COLOR
         },
         .Err(_) => assert false,
     }

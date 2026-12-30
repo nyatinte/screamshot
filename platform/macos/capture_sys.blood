@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 const CAPTURE_OK: i32 = 0i32
 const CAPTURE_DENIED: i32 = 1i32

@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn action_help(action: i64) -> (str, str, str, str) {
     match action {
@@ -67,7 +67,7 @@ fn log_backdrop(s: GuiState) needs { std.sys.Stdio } {
 }
 
 
-fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
+fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamshot.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     match move msg {
         .OptimizeToggle => {
             s.hover_hint_name = ""
@@ -129,7 +129,7 @@ fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost,
 }
 
 
-fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.AppShell, sanguine.TextRaster } {
+fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamshot.ScreamshotVision, screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, screamshot.AppShell, screamshot.TextRaster } {
     if s.opt_open {
         handle_optimize_msg(mut s, move msg)
         return
@@ -210,7 +210,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
             let _ = do_open(mut s)
         },
         .RequestPermission => {
-            let _ = sanguine.AppShell.request_screen_recording()
+            let _ = screamshot.AppShell.request_screen_recording()
             s.status = "システム設定の「画面収録」を開きました。Screamshot を許可してから再起動してください。"
             std.sys.Stdio.eprintln("screamshot[gui]: permission open=1")
         },
@@ -248,7 +248,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, sanguine
         .CloseSettings => {
             if s.has_base {
                 s.screen = 0u8
-                sanguine.AppShell.resize_window(1400u32, 900u32)
+                screamshot.AppShell.resize_window(1400u32, 900u32)
                 s.status = ""
             } else {
                 show_launcher(mut s)

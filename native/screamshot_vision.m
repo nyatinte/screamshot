@@ -9,7 +9,7 @@
 #include <string.h>
 #include <math.h>
 
-static const double kSanguineRowTolerance = 0.008;
+static const double kScreamshotRowTolerance = 0.008;
 
 static CGColorSpaceRef sg_vision_srgb(void) {
     static CGColorSpaceRef s_cs = NULL;
@@ -111,7 +111,7 @@ static NSArray<NSArray<NSDictionary *> *> *sg_row_groups(NSArray<NSDictionary *>
         double h = [item[@"h"] doubleValue];
         BOOL start_row = (current == nil);
         if (!start_row) {
-            double tolerance = fmax(kSanguineRowTolerance, 0.5 * fmax(h, row_height));
+            double tolerance = fmax(kScreamshotRowTolerance, 0.5 * fmax(h, row_height));
             start_row = (fabs(y - anchor_y) > tolerance);
         }
         if (start_row) {

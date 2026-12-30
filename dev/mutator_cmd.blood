@@ -1,4 +1,4 @@
-namespace sanguine.dev
+namespace screamshot.dev
 
 @derive(std.Json)
 struct MutRequest {

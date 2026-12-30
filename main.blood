@@ -1,7 +1,7 @@
-namespace sanguine
+namespace screamshot
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
-    provide { ui.WindowHost, AppShell, TextRaster, SanguineVision, Mac, CaptureSys, Desktop.MacOs, Capture.MacOs } {
+    provide { ui.WindowHost, AppShell, TextRaster, ScreamshotVision, Mac, CaptureSys, Desktop.MacOs, Capture.MacOs } {
         let args = std.os.args()
         if args.len() == 0u64 {
             return provide { CaptureSession.MacOs() } { gui.run() }

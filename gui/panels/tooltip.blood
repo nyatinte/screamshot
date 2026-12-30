@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
     let has_hint = s.hover_hint_name.len() > 0u64

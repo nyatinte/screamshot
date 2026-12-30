@@ -1,4 +1,4 @@
-namespace sanguine.dev
+namespace screamshot.dev
 
 fn ui_smoke_count_lines(text: str, needle: str) -> u64 {
     let count = 0u64
@@ -428,14 +428,14 @@ fn ui_smoke_test_channel_path(pid: u32, seed: u64) -> str {
 }
 
 
-fn ui_smoke_channel(channel: str, msg: str) -> bool needs { std.sys.Clock, sanguine.AppShell } {
-    let rc = sanguine.AppShell.test_channel_send(std.bytes.of_str(channel), std.bytes.of_str(msg))
+fn ui_smoke_channel(channel: str, msg: str) -> bool needs { std.sys.Clock, screamshot.AppShell } {
+    let rc = screamshot.AppShell.test_channel_send(std.bytes.of_str(channel), std.bytes.of_str(msg))
     std.time.sleep(std.time.millis(25i64))
     rc == 0i32
 }
 
 
-fn ui_smoke_key(channel: str, key: str, mods: str) -> bool needs { std.sys.Clock, sanguine.AppShell } {
+fn ui_smoke_key(channel: str, key: str, mods: str) -> bool needs { std.sys.Clock, screamshot.AppShell } {
     let attempt = 0u64
     while attempt < 20u64 {
         if probe_keyto_channel(channel, key, mods) {

@@ -1,41 +1,41 @@
-namespace sanguine.devtool
+namespace screamshot.devtool
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
-    provide { sanguine.AppShell, sanguine.SanguineVision, sanguine.Mac } {
+    provide { screamshot.AppShell, screamshot.ScreamshotVision, screamshot.Mac } {
         let args = std.os.args()
         if args.len() == 0u64 {
-            sanguine.dev.write_out(sanguine.dev.dev_help())
-            return sanguine.dev.EXIT_USAGE
+            screamshot.dev.write_out(screamshot.dev.dev_help())
+            return screamshot.dev.EXIT_USAGE
         }
         let cmd = args[0u64].clone()
         if cmd == "--help" || cmd == "-h" {
-            sanguine.dev.write_out(sanguine.dev.dev_help())
-            return sanguine.dev.EXIT_OK
+            screamshot.dev.write_out(screamshot.dev.dev_help())
+            return screamshot.dev.EXIT_OK
         }
         if cmd == "--version" {
-            sanguine.dev.write_out("screamshot-dev ${sanguine.VERSION}\n")
-            return sanguine.dev.EXIT_OK
+            screamshot.dev.write_out("screamshot-dev ${screamshot.VERSION}\n")
+            return screamshot.dev.EXIT_OK
         }
         let tail = args.slice(1u64, args.len())
         if cmd == "measure-show" {
-            return sanguine.dev.run_measure_show(tail)
+            return screamshot.dev.run_measure_show(tail)
         }
         if cmd == "smoke" {
-            return sanguine.dev.run_smoke(tail)
+            return screamshot.dev.run_smoke(tail)
         }
         if cmd == "check-rules" {
-            return sanguine.dev.run_check_rules(tail)
+            return screamshot.dev.run_check_rules(tail)
         }
         if cmd == "mutator" {
-            return sanguine.dev.run_mutator()
+            return screamshot.dev.run_mutator()
         }
         if cmd == "probe" {
-            return sanguine.dev.run_probe(tail)
+            return screamshot.dev.run_probe(tail)
         }
         if cmd == "ui-smoke" {
-            return sanguine.dev.run_ui_smoke(tail)
+            return screamshot.dev.run_ui_smoke(tail)
         }
         std.sys.Stdio.eprintln("screamshot-dev: unknown command '${cmd}'")
-        sanguine.dev.EXIT_USAGE
+        screamshot.dev.EXIT_USAGE
     }
 }

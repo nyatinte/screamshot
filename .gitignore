@@ -6,7 +6,6 @@
 *.exp
 *.o
 *.obj
-/sanguine
 /screamshot
 /dist/
 .DS_Store

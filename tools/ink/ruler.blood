@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 
 pub fn ruler_spec() -> ToolSpec {
@@ -13,7 +13,7 @@ pub fn ruler_spec() -> ToolSpec {
     }
 }
 
-pub fn ruler_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn ruler_default_op(style: ToolStyle, x: f64, y: f64) -> screamshot.AnnOp {
     let ann = style.ann
-    sanguine.AnnOp { kind: .Ruler, x, y, w: 0.0, h: 0.0, color: ann.ruler_color.clone(), width: ann.width, font_size: ann.font_size.to_f64(), opacity: ann.opacity }
+    screamshot.AnnOp { kind: .Ruler, x, y, w: 0.0, h: 0.0, color: ann.ruler_color.clone(), width: ann.width, font_size: ann.font_size.to_f64(), opacity: ann.opacity }
 }

@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 test "property applicability rejects no-op kinds" {
     assert op_accepts_color(.Rect)
@@ -36,17 +36,17 @@ test "text label defaults to filled red with white text and transparent option" 
     let plain = text_default_op(ToolStyle { text_label: false }, 10.0, 20.0)
     assert plain.fill.len() == 0u64
     assert plain.color == "#ff3b30"
-    assert current_color_hex(GuiState { ops: [sanguine.AnnOp { kind: .Text, fill: "#ff3b30", color: "#ffffff" }], selected: 0 }) == "#ff3b30"
-    assert current_color_hex(GuiState { ops: [sanguine.AnnOp { kind: .Text, color: "#0a84ff" }], selected: 0 }) == "#0a84ff"
-    assert fill_active(GuiState { ops: [sanguine.AnnOp { kind: .Text, fill: "#ff3b30", color: "#ffffff" }], selected: 0 })
-    assert !fill_active(GuiState { ops: [sanguine.AnnOp { kind: .Text, color: "#0a84ff" }], selected: 0 })
+    assert current_color_hex(GuiState { ops: [screamshot.AnnOp { kind: .Text, fill: "#ff3b30", color: "#ffffff" }], selected: 0 }) == "#ff3b30"
+    assert current_color_hex(GuiState { ops: [screamshot.AnnOp { kind: .Text, color: "#0a84ff" }], selected: 0 }) == "#0a84ff"
+    assert fill_active(GuiState { ops: [screamshot.AnnOp { kind: .Text, fill: "#ff3b30", color: "#ffffff" }], selected: 0 })
+    assert !fill_active(GuiState { ops: [screamshot.AnnOp { kind: .Text, color: "#0a84ff" }], selected: 0 })
     assert fill_active(GuiState { tool: .Text, text_label: true })
     assert !fill_active(GuiState { tool: .Text, text_label: false })
 }
 
 
 test "inspector opacity follows selection and tool defaults" {
-    let selected = GuiState { ops: [sanguine.AnnOp { kind: .Highlight, opacity: 0.3 }], selected: 0 }
+    let selected = GuiState { ops: [screamshot.AnnOp { kind: .Highlight, opacity: 0.3 }], selected: 0 }
     assert inspector_opacity_value(selected) == 0.3f32
     let highlighter = GuiState { tool: .Highlight }
     assert inspector_opacity_value(highlighter) == 0.4f32
@@ -58,7 +58,7 @@ test "inspector opacity follows selection and tool defaults" {
 
 
 test "a backdrop preset turns the backdrop on and becomes the default for the next capture" {
-    let s = GuiState { backdrop: sanguine.Backdrop { margin: 0u32, radius: 12u32, shadow: false } }
+    let s = GuiState { backdrop: screamshot.Backdrop { margin: 0u32, radius: 12u32, shadow: false } }
     for i in 0u64..BACKDROP_PRESET_COUNT {
         pick_backdrop_preset(mut s, i)
         assert s.backdrop.enabled && s.backdrop.margin == 64u32
@@ -73,8 +73,8 @@ test "a backdrop preset turns the backdrop on and becomes the default for the ne
 
 
 test "backdrop values outside the presets select nothing" {
-    assert backdrop_preset_index(sanguine.Backdrop { color: "#123456" }) == BACKDROP_CUSTOM
-    assert backdrop_preset_index(sanguine.Backdrop { mode: .Solid, color: "#ffffff", color2: "#e5e7eb" }) == BACKDROP_GRADIENT_COUNT
+    assert backdrop_preset_index(screamshot.Backdrop { color: "#123456" }) == BACKDROP_CUSTOM
+    assert backdrop_preset_index(screamshot.Backdrop { mode: .Solid, color: "#ffffff", color2: "#e5e7eb" }) == BACKDROP_GRADIENT_COUNT
     assert backdrop_step_index(24u32, backdrop_margin_step) == BACKDROP_CUSTOM
     assert backdrop_step_index(128u32, backdrop_margin_step) == 2u64
     assert backdrop_step_index(0u32, backdrop_radius_step) == 0u64
@@ -94,16 +94,16 @@ test "resizing the image scales the backdrop and sticker but not the defaults fo
     scale_canvas_styles(mut s, 2.0)
     assert s.backdrop.margin == 128u32 && s.backdrop.radius == 32u32 && s.backdrop.shadow_scale == 1.0
     for _ in 0u64..5u64 { scale_canvas_styles(mut s, 2.0) }
-    assert s.backdrop.margin == 1024u32 && s.sticker_width == sanguine.STICKER_MAX_WIDTH
+    assert s.backdrop.margin == 1024u32 && s.sticker_width == screamshot.STICKER_MAX_WIDTH
 }
 
 
 fn undo_ops(width: f64) -> UndoEntry {
-    UndoEntry.Ops { ops: [sanguine.AnnOp { kind: .Rect, width }] }
+    UndoEntry.Ops { ops: [screamshot.AnnOp { kind: .Rect, width }] }
 }
 
 fn undo_image() -> UndoEntry {
-    UndoEntry.Image { snap: sanguine.snapshot_empty(), ops: [], backdrop: sanguine.Backdrop {}, state: ImageUndoState {} }
+    UndoEntry.Image { snap: screamshot.snapshot_empty(), ops: [], backdrop: screamshot.Backdrop {}, state: ImageUndoState {} }
 }
 
 test "a drag keeps redo until it is committed, other edits clear it" {
@@ -115,7 +115,7 @@ test "a drag keeps redo until it is committed, other edits clear it" {
 }
 
 test "one slider drag is one undo step" {
-    let s = GuiState { selected: 0i64, ops: [sanguine.AnnOp { kind: .Rect }] }
+    let s = GuiState { selected: 0i64, ops: [screamshot.AnnOp { kind: .Rect }] }
     for _ in 0..20 {
         begin_slider_undo(mut s, 1u8)
     }

@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 
 pub fn line_spec() -> ToolSpec {
@@ -13,8 +13,8 @@ pub fn line_spec() -> ToolSpec {
     }
 }
 
-pub fn line_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn line_default_op(style: ToolStyle, x: f64, y: f64) -> screamshot.AnnOp {
     let ann = style.ann
     let color = ann.color.clone()
-    sanguine.AnnOp { kind: .Line, x, y, w: 0.0, h: 0.0, color, width: ann.width, opacity: ann.opacity }
+    screamshot.AnnOp { kind: .Line, x, y, w: 0.0, h: 0.0, color, width: ann.width, opacity: ann.opacity }
 }

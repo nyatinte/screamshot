@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 
 fn synthetic_ppm(w: u32, h: u32) -> Vec<u8> {

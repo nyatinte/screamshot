@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 pub struct Assets {
     pub overlays: Map<str, image.Image> = Map.new<str, image.Image>()

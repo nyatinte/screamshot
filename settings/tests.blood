@@ -1,4 +1,4 @@
-namespace sanguine.settings
+namespace screamshot.settings
 
 fn key_eq(cfg: Config, key: str, want: str) -> bool {
     let got = get_value(cfg, key) ?? ""

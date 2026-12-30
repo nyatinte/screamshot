@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 
 pub fn select_spec() -> ToolSpec {
@@ -13,6 +13,6 @@ pub fn select_spec() -> ToolSpec {
     }
 }
 
-pub fn select_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
-    sanguine.AnnOp { kind: .Rect, x, y }
+pub fn select_default_op(style: ToolStyle, x: f64, y: f64) -> screamshot.AnnOp {
+    screamshot.AnnOp { kind: .Rect, x, y }
 }

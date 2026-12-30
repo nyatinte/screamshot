@@ -1,4 +1,4 @@
-namespace sanguine.settings
+namespace screamshot.settings
 
 fn strip_trailing_comment(s: str) -> str {
     let i = 0u64

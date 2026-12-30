@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 pub fn capture_fullscreen() -> Shot needs { CaptureSys } fails { CaptureError } {
     {

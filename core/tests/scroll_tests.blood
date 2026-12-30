@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 priv fn test_gray_pixels(w: u32, grays: [u8]) -> Vec<u8> {
     let row_bytes = w.to_u64() * 4u64

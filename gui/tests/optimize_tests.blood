@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 test "image optimization target size keeps aspect within max edge" {
     assert optimize_target_size(900u32, 600u32, 1600u32) == (900u32, 600u32)

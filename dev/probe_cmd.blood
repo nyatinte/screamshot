@@ -1,4 +1,4 @@
-namespace sanguine.dev
+namespace screamshot.dev
 
 pub fn probe_help() -> str {
     "screamshot-dev probe - post synthetic keyboard and mouse events for GUI automation\n\nUSAGE:\n    screamshot-dev probe activate <pid>\n    screamshot-dev probe focus <pid>\n    screamshot-dev probe click <x> <y>\n    screamshot-dev probe move <x> <y>\n    screamshot-dev probe drag <x1> <y1> <x2> <y2>\n    screamshot-dev probe keyto <pid> <key> [mods]\n    screamshot-dev probe hotkey <key> [mods]\n    screamshot-dev probe scroll <pixels> [mods]\n    screamshot-dev probe type <text> [pid]\n    screamshot-dev probe testkey <channel> <key> [mods]\n    screamshot-dev probe testclick <channel> <x> <y>\n    screamshot-dev probe testmove <channel> <x> <y>\n\nKEYS:\n    a-z, 0-9, return, space, escape, tab, delete, left, right, down, up, =, -, ,, ., /\nMODIFIERS:\n    cmd, shift, opt, ctrl separated by + (option, alt and control are accepted too)\n\nkeyto and type post to one process (CGEventPostToPid); hotkey, move, click, drag and scroll\npost to the HID event tap. Exit 0 on success, 1 when focus finds no layer-0 window,\n2 on usage errors.\n"
@@ -109,21 +109,21 @@ fn probe_runtime_error(message: str) -> u8 needs { std.sys.Stdio } {
 }
 
 
-fn send_key_to_pid(pid: i32, code: u16, flags: u64) needs { std.sys.Clock, sanguine.Mac } {
-    sanguine.post_key_event_to_pid(pid, code, flags, true)
+fn send_key_to_pid(pid: i32, code: u16, flags: u64) needs { std.sys.Clock, screamshot.Mac } {
+    screamshot.post_key_event_to_pid(pid, code, flags, true)
     std.time.sleep(std.time.millis(30i64))
-    sanguine.post_key_event_to_pid(pid, code, flags, false)
+    screamshot.post_key_event_to_pid(pid, code, flags, false)
 }
 
 
-fn send_key_hid(code: u16, flags: u64) needs { std.sys.Clock, sanguine.Mac } {
-    sanguine.post_key_event(code, flags, true)
+fn send_key_hid(code: u16, flags: u64) needs { std.sys.Clock, screamshot.Mac } {
+    screamshot.post_key_event(code, flags, true)
     std.time.sleep(std.time.millis(30i64))
-    sanguine.post_key_event(code, flags, false)
+    screamshot.post_key_event(code, flags, false)
 }
 
 
-pub fn probe_keyto(pid: i32, key: str, mods: str) -> bool needs { std.sys.Clock, sanguine.Mac } {
+pub fn probe_keyto(pid: i32, key: str, mods: str) -> bool needs { std.sys.Clock, screamshot.Mac } {
     let code = match probe_key_code(key) {
         .Some(found) => found,
         .None => return false,
@@ -171,26 +171,26 @@ fn ui_mod_bits(flags: u64) -> u64 {
 }
 
 
-fn channel_send_line(channel: str, msg: str) -> bool needs { std.sys.Clock, sanguine.AppShell } {
+fn channel_send_line(channel: str, msg: str) -> bool needs { std.sys.Clock, screamshot.AppShell } {
     let path_bytes = std.bytes.of_str(channel)
     let msg_bytes = std.bytes.of_str(msg)
-    let rc = sanguine.AppShell.test_channel_send(path_bytes, msg_bytes)
+    let rc = screamshot.AppShell.test_channel_send(path_bytes, msg_bytes)
     std.time.sleep(std.time.millis(25i64))
     rc == 0i32
 }
 
 
-pub fn probe_click_channel(channel: str, x: f64, y: f64) -> bool needs { std.sys.Clock, sanguine.AppShell } {
+pub fn probe_click_channel(channel: str, x: f64, y: f64) -> bool needs { std.sys.Clock, screamshot.AppShell } {
     channel_send_line(channel, "click ${x} ${y}\n")
 }
 
 
-pub fn probe_move_channel(channel: str, x: f64, y: f64) -> bool needs { std.sys.Clock, sanguine.AppShell } {
+pub fn probe_move_channel(channel: str, x: f64, y: f64) -> bool needs { std.sys.Clock, screamshot.AppShell } {
     channel_send_line(channel, "move ${x} ${y}\n")
 }
 
 
-pub fn probe_keyto_channel(channel: str, key: str, mods: str) -> bool needs { std.sys.Clock, sanguine.AppShell } {
+pub fn probe_keyto_channel(channel: str, key: str, mods: str) -> bool needs { std.sys.Clock, screamshot.AppShell } {
     let code = match ui_key_code(key) {
         .Some(v) => v,
         .None => return false,
@@ -202,13 +202,13 @@ pub fn probe_keyto_channel(channel: str, key: str, mods: str) -> bool needs { st
     let msg = "key ${code} ${ui_mod_bits(flags)}\n"
     let path_bytes = std.bytes.of_str(channel)
     let msg_bytes = std.bytes.of_str(msg)
-    let rc = sanguine.AppShell.test_channel_send(path_bytes, msg_bytes)
+    let rc = screamshot.AppShell.test_channel_send(path_bytes, msg_bytes)
     std.time.sleep(std.time.millis(25i64))
     rc == 0i32
 }
 
 
-pub fn probe_hotkey(key: str, mods: str) -> bool needs { std.sys.Clock, sanguine.Mac } {
+pub fn probe_hotkey(key: str, mods: str) -> bool needs { std.sys.Clock, screamshot.Mac } {
     let code = match probe_key_code(key) {
         .Some(found) => found,
         .None => return false,
@@ -222,50 +222,50 @@ pub fn probe_hotkey(key: str, mods: str) -> bool needs { std.sys.Clock, sanguine
 }
 
 
-pub fn probe_activate(pid: i32) needs { sanguine.Mac, std.sys.Env } {
-    sanguine.activate_app(pid)
+pub fn probe_activate(pid: i32) needs { screamshot.Mac, std.sys.Env } {
+    screamshot.activate_app(pid)
 }
 
 
-fn send_click(x: f64, y: f64) needs { std.sys.Clock, sanguine.Mac } {
-    sanguine.post_mouse_event(sanguine.MOUSE_MOVED, x, y)
+fn send_click(x: f64, y: f64) needs { std.sys.Clock, screamshot.Mac } {
+    screamshot.post_mouse_event(screamshot.MOUSE_MOVED, x, y)
     std.time.sleep(std.time.millis(40i64))
-    sanguine.post_mouse_event(sanguine.MOUSE_LEFT_DOWN, x, y)
+    screamshot.post_mouse_event(screamshot.MOUSE_LEFT_DOWN, x, y)
     std.time.sleep(std.time.millis(40i64))
-    sanguine.post_mouse_event(sanguine.MOUSE_LEFT_UP, x, y)
+    screamshot.post_mouse_event(screamshot.MOUSE_LEFT_UP, x, y)
     std.time.sleep(std.time.millis(60i64))
 }
 
 
-fn send_move(x: f64, y: f64) needs { std.sys.Clock, sanguine.Mac } {
-    sanguine.post_mouse_event(sanguine.MOUSE_MOVED, x, y)
+fn send_move(x: f64, y: f64) needs { std.sys.Clock, screamshot.Mac } {
+    screamshot.post_mouse_event(screamshot.MOUSE_MOVED, x, y)
     std.time.sleep(std.time.millis(120i64))
 }
 
 
-fn send_drag(x1: f64, y1: f64, x2: f64, y2: f64) needs { std.sys.Clock, sanguine.Mac } {
-    sanguine.post_mouse_event(sanguine.MOUSE_MOVED, x1, y1)
+fn send_drag(x1: f64, y1: f64, x2: f64, y2: f64) needs { std.sys.Clock, screamshot.Mac } {
+    screamshot.post_mouse_event(screamshot.MOUSE_MOVED, x1, y1)
     std.time.sleep(std.time.millis(50i64))
-    sanguine.post_mouse_event(sanguine.MOUSE_LEFT_DOWN, x1, y1)
+    screamshot.post_mouse_event(screamshot.MOUSE_LEFT_DOWN, x1, y1)
     std.time.sleep(std.time.millis(60i64))
     let i = 1u64
     while i <= 14u64 {
         let t = i.to_f64() / 14.0f64
-        sanguine.post_mouse_event(sanguine.MOUSE_LEFT_DRAGGED, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)
+        screamshot.post_mouse_event(screamshot.MOUSE_LEFT_DRAGGED, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)
         std.time.sleep(std.time.millis(15i64))
         i += 1u64
     }
-    sanguine.post_mouse_event(sanguine.MOUSE_LEFT_UP, x2, y2)
+    screamshot.post_mouse_event(screamshot.MOUSE_LEFT_UP, x2, y2)
     std.time.sleep(std.time.millis(80i64))
 }
 
 
-fn focus_pid(pid: i32) -> bool needs { std.sys.Clock, sanguine.Mac, std.sys.Env } {
-    sanguine.activate_app(pid)
+fn focus_pid(pid: i32) -> bool needs { std.sys.Clock, screamshot.Mac, std.sys.Env } {
+    screamshot.activate_app(pid)
     std.time.sleep(std.time.millis(150i64))
-    let best: Option<sanguine.WindowRect> = .None
+    let best: Option<screamshot.WindowRect> = .None
     let best_area = 0.0f64
-    for w in sanguine.onscreen_windows(pid) {
+    for w in screamshot.onscreen_windows(pid) {
         let area = w.w * w.h
         if area > best_area {
             best_area = area
@@ -282,18 +282,18 @@ fn focus_pid(pid: i32) -> bool needs { std.sys.Clock, sanguine.Mac, std.sys.Env 
 }
 
 
-fn send_text(text: str, pid: Option<i32>) needs { std.sys.Clock, sanguine.Mac } {
+fn send_text(text: str, pid: Option<i32>) needs { std.sys.Clock, screamshot.Mac } {
     for c in text.chars() {
         let units = utf16_of(c)
-        sanguine.post_text_event(pid, units, true)
+        screamshot.post_text_event(pid, units, true)
         std.time.sleep(std.time.millis(20i64))
-        sanguine.post_text_event(pid, units, false)
+        screamshot.post_text_event(pid, units, false)
         std.time.sleep(std.time.millis(25i64))
     }
 }
 
 
-fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sanguine.Mac, std.sys.Env, sanguine.AppShell } {
+fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, screamshot.Mac, std.sys.Env, screamshot.AppShell } {
     let action = args[0u64].clone()
     if action == "testkey" {
         if args.len() < 3u64 || args.len() > 4u64 {
@@ -452,7 +452,7 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sangui
             .Some(bits) => bits,
             .None => return probe_usage_error("mods accepts cmd, shift, opt and ctrl separated by +"),
         }
-        sanguine.post_scroll_event(v.to_i32(), flags)
+        screamshot.post_scroll_event(v.to_i32(), flags)
         std.time.sleep(std.time.millis(120i64))
         return EXIT_OK
     }
@@ -475,7 +475,7 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sangui
 }
 
 
-pub fn run_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sanguine.Mac, std.sys.Env, sanguine.AppShell } {
+pub fn run_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, screamshot.Mac, std.sys.Env, screamshot.AppShell } {
     if args.len() == 0u64 {
         return probe_usage_error("missing command")
     }

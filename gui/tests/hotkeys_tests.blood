@@ -1,6 +1,6 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
-fn hk_rejects(hk: sanguine.settings.HotkeysConfig, field: u8, code: u32, mods: u32, part: str) -> bool {
+fn hk_rejects(hk: screamshot.settings.HotkeysConfig, field: u8, code: u32, mods: u32, part: str) -> bool {
     match classify_hotkey(hk, field, code, mods) {
         .Reject { reason } => reason.contains(part),
         _ => false,
@@ -9,7 +9,7 @@ fn hk_rejects(hk: sanguine.settings.HotkeysConfig, field: u8, code: u32, mods: u
 
 
 test "recorded keys set, clear, cancel or are rejected" {
-    let hk = sanguine.settings.HotkeysConfig {}
+    let hk = screamshot.settings.HotkeysConfig {}
     assert classify_hotkey(hk, 3u8, 21u32, 0x0300u32) == HotkeyInput.Set { text: "cmd+shift+4" }
     assert classify_hotkey(hk, 3u8, 0u32, 0x1800u32) == HotkeyInput.Set { text: "opt+ctrl+a" }
     assert classify_hotkey(hk, 3u8, 96u32, 0u32) == HotkeyInput.Set { text: "f5" }
@@ -25,7 +25,7 @@ test "recorded keys set, clear, cancel or are rejected" {
 
 
 test "capture hint lists only the shortcuts that are set" {
-    let hk = sanguine.settings.HotkeysConfig {}
+    let hk = screamshot.settings.HotkeysConfig {}
     assert capture_hotkey_hint(hk) == "⌘⇧3 全画面   ⌘⇧4 範囲   ⌘⇧5 ウィンドウ   ⌘⇧6 スクロール"
     hk.window = ""
     hk.scroll = ""

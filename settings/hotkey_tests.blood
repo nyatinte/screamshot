@@ -1,4 +1,4 @@
-namespace sanguine.settings
+namespace screamshot.settings
 
 priv fn hotkey_is(text: str, code: u32, cmd: bool, shift: bool, opt: bool, ctrl: bool) -> bool {
     match parse_hotkey(text) {

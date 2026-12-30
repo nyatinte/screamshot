@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 pub const WINDOW_FRAME_MARGIN: u32 = 48u32
 

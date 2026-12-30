@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn pill_btn(mut v: ui.View<GuiMsg>, key: str, label: str, emphasis: bool, move msg: GuiMsg) {
     let kind = if emphasis { ui.kit.ButtonKind.Secondary } else { ui.kit.ButtonKind.Ghost }
@@ -71,7 +71,7 @@ fn color_preset_name(idx: u64) -> str {
 
 fn swatch_check_color(rgba: u32) -> ui.Color {
     let th = dark_palette()
-    let (r, g, b, _) = sanguine.color_channels(rgba)
+    let (r, g, b, _) = screamshot.color_channels(rgba)
     let lum = color.Rgb.relative_luminance(color.Rgb.from_srgb_u8(r, g, b))
     if lum > 0.4 {
         th.bg
@@ -82,7 +82,7 @@ fn swatch_check_color(rgba: u32) -> ui.Color {
 
 
 fn ui_color_of_rgba(rgba: u32) -> ui.Color {
-    let (r, g, b, a) = sanguine.color_channels(rgba)
+    let (r, g, b, a) = screamshot.color_channels(rgba)
     let _ = a
     ui.Color.srgb(r, g, b, 1.0)
 }
@@ -96,7 +96,7 @@ fn size_label(s: GuiState) -> str {
 
 fn zoom_label(s: GuiState) -> str {
     if !s.has_base { return "—" }
-    let z = s.zoom * sanguine.fit_scale(s.out_w, s.out_h)
+    let z = s.zoom * screamshot.fit_scale(s.out_w, s.out_h)
     "${(z * 100.0f64).round().to_u64()}%"
 }
 

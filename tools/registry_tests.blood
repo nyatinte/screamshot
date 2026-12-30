@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 test "tool registry: all 14 tools have unique indices, shortcuts, hints and color slots" {
     let tools = all_tools()

@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn now_ms() -> u64 {
     std.perf.now_ns() / 1_000_000u64
@@ -12,8 +12,8 @@ fn sleep_ms(ms: u64) needs { std.sys.Clock } {
 }
 
 
-fn backdrop_from_cfg(cfg: sanguine.settings.Config) -> sanguine.Backdrop {
-    sanguine.Backdrop {
+fn backdrop_from_cfg(cfg: screamshot.settings.Config) -> screamshot.Backdrop {
+    screamshot.Backdrop {
         enabled: cfg.annotation.backdrop_enabled,
         mode: .Gradient,
         color: cfg.annotation.backdrop_color.clone(),
@@ -25,7 +25,7 @@ fn backdrop_from_cfg(cfg: sanguine.settings.Config) -> sanguine.Backdrop {
 }
 
 
-fn carbon_mods(h: sanguine.settings.Hotkey) -> u32 {
+fn carbon_mods(h: screamshot.settings.Hotkey) -> u32 {
     let m: u32 = 0u32
     if h.cmd { m |= 0x0100u32 }
     if h.shift { m |= 0x0200u32 }
@@ -35,14 +35,14 @@ fn carbon_mods(h: sanguine.settings.Hotkey) -> u32 {
 }
 
 
-fn reg_hotkey(slot: i32, text: str) -> bool needs { std.sys.Stdio, sanguine.AppShell } {
+fn reg_hotkey(slot: i32, text: str) -> bool needs { std.sys.Stdio, screamshot.AppShell } {
     if text.len() == 0u64 {
         std.sys.Stdio.eprintln("screamshot[gui]: hotkey ok=1 slot=${slot} unset=1")
         return true
     }
-    match sanguine.settings.parse_hotkey(text) {
+    match screamshot.settings.parse_hotkey(text) {
         .Some(h) => {
-            let rc = sanguine.AppShell.register_hotkey(slot, h.key_code, carbon_mods(h))
+            let rc = screamshot.AppShell.register_hotkey(slot, h.key_code, carbon_mods(h))
             if rc == 0i32 {
                 std.sys.Stdio.eprintln("screamshot[gui]: hotkey ok=1 slot=${slot} key=${text}")
                 true
@@ -59,16 +59,16 @@ fn reg_hotkey(slot: i32, text: str) -> bool needs { std.sys.Stdio, sanguine.AppS
 }
 
 
-fn unregister_hotkeys() needs { sanguine.AppShell } {
+fn unregister_hotkeys() needs { screamshot.AppShell } {
     let slot = 1i32
     while slot <= 4i32 {
-        let _ = sanguine.AppShell.unregister_hotkey(slot)
+        let _ = screamshot.AppShell.unregister_hotkey(slot)
         slot += 1i32
     }
 }
 
 
-fn register_hotkeys(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.AppShell } {
+fn register_hotkeys(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.AppShell } {
     unregister_hotkeys()
     if s.test_mode {
         return true
@@ -82,19 +82,19 @@ fn register_hotkeys(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.App
 }
 
 
-fn set_main_visible(visible: bool) needs { sanguine.AppShell } {
-    let _ = sanguine.AppShell.set_main_visible(if visible { 1i32 } else { 0i32 })
+fn set_main_visible(visible: bool) needs { screamshot.AppShell } {
+    let _ = screamshot.AppShell.set_main_visible(if visible { 1i32 } else { 0i32 })
 }
 
 
-fn show_main() needs { sanguine.AppShell } {
+fn show_main() needs { screamshot.AppShell } {
     set_main_visible(true)
-    let _ = sanguine.AppShell.activate_app()
+    let _ = screamshot.AppShell.activate_app()
 }
 
 
-fn capture_ready(mut s: GuiState) -> bool needs { sanguine.CaptureSession, sanguine.AppShell } {
-    if sanguine.CaptureSession.ready() {
+fn capture_ready(mut s: GuiState) -> bool needs { screamshot.CaptureSession, screamshot.AppShell } {
+    if screamshot.CaptureSession.ready() {
         return true
     }
     s.status = "撮影の準備に失敗しました: キャプチャ用ワーカーを準備できません（/tmp に書き込めるか確認してください）。"
@@ -103,7 +103,7 @@ fn capture_ready(mut s: GuiState) -> bool needs { sanguine.CaptureSession, sangu
 }
 
 
-fn capture_failed_status(mut s: GuiState, err: sanguine.CaptureError, what: str) {
+fn capture_failed_status(mut s: GuiState, err: screamshot.CaptureError, what: str) {
     match err {
         .PermissionDenied => {
             s.status = "${what}の撮影に失敗しました: 画面収録の権限が必要です。「システム設定 → プライバシーとセキュリティ → 画面収録」で Screamshot（または起動元のターミナル）を許可してください。"
@@ -118,7 +118,7 @@ fn capture_failed_status(mut s: GuiState, err: sanguine.CaptureError, what: str)
 }
 
 
-fn load_new_document(mut s: GuiState, move base: image.Image, name: str, kind: str) needs { ui.WindowHost, std.sys.Fs, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
+fn load_new_document(mut s: GuiState, move base: image.Image, name: str, kind: str) needs { ui.WindowHost, std.sys.Fs, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     optimize_dismiss(mut s)
     sync_history_current(mut s)
     set_base_image(mut s, move base)
@@ -135,7 +135,7 @@ fn load_new_document(mut s: GuiState, move base: image.Image, name: str, kind: s
 }
 
 
-fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
+fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, screamshot.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     if s.cfg.general.after_capture_copy {
         let _ = copy_current(mut s)
     }

@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 @derive(Copy, Eq)
 pub enum CaptureError {

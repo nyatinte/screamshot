@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 
 pub fn ellipse_spec() -> ToolSpec {
@@ -13,9 +13,9 @@ pub fn ellipse_spec() -> ToolSpec {
     }
 }
 
-pub fn ellipse_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn ellipse_default_op(style: ToolStyle, x: f64, y: f64) -> screamshot.AnnOp {
     let ann = style.ann
     let color = ann.color.clone()
-    let fill = if ann.fill { sanguine.format_color(sanguine.with_alpha(sanguine.parse_color(color) ?? 0xff3b30ffu32, 0x55u8), true) } else { "" }
-    sanguine.AnnOp { kind: .Ellipse, x, y, w: 0.0, h: 0.0, color, fill, width: ann.width, opacity: ann.opacity }
+    let fill = if ann.fill { screamshot.format_color(screamshot.with_alpha(screamshot.parse_color(color) ?? 0xff3b30ffu32, 0x55u8), true) } else { "" }
+    screamshot.AnnOp { kind: .Ellipse, x, y, w: 0.0, h: 0.0, color, fill, width: ann.width, opacity: ann.opacity }
 }

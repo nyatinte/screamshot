@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 pub extern service TextRaster {
     fn text_render(text: [u8], font_size: f64, rgba: u32, mut out: [u8], mut meta: [u8]) -> i64 = "sg_text_render"

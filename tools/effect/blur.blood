@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 
 pub fn blur_spec() -> ToolSpec {
@@ -13,7 +13,7 @@ pub fn blur_spec() -> ToolSpec {
     }
 }
 
-pub fn blur_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn blur_default_op(style: ToolStyle, x: f64, y: f64) -> screamshot.AnnOp {
     let ann = style.ann
-    sanguine.AnnOp { kind: .Blur, x, y, w: 0.0, h: 0.0, radius: ann.blur_radius.to_f64() }
+    screamshot.AnnOp { kind: .Blur, x, y, w: 0.0, h: 0.0, radius: ann.blur_radius.to_f64() }
 }

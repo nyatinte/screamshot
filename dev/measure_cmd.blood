@@ -1,4 +1,4 @@
-namespace sanguine.dev
+namespace screamshot.dev
 
 pub fn measure_help() -> str {
     "screamshot-dev measure-show - post a hotkey and time the target app's editor window\n\nUSAGE:\n    screamshot-dev measure-show --pid <pid> --keycode <n> [--mods cmd+shift+opt] [--timeout-ms <n>] [--min-w <pt>] [--min-h <pt>] [--label <text>]\n\nOPTIONS:\n    --pid <pid>         Target process id (e.g. from pgrep -f)\n    --keycode <n>       Virtual key code to post (e.g. 20 for '3', 21 for '4')\n    --mods <list>       Comma/+ separated: cmd, shift, opt, ctrl (default: none)\n    --timeout-ms <n>    Timeout in milliseconds (default: 3000)\n    --min-w <pt>        Minimum editor window width in points (default: 700)\n    --min-h <pt>        Minimum editor window height in points (default: 450)\n    --label <text>      Prefix printed before the result\n\nPosts key down, waits 5 ms, posts key up via CGEvent, then polls CGWindowListCopyWindowInfo\nuntil a layer-0 window of the target process >= min-w x min-h is on screen. When the target\nalready has an editor window (warm), it waits for it to disappear and reappear; otherwise\n(cold) it waits for the first appearance. Prints elapsed_ms (wall time from key down to the\npoll that saw the window), window size/position, window id, initial window count and warm=0/1.\nExit 0 on a hit, 1 on timeout, 2 on usage error.\n"
@@ -180,7 +180,7 @@ fn parse_measure_args(args: [str]) -> MeasureParse {
 }
 
 
-fn editor_window(windows: Vec<sanguine.WindowRect>, min_w: f64, min_h: f64) -> Option<sanguine.WindowRect> {
+fn editor_window(windows: Vec<screamshot.WindowRect>, min_w: f64, min_h: f64) -> Option<screamshot.WindowRect> {
     for w in windows {
         if w.w >= min_w && w.h >= min_h {
             return .Some(w)
@@ -196,23 +196,23 @@ fn fmt_ms(v: f64) -> str {
 }
 
 
-fn execute_measure(opts: MeasureOptions) -> u8 needs { std.sys.Stdio, std.sys.Clock, sanguine.Mac } {
-    let initial = sanguine.onscreen_windows(opts.pid)
+fn execute_measure(opts: MeasureOptions) -> u8 needs { std.sys.Stdio, std.sys.Clock, screamshot.Mac } {
+    let initial = screamshot.onscreen_windows(opts.pid)
     let initial_count = initial.len()
     let had_editor = match editor_window(initial, opts.min_w, opts.min_h) {
         .Some(_) => true,
         .None => false,
     }
     let t0 = std.perf.now_ns()
-    sanguine.post_key_event(opts.keycode, opts.flags, true)
+    screamshot.post_key_event(opts.keycode, opts.flags, true)
     std.time.sleep(std.time.millis(5i64))
-    sanguine.post_key_event(opts.keycode, opts.flags, false)
+    screamshot.post_key_event(opts.keycode, opts.flags, false)
     let hidden = !had_editor
-    let found: Option<sanguine.WindowRect> = .None
+    let found: Option<screamshot.WindowRect> = .None
     let done = false
     let deadline = t0 + opts.timeout_ms * 1_000_000u64
     while !done && std.perf.now_ns() < deadline {
-        let current = sanguine.onscreen_windows(opts.pid)
+        let current = screamshot.onscreen_windows(opts.pid)
         match editor_window(current, opts.min_w, opts.min_h) {
             .Some(w) => {
                 if hidden {
@@ -240,7 +240,7 @@ fn execute_measure(opts: MeasureOptions) -> u8 needs { std.sys.Stdio, std.sys.Cl
 }
 
 
-pub fn run_measure_show(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sanguine.Mac } {
+pub fn run_measure_show(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, screamshot.Mac } {
     match parse_measure_args(args) {
         .Help => {
             write_out(measure_help())
@@ -260,9 +260,9 @@ test "measure-show parses modifier tokens and picks the editor-sized window" {
     assert modifier_flags("cmd+shift+opt") == .Some(1048576u64 + 131072u64 + 524288u64)
     assert modifier_flags("") == .Some(0u64)
     assert modifier_flags("cmd+bogus") == .None
-    let wins: Vec<sanguine.WindowRect> = [
-        sanguine.WindowRect { id: 1u32, x: 0.0f64, y: 0.0f64, w: 500.0f64, h: 500.0f64 },
-        sanguine.WindowRect { id: 2u32, x: 1.0f64, y: 2.0f64, w: 800.0f64, h: 600.0f64 },
+    let wins: Vec<screamshot.WindowRect> = [
+        screamshot.WindowRect { id: 1u32, x: 0.0f64, y: 0.0f64, w: 500.0f64, h: 500.0f64 },
+        screamshot.WindowRect { id: 2u32, x: 1.0f64, y: 2.0f64, w: 800.0f64, h: 600.0f64 },
     ]
     match editor_window(wins, 700.0f64, 450.0f64) {
         .Some(w) => assert w.id == 2u32,

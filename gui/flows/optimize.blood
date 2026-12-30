@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 const OPT_PREVIEW_VIEW_W: f32 = 445.0f32
 const OPT_PREVIEW_VIEW_H: f32 = 250.0f32
@@ -54,7 +54,7 @@ fn optimize_preset_spec(idx: u8) -> str {
 }
 
 
-fn optimize_preset_format(idx: u8) -> sanguine.OutputFormat {
+fn optimize_preset_format(idx: u8) -> screamshot.OutputFormat {
     match idx {
         0u8 => .Png,
         5u8 => .Webp,
@@ -451,7 +451,7 @@ fn optimize_preview_bg() -> (u8, u8, u8) {
 
 
 @inline(always)
-fn optimize_backing_rgb(backing: sanguine.Backing, ox: u64, oy: u64) -> (u8, u8, u8) {
+fn optimize_backing_rgb(backing: screamshot.Backing, ox: u64, oy: u64) -> (u8, u8, u8) {
     let cell = OPT_PREVIEW_CHECKER_PHYS
     let rgb = if ((ox / cell) + (oy / cell)) % 2u64 == 0u64 { backing.light } else { backing.dark }
     (((rgb >> 16u32) & 0xffu32).to_u8(), ((rgb >> 8u32) & 0xffu32).to_u8(), (rgb & 0xffu32).to_u8())
@@ -466,7 +466,7 @@ fn optimize_src_rgba(sp: [u8], sw: u32, sx: u32, sy: u32) -> (u8, u8, u8, u8) {
 
 
 @inline(always)
-fn optimize_over_backing(mut dst: [u8], backing: sanguine.Backing, at: u64, r: u8, g: u8, b: u8, a: u8, ox: u64, oy: u64) {
+fn optimize_over_backing(mut dst: [u8], backing: screamshot.Backing, at: u64, r: u8, g: u8, b: u8, a: u8, ox: u64, oy: u64) {
     if a == 255u8 {
         dst[at] = r
         dst[at + 1u64] = g
@@ -502,7 +502,7 @@ pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy
     if src.w == 0u32 || src.h == 0u32 {
         return image.Image { w: out_w, h: out_h, pixels: px }
     }
-    let backing = sanguine.backing_for(src, RGB_PREVIEW)
+    let backing = screamshot.backing_for(src, RGB_PREVIEW)
     let rel = if zoom_rel < 1.0f32 { 1.0f32 } else { zoom_rel }
     if rel <= 1.0001f32 {
         let (fw, fh) = optimize_fit_size(src.w, src.h, OPT_PREVIEW_VIEW_W, OPT_PREVIEW_VIEW_H)
@@ -642,15 +642,15 @@ fn optimize_encode_img(src: view image.Image, preset: u8) -> Option<(Vec<u8>, u3
             image.Error.Unsupported => return .None,
             image.Error.PixelLimit { .. } => return .None,
         }
-        let alpha_lost = fmt is .Jpeg && sanguine.has_transparency(resized)
-        let encoded = match sanguine.encode_image(resized, fmt, optimize_preset_quality(preset)) {
+        let alpha_lost = fmt is .Jpeg && screamshot.has_transparency(resized)
+        let encoded = match screamshot.encode_image(resized, fmt, optimize_preset_quality(preset)) {
             .Ok(b) => b,
             .Err(_) => return .None,
         }
         .Some((encoded, resized.w, resized.h, alpha_lost))
     } else {
-        let alpha_lost = fmt is .Jpeg && sanguine.has_transparency(src)
-        let encoded = match sanguine.encode_image(src, fmt, optimize_preset_quality(preset)) {
+        let alpha_lost = fmt is .Jpeg && screamshot.has_transparency(src)
+        let encoded = match screamshot.encode_image(src, fmt, optimize_preset_quality(preset)) {
             .Ok(b) => b,
             .Err(_) => return .None,
         }
@@ -659,7 +659,7 @@ fn optimize_encode_img(src: view image.Image, preset: u8) -> Option<(Vec<u8>, u3
 }
 
 
-fn optimize_encode(mut s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bool)> needs { sanguine.TextRaster } {
+fn optimize_encode(mut s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bool)> needs { screamshot.TextRaster } {
     if !ensure_flat_ready(mut s) {
         return .None
     }
@@ -671,7 +671,7 @@ fn optimize_encode(mut s: GuiState, preset: u8) -> Option<(Vec<u8>, u32, u32, bo
 }
 
 
-fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs { sanguine.TextRaster } {
+fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs { screamshot.TextRaster } {
     let fmt = save_format(s)
     let quality = s.cfg.save.jpeg_quality
     if !ensure_flat_ready(mut s) {
@@ -686,19 +686,19 @@ fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs
             image.Error.Unsupported => return .None,
             image.Error.PixelLimit { .. } => return .None,
         }
-        let encoded = match sanguine.encode_image(half, fmt, quality) {
+        let encoded = match screamshot.encode_image(half, fmt, quality) {
             .Ok(b) => b,
             .Err(_) => return .None,
         }
         .Some((encoded, half.w, half.h))
     } else if s.render_cache.flat_uses_base {
-        let encoded = match sanguine.encode_image(s.base, fmt, quality) {
+        let encoded = match screamshot.encode_image(s.base, fmt, quality) {
             .Ok(b) => b,
             .Err(_) => return .None,
         }
         .Some((encoded, s.base.w, s.base.h))
     } else {
-        let encoded = match sanguine.encode_image(s.render_cache.flat_img, fmt, quality) {
+        let encoded = match screamshot.encode_image(s.render_cache.flat_img, fmt, quality) {
             .Ok(b) => b,
             .Err(_) => return .None,
         }
@@ -707,7 +707,7 @@ fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs
 }
 
 
-fn optimize_measure_before(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.TextRaster } {
+fn optimize_measure_before(mut s: GuiState) -> bool needs { ui.WindowHost, screamshot.TextRaster } {
     if !ensure_flat_ready(mut s) {
         return false
     }
@@ -715,7 +715,7 @@ fn optimize_measure_before(mut s: GuiState) -> bool needs { ui.WindowHost, sangu
         .Some(v) => v,
         .None => return false,
     }
-    let decoded = match sanguine.decode_image(encoded) {
+    let decoded = match screamshot.decode_image(encoded) {
         .Ok(img) => img,
         .Err(_) => return false,
     }
@@ -748,11 +748,11 @@ fn optimize_measure_fail(mut s: GuiState) {
 }
 
 
-fn optimize_measure(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.Stdio, sanguine.TextRaster } {
+fn optimize_measure(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.Stdio, screamshot.TextRaster } {
     s.opt_preset = preset
     match optimize_encode(mut s, preset) {
         .Some(v) => {
-            let decoded = match sanguine.decode_image(v.0) {
+            let decoded = match screamshot.decode_image(v.0) {
                 .Ok(img) => img,
                 .Err(_) => {
                     optimize_measure_fail(mut s)
@@ -789,7 +789,7 @@ fn optimize_measure(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.
             if (s.opt_zoom, s.opt_cx, s.opt_cy) != seen {
                 optimize_refresh_previews(mut s)
             }
-            std.sys.Stdio.eprintln("screamshot[gui]: optimize measure preset=${optimize_preset_slug(preset)} format=${sanguine.format_name(optimize_preset_format(preset))} width=${v.1} height=${v.2} bytes=${v.0.len()} alpha_lost=${if v.3 { "1" } else { "0" }}")
+            std.sys.Stdio.eprintln("screamshot[gui]: optimize measure preset=${optimize_preset_slug(preset)} format=${screamshot.format_name(optimize_preset_format(preset))} width=${v.1} height=${v.2} bytes=${v.0.len()} alpha_lost=${if v.3 { "1" } else { "0" }}")
         },
         .None => {
             optimize_measure_fail(mut s)
@@ -809,7 +809,7 @@ fn optimize_close(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio } {
 }
 
 
-fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sanguine.TextRaster } {
+fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.TextRaster } {
     if s.opt_open {
         optimize_close(mut s)
         return
@@ -861,7 +861,7 @@ fn toggle_optimize(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, sangui
 }
 
 
-fn optimize_select(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.Stdio, sanguine.TextRaster } {
+fn optimize_select(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.Stdio, screamshot.TextRaster } {
     if !s.opt_open || !s.has_base || preset >= optimize_preset_count().to_u8() {
         return
     }
@@ -874,7 +874,7 @@ fn optimize_select(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.S
 
 fn optimize_save_path(s: GuiState, preset: u8) -> str needs { std.sys.Env, std.sys.Clock } {
     let (date, time, unix_ms) = timestamp_parts()
-    let rendered = sanguine.settings.render_template(s.cfg.save.template, date, time, unix_ms)
+    let rendered = screamshot.settings.render_template(s.cfg.save.template, date, time, unix_ms)
     let name = if rendered.len() == 0u64 { "screamshot-${unix_ms}".clone() } else { rendered }
     std.path.join(abs_path(s.cfg.save.dir), "${name}-${optimize_preset_slug(preset)}.${ext_for_format(optimize_preset_format(preset))}")
 }
@@ -886,7 +886,7 @@ fn optimize_save_fail(mut s: GuiState, message: str, reason: str) needs { std.sy
 }
 
 
-fn optimize_save(mut s: GuiState) -> bool needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.TextRaster } {
+fn optimize_save(mut s: GuiState) -> bool needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, screamshot.TextRaster } {
     if !s.opt_open || !s.opt_measured || !s.has_base {
         return false
     }
@@ -910,18 +910,18 @@ fn optimize_save(mut s: GuiState) -> bool needs { ui.WindowHost, std.sys.Stdio, 
     } }
     optimize_dismiss(mut s)
     s.status = "${optimize_format_label(preset)} を ${path} に書き出しました"
-    std.sys.Stdio.eprintln("screamshot[gui]: save ok=1 path=${path} bytes=${byte_count} width=${w} height=${h} preset=${optimize_preset_slug(preset)} format=${sanguine.format_name(optimize_preset_format(preset))} optimized=1 alpha_lost=${if alpha_lost { "1" } else { "0" }}")
+    std.sys.Stdio.eprintln("screamshot[gui]: save ok=1 path=${path} bytes=${byte_count} width=${w} height=${h} preset=${optimize_preset_slug(preset)} format=${screamshot.format_name(optimize_preset_format(preset))} optimized=1 alpha_lost=${if alpha_lost { "1" } else { "0" }}")
     true
 }
 
 
-fn optimize_copy(mut s: GuiState) -> bool needs { ui.WindowHost, std.sys.Stdio, sanguine.Desktop, std.sys.Fs, std.sys.Env } {
+fn optimize_copy(mut s: GuiState) -> bool needs { ui.WindowHost, std.sys.Stdio, screamshot.Desktop, std.sys.Fs, std.sys.Env } {
     if !s.opt_open || !s.opt_measured || !s.has_base {
         return false
     }
     let preset = optimize_preset_slug(s.opt_preset)
     let (w, h) = (s.opt_w, s.opt_h)
-    let copied = match sanguine.encode_image(s.opt_after_src, .Png, 90u32) {
+    let copied = match screamshot.encode_image(s.opt_after_src, .Png, 90u32) {
         .Ok(png) => put_clipboard_png(png),
         .Err(_) => false,
     }

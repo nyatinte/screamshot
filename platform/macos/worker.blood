@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 
 pub fn worker_executable() -> Option<str> needs { CaptureSys } {
@@ -141,25 +141,25 @@ pub fn run_worker_command(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, 
     let px_x: u32 = 0u32
     let px_y: u32 = 0u32
     let shot: Shot = if mode == "fullscreen" || mode == "scrollfull" || mode == "fullscreenall" {
-        sanguine.capture_fullscreen() catch {
-            sanguine.CaptureError.PermissionDenied => return worker_fail(3u8, "permission_denied"),
-            sanguine.CaptureError.NoLastArea => return worker_fail(1u8, "capture_failed"),
-            sanguine.CaptureError.Failed => return worker_fail(1u8, "capture_failed"),
+        screamshot.capture_fullscreen() catch {
+            screamshot.CaptureError.PermissionDenied => return worker_fail(3u8, "permission_denied"),
+            screamshot.CaptureError.NoLastArea => return worker_fail(1u8, "capture_failed"),
+            screamshot.CaptureError.Failed => return worker_fail(1u8, "capture_failed"),
         }
     } else if mode == "region" {
-        let ca = sanguine.capture_area(x, y, w, h) catch {
-            sanguine.CaptureError.PermissionDenied => return worker_fail(3u8, "permission_denied"),
-            sanguine.CaptureError.NoLastArea => return worker_fail(1u8, "capture_failed"),
-            sanguine.CaptureError.Failed => return worker_fail(1u8, "capture_failed"),
+        let ca = screamshot.capture_area(x, y, w, h) catch {
+            screamshot.CaptureError.PermissionDenied => return worker_fail(3u8, "permission_denied"),
+            screamshot.CaptureError.NoLastArea => return worker_fail(1u8, "capture_failed"),
+            screamshot.CaptureError.Failed => return worker_fail(1u8, "capture_failed"),
         }
         px_x = ca.px_x
         px_y = ca.px_y
         ca.shot
     } else if mode == "area" || mode == "repeat" {
-        sanguine.capture_screen_rect(x, y, w, h) catch {
-            sanguine.CaptureError.PermissionDenied => return worker_fail(3u8, "permission_denied"),
-            sanguine.CaptureError.NoLastArea => return worker_fail(1u8, "capture_failed"),
-            sanguine.CaptureError.Failed => return worker_fail(1u8, "capture_failed"),
+        screamshot.capture_screen_rect(x, y, w, h) catch {
+            screamshot.CaptureError.PermissionDenied => return worker_fail(3u8, "permission_denied"),
+            screamshot.CaptureError.NoLastArea => return worker_fail(1u8, "capture_failed"),
+            screamshot.CaptureError.Failed => return worker_fail(1u8, "capture_failed"),
         }
     } else {
         return worker_fail(1u8, "unknown worker mode")

@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 
 @derive(Copy, Eq)
@@ -183,12 +183,12 @@ fn decode_cutout_buffer(out: [u8], size: u64, fill_holes: bool) -> Result<Subjec
     .Ok(SubjectCutout { image: img, x: px, y: py, filled })
 }
 
-pub fn subject_cutout(bytes: [u8], fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { SanguineVision } {
+pub fn subject_cutout(bytes: [u8], fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { ScreamshotVision } {
     if bytes.len() == 0u64 {
         return .Err(.ImageDecode)
     }
     let probe: [u8; 0] = []
-    let needed = SanguineVision.subject_cutout(bytes, mut probe)
+    let needed = ScreamshotVision.subject_cutout(bytes, mut probe)
     if needed < 0i64 {
         return .Err(cutout_error(needed))
     }
@@ -197,7 +197,7 @@ pub fn subject_cutout(bytes: [u8], fill_holes: bool) -> Result<SubjectCutout, Cu
         return .Err(.VisionFailed)
     }
     let out = Vec.zeroed_u8(size)
-    let written = SanguineVision.subject_cutout(bytes, mut out)
+    let written = ScreamshotVision.subject_cutout(bytes, mut out)
     if written < 0i64 {
         return .Err(cutout_error(written))
     }
@@ -207,7 +207,7 @@ pub fn subject_cutout(bytes: [u8], fill_holes: bool) -> Result<SubjectCutout, Cu
     decode_cutout_buffer(out, size, fill_holes)
 }
 
-pub fn subject_cutout_rgba(img: view image.Image, fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { SanguineVision } {
+pub fn subject_cutout_rgba(img: view image.Image, fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { ScreamshotVision } {
     let w = img.w
     let h = img.h
     if w == 0u32 || h == 0u32 {
@@ -215,7 +215,7 @@ pub fn subject_cutout_rgba(img: view image.Image, fill_holes: bool) -> Result<Su
     }
     let max_bytes = 16u64 + w.to_u64() * h.to_u64() * 4u64
     let out = Vec.zeroed_u8(max_bytes)
-    let written = SanguineVision.subject_cutout_rgba(img.pixels, w, h, mut out)
+    let written = ScreamshotVision.subject_cutout_rgba(img.pixels, w, h, mut out)
     if written < 0i64 {
         return .Err(cutout_error(written))
     }

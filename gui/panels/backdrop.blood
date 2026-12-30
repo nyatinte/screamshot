@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 const BACKDROP_GRADIENT_COUNT: u64 = 13u64
 const BACKDROP_PRESET_COUNT: u64 = 20u64
@@ -31,7 +31,7 @@ fn backdrop_preset(index: u64) -> (str, str, str) {
 }
 
 
-fn backdrop_preset_index(bd: sanguine.Backdrop) -> u64 {
+fn backdrop_preset_index(bd: screamshot.Backdrop) -> u64 {
     let end = if bd.mode is .Solid { bd.color } else { bd.color2 }
     for i in 0u64..BACKDROP_PRESET_COUNT {
         let (_, from, to) = backdrop_preset(i)
@@ -99,7 +99,7 @@ fn pick_backdrop_preset(mut s: GuiState, index: u64) {
 }
 
 
-fn handle_backdrop_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn handle_backdrop_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if !s.has_base {
         return
     }
@@ -136,8 +136,8 @@ fn handle_backdrop_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost,
 fn backdrop_swatch(mut v: ui.View<GuiMsg>, index: u64, selected: bool) {
     let th = dark_palette()
     let (name, from, to) = backdrop_preset(index)
-    let from_c = ui_color_of_rgba(sanguine.parse_color(from) ?? 0xffffffffu32)
-    let to_c = ui_color_of_rgba(sanguine.parse_color(to) ?? 0xffffffffu32)
+    let from_c = ui_color_of_rgba(screamshot.parse_color(from) ?? 0xffffffffu32)
+    let to_c = ui_color_of_rgba(screamshot.parse_color(to) ?? 0xffffffffu32)
     let ring_st = v.style(ui.Style {
         radius: 12.0
         border_w: 2.0

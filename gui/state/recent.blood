@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 pub const HISTORY_LIMIT: u64 = 8u64
 
@@ -50,7 +50,7 @@ pub fn prepare_recent_dir(dev: bool) -> Option<str> needs { std.sys.Fs, std.sys.
 }
 
 
-fn encode_snapshot(snap: view sanguine.ImageSnapshot) -> Vec<u8> {
+fn encode_snapshot(snap: view screamshot.ImageSnapshot) -> Vec<u8> {
     let b = std.bytes.Bytes.with_capacity(9u64 + snap.data.len())
     b.push_u32_le(snap.w)
     b.push_u32_le(snap.h)
@@ -60,7 +60,7 @@ fn encode_snapshot(snap: view sanguine.ImageSnapshot) -> Vec<u8> {
 }
 
 
-fn decode_snapshot(bytes: [u8]) -> Option<sanguine.ImageSnapshot> {
+fn decode_snapshot(bytes: [u8]) -> Option<screamshot.ImageSnapshot> {
     if bytes.len() < 9u64 {
         return .None
     }
@@ -79,7 +79,7 @@ fn decode_snapshot(bytes: [u8]) -> Option<sanguine.ImageSnapshot> {
     if data.len() == 0u64 {
         return .None
     }
-    .Some(sanguine.ImageSnapshot { w, h, compressed: flag == 1u8, data })
+    .Some(screamshot.ImageSnapshot { w, h, compressed: flag == 1u8, data })
 }
 
 
@@ -95,11 +95,11 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
     let i = start
     while i < total {
         let e = history[i]
-        if !sanguine.snapshot_is_empty(e.snap) {
+        if !screamshot.snapshot_is_empty(e.snap) {
             let snap_path = std.path.join(dir, "snapshot-${slot}.bin")
             let bytes = encode_snapshot(e.snap)
             std.sys.Fs.write_atomic(snap_path, bytes) catch { std.sys.IoError => return false }
-            let doc = sanguine.encode_doc(e.ops, e.backdrop)
+            let doc = screamshot.encode_doc(e.ops, e.backdrop)
             entries.push(StoredEntry { name: e.name.clone(), w: e.w, h: e.h, slot: slot.to_u32(), doc, kind: e.kind.clone(), created_at_ms: e.created_at_ms })
             slot += 1u64
         }
@@ -152,11 +152,11 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
         if snap.w != se.w || snap.h != se.h {
             continue
         }
-        let img = sanguine.snapshot_decode(snap)
+        let img = screamshot.snapshot_decode(snap)
         if img.w != se.w || img.h != se.h || img.pixels.len() == 0u64 {
             continue
         }
-        let doc = match sanguine.parse_doc(se.doc) {
+        let doc = match screamshot.parse_doc(se.doc) {
             .Ok(d) => d,
             .Err(_) => continue,
         }
@@ -224,19 +224,19 @@ fn test_image(w: u32, h: u32, r: u8) -> image.Image {
 
 fn test_entry(name: str, r: u8, with_ops: bool) -> HistEntry {
     let img = test_image(24u32, 16u32, r)
-    let ops: Vec<sanguine.AnnOp> = []
+    let ops: Vec<screamshot.AnnOp> = []
     if with_ops {
-        ops.push(sanguine.AnnOp { kind: .Rect, x: 2.0, y: 3.0, w: 10.0, h: 5.0, color: "#ff3b30", width: 2.0 })
-        ops.push(sanguine.AnnOp { kind: .Text, x: 4.0, y: 6.0, text: "最近の撮影", color: "#ffffff", fill: "#00000080", font_size: 12.0 })
+        ops.push(screamshot.AnnOp { kind: .Rect, x: 2.0, y: 3.0, w: 10.0, h: 5.0, color: "#ff3b30", width: 2.0 })
+        ops.push(screamshot.AnnOp { kind: .Text, x: 4.0, y: 6.0, text: "最近の撮影", color: "#ffffff", fill: "#00000080", font_size: 12.0 })
     }
     HistEntry {
         name: name.clone(),
         w: 24u32,
         h: 16u32,
         base_gen: 0u64,
-        snap: sanguine.snapshot_encode(img),
+        snap: screamshot.snapshot_encode(img),
         ops,
-        backdrop: sanguine.Backdrop { enabled: true, mode: .Solid, color: "#101820", color2: "#202830", margin: 7u32, radius: 4u32, shadow: false },
+        backdrop: screamshot.Backdrop { enabled: true, mode: .Solid, color: "#101820", color2: "#202830", margin: 7u32, radius: 4u32, shadow: false },
     }
 }
 
@@ -256,9 +256,9 @@ test "recent history round-trips images, ops and backdrop" {
         assert loaded[0u64].ops.len() == 2u64 && loaded[0u64].ops[1u64].text == "最近の撮影"
         assert loaded[0u64].backdrop.enabled && loaded[0u64].backdrop.mode == .Solid && loaded[0u64].backdrop.color == "#101820" && loaded[0u64].backdrop.margin == 7u32
         assert loaded[1u64].ops.len() == 0u64
-        let decoded = sanguine.snapshot_decode(loaded[2u64].snap)
+        let decoded = screamshot.snapshot_decode(loaded[2u64].snap)
         assert decoded.w == 24u32 && decoded.h == 16u32
-        let img = sanguine.snapshot_decode(entries[2u64].snap)
+        let img = screamshot.snapshot_decode(entries[2u64].snap)
         assert decoded.pixels[0u64] == img.pixels[0u64] && decoded.pixels[decoded.pixels.len() - 1u64] == img.pixels[img.pixels.len() - 1u64]
     }
 }
@@ -330,7 +330,7 @@ test "recent history accepts version 1 manifests" {
             w: 24u32,
             h: 16u32,
             slot: 0u32,
-            doc: sanguine.encode_doc(entries[0u64].ops, entries[0u64].backdrop),
+            doc: screamshot.encode_doc(entries[0u64].ops, entries[0u64].backdrop),
         })
         let manifest = LegacyStoredManifest { version: 1u32, entries: legacy_entries }
         std.sys.Fs.write_atomic(std.path.join(root, "manifest.json"), std.bytes.of_str(std.json.encode(manifest))) catch { std.sys.IoError => assert false }
@@ -385,7 +385,7 @@ test "recent history persists kind and creation time and derives them for old ma
             w: 24u32,
             h: 16u32,
             slot: 0u32,
-            doc: sanguine.encode_doc(entries[0u64].ops, entries[0u64].backdrop),
+            doc: screamshot.encode_doc(entries[0u64].ops, entries[0u64].backdrop),
             output_preset: 3u32,
         })
         let manifest = LegacyV2StoredManifest { version: 2u32, entries: v2_entries }
@@ -416,7 +416,7 @@ test "legacy cutout history entry merges into its source capture" {
         assert loaded.len() == 1u64
         assert loaded[0u64].kind == "範囲" && loaded[0u64].name == "範囲撮影"
         assert loaded[0u64].created_at_ms == 1_700_000_000_000u64
-        let img = sanguine.snapshot_decode(loaded[0u64].snap)
+        let img = screamshot.snapshot_decode(loaded[0u64].snap)
         assert img.pixels[0u64] == 220u8
     }
 }

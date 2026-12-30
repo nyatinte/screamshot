@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 pub struct Palette {
     pub bg: ui.Color

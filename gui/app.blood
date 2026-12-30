@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
     let th = dark_palette()
@@ -24,12 +24,12 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
 }
 
 
-fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState, dev: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Env, sanguine.AppShell } {
-    let bytes = sanguine.app_icon_png(dev)
+fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState, dev: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Env, screamshot.AppShell } {
+    let bytes = screamshot.app_icon_png(dev)
     if bytes.len() == 0u64 {
         return false
     }
-    let img = match sanguine.decode_image(bytes) {
+    let img = match screamshot.decode_image(bytes) {
         .Ok(v) => v,
         .Err(_) => return false,
     }
@@ -50,17 +50,17 @@ fn env_str(name: str) -> str needs { std.sys.Env } {
 }
 
 
-fn load_startup_config(dev: bool) -> (sanguine.settings.Config, str, str) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
-    let path = sanguine.settings.config_path_for_profile(env_str("SCREAMSHOT_CONFIG"), env_str("XDG_CONFIG_HOME"), env_str("HOME"), dev)
+fn load_startup_config(dev: bool) -> (screamshot.settings.Config, str, str) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let path = screamshot.settings.config_path_for_profile(env_str("SCREAMSHOT_CONFIG"), env_str("XDG_CONFIG_HOME"), env_str("HOME"), dev)
     let exists = std.sys.Fs.exists(path) catch {
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("screamshot[gui]: config exists check failed path=${path}")
             false
         },
     }
-    let loaded = match sanguine.settings.try_load_config_from(path) {
+    let loaded = match screamshot.settings.try_load_config_from(path) {
         .Ok(c) => (c, ""),
-        .Err(e) => (sanguine.settings.Config.default(), "設定の警告: ${sanguine.settings.ConfigError.describe(e)} — 既定値を使用します。"),
+        .Err(e) => (screamshot.settings.Config.default(), "設定の警告: ${screamshot.settings.ConfigError.describe(e)} — 既定値を使用します。"),
     }
     let cfg = loaded.0
     if dev && !exists {
@@ -81,9 +81,9 @@ fn startup_status(cfg_warn: str, worker_warn: str) -> str {
 }
 
 
-pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, sanguine.AppShell, sanguine.TextRaster } {
-    let dev = sanguine.AppShell.is_dev_profile() == 1i32
-    let test_mode = sanguine.AppShell.is_test_mode() == 1i32
+pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, screamshot.ScreamshotVision, screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, screamshot.AppShell, screamshot.TextRaster } {
+    let dev = screamshot.AppShell.is_dev_profile() == 1i32
+    let test_mode = screamshot.AppShell.is_test_mode() == 1i32
     let title = if dev { "Screamshot Dev" } else { "Screamshot" }
     let surface = if dev { ui.SurfaceMode.Standard { start_hidden: true } } else { ui.SurfaceMode.Standard {} }
     let sh = ui.Window.open(1400.0, 900.0, title, ui.tokens.Theme.Dark, surface)
@@ -96,7 +96,7 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     let logo_font_ok = ui.Window.font(mut sh, ui.FACE_USER, "/System/Library/Fonts/Supplemental/Chalkduster.ttf", 0u8)
     let scene = ui.Scene.new<GuiMsg>(1400.0, 900.0)
     let (cfg, cfg_warn, cfg_path) = load_startup_config(dev)
-    let worker_warn = if sanguine.CaptureSession.ready() { "" } else { "キャプチャ用ワーカーを準備できませんでした。撮影できない可能性があります。" }
+    let worker_warn = if screamshot.CaptureSession.ready() { "" } else { "キャプチャ用ワーカーを準備できませんでした。撮影できない可能性があります。" }
     let status = startup_status(cfg_warn, worker_warn)
     let cfg_saved = cfg.clone()
     let state = GuiState { cfg_saved, host, dev_mode: dev, test_mode: test_mode, cfg, cfg_path, status }
@@ -128,15 +128,15 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     let logo_ok = load_launcher_logo(mut sh, mut state, dev)
     std.sys.Stdio.eprintln("screamshot[gui]: logo_font ok=${if logo_font_ok { "1" } else { "0" }} face=Chalkduster")
     std.sys.Stdio.eprintln("screamshot[gui]: launcher_logo ok=${if logo_ok { "1" } else { "0" }}")
-    sanguine.AppShell.set_ui_host(host)
-    let _ = sanguine.AppShell.install_app()
+    screamshot.AppShell.set_ui_host(host)
+    let _ = screamshot.AppShell.install_app()
     if test_mode {
         std.sys.Stdio.eprintln("screamshot[gui]: hotkey skipped=1 reason=test_mode")
     } else {
         let _ = register_hotkeys(mut state)
     }
     set_main_visible(false)
-    let warm_ok = !test_mode && sanguine.CaptureSession.warm()
+    let warm_ok = !test_mode && screamshot.CaptureSession.warm()
     std.sys.Stdio.eprintln("screamshot[gui]: warm_capture ok=${if warm_ok { "1" } else { "0" }}${if test_mode { " skipped=1" } else { "" }}")
     std.sys.Stdio.eprintln("screamshot[gui]: window_open host=${host}")
     std.sys.Stdio.eprintln("screamshot[gui]: resident hidden=1")

@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 const ALPHA_GUARD_NOTE: str = "透過を保つため、この画像は PNG で保存します。"
 
@@ -18,7 +18,7 @@ fn timestamp_parts() -> (str, str, u64) needs { std.sys.Clock } {
 
 fn abs_path(path: str) -> str needs { std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
-        .Some(home) => sanguine.settings.expand_home(path, home),
+        .Some(home) => screamshot.settings.expand_home(path, home),
         .None => path.clone(),
     }
 }
@@ -35,10 +35,10 @@ fn ensure_parent_dir(path: str) -> bool needs { std.sys.Fs } {
 }
 
 
-fn backdrop_is_opaque(bd: sanguine.Backdrop) -> bool {
-    let solid = ((sanguine.parse_color(bd.color) ?? 0u32) & 0xffu32) == 0xffu32
+fn backdrop_is_opaque(bd: screamshot.Backdrop) -> bool {
+    let solid = ((screamshot.parse_color(bd.color) ?? 0u32) & 0xffu32) == 0xffu32
     if bd.mode is .Gradient {
-        solid && ((sanguine.parse_color(bd.color2) ?? 0u32) & 0xffu32) == 0xffu32
+        solid && ((screamshot.parse_color(bd.color2) ?? 0u32) & 0xffu32) == 0xffu32
     } else {
         solid
     }
@@ -49,7 +49,7 @@ fn doc_has_transparency(s: GuiState) -> bool {
     if s.backdrop.enabled && backdrop_is_opaque(s.backdrop) {
         return false
     }
-    s.sticker_active || sanguine.has_transparency(s.base)
+    s.sticker_active || screamshot.has_transparency(s.base)
 }
 
 
@@ -58,7 +58,7 @@ fn jpeg_would_lose_alpha(s: GuiState) -> bool {
 }
 
 
-fn save_format(s: GuiState) -> sanguine.OutputFormat {
+fn save_format(s: GuiState) -> screamshot.OutputFormat {
     if jpeg_would_lose_alpha(s) { .Png } else { format_from_cfg(s.cfg) }
 }
 
@@ -81,18 +81,18 @@ fn unused_path(path: str) -> str needs { std.sys.Fs } {
 }
 
 
-fn default_save_path(s: GuiState) -> Option<(str, sanguine.OutputFormat)> needs { std.sys.Env, std.sys.Clock } {
+fn default_save_path(s: GuiState) -> Option<(str, screamshot.OutputFormat)> needs { std.sys.Env, std.sys.Clock } {
     let fmt = save_format(s)
     let dir = abs_path(s.cfg.save.dir)
     let (date, time, unix_ms) = timestamp_parts()
-    let base = sanguine.settings.render_template(s.cfg.save.template, date, time, unix_ms)
+    let base = screamshot.settings.render_template(s.cfg.save.template, date, time, unix_ms)
     let name = if base.len() == 0u64 { "screamshot-${unix_ms}".clone() } else { base }
     let path = std.path.join(dir, "${name}.${ext_for_format(fmt)}")
     .Some((path, fmt))
 }
 
 
-fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32) -> bool needs { std.sys.Fs, std.sys.Stdio, sanguine.TextRaster } {
+fn save_to(mut s: GuiState, path: str, fmt: screamshot.OutputFormat, quality: u32) -> bool needs { std.sys.Fs, std.sys.Stdio, screamshot.TextRaster } {
     if !ensure_flat_ready(mut s) {
         s.status = "保存する画像がありません。"
         return false
@@ -115,7 +115,7 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
                 return false
             },
         }
-        let enc = match sanguine.encode_image(half, fmt, quality) {
+        let enc = match screamshot.encode_image(half, fmt, quality) {
             .Ok(b) => b,
             .Err(_) => {
                 s.status = "保存に失敗しました: エンコードに失敗しました。"
@@ -124,7 +124,7 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         }
         (half.w, half.h, enc)
     } else if s.render_cache.flat_uses_base {
-        let enc = match sanguine.encode_image(s.base, fmt, quality) {
+        let enc = match screamshot.encode_image(s.base, fmt, quality) {
             .Ok(b) => b,
             .Err(_) => {
                 s.status = "保存に失敗しました: エンコードに失敗しました。"
@@ -133,7 +133,7 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         }
         (s.base.w, s.base.h, enc)
     } else {
-        let enc = match sanguine.encode_image(s.render_cache.flat_img, fmt, quality) {
+        let enc = match screamshot.encode_image(s.render_cache.flat_img, fmt, quality) {
             .Ok(b) => b,
             .Err(_) => {
                 s.status = "保存に失敗しました: エンコードに失敗しました。"
@@ -151,13 +151,13 @@ fn save_to(mut s: GuiState, path: str, fmt: sanguine.OutputFormat, quality: u32)
         s.status = "保存に失敗しました: ${path} に書き込めません。"
         return false
     } }
-    s.status = "${sanguine.format_name(fmt)} を ${path} に保存しました"
+    s.status = "${screamshot.format_name(fmt)} を ${path} に保存しました"
     std.sys.Stdio.eprintln("screamshot[gui]: save ok=1 path=${path} bytes=${byte_count} width=${saved_w} height=${saved_h}")
     true
 }
 
 
-fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.TextRaster } {
+fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, screamshot.TextRaster } {
     let guard = jpeg_would_lose_alpha(s)
     if guard {
         std.sys.Stdio.eprintln("screamshot[gui]: save alpha_guard=1 format=png")
@@ -178,7 +178,7 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
 }
 
 
-fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.Desktop, sanguine.TextRaster } {
+fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, screamshot.Desktop, screamshot.TextRaster } {
     let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
@@ -187,14 +187,14 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
         },
     }
     let name = std.path.file_name_in(std.path.PathFlavor.Posix, pair.0) ?? "screamshot.png"
-    let path = match sanguine.Desktop.choose_save_path(name) {
+    let path = match screamshot.Desktop.choose_save_path(name) {
         .Some(chosen) => chosen,
         .None => {
             s.status = ""
             return false
         },
     }
-    let fmt = sanguine.format_for_path(path)
+    let fmt = screamshot.format_for_path(path)
     if fmt is .Jpeg && doc_has_transparency(s) {
         s.status = "保存できませんでした: 透過を含む画像は JPEG で保存できません。PNG または WebP を選んでください。"
         std.sys.Stdio.eprintln("screamshot[gui]: save ok=0 reason=jpeg_transparency")
@@ -204,13 +204,13 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
 }
 
 
-fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Desktop, std.sys.Fs, std.sys.Env, sanguine.TextRaster } {
+fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Desktop, std.sys.Fs, std.sys.Env, screamshot.TextRaster } {
     if !ensure_flat_ready(mut s) {
         s.status = "コピーする画像がありません。"
         return false
     }
     let png = if s.render_cache.flat_uses_base {
-        match sanguine.encode_image(s.base, .Png, 90u32) {
+        match screamshot.encode_image(s.base, .Png, 90u32) {
             .Ok(b) => b,
             .Err(_) => {
                 s.status = "コピーに失敗しました: PNG エンコードに失敗しました。"
@@ -218,7 +218,7 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Desktop
             },
         }
     } else {
-        match sanguine.encode_image(s.render_cache.flat_img, .Png, 90u32) {
+        match screamshot.encode_image(s.render_cache.flat_img, .Png, 90u32) {
             .Ok(b) => b,
             .Err(_) => {
                 s.status = "コピーに失敗しました: PNG エンコードに失敗しました。"
@@ -239,27 +239,27 @@ fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Desktop
 }
 
 
-fn put_clipboard_png(move png: Vec<u8>) -> bool needs { sanguine.Desktop, std.sys.Fs, std.sys.Env } {
+fn put_clipboard_png(move png: Vec<u8>) -> bool needs { screamshot.Desktop, std.sys.Fs, std.sys.Env } {
     match std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") {
         .Some(path) => {
             let ok = true
             std.sys.Fs.write(path, png) catch { std.sys.IoError { .. } => { ok = false } }
             ok
         },
-        .None => sanguine.Desktop.set_clipboard_image(png),
+        .None => screamshot.Desktop.set_clipboard_image(png),
     }
 }
 
 
-fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if !ensure_flat_ready(mut s) {
         s.status = "ピン留めする画像がありません。"
         return false
     }
     let id = if s.render_cache.flat_uses_base {
-        sanguine.AppShell.pin_rgba(s.base.pixels, s.base.w, s.base.h)
+        screamshot.AppShell.pin_rgba(s.base.pixels, s.base.w, s.base.h)
     } else {
-        sanguine.AppShell.pin_rgba(s.render_cache.flat_img.pixels, s.render_cache.flat_img.w, s.render_cache.flat_img.h)
+        screamshot.AppShell.pin_rgba(s.render_cache.flat_img.pixels, s.render_cache.flat_img.w, s.render_cache.flat_img.h)
     }
     if id > 0i64 {
         s.status = ""
@@ -273,35 +273,35 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.AppShell
 }
 
 
-fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineVision, sanguine.Desktop, std.sys.Env, sanguine.TextRaster } {
+fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.ScreamshotVision, screamshot.Desktop, std.sys.Env, screamshot.TextRaster } {
     if !ensure_flat_ready(mut s) {
         s.status = "OCR: エディタに画像がありません。"
         return false
     }
     let result = if s.render_cache.flat_uses_base {
-        sanguine.recognize_rgba(s.base) catch {
-            sanguine.OcrError.ImageDecode => {
+        screamshot.recognize_rgba(s.base) catch {
+            screamshot.OcrError.ImageDecode => {
                 s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
                 return false
             },
-            sanguine.OcrError.VisionFailed => {
+            screamshot.OcrError.VisionFailed => {
                 s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
                 return false
             },
         }
     } else {
-        sanguine.recognize_rgba(s.render_cache.flat_img) catch {
-            sanguine.OcrError.ImageDecode => {
+        screamshot.recognize_rgba(s.render_cache.flat_img) catch {
+            screamshot.OcrError.ImageDecode => {
                 s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
                 return false
             },
-            sanguine.OcrError.VisionFailed => {
+            screamshot.OcrError.VisionFailed => {
                 s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
                 return false
             },
         }
     }
-    let text = sanguine.normalize_text(result.text, s.cfg.general.ocr_strip_newlines)
+    let text = screamshot.normalize_text(result.text, s.cfg.general.ocr_strip_newlines)
     s.ocr_text = text.clone()
     let copy_text = text.clone()
     let qr_joined = std.text.join(result.qr, "\n")
@@ -309,7 +309,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
         copy_text.push("\nQR: ")
         copy_text.push(qr_joined)
     }
-    let copied = if std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") is .Some(_) { true } else { sanguine.Desktop.set_clipboard_text(copy_text) }
+    let copied = if std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") is .Some(_) { true } else { screamshot.Desktop.set_clipboard_text(copy_text) }
     let has_qr = result.qr.len() > 0u64
     if text.len() > 0u64 {
         let short = if text.len() > 140u64 { text[0u64..std.text.floor_char_boundary(text, 140u64)].clone() } else { text.clone() }
@@ -325,12 +325,12 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 }
 
 
-fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineVision, ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.ScreamshotVision, ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     if !s.has_base {
         s.status = "背景を透明化: エディタに画像がありません。"
         return false
     }
-    let cut = match sanguine.subject_cutout_rgba(s.base, s.cfg.general.fill_cutout_holes) {
+    let cut = match screamshot.subject_cutout_rgba(s.base, s.cfg.general.fill_cutout_holes) {
         .Ok(c) => c,
         .Err(e) => {
             let msg = match e {
@@ -351,7 +351,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sangu
     let ops2 = if cx == 0u32 && cy == 0u32 {
         s.ops.clone()
     } else {
-        sanguine.translate_ops(s.ops, -(cx.to_f64()), -(cy.to_f64()))
+        screamshot.translate_ops(s.ops, -(cx.to_f64()), -(cy.to_f64()))
     }
     sync_history_current(mut s)
     set_base_image(mut s, move img)

@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 fn opt_bench_image(w: u32, h: u32) -> image.Image {
     let ww = w.to_u64()

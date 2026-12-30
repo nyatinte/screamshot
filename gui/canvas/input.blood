@@ -1,6 +1,6 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
-fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, sanguine.TextRaster, sanguine.AppShell } {
+fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
     if s.editing_text {
         match key {
             .Space => append_char(mut s, " "),
@@ -88,16 +88,16 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
 }
 
 
-fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     begin_undo(mut s)
-    s.ops[idx] = sanguine.translate(s.ops[idx].clone(), dx, dy)
+    s.ops[idx] = screamshot.translate(s.ops[idx].clone(), dx, dy)
     refresh(mut s)
     s.status = ""
 }
 
 
-fn op_accepts_color(kind: sanguine.OpKind) -> bool {
+fn op_accepts_color(kind: screamshot.OpKind) -> bool {
     match kind {
         .Blur | .Pixelate => false,
         _ => true,
@@ -105,7 +105,7 @@ fn op_accepts_color(kind: sanguine.OpKind) -> bool {
 }
 
 
-fn op_accepts_width(kind: sanguine.OpKind) -> bool {
+fn op_accepts_width(kind: screamshot.OpKind) -> bool {
     match kind {
         .Rect | .Ellipse | .Line | .Arrow | .Freehand | .Ruler => true,
         _ => false,
@@ -113,7 +113,7 @@ fn op_accepts_width(kind: sanguine.OpKind) -> bool {
 }
 
 
-fn op_accepts_opacity(kind: sanguine.OpKind) -> bool {
+fn op_accepts_opacity(kind: screamshot.OpKind) -> bool {
     match kind {
         .Blur | .Pixelate => false,
         _ => true,
@@ -121,7 +121,7 @@ fn op_accepts_opacity(kind: sanguine.OpKind) -> bool {
 }
 
 
-fn op_accepts_font(kind: sanguine.OpKind) -> bool {
+fn op_accepts_font(kind: screamshot.OpKind) -> bool {
     match kind {
         .Text | .Ruler => true,
         _ => false,
@@ -129,7 +129,7 @@ fn op_accepts_font(kind: sanguine.OpKind) -> bool {
 }
 
 
-fn op_accepts_fill(kind: sanguine.OpKind) -> bool {
+fn op_accepts_fill(kind: screamshot.OpKind) -> bool {
     match kind {
         .Rect | .Ellipse => true,
         _ => false,
@@ -137,7 +137,7 @@ fn op_accepts_fill(kind: sanguine.OpKind) -> bool {
 }
 
 
-fn op_accepts_strength(kind: sanguine.OpKind) -> bool {
+fn op_accepts_strength(kind: screamshot.OpKind) -> bool {
     match kind {
         .Blur | .Pixelate => true,
         _ => false,
@@ -145,7 +145,7 @@ fn op_accepts_strength(kind: sanguine.OpKind) -> bool {
 }
 
 
-fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
@@ -164,8 +164,8 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sy
             } else {
                 s.ops[idx].color = hex.clone()
                 if s.ops[idx].fill.len() > 0u64 {
-                    let c = sanguine.parse_color(hex) ?? 0xff3b30ffu32
-                    s.ops[idx].fill = sanguine.format_color(sanguine.with_alpha(c, 0x55u8), true)
+                    let c = screamshot.parse_color(hex) ?? 0xff3b30ffu32
+                    s.ops[idx].fill = screamshot.format_color(screamshot.with_alpha(c, 0x55u8), true)
                 }
             }
             if s.ops[idx].color != before[idx].color || s.ops[idx].fill != before[idx].fill {
@@ -186,21 +186,21 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sy
 }
 
 
-fn open_color_picker(mut s: GuiState, target: u8) needs { std.sys.Stdio, sanguine.AppShell } {
+fn open_color_picker(mut s: GuiState, target: u8) needs { std.sys.Stdio, screamshot.AppShell } {
     let initial = if target == 1u8 { s.sticker_color.clone() } else { current_color_hex(s) }
-    let rgba = sanguine.parse_color(initial) ?? 0xff3b30ffu32
-    let rc = sanguine.AppShell.open_color_panel(rgba)
+    let rgba = screamshot.parse_color(initial) ?? 0xff3b30ffu32
+    let rc = screamshot.AppShell.open_color_panel(rgba)
     s.color_pick_target = target
     s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: color_panel open=1 target=${target} rc=${rc}")
 }
 
 
-fn apply_picked_color(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.AppShell, sanguine.TextRaster } {
-    let picked = sanguine.AppShell.take_picked_color()
+fn apply_picked_color(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
+    let picked = screamshot.AppShell.take_picked_color()
     if picked == 0u64 { return }
     let rgba = (picked.to_u32() & 0xffffff00u32) | 0xffu32
-    let hex = sanguine.format_color(rgba, false)
+    let hex = screamshot.format_color(rgba, false)
     if s.color_pick_target == 1u8 {
         if !s.sticker_active {
             s.status = "カラーパネルの色はステッカーが有効なときに適用できます。"
@@ -215,7 +215,7 @@ fn apply_picked_color(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std
 }
 
 
-fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, sanguine.TextRaster, sanguine.AppShell } {
+fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, screamshot.TextRaster, screamshot.AppShell } {
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
@@ -242,8 +242,8 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
                         let next = if up { cycle_color(s.ops[idx].color.clone(), false) } else { cycle_color(s.ops[idx].color.clone(), true) }
                         s.ops[idx].color = next.clone()
                         if s.ops[idx].fill.len() > 0u64 {
-                            let c = sanguine.parse_color(next) ?? 0xff3b30ffu32
-                            s.ops[idx].fill = sanguine.format_color(sanguine.with_alpha(c, 0x55u8), true)
+                            let c = screamshot.parse_color(next) ?? 0xff3b30ffu32
+                            s.ops[idx].fill = screamshot.format_color(screamshot.with_alpha(c, 0x55u8), true)
                         }
                     }
                 },
@@ -252,7 +252,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
                 3u8 => {
                     if s.ops[idx].kind is .Text || s.ops[idx].kind is .Ruler {
                         s.ops[idx].font_size = font_cycle(s.ops[idx].font_size, up)
-                        if s.ops[idx].kind is .Text { sanguine.fit_text_bounds(mut s.ops[idx]) }
+                        if s.ops[idx].kind is .Text { screamshot.fit_text_bounds(mut s.ops[idx]) }
                     }
                 },
                 _ => (),
@@ -307,7 +307,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
 }
 
 
-fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.TextRaster, sanguine.AppShell } {
+fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.TextRaster, screamshot.AppShell } {
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
@@ -322,7 +322,7 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs
                     s.ops[idx].fill = label_color
                     s.ops[idx].color = "#ffffff"
                 }
-                sanguine.fit_text_bounds(mut s.ops[idx])
+                screamshot.fit_text_bounds(mut s.ops[idx])
                 let on = s.ops[idx].fill.len() > 0u64
                 let label_color = if on { s.ops[idx].fill.clone() } else { s.ops[idx].color.clone() }
                 remember_fill(mut s, .Text, on)
@@ -341,8 +341,8 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs
             if s.ops[idx].fill.len() > 0u64 {
                 s.ops[idx].fill = ""
             } else {
-                let c = sanguine.parse_color(s.ops[idx].color.clone()) ?? 0xff3b30ffu32
-                s.ops[idx].fill = sanguine.format_color(sanguine.with_alpha(c, 0x55u8), true)
+                let c = screamshot.parse_color(s.ops[idx].color.clone()) ?? 0xff3b30ffu32
+                s.ops[idx].fill = screamshot.format_color(screamshot.with_alpha(c, 0x55u8), true)
             }
             remember_fill(mut s, tool_for_op_kind(s.ops[idx].kind), s.ops[idx].fill.len() > 0u64)
             persist_tool_styles(s)
@@ -367,7 +367,7 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs
 }
 
 
-fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     let _ = cancel_drag(mut s)
     let was_editing = s.editing_text
     let had_crop = s.crop_pending
@@ -385,7 +385,7 @@ fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, sanguine.AppS
 }
 
 
-fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn tool_shortcut_from_char(mut s: GuiState, ch: u32) -> bool needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     match shortcut_tool(ch) {
         .Some(t) => {
             select_tool(mut s, t)

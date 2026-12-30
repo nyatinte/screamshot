@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 pub struct ImageSnapshot {
     pub w: u32 = 0u32

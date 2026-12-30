@@ -1,4 +1,4 @@
-namespace sanguine.cli
+namespace screamshot.cli
 
 pub const EXIT_OK: u8 = 0u8
 pub const EXIT_FAILURE: u8 = 1u8
@@ -75,7 +75,7 @@ pub fn examples() -> [str; 8] {
 
 pub fn top_help() -> str needs { std.sys.Env } {
     let b = std.text.Builder.new()
-    b.push_line("screamshot ${sanguine.VERSION} - macOS screenshot and image editor written in Blood")
+    b.push_line("screamshot ${screamshot.VERSION} - macOS screenshot and image editor written in Blood")
     b.push_line("")
     b.push_line("USAGE:")
     b.push_line("    screamshot --request <file|->")

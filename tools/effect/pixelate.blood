@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 
 pub fn pixelate_spec() -> ToolSpec {
@@ -13,7 +13,7 @@ pub fn pixelate_spec() -> ToolSpec {
     }
 }
 
-pub fn pixelate_default_op(style: ToolStyle, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn pixelate_default_op(style: ToolStyle, x: f64, y: f64) -> screamshot.AnnOp {
     let ann = style.ann
-    sanguine.AnnOp { kind: .Pixelate, x, y, w: 0.0, h: 0.0, block: ann.pixelate_block.to_f64() }
+    screamshot.AnnOp { kind: .Pixelate, x, y, w: 0.0, h: 0.0, block: ann.pixelate_block.to_f64() }
 }

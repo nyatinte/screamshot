@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 priv fn string_repeat_ascii(n: u64) -> str {
     let b = std.text.Builder.new()
@@ -11,17 +11,17 @@ priv fn string_repeat_ascii(n: u64) -> str {
 }
 
 priv fn string_config_text(dir_len: u64, template_len: u64) -> str {
-    let base = sanguine.settings.render_config(sanguine.settings.Config.default())
+    let base = screamshot.settings.render_config(screamshot.settings.Config.default())
     let dir = "/${string_repeat_ascii(dir_len - 1u64)}"
     let tpl = "t${string_repeat_ascii(template_len - 1u64)}"
     let replaced = base.replace("save.dir = \"~/Pictures/Screamshot\"", "save.dir = \"${dir}\"")
     replaced.replace("save.template = \"screamshot-{date}-{time}\"", "save.template = \"${tpl}\"")
 }
 
-priv fn string_config_with_dir(dir_len: u64) -> sanguine.settings.Config {
-    match sanguine.settings.parse_config(string_config_text(dir_len, 24u64)) {
+priv fn string_config_with_dir(dir_len: u64) -> screamshot.settings.Config {
+    match screamshot.settings.parse_config(string_config_text(dir_len, 24u64)) {
         .Ok(cfg) => cfg,
-        .Err(_) => sanguine.settings.Config.default(),
+        .Err(_) => screamshot.settings.Config.default(),
     }
 }
 
@@ -127,7 +127,7 @@ pub fn bench_string_config_get_inline_value(mut b: std.perf.Bencher) -> u64 {
     let cfg = string_config_with_dir(6u64)
     let acc: u64 = 0u64
     while b.step() {
-        match sanguine.settings.get_value(cfg, "save.dir") {
+        match screamshot.settings.get_value(cfg, "save.dir") {
             .Some(v) => {
                 acc = acc.wrapping_add(v.len() ^ v.byte(0u64).to_u64())
             },
@@ -143,7 +143,7 @@ pub fn bench_string_config_get_heap_value(mut b: std.perf.Bencher) -> u64 {
     let cfg = string_config_with_dir(80u64)
     let acc: u64 = 0u64
     while b.step() {
-        match sanguine.settings.get_value(cfg, "save.dir") {
+        match screamshot.settings.get_value(cfg, "save.dir") {
             .Some(v) => {
                 acc = acc.wrapping_add(v.len() ^ v.byte(0u64).to_u64())
             },
@@ -159,7 +159,7 @@ pub fn bench_string_config_parse_inline_values(mut b: std.perf.Bencher) -> u64 {
     let text = string_config_text(6u64, 1u64)
     let acc: u64 = 0u64
     while b.step() {
-        match sanguine.settings.parse_config(text) {
+        match screamshot.settings.parse_config(text) {
             .Ok(cfg) => {
                 acc = acc.wrapping_add(cfg.save.dir.len() ^ cfg.save.template.len())
             },
@@ -175,7 +175,7 @@ pub fn bench_string_config_parse_heap_values(mut b: std.perf.Bencher) -> u64 {
     let text = string_config_text(80u64, 80u64)
     let acc: u64 = 0u64
     while b.step() {
-        match sanguine.settings.parse_config(text) {
+        match screamshot.settings.parse_config(text) {
             .Ok(cfg) => {
                 acc = acc.wrapping_add(cfg.save.dir.len() ^ cfg.save.template.len())
             },
@@ -213,11 +213,11 @@ test "string bench fixtures cover the inline boundary and parse as config" {
     assert string_repeat_ascii(23u64).len() == 23u64 && string_repeat_ascii(24u64).len() == 24u64
     let short = string_config_text(6u64, 1u64)
     let long = string_config_text(80u64, 80u64)
-    match sanguine.settings.parse_config(short) {
+    match screamshot.settings.parse_config(short) {
         .Ok(cfg) => assert cfg.save.dir.len() == 6u64 && cfg.save.template.len() == 1u64,
         .Err(_) => assert false,
     }
-    match sanguine.settings.parse_config(long) {
+    match screamshot.settings.parse_config(long) {
         .Ok(cfg) => assert cfg.save.dir.len() == 80u64 && cfg.save.template.len() == 80u64,
         .Err(_) => assert false,
     }

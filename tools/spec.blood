@@ -1,8 +1,8 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 
 pub struct ToolStyle {
-    pub ann: sanguine.settings.AnnotationConfig = sanguine.settings.AnnotationConfig {}
+    pub ann: screamshot.settings.AnnotationConfig = screamshot.settings.AnnotationConfig {}
     pub text_label: bool = true
 }
 
@@ -104,7 +104,7 @@ pub fn tool_default_color(style: ToolStyle, tool: Tool) -> str {
     }
 }
 
-pub fn default_op_for(style: ToolStyle, tool: Tool, x: f64, y: f64) -> sanguine.AnnOp {
+pub fn default_op_for(style: ToolStyle, tool: Tool, x: f64, y: f64) -> screamshot.AnnOp {
     match tool {
         .Select => select_default_op(style, x, y)
         .Rect => rect_default_op(style, x, y)

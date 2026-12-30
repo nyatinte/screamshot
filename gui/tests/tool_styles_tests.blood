@@ -1,7 +1,7 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn style_state() -> GuiState {
-    let cfg = sanguine.settings.Config {}
+    let cfg = screamshot.settings.Config {}
     GuiState { tool: .Rect, tool_styles: default_tool_styles(cfg.annotation.clone()), cfg: cfg.clone() }
 }
 
@@ -60,7 +60,7 @@ test "tool styles keep independent values per tool" {
 
 test "tool styles round-trip through json and fall back safely" {
     provide { std.sys.MemFs } {
-        let cfg = sanguine.settings.Config {}
+        let cfg = screamshot.settings.Config {}
         let styles = default_tool_styles(cfg.annotation.clone())
         let rect_i = tool_index(.Rect).to_u64()
         let text_i = tool_index(.Text).to_u64()
@@ -108,7 +108,7 @@ test "tool styles round-trip through json and fall back safely" {
 
 
 test "tool style defaults come from the annotation config and text label is remembered" {
-    let cfg = sanguine.settings.Config { annotation: sanguine.settings.AnnotationConfig { color: "#00aaff", width: 7.5, opacity: 0.6, font_size: 30u32 } }
+    let cfg = screamshot.settings.Config { annotation: screamshot.settings.AnnotationConfig { color: "#00aaff", width: 7.5, opacity: 0.6, font_size: 30u32 } }
     let styles = default_tool_styles(cfg.annotation.clone())
     assert styles.len() == 14u64
     assert styles[tool_index(.Arrow).to_u64()].ann.color == "#00aaff"
@@ -139,7 +139,7 @@ test "tool style defaults come from the annotation config and text label is reme
 test "tool styles save to the production and dev app support directories" {
     provide { std.sys.MemFs, std.sys.Env.Test } {
         std.sys.Env.Test.set("HOME", "/home/me")
-        let cfg = sanguine.settings.Config {}
+        let cfg = screamshot.settings.Config {}
         let styles = default_tool_styles(cfg.annotation.clone())
         styles[tool_index(.Rect).to_u64()].ann.width = 7.0
         styles[tool_index(.Rect).to_u64()].ann.color = "#00aaff"
@@ -189,17 +189,17 @@ test "every drawing tool offers four rising samples and starts on one of them" {
 
 
 test "samples follow the selected annotation and draw every step differently" {
-    let blue = sanguine.AnnOp { kind: .Ellipse, color: "#0a84ff", width: 8.0, opacity: 0.5 }
+    let blue = screamshot.AnnOp { kind: .Ellipse, color: "#0a84ff", width: 8.0, opacity: 0.5 }
     let st = GuiState { ops: [blue], selected: 0, tool: .Select }
     let source = sample_source_op(st)
     assert source.kind is .Ellipse && source.color == "#0a84ff"
     assert sample_choice(st, .Ellipse) == 2u64
-    for kind in [sanguine.OpKind.Rect, .Ellipse, .Line, .Arrow, .Freehand, .Highlight, .Spotlight] {
+    for kind in [screamshot.OpKind.Rect, .Ellipse, .Line, .Arrow, .Freehand, .Highlight, .Spotlight] {
         let previous: Vec<u8> = sample_canvas(false).pixels
         for i in 0u64..SAMPLE_COUNT {
             let (_, value) = sample_step(kind, i)
-            let op = sample_op(sanguine.AnnOp { kind }, value)
-            let img = sanguine.render_doc_shapes(sanguine.Doc { ops: [op] }, sample_canvas(false), sanguine.new_assets())
+            let op = sample_op(screamshot.AnnOp { kind }, value)
+            let img = screamshot.render_doc_shapes(screamshot.Doc { ops: [op] }, sample_canvas(false), screamshot.new_assets())
             assert img.pixels != previous
             previous = img.pixels
         }
@@ -208,7 +208,7 @@ test "samples follow the selected annotation and draw every step differently" {
 
 
 test "sample images are redrawn only for what they show" {
-    let op = sanguine.AnnOp { kind: .Text, text: "a", color: "#ffffff", fill: "#ff3b30" }
+    let op = screamshot.AnnOp { kind: .Text, text: "a", color: "#ffffff", fill: "#ff3b30" }
     let key = sample_key(op)
     op.text = "ab"
     op.x = 40.0
@@ -239,7 +239,7 @@ test "a spotlight dims with its own color, black until changed" {
 
 test "version 1 tool styles keep everything but the undrawn spotlight color" {
     provide { std.sys.MemFs } {
-        let cfg = sanguine.settings.Config {}
+        let cfg = screamshot.settings.Config {}
         let path = "/tool-styles-v1.json"
         let old = "{\"version\":1,\"tools\":[{\"tool\":1,\"color\":\"#973eb5\",\"width\":9.0},{\"tool\":8,\"color\":\"#973eb5\",\"spotlight_opacity\":0.75}]}"
         std.sys.Fs.write_atomic(path, std.bytes.of_str(old)) catch { std.sys.IoError => assert false }

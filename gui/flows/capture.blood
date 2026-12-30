@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn ms_between(a: u64, b: u64) -> str {
     let ms = (b - a).to_f64() / 1_000_000.0
@@ -6,50 +6,50 @@ fn ms_between(a: u64, b: u64) -> str {
 }
 
 
-fn queue_capture_sound() needs { sanguine.AppShell } {
-    let _ = sanguine.AppShell.post_action_delayed(221i32, 40i32)
+fn queue_capture_sound() needs { screamshot.AppShell } {
+    let _ = screamshot.AppShell.post_action_delayed(221i32, 40i32)
 }
 
 
-fn play_capture_sound(s: GuiState) needs { sanguine.Desktop, std.sys.Stdio } {
+fn play_capture_sound(s: GuiState) needs { screamshot.Desktop, std.sys.Stdio } {
     if s.test_mode || !s.cfg.general.screenshot_sound {
         std.sys.Stdio.eprintln("screamshot[gui]: sound skipped=1")
         return
     }
-    let ok = sanguine.Desktop.play_capture_sound()
+    let ok = screamshot.Desktop.play_capture_sound()
     std.sys.Stdio.eprintln("screamshot[gui]: sound ok=${if ok { "1" } else { "0" }} rc=${if ok { "0" } else { "1" }}")
 }
 
 
-fn reveal_capture(s: GuiState) needs { sanguine.AppShell } {
+fn reveal_capture(s: GuiState) needs { screamshot.AppShell } {
     if opens_editor(s.cfg) {
         show_main()
     }
 }
 
 
-fn switch_to_editor_after_load(mut s: GuiState) needs { sanguine.AppShell } {
+fn switch_to_editor_after_load(mut s: GuiState) needs { screamshot.AppShell } {
     if s.screen != 0u8 {
-        sanguine.AppShell.resize_window(1400u32, 900u32)
+        screamshot.AppShell.resize_window(1400u32, 900u32)
     }
     s.screen = 0u8
 }
 
 
-fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sanguine.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Clock, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { screamshot.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Clock, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     let t_start = std.perf.now_ns()
     std.sys.Stdio.eprintln("screamshot[gui]: capture_start kind=fullscreen")
     if !capture_ready(mut s) { return false }
     let delayed = delay_s > 0u32
     if delayed {
-        let _ = sanguine.AppShell.step_aside()
+        let _ = screamshot.AppShell.step_aside()
     }
     let t_hide = std.perf.now_ns()
     if delayed {
         sleep_ms(delay_s.to_u64() * 1000u64)
     }
     let t0 = std.perf.now_ns()
-    let taken = if delayed { sanguine.CaptureSession.screen_without_app() } else { sanguine.CaptureSession.screen() }
+    let taken = if delayed { screamshot.CaptureSession.screen_without_app() } else { screamshot.CaptureSession.screen() }
     let shot = match taken {
         .Ok(sh) => sh,
         .Err(e) => {
@@ -66,7 +66,7 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sangu
     switch_to_editor_after_load(mut s)
     reveal_capture(s)
     let t_show = std.perf.now_ns()
-    let img = sanguine.shot_to_image(move shot)
+    let img = screamshot.shot_to_image(move shot)
     load_new_document(mut s, img, name, recent_kind_for(name))
     let t_load = std.perf.now_ns()
     s.tool = .Select
@@ -78,9 +78,9 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { sangu
 }
 
 
-fn do_repeat(mut s: GuiState) -> bool needs { sanguine.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
+fn do_repeat(mut s: GuiState) -> bool needs { screamshot.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     if !capture_ready(mut s) { return false }
-    let area = match sanguine.load_last_area(s.dev_mode) {
+    let area = match screamshot.load_last_area(s.dev_mode) {
         .Some(found) => found,
         .None => {
             show_main()
@@ -89,8 +89,8 @@ fn do_repeat(mut s: GuiState) -> bool needs { sanguine.CaptureSession, ui.Window
             return false
         },
     }
-    let _ = sanguine.AppShell.step_aside()
-    let shot = match sanguine.CaptureSession.area_without_app(area.x, area.y, area.w, area.h) {
+    let _ = screamshot.AppShell.step_aside()
+    let shot = match screamshot.CaptureSession.area_without_app(area.x, area.y, area.w, area.h) {
         .Ok(sh) => sh,
         .Err(e) => {
             show_main()
@@ -101,7 +101,7 @@ fn do_repeat(mut s: GuiState) -> bool needs { sanguine.CaptureSession, ui.Window
     }
     switch_to_editor_after_load(mut s)
     reveal_capture(s)
-    let img = sanguine.shot_to_image(move shot)
+    let img = screamshot.shot_to_image(move shot)
     load_new_document(mut s, img, "再撮影", "再撮影")
     s.tool = .Select
     s.status = ""
@@ -111,22 +111,22 @@ fn do_repeat(mut s: GuiState) -> bool needs { sanguine.CaptureSession, ui.Window
 }
 
 
-fn crop_shot(move frozen: sanguine.Shot, x: u32, y: u32, w: u32, h: u32) -> sanguine.Shot {
-    let img = sanguine.shot_to_image(move frozen)
-    let cropped = sanguine.crop_image(img, x, y, w, h)
-    sanguine.Shot { rgba: cropped.pixels, width: cropped.w, height: cropped.h }
+fn crop_shot(move frozen: screamshot.Shot, x: u32, y: u32, w: u32, h: u32) -> screamshot.Shot {
+    let img = screamshot.shot_to_image(move frozen)
+    let cropped = screamshot.crop_image(img, x, y, w, h)
+    screamshot.Shot { rgba: cropped.pixels, width: cropped.w, height: cropped.h }
 }
 
 
-fn pick_code(kind: sanguine.PickKind) -> i32 {
+fn pick_code(kind: screamshot.PickKind) -> i32 {
     if kind is .Window { 1i32 } else { 0i32 }
 }
 
 
-fn do_selection_capture(mut s: GuiState, kind: sanguine.PickKind, name: str) -> bool needs { sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
+fn do_selection_capture(mut s: GuiState, kind: screamshot.PickKind, name: str) -> bool needs { screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     if !capture_ready(mut s) { return false }
     let mode = pick_code(kind)
-    let picked = match sanguine.CaptureSession.pick(kind) {
+    let picked = match screamshot.CaptureSession.pick(kind) {
         .Ok(found) => found,
         .Err(e) => {
             show_main()
@@ -160,13 +160,13 @@ fn do_selection_capture(mut s: GuiState, kind: sanguine.PickKind, name: str) -> 
                 let t_pick = std.perf.now_ns()
                 let label = if r.kind == kind { name.clone() } else if target_window { "ウィンドウ撮影" } else { "範囲撮影" }
                 if !target_window {
-                    let _ = sanguine.save_last_area(sanguine.ScreenArea { x: r.screen_x, y: r.screen_y, w: r.screen_w, h: r.screen_h }, s.dev_mode)
+                    let _ = screamshot.save_last_area(screamshot.ScreenArea { x: r.screen_x, y: r.screen_y, w: r.screen_w, h: r.screen_h }, s.dev_mode)
                 }
-                let win_bg = if target_window { sanguine.normalize_window_background(s.cfg.general.window_background) } else { "trim" }
-                let preset = if target_window { sanguine.normalize_gradient_preset(s.cfg.general.window_background_preset) } else { "sunset" }
+                let win_bg = if target_window { screamshot.normalize_window_background(s.cfg.general.window_background) } else { "trim" }
+                let preset = if target_window { screamshot.normalize_gradient_preset(s.cfg.general.window_background_preset) } else { "sunset" }
                 let wallpaper_img: Option<image.Image> = if target_window && win_bg == "wallpaper" {
-                    match sanguine.Desktop.wallpaper() {
-                        .Some(bytes) => match sanguine.decode_image(bytes) {
+                    match screamshot.Desktop.wallpaper() {
+                        .Some(bytes) => match screamshot.decode_image(bytes) {
                             .Ok(wp) => .Some(wp),
                             .Err(_) => .None,
                         },
@@ -177,13 +177,13 @@ fn do_selection_capture(mut s: GuiState, kind: sanguine.PickKind, name: str) -> 
                 }
                 let wallpaper_ready = wallpaper_img.is_some()
                 let wallpaper_fill: Option<u32> = if target_window && win_bg == "wallpaper" && !wallpaper_ready {
-                    sanguine.Desktop.wallpaper_color()
+                    screamshot.Desktop.wallpaper_color()
                 } else {
                     .None
                 }
                 let wallpaper_fill_ready = wallpaper_fill.is_some()
                 let shot_img = if target_window {
-                    let shot = match sanguine.Capture.window(window_id) {
+                    let shot = match screamshot.Capture.window(window_id) {
                         .Ok(sh) => sh,
                         .Err(e) => {
                             show_main()
@@ -192,9 +192,9 @@ fn do_selection_capture(mut s: GuiState, kind: sanguine.PickKind, name: str) -> 
                             return false
                         },
                     }
-                    sanguine.shot_to_image(move shot)
+                    screamshot.shot_to_image(move shot)
                 } else {
-                    let shot = match sanguine.CaptureSession.area(r.screen_x, r.screen_y, r.screen_w, r.screen_h) {
+                    let shot = match screamshot.CaptureSession.area(r.screen_x, r.screen_y, r.screen_w, r.screen_h) {
                         .Ok(sh) => sh,
                         .Err(e) => {
                             show_main()
@@ -203,7 +203,7 @@ fn do_selection_capture(mut s: GuiState, kind: sanguine.PickKind, name: str) -> 
                             return false
                         },
                     }
-                    sanguine.shot_to_image(move shot)
+                    screamshot.shot_to_image(move shot)
                 }
                 let cap_ms = ms_between(t_pick, std.perf.now_ns())
                 switch_to_editor_after_load(mut s)
@@ -213,18 +213,18 @@ fn do_selection_capture(mut s: GuiState, kind: sanguine.PickKind, name: str) -> 
                     if win_bg == "wallpaper" {
                         if wallpaper_ready {
                             match wallpaper_img {
-                                .Some(wp) => sanguine.compose_wallpaper_frame(shot_img, wp),
+                                .Some(wp) => screamshot.compose_wallpaper_frame(shot_img, wp),
                                 .None => shot_img,
                             }
                         } else if wallpaper_fill_ready {
                             let fill_rgba = wallpaper_fill ?? 0xffffffffu32
-                            sanguine.compose_window_frame(shot_img, .Solid, fill_rgba, preset)
+                            screamshot.compose_window_frame(shot_img, .Solid, fill_rgba, preset)
                         } else {
-                            sanguine.compose_window_frame(shot_img, .Transparent, 0, preset)
+                            screamshot.compose_window_frame(shot_img, .Transparent, 0, preset)
                         }
                     } else {
-                        let bg_color = sanguine.parse_color(s.cfg.general.window_background_color) ?? 0xffffffffu32
-                        sanguine.apply_window_background(shot_img, win_bg, bg_color, preset)
+                        let bg_color = screamshot.parse_color(s.cfg.general.window_background_color) ?? 0xffffffffu32
+                        screamshot.apply_window_background(shot_img, win_bg, bg_color, preset)
                     }
                 } else {
                     shot_img
@@ -250,8 +250,8 @@ fn do_selection_capture(mut s: GuiState, kind: sanguine.PickKind, name: str) -> 
 }
 
 
-fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
-    let path = match sanguine.Desktop.choose_image() {
+fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, screamshot.Desktop, std.sys.Fs, std.sys.Stdio, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
+    let path = match screamshot.Desktop.choose_image() {
         .Some(chosen) => chosen,
         .None => {
             s.status = ""
@@ -266,7 +266,7 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.Desktop, std
             return false
         },
     }
-    let img = sanguine.decode_image(bytes) catch {
+    let img = screamshot.decode_image(bytes) catch {
         _ => {
             s.status = "開くのに失敗しました: ${path} は未対応の画像です。"
             std.sys.Stdio.eprintln("screamshot[gui]: open ok=0")
@@ -284,17 +284,17 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.Desktop, std
 }
 
 
-fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs, ui.WindowHost, sanguine.Desktop, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
+fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs, ui.WindowHost, screamshot.Desktop, std.sys.Stdio, std.sys.Env, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     let bytes = match std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") {
         .Some(path) => std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] },
-        .None => sanguine.Desktop.clipboard_image(),
+        .None => screamshot.Desktop.clipboard_image(),
     }
     if bytes.len() == 0u64 {
         s.status = "クリップボードからの読み込みに失敗しました: PNG/TIFF 画像がありません。"
         std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=0")
         return false
     }
-    let img = sanguine.decode_image(bytes) catch {
+    let img = screamshot.decode_image(bytes) catch {
         _ => {
             s.status = "クリップボードからの読み込みに失敗しました: 画像をデコードできません。"
             std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=0")
@@ -309,25 +309,25 @@ fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs, ui.WindowHo
 }
 
 
-fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, sanguine.AppShell, sanguine.TextRaster } {
+fn open_editor_for_clipboard(mut s: GuiState) needs { ui.WindowHost, screamshot.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     let _ = load_clipboard_image(mut s)
     s.screen = 0u8
     s.tool = .Select
-    sanguine.AppShell.resize_window(1400u32, 900u32)
+    screamshot.AppShell.resize_window(1400u32, 900u32)
     show_main()
 }
 
 
-fn drop_last_frame(mut frames: Vec<sanguine.ScrollFrame>) -> bool {
+fn drop_last_frame(mut frames: Vec<screamshot.ScrollFrame>) -> bool {
     frames.pop() catch { NotFound => return false }
     true
 }
 
 
-fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Clock, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Clock, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if !capture_ready(mut s) { return false }
-    let aside = sanguine.AppShell.step_aside()
-    let picked = match sanguine.CaptureSession.pick(.Area) {
+    let aside = screamshot.AppShell.step_aside()
+    let picked = match screamshot.CaptureSession.pick(.Area) {
         .Ok(found) => found,
         .Err(e) => {
             show_main()
@@ -339,7 +339,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
     let rect = match picked {
         .Some(r) => r,
         .None => {
-            sanguine.AppShell.step_back(aside)
+            screamshot.AppShell.step_back(aside)
             s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=cancel")
             return false
@@ -359,7 +359,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
         std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=invalid_rect")
         return false
     }
-    let targeted = sanguine.CaptureSession.scroll_target(rect.screen_x + rect.screen_w * 0.5f64, rect.screen_y + rect.screen_h * 0.5f64)
+    let targeted = screamshot.CaptureSession.scroll_target(rect.screen_x + rect.screen_w * 0.5f64, rect.screen_y + rect.screen_h * 0.5f64)
     std.sys.Stdio.eprintln("screamshot[gui]: scroll rect=${rect.x},${rect.y},${rect.w},${rect.h} prep=${if targeted { "0" } else { "1" }}")
     if !targeted {
         show_main()
@@ -368,7 +368,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
         return false
     }
     sleep_ms(120u64)
-    let first_full = match sanguine.CaptureSession.scroll_frame() {
+    let first_full = match screamshot.CaptureSession.scroll_frame() {
         .Ok(sh) => sh,
         .Err(e) => {
             show_main()
@@ -379,10 +379,10 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
     }
     let first = crop_shot(first_full, rect.x, rect.y, rect.w, rect.h)
     let first_pixels = first.rgba.clone()
-    let first_frame = sanguine.ScrollFrame { w: first.width, h: first.height, pixels: first.rgba }
+    let first_frame = screamshot.ScrollFrame { w: first.width, h: first.height, pixels: first.rgba }
     let overlap = max_u32(min_u32(s.cfg.scroll.overlap_min, rect.h / 2u32), 2u32)
-    let opt = sanguine.ScrollOptions { max_height: s.cfg.scroll.max_height, min_overlap: overlap }
-    let down_stitcher = match sanguine.scroll_stitcher_new(first_frame, opt) {
+    let opt = screamshot.ScrollOptions { max_height: s.cfg.scroll.max_height, min_overlap: overlap }
+    let down_stitcher = match screamshot.scroll_stitcher_new(first_frame, opt) {
         .Ok(st) => st,
         .Err(_) => {
             show_main()
@@ -401,12 +401,12 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
     let last_pixels = first_pixels.clone()
     let max_frames = s.cfg.scroll.max_height / step_px + 32u32
     while step_i < max_frames {
-        if !sanguine.CaptureSession.scroll_by(step_px.to_i32()) {
+        if !screamshot.CaptureSession.scroll_by(step_px.to_i32()) {
             stop_reason = "scroll"
             break
         }
         sleep_ms((settle + 80u32).to_u64())
-        let full = match sanguine.CaptureSession.scroll_frame() {
+        let full = match screamshot.CaptureSession.scroll_frame() {
             .Ok(sh) => sh,
             .Err(_) => {
                 stop_reason = "capture"
@@ -419,8 +419,8 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
             stop_reason = "bottom"
             break
         }
-        let candidate = sanguine.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels }
-        match sanguine.scroll_stitcher_push(mut down_stitcher, candidate) {
+        let candidate = screamshot.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels }
+        match screamshot.scroll_stitcher_push(mut down_stitcher, candidate) {
             .Ok(new_h) => {
                 down_moved += 1u32
                 n_down += 1u64
@@ -442,7 +442,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
         }
         step_i += 1u32
     }
-    let up_frames: Vec<sanguine.ScrollFrame> = []
+    let up_frames: Vec<screamshot.ScrollFrame> = []
     let up_stop = "skipped"
     if stop_reason == "capture" {
         up_stop = "capture"
@@ -450,7 +450,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
         up_stop = "cap"
     } else {
         up_stop = "limit"
-        let initial = sanguine.ScrollFrame { w: first.width, h: first.height, pixels: first_pixels.clone() }
+        let initial = screamshot.ScrollFrame { w: first.width, h: first.height, pixels: first_pixels.clone() }
         let prev_top = initial
         let up_active = down_moved == 0u32
         let return_last = first_pixels.clone()
@@ -458,12 +458,12 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
         let step_limit = if down_moved == 0u32 { max_frames } else { down_moved + max_frames }
         let up_i = 0u32
         while up_i < step_limit {
-            if !sanguine.CaptureSession.scroll_by(-(step_px.to_i32())) {
+            if !screamshot.CaptureSession.scroll_by(-(step_px.to_i32())) {
                 up_stop = "scroll"
                 break
             }
             sleep_ms((settle + 80u32).to_u64())
-            let full = match sanguine.CaptureSession.scroll_frame() {
+            let full = match screamshot.CaptureSession.scroll_frame() {
                 .Ok(sh) => sh,
                 .Err(_) => {
                     up_stop = "capture"
@@ -472,12 +472,12 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
             }
             let frame = crop_shot(full, rect.x, rect.y, rect.w, rect.h)
             let pixels = frame.rgba
-            let candidate = sanguine.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels.clone() }
+            let candidate = screamshot.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels.clone() }
             if !up_active {
-                if sanguine.frames_overlap_above(candidate, prev_top, overlap) {
+                if screamshot.frames_overlap_above(candidate, prev_top, overlap) {
                     up_active = true
                     up_frames.push(candidate)
-                    prev_top = sanguine.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels }
+                    prev_top = screamshot.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels }
                 } else if pixels == return_last {
                     return_same += 1u32
                     if return_same >= 2u32 {
@@ -493,12 +493,12 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
                     up_stop = "top"
                     break
                 }
-                if !sanguine.frames_overlap_above(candidate, prev_top, overlap) {
+                if !screamshot.frames_overlap_above(candidate, prev_top, overlap) {
                     up_stop = "no_overlap"
                     break
                 }
                 up_frames.push(candidate)
-                prev_top = sanguine.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels }
+                prev_top = screamshot.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels }
                 if up_frames.len() >= max_frames.to_u64() {
                     up_stop = "limit"
                     break
@@ -522,19 +522,19 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
     }
     let n_up = up_frames.len()
     let n_total = n_down + n_up
-    let down_stitched = sanguine.scroll_stitcher_into_frame(move down_stitcher)
+    let down_stitched = screamshot.scroll_stitcher_into_frame(move down_stitcher)
     let result = if n_up == 0u64 {
-        Result<sanguine.ScrollFrame, sanguine.ScrollError>.Ok(move down_stitched)
+        Result<screamshot.ScrollFrame, screamshot.ScrollError>.Ok(move down_stitched)
     } else {
-        let down_vec: Vec<sanguine.ScrollFrame> = [move down_stitched]
-        sanguine.stitch_bidirectional(mut up_frames, mut down_vec, opt)
+        let down_vec: Vec<screamshot.ScrollFrame> = [move down_stitched]
+        screamshot.stitch_bidirectional(mut up_frames, mut down_vec, opt)
     }
     switch_to_editor_after_load(mut s)
     reveal_capture(s)
     match result {
         .Ok(st) => {
-            let shot = sanguine.Shot { rgba: st.pixels, width: st.w, height: st.h }
-            let img = sanguine.shot_to_image(move shot)
+            let shot = screamshot.Shot { rgba: st.pixels, width: st.w, height: st.h }
+            let img = screamshot.shot_to_image(move shot)
             load_new_document(mut s, img, "スクロール撮影", "スクロール")
             s.tool = .Select
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=1 frames=${n_total} width=${st.w} height=${st.h} stop=${stop_reason} up=${n_up} down=${n_down} up_stop=${up_stop}")
@@ -565,7 +565,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { sanguine.CaptureSession, u
 }
 
 
-fn scroll_error_text(e: sanguine.ScrollError) -> str {
+fn scroll_error_text(e: screamshot.ScrollError) -> str {
     match e {
         .NoFrames => "フレームなし"
         .InvalidOptions => "オプションが不正"

@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 
 priv fn bench_cutout_image(w: u32, h: u32) -> image.Image {

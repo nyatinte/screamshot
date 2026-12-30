@@ -1,4 +1,4 @@
-namespace sanguine
+namespace screamshot
 
 pub layer Capture.MacOs: Capture needs { CaptureSys, Mac } {
     fn screen() -> Result<Shot, CaptureError> { try capture_fullscreen() }

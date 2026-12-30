@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 fn to_output(s: GuiState, x: f32, y: f32) -> (f64, f64) {
     if s.preview_scale <= 0.0f64 {
@@ -13,8 +13,8 @@ fn to_base(s: GuiState, ox: f64, oy: f64) -> (f64, f64) {
 }
 
 
-fn op_hit(op: sanguine.AnnOp, bx: f64, by: f64, pad: f64) -> bool {
-    let b = sanguine.bounds(op)
+fn op_hit(op: screamshot.AnnOp, bx: f64, by: f64, pad: f64) -> bool {
+    let b = screamshot.bounds(op)
     if op.kind is .Picker {
         return (bx - b.0).abs() <= pad && (by - b.1).abs() <= pad
     }
@@ -34,7 +34,7 @@ fn hit_test(s: GuiState, bx: f64, by: f64) -> i64 {
 }
 
 
-fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, sanguine.TextRaster, sanguine.AppShell } {
+fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
     if text.len() == 0u64 {
         return
     }
@@ -49,12 +49,12 @@ fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, sanguine.TextR
     begin_undo(mut s)
     s.ops[idx].text = next_text
     s.text_caret = next_caret
-    sanguine.fit_text_bounds(mut s.ops[idx])
+    screamshot.fit_text_bounds(mut s.ops[idx])
     refresh(mut s)
 }
 
 
-fn backspace_text(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster, sanguine.AppShell } {
+fn backspace_text(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
@@ -66,12 +66,12 @@ fn backspace_text(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster, s
     begin_undo(mut s)
     s.ops[idx].text = next_text
     s.text_caret = next_caret
-    sanguine.fit_text_bounds(mut s.ops[idx])
+    screamshot.fit_text_bounds(mut s.ops[idx])
     refresh(mut s)
 }
 
 
-fn delete_forward_text(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster, sanguine.AppShell } {
+fn delete_forward_text(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
@@ -83,12 +83,12 @@ fn delete_forward_text(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRast
     begin_undo(mut s)
     s.ops[idx].text = next_text
     s.text_caret = next_caret
-    sanguine.fit_text_bounds(mut s.ops[idx])
+    screamshot.fit_text_bounds(mut s.ops[idx])
     refresh(mut s)
 }
 
 
-fn move_text_caret(mut s: GuiState, forward: bool) needs { ui.WindowHost, sanguine.TextRaster } {
+fn move_text_caret(mut s: GuiState, forward: bool) needs { ui.WindowHost, screamshot.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
@@ -102,7 +102,7 @@ fn move_text_caret(mut s: GuiState, forward: bool) needs { ui.WindowHost, sangui
 }
 
 
-fn home_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster } {
+fn home_text_caret(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
@@ -112,7 +112,7 @@ fn home_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster }
 }
 
 
-fn end_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster } {
+fn end_text_caret(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
@@ -122,7 +122,7 @@ fn end_text_caret(mut s: GuiState) needs { ui.WindowHost, sanguine.TextRaster } 
 }
 
 
-fn delete_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn delete_selected(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => {
         s.status = "選択されていません。"
         return
@@ -137,7 +137,7 @@ fn delete_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sa
 }
 
 
-fn bring_front(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn bring_front(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => { s.status = "選択されていません。"; return } }
     if idx + 1u64 >= s.ops.len() {
         s.status = "この注釈はすでに最前面です。"
@@ -153,10 +153,10 @@ fn bring_front(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sangui
 }
 
 
-fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     let idx = match selected_index(s) { .Some(i) => i, .None => { s.status = "選択されていません。"; return } }
     begin_undo(mut s)
-    let op = sanguine.translate(s.ops[idx].clone(), 16.0f64, 16.0f64)
+    let op = screamshot.translate(s.ops[idx].clone(), 16.0f64, 16.0f64)
     s.ops.push(op)
     s.selected = s.ops.len().to_i64() - 1i64
     refresh(mut s)
@@ -164,7 +164,7 @@ fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell,
 }
 
 
-fn cancel_drag(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn cancel_drag(mut s: GuiState) -> bool needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     let kind = s.drag_kind
     if kind == 0u8 {
         return false
@@ -191,7 +191,7 @@ fn cancel_drag(mut s: GuiState) -> bool needs { ui.WindowHost, sanguine.AppShell
 }
 
 
-fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, sanguine.TextRaster, sanguine.AppShell } {
+fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, screamshot.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.TextRaster, screamshot.AppShell } {
     if !s.has_base {
         return
     }
@@ -220,7 +220,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         if s.tool is .Select && s.selected >= 0i64 {
             let idx = s.selected.to_u64()
             if idx < s.ops.len() {
-                let b = sanguine.bounds(s.ops[idx])
+                let b = screamshot.bounds(s.ops[idx])
                 let hx = s.margin.to_f64() + b.0 + b.2
                 let hy = s.margin.to_f64() + b.1 + b.3
                 if (ox - hx).abs() <= 22.0f64 && (oy - hy).abs() <= 22.0f64 {
@@ -270,7 +270,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             if bi_x >= 0i64 && bi_y >= 0i64 && bi_x < s.base.w.to_i64() && bi_y < s.base.h.to_i64() {
                 let i = (bi_y.to_u64() * s.base.w.to_u64() + bi_x.to_u64()) * 4u64
                 let rgba = (s.base.pixels[i].to_u32() << 24u32) | (s.base.pixels[i + 1u64].to_u32() << 16u32) | (s.base.pixels[i + 2u64].to_u32() << 8u32) | s.base.pixels[i + 3u64].to_u32()
-                let hex = sanguine.format_color(rgba, false)
+                let hex = screamshot.format_color(rgba, false)
                 remember_annotation_color_all(mut s, hex.clone())
                 persist_tool_styles(s)
                 let _ = copy_text(hex)
@@ -314,7 +314,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             s.selected = idx.to_i64()
             s.editing_text = true
             s.text_caret = s.ops[idx].text.len()
-            sanguine.fit_text_bounds(mut s.ops[idx])
+            screamshot.fit_text_bounds(mut s.ops[idx])
             s.drag_kind = 0u8
             refresh(mut s)
             s.status = ""
@@ -342,7 +342,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             if bi_x >= 0i64 && bi_y >= 0i64 && bi_x < s.base.w.to_i64() && bi_y < s.base.h.to_i64() {
                 let i = (bi_y.to_u64() * s.base.w.to_u64() + bi_x.to_u64()) * 4u64
                 let rgba = (s.base.pixels[i].to_u32() << 24u32) | (s.base.pixels[i + 1u64].to_u32() << 16u32) | (s.base.pixels[i + 2u64].to_u32() << 8u32) | s.base.pixels[i + 3u64].to_u32()
-                let hex = sanguine.format_color(rgba, false)
+                let hex = screamshot.format_color(rgba, false)
                 s.status = "${hex}"
                 refresh_overlay(mut s)
             } else {
@@ -367,7 +367,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
             if kind is .Freehand {
                 let pts = s.ops[idx].points.len()
                 if pts == 0u64 || (s.ops[idx].points[pts - 1u64].x - bx).abs() + (s.ops[idx].points[pts - 1u64].y - by).abs() > 1.5f64 {
-                    s.ops[idx].points.push(sanguine.Pt { x: bx, y: by })
+                    s.ops[idx].points.push(screamshot.Pt { x: bx, y: by })
                     refresh(mut s)
                 }
                 return
@@ -421,7 +421,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 begin_drag_undo(mut s)
                 s.drag_undo_started = true
             }
-            s.ops[idx] = sanguine.translate(s.drag_start_op.clone(), dx, dy)
+            s.ops[idx] = screamshot.translate(s.drag_start_op.clone(), dx, dy)
             refresh(mut s)
             s.status = ""
             return
@@ -429,7 +429,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         if s.drag_kind == 3u8 {
             let idx = s.drag_index
             if idx >= s.ops.len() { return }
-            let b = sanguine.bounds(s.drag_start_op.clone())
+            let b = screamshot.bounds(s.drag_start_op.clone())
             let nw = (bx - b.0).max(4.0f64)
             let nh = (by - b.1).max(4.0f64)
             if !s.drag_undo_started {
@@ -437,7 +437,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
                 begin_drag_undo(mut s)
                 s.drag_undo_started = true
             }
-            s.ops[idx] = sanguine.resize_op(s.drag_start_op.clone(), b.0, b.1, b.2, b.3, b.0, b.1, nw, nh)
+            s.ops[idx] = screamshot.resize_op(s.drag_start_op.clone(), b.0, b.1, b.2, b.3, b.0, b.1, nw, nh)
             refresh(mut s)
             s.status = ""
             return
@@ -454,7 +454,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         if s.drag_kind == 1u8 {
             let idx = s.drag_index
             if idx < s.ops.len() {
-                let b = sanguine.bounds(s.ops[idx])
+                let b = screamshot.bounds(s.ops[idx])
                 let too_small = if s.ops[idx].kind is .Line || s.ops[idx].kind is .Arrow || s.ops[idx].kind is .Ruler {
                     b.2.abs() + b.3.abs() < 2.0f64
                 } else if s.ops[idx].kind is .Freehand {
@@ -544,7 +544,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
 
 fn log_zoom(s: GuiState) needs { std.sys.Stdio } {
     if s.has_base {
-        let fit = sanguine.fit_scale(s.out_w, s.out_h)
+        let fit = screamshot.fit_scale(s.out_w, s.out_h)
         let pct = (s.zoom * fit * 100.0f64).round().to_u64()
         let rel = (s.zoom * 100.0f64).round().to_u64()
         std.sys.Stdio.eprintln("screamshot[gui]: zoom ok=1 zoom_pct=${pct} zoom_rel=${rel} view=${s.view_w.to_u64()}x${s.view_h.to_u64()} crop=${s.preview_x0},${s.preview_y0} scale=${s.preview_scale}")
@@ -552,24 +552,24 @@ fn log_zoom(s: GuiState) needs { std.sys.Stdio } {
 }
 
 
-fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     if !s.has_base {
         return
     }
-    let old = sanguine.compute_view(s.out_w, s.out_h, s.zoom, s.pan_x, s.pan_y)
+    let old = screamshot.compute_view(s.out_w, s.out_h, s.zoom, s.pan_x, s.pan_y)
     if old.scale <= 0.0f64 {
         return
     }
     let cx = old.crop_x.to_f64() + old.view_w / (2.0f64 * old.scale)
     let cy = old.crop_y.to_f64() + old.view_h / (2.0f64 * old.scale)
-    let z = sanguine.clamp_zoom(new_zoom, sanguine.fit_scale(s.out_w, s.out_h))
+    let z = screamshot.clamp_zoom(new_zoom, screamshot.fit_scale(s.out_w, s.out_h))
     if reset_pan {
         s.zoom = z
         s.pan_x = 0.0f64
         s.pan_y = 0.0f64
     } else {
         s.zoom = z
-        let (px, py) = sanguine.pan_for_center(s.out_w, s.out_h, z, cx, cy)
+        let (px, py) = screamshot.pan_for_center(s.out_w, s.out_h, z, cx, cy)
         s.pan_x = px
         s.pan_y = py
     }
@@ -578,11 +578,11 @@ fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHos
 }
 
 
-fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs { ui.WindowHost, std.sys.Stdio, sanguine.TextRaster } {
+fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs { ui.WindowHost, std.sys.Stdio, screamshot.TextRaster } {
     if !s.has_base {
         return
     }
-    let old = sanguine.compute_view(s.out_w, s.out_h, s.zoom, s.pan_x, s.pan_y)
+    let old = screamshot.compute_view(s.out_w, s.out_h, s.zoom, s.pan_x, s.pan_y)
     if old.scale <= 0.0f64 {
         return
     }
@@ -590,8 +590,8 @@ fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs {
     let ay = clamp_f(anchor_y, 0.0f64, old.view_h)
     let cx = old.crop_x.to_f64() + ax / old.scale
     let cy = old.crop_y.to_f64() + ay / old.scale
-    let z = sanguine.clamp_zoom(new_zoom, sanguine.fit_scale(s.out_w, s.out_h))
-    let fit = sanguine.fit_scale(s.out_w, s.out_h)
+    let z = screamshot.clamp_zoom(new_zoom, screamshot.fit_scale(s.out_w, s.out_h))
+    let fit = screamshot.fit_scale(s.out_w, s.out_h)
     let scale = fit * z
     s.zoom = z
     s.pan_x = cx * scale - ax
@@ -603,7 +603,7 @@ fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs {
 }
 
 
-fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) needs { ui.WindowHost, std.sys.Stdio, sanguine.AppShell, sanguine.TextRaster } {
+fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if !s.has_base {
         return
     }
@@ -626,26 +626,26 @@ fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) ne
 }
 
 
-fn zoom_in(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn zoom_in(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     zoom_to(mut s, s.zoom * 1.25f64, false)
 }
 
 
-fn zoom_out(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn zoom_out(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     zoom_to(mut s, s.zoom / 1.25f64, false)
 }
 
 
-fn zoom_fit(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn zoom_fit(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     zoom_to(mut s, 1.0f64, true)
 }
 
 
-fn zoom_100(mut s: GuiState) needs { ui.WindowHost, sanguine.AppShell, sanguine.TextRaster } {
+fn zoom_100(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     if !s.has_base {
         return
     }
-    let f = sanguine.fit_scale(s.out_w, s.out_h)
+    let f = screamshot.fit_scale(s.out_w, s.out_h)
     if f <= 0.0f64 {
         return
     }

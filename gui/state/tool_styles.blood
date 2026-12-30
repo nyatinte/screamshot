@@ -1,4 +1,4 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 pub const TOOL_STYLES_VERSION: u32 = 2u32
 
@@ -28,7 +28,7 @@ struct StoredToolStyles {
 }
 
 
-pub fn default_tool_styles(cfg: sanguine.settings.AnnotationConfig) -> Vec<ToolStyle> {
+pub fn default_tool_styles(cfg: screamshot.settings.AnnotationConfig) -> Vec<ToolStyle> {
     let styles: Vec<ToolStyle> = []
     for t in all_tools() {
         let ann = cfg.clone()
@@ -41,7 +41,7 @@ pub fn default_tool_styles(cfg: sanguine.settings.AnnotationConfig) -> Vec<ToolS
 }
 
 
-pub fn tool_for_op_kind(kind: sanguine.OpKind) -> Tool {
+pub fn tool_for_op_kind(kind: screamshot.OpKind) -> Tool {
     match kind {
         .Rect => .Rect,
         .Ellipse => .Ellipse,
@@ -185,7 +185,7 @@ pub fn tool_styles_path(dev: bool) -> Option<str> needs { std.sys.Env } {
 }
 
 
-pub fn load_tool_styles_from(path: str, cfg: sanguine.settings.AnnotationConfig) -> Vec<ToolStyle> needs { std.sys.Fs } {
+pub fn load_tool_styles_from(path: str, cfg: screamshot.settings.AnnotationConfig) -> Vec<ToolStyle> needs { std.sys.Fs } {
     let styles = default_tool_styles(cfg)
     let bytes = std.sys.Fs.read(path) catch { std.sys.IoError => return styles }
     let text = std.text.from_utf8(bytes) catch { std.Malformed => return styles }
@@ -245,7 +245,7 @@ pub fn save_tool_styles_to(path: str, styles: Vec<ToolStyle>) -> bool needs { st
 }
 
 
-pub fn load_tool_styles(dev: bool, cfg: sanguine.settings.AnnotationConfig) -> Vec<ToolStyle> needs { std.sys.Fs, std.sys.Env } {
+pub fn load_tool_styles(dev: bool, cfg: screamshot.settings.AnnotationConfig) -> Vec<ToolStyle> needs { std.sys.Fs, std.sys.Env } {
     match tool_app_dir(dev) {
         .Some(dir) => load_tool_styles_from(std.path.join(dir, "tool-styles.json"), cfg),
         .None => default_tool_styles(cfg),

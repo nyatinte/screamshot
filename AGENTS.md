@@ -42,7 +42,7 @@ blood build --release -o /tmp/screamshot-dev-bin devtool_main.blood
 
 - 文書は日本語、識別子とコミットメッセージは英語で書く。
 - 実際の画面を写した画像をコミットしない。ベンチとテストには合成画像を使う。
-- ユーザーに見える名前は `Screamshot` / `screamshot`。`namespace sanguine`、`sg_*`、`native/sanguine_*.m` は旧名のまま使う。
+- 名前は `Screamshot` / `screamshot` にそろえる。`native/` の C 関数の接頭辞は `sg_`。
 - 公開（push、リリース、`/Applications` への導入）は、指示があったときだけ行う。
 - 該当する作業では `.agents/skills/<name>/SKILL.md` を読む。
 
@@ -50,7 +50,7 @@ blood build --release -o /tmp/screamshot-dev-bin devtool_main.blood
 
 ## 設計
 
-- OS に触るコードは `platform/` だけに置く。GUI と CLI は `Desktop`、`Capture`、`CaptureSession`、`AppShell`、`TextRaster`、`SanguineVision` のサービスだけを使う。Blood から直接呼べる API は `platform/macos/objc.blood` に、コールバックや状態を持つものは `native/*.m` に書く。
+- OS に触るコードは `platform/` だけに置く。GUI と CLI は `Desktop`、`Capture`、`CaptureSession`、`AppShell`、`TextRaster`、`ScreamshotVision` のサービスだけを使う。Blood から直接呼べる API は `platform/macos/objc.blood` に、コールバックや状態を持つものは `native/*.m` に書く。
 - 注釈はベクタのまま持ち、書き出すときに描く。元の画像は `set_base_image` で差し替える。直接代入すると `RenderCache` が古い画像を使い続ける。
 - 編集操作は変更の前に Undo を積む。注釈は `begin_undo`、切り抜き・回転・リサイズ・透明化は `image_undo_entry` を使う。何も変わらない操作では積まない。
 - 透過のある画像を JPEG で保存しない。その画像だけ PNG で保存し、設定の `save.format` は変えない。

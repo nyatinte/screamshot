@@ -1,13 +1,13 @@
-namespace sanguine.gui
+namespace screamshot.gui
 
 pub struct HistEntry {
     pub name: str
     pub w: u32
     pub h: u32
     pub base_gen: u64
-    pub snap: sanguine.ImageSnapshot
-    pub ops: Vec<sanguine.AnnOp>
-    pub backdrop: sanguine.Backdrop
+    pub snap: screamshot.ImageSnapshot
+    pub ops: Vec<screamshot.AnnOp>
+    pub backdrop: screamshot.Backdrop
     pub kind: str = ""
     pub created_at_ms: u64 = 0u64
 }
@@ -23,13 +23,13 @@ pub struct ImageUndoState {
 
 
 pub enum UndoEntry {
-    Ops { ops: Vec<sanguine.AnnOp> }
+    Ops { ops: Vec<screamshot.AnnOp> }
     Sticker { active: bool, color: str, width: u32, shadow: bool }
-    Backdrop { backdrop: sanguine.Backdrop }
+    Backdrop { backdrop: screamshot.Backdrop }
     Image {
-        snap: sanguine.ImageSnapshot
-        ops: Vec<sanguine.AnnOp>
-        backdrop: sanguine.Backdrop
+        snap: screamshot.ImageSnapshot
+        ops: Vec<screamshot.AnnOp>
+        backdrop: screamshot.Backdrop
         state: ImageUndoState
     }
 }
@@ -46,17 +46,17 @@ pub struct GuiState {
     pub hover_hint_name: str = ""
     pub hover_hint_key: str = ""
     pub hover_hint_desc: str = ""
-    pub cfg: sanguine.settings.Config = sanguine.settings.Config {}
+    pub cfg: screamshot.settings.Config = screamshot.settings.Config {}
     pub cfg_path: str = ""
     pub cfg_dirty: bool = false
     pub cfg_pending: u32 = 0u32
-    pub cfg_saved: sanguine.settings.Config = sanguine.settings.Config {}
+    pub cfg_saved: screamshot.settings.Config = screamshot.settings.Config {}
     pub has_base: bool = false
     pub base_gen: u64 = 0u64
     pub base: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
-    pub render_cache: sanguine.RenderCache = sanguine.RenderCache {}
-    pub ops: Vec<sanguine.AnnOp> = []
-    pub backdrop: sanguine.Backdrop = sanguine.Backdrop {}
+    pub render_cache: screamshot.RenderCache = screamshot.RenderCache {}
+    pub ops: Vec<screamshot.AnnOp> = []
+    pub backdrop: screamshot.Backdrop = screamshot.Backdrop {}
     pub selected: i64 = -1i64
     pub editing_text: bool = false
     pub text_caret: u64 = 0u64
@@ -96,7 +96,7 @@ pub struct GuiState {
     pub drag_index: u64 = 0u64
     pub drag_start_x: f64 = 0.0
     pub drag_start_y: f64 = 0.0
-    pub drag_start_op: sanguine.AnnOp = sanguine.AnnOp {}
+    pub drag_start_op: screamshot.AnnOp = screamshot.AnnOp {}
     pub drag_undo_started: bool = false
     pub drag_pan_x: f64 = 0.0f64
     pub drag_pan_y: f64 = 0.0f64
@@ -115,11 +115,11 @@ pub struct GuiState {
     pub ocr_text: str = ""
     pub sticker_bar: bool = false
     pub sticker_active: bool = false
-    pub sticker_color: str = sanguine.STICKER_DEFAULT_COLOR
-    pub sticker_hex_draft: str = sanguine.STICKER_DEFAULT_COLOR
-    pub sticker_width: u32 = sanguine.STICKER_DEFAULT_WIDTH
-    pub sticker_next_width: u32 = sanguine.STICKER_DEFAULT_WIDTH
-    pub sticker_shadow: bool = sanguine.STICKER_DEFAULT_SHADOW
+    pub sticker_color: str = screamshot.STICKER_DEFAULT_COLOR
+    pub sticker_hex_draft: str = screamshot.STICKER_DEFAULT_COLOR
+    pub sticker_width: u32 = screamshot.STICKER_DEFAULT_WIDTH
+    pub sticker_next_width: u32 = screamshot.STICKER_DEFAULT_WIDTH
+    pub sticker_shadow: bool = screamshot.STICKER_DEFAULT_SHADOW
     pub color_pick_target: u8 = 0u8
     pub insp_more: bool = false
     pub sample_images: Vec<ui.ImageId> = []
@@ -163,13 +163,13 @@ pub fn tool_style(s: GuiState) -> ToolStyle {
 }
 
 
-fn format_from_cfg(cfg: sanguine.settings.Config) -> sanguine.OutputFormat {
+fn format_from_cfg(cfg: screamshot.settings.Config) -> screamshot.OutputFormat {
     let low = std.text.ascii_lower_str(cfg.save.format)
     if low == "jpeg" { .Jpeg } else if low == "webp" { .Webp } else { .Png }
 }
 
 
-fn ext_for_format(f: sanguine.OutputFormat) -> str {
+fn ext_for_format(f: screamshot.OutputFormat) -> str {
     match f {
         .Png => "png",
         .Jpeg => "jpg",
@@ -277,7 +277,7 @@ fn clamp_i(v: i64, lo: i64, hi: i64) -> i64 {
 }
 
 
-fn selected_op(s: GuiState) -> Option<sanguine.AnnOp> {
+fn selected_op(s: GuiState) -> Option<screamshot.AnnOp> {
     if s.selected < 0i64 {
         return .None
     }
