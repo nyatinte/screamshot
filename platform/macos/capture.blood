@@ -3,9 +3,9 @@ namespace sanguine
 /// Captures the main display via ScreenCaptureKit. The helper returns a copy-sized
 /// buffer first, retries once with the real dimensions if the display mode changed,
 /// and distinguishes missing Screen Recording permission from other failures.
-pub fn capture_fullscreen() -> Shot needs { SanguineOs } fails { CaptureError } {
+pub fn capture_fullscreen() -> Shot needs { CaptureSys } fails { CaptureError } {
     {
-        let packed = SanguineOs.fullscreen_pixel_size()
+        let packed = CaptureSys.fullscreen_pixel_size()
         let width = (packed >> 32u64).to_u32()
         let height = (packed & 0xffff_ffffu64).to_u32()
         if width == 0u32 || height == 0u32 {
@@ -15,7 +15,7 @@ pub fn capture_fullscreen() -> Shot needs { SanguineOs } fails { CaptureError } 
         let meta: [u8; 8] = [0u8; 8]
         let attempt = 0u32
         while attempt < 2u32 {
-            let status = SanguineOs.capture_fullscreen(mut pixels, mut meta)
+            let status = CaptureSys.capture_fullscreen(mut pixels, mut meta)
             if status == 0 {
                 let got_w = std.bytes.load_u32_le(meta, 0)
                 let got_h = std.bytes.load_u32_le(meta, 4)
@@ -59,8 +59,8 @@ pub struct AreaCapture {
 
 /// Captures a rectangle given in main-display points (top-left origin) at Retina pixel
 /// resolution. Shares the ScreenCaptureKit boundary and buffer protocol with fullscreen.
-pub fn capture_area(x: f64, y: f64, w: f64, h: f64) -> Result<AreaCapture, CaptureError> needs { SanguineOs } {
-    let packed = SanguineOs.region_pixel_size(x, y, w, h)
+pub fn capture_area(x: f64, y: f64, w: f64, h: f64) -> Result<AreaCapture, CaptureError> needs { CaptureSys } {
+    let packed = CaptureSys.region_pixel_size(x, y, w, h)
     let width = (packed >> 32u64).to_u32()
     let height = (packed & 0xffff_ffffu64).to_u32()
     if width == 0u32 || height == 0u32 {
@@ -70,7 +70,7 @@ pub fn capture_area(x: f64, y: f64, w: f64, h: f64) -> Result<AreaCapture, Captu
     let meta: [u8; 16] = [0u8; 16]
     let attempt = 0u32
     while attempt < 2u32 {
-        let status = SanguineOs.capture_region(x, y, w, h, mut pixels, mut meta)
+        let status = CaptureSys.capture_region(x, y, w, h, mut pixels, mut meta)
         if status == 0 {
             let got_w = std.bytes.load_u32_le(meta, 0)
             let got_h = std.bytes.load_u32_le(meta, 4)
@@ -112,13 +112,13 @@ pub fn capture_area(x: f64, y: f64, w: f64, h: f64) -> Result<AreaCapture, Captu
 /// status 3 with the dimensions in `meta`, then the buffer is allocated and the capture
 /// retried once. Missing Screen Recording permission maps to `PermissionDenied`; window
 /// not found, capture, buffer and conversion failures map to `Failed`.
-pub fn capture_window(window_id: u32) -> Result<Shot, CaptureError> needs { SanguineOs } {
+pub fn capture_window(window_id: u32) -> Result<Shot, CaptureError> needs { CaptureSys } {
     capture_sized(.Window { id: window_id })
 }
 
 /// Captures what is on screen right now inside a rectangle in global display points
 /// (top-left origin, any display), including every visible window.
-pub fn capture_screen_rect(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs } {
+pub fn capture_screen_rect(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { CaptureSys } {
     capture_sized(.ScreenRect { x, y, w, h })
 }
 
@@ -128,14 +128,14 @@ enum CaptureCall {
     ScreenRect { x: f64, y: f64, w: f64, h: f64 }
 }
 
-fn capture_sized(take: CaptureCall) -> Result<Shot, CaptureError> needs { SanguineOs } {
+fn capture_sized(take: CaptureCall) -> Result<Shot, CaptureError> needs { CaptureSys } {
     let pixels: Vec<u8> = []
     let meta: [u8; 16] = [0u8; 16]
     let attempt = 0u32
     while attempt < 2u32 {
         let status = match take {
-            .Window { id } => SanguineOs.capture_window(id, mut pixels, mut meta),
-            .ScreenRect { x, y, w, h } => SanguineOs.capture_screen_rect(x, y, w, h, mut pixels, mut meta),
+            .Window { id } => CaptureSys.capture_window(id, mut pixels, mut meta),
+            .ScreenRect { x, y, w, h } => CaptureSys.capture_screen_rect(x, y, w, h, mut pixels, mut meta),
         }
         if status == 0 {
             let got_w = std.bytes.load_u32_le(meta, 0)
@@ -168,7 +168,7 @@ fn capture_sized(take: CaptureCall) -> Result<Shot, CaptureError> needs { Sangui
 }
 
 /// Captures the full display under the cursor and crops the persisted last area (pixels).
-pub fn capture_last_area() -> Shot needs { SanguineOs, std.sys.Fs, std.sys.Env } fails { CaptureError } {
+pub fn capture_last_area() -> Shot needs { CaptureSys, std.sys.Fs, std.sys.Env } fails { CaptureError } {
     let rect = match load_last_area() {
         .Some(r) => r
         .None => fail .NoLastArea,

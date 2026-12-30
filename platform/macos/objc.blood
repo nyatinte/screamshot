@@ -524,15 +524,6 @@ fn desktop_fill_color_rgba() -> Option<u32> needs { Mac } {
 }
 
 
-/// A visible layer-0 window in front-to-back order.
-pub struct WindowChoice {
-    pub id: u32
-    pub pid: i32
-    pub app: str
-    pub title: str
-}
-
-
 fn c_text(buf: [u8]) -> str {
     let out: Vec<u8> = []
     for b in buf {
@@ -567,8 +558,7 @@ fn cfstring_text(obj: Option<Ref>) -> str needs { Mac } {
 }
 
 
-/// Visible layer-0 windows in front-to-back order (CGWindowList order), capped at `limit`.
-pub fn layer0_windows(limit: u64) -> Vec<WindowChoice> needs { Mac } {
+fn layer0_windows(limit: u64) -> Vec<WindowChoice> needs { Mac } {
     briefly(|| -> Vec<WindowChoice> {
         let out: Vec<WindowChoice> = []
         let list = match Mac.window_info(17u32, 0u32) {

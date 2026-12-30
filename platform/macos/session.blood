@@ -1,0 +1,107 @@
+namespace sanguine
+
+/// `Capture` on ScreenCaptureKit, in this process.
+pub layer Capture.MacOs: Capture needs { CaptureSys, Mac } {
+    fn screen() -> Result<Shot, CaptureError> { try capture_fullscreen() }
+    fn main_area(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> {
+        match capture_area(x, y, w, h) {
+            .Ok(cap) => .Ok(cap.shot),
+            .Err(e) => .Err(e),
+        }
+    }
+    fn window(id: u32) -> Result<Shot, CaptureError> { capture_window(id) }
+    fn windows(limit: u64) -> Vec<WindowChoice> { layer0_windows(limit) }
+}
+
+
+fn load_f64_le(bytes: [u8], at: u64) -> f64 {
+    std.f64.from_bits(std.bytes.load_u64_le(bytes, at))
+}
+
+
+fn decode_pick_meta(meta: [u8; 64]) -> Picked {
+    Picked {
+        x: std.bytes.load_u32_le(meta, 0),
+        y: std.bytes.load_u32_le(meta, 4),
+        w: std.bytes.load_u32_le(meta, 8),
+        h: std.bytes.load_u32_le(meta, 12),
+        kind: if std.bytes.load_u32_le(meta, 16) == 1u32 { .Window } else { .Area },
+        window_id: std.bytes.load_u32_le(meta, 20),
+        display_w: std.bytes.load_u32_le(meta, 24),
+        display_h: std.bytes.load_u32_le(meta, 28),
+        screen_x: load_f64_le(meta, 32u64),
+        screen_y: load_f64_le(meta, 40u64),
+        screen_w: load_f64_le(meta, 48u64),
+        screen_h: load_f64_le(meta, 56u64),
+    }
+}
+
+
+fn pick_on_screen(kind: PickKind) -> Result<Option<Picked>, CaptureError> needs { CaptureSys } {
+    let meta: [u8; 64] = [0u8; 64]
+    let mode = if kind is .Window { 1i32 } else { 0i32 }
+    match CaptureSys.pick_region(mode, mut meta) {
+        0i32 => .Ok(.Some(decode_pick_meta(meta))),
+        1i32 => .Ok(.None),
+        3i32 => .Err(.PermissionDenied),
+        _ => .Err(.Failed),
+    }
+}
+
+
+fn worker_path(prepared: str) -> str needs { CaptureSys } {
+    if prepared.len() > 0u64 { prepared.clone() } else { worker_executable() ?? "" }
+}
+
+
+fn worker_shot(prepared: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { CaptureSys, std.sys.Fs } {
+    let worker = worker_path(prepared)
+    if worker.len() == 0u64 {
+        return .Err(.Failed)
+    }
+    worker_capture(worker, mode, x, y, w, h)
+}
+
+
+/// `CaptureSession` through a warm copy of this executable, so ScreenCaptureKit never runs in
+/// the GUI process.
+pub layer CaptureSession.MacOs(): CaptureSession needs { CaptureSys, std.sys.Fs } {
+    let worker: str = worker_path("")
+
+    fn ready() -> bool { worker_path(worker).len() > 0u64 }
+    fn warm() -> bool { worker_shot(worker, "region", 0.0, 0.0, 4.0, 4.0) is .Ok(_) }
+    fn pick(kind: PickKind) -> Result<Option<Picked>, CaptureError> { pick_on_screen(kind) }
+    fn screen() -> Result<Shot, CaptureError> { worker_shot(worker, "fullscreenall", 0.0, 0.0, 0.0, 0.0) }
+    fn screen_without_app() -> Result<Shot, CaptureError> { worker_shot(worker, "fullscreen", 0.0, 0.0, 0.0, 0.0) }
+    fn scroll_frame() -> Result<Shot, CaptureError> { worker_shot(worker, "scrollfull", 0.0, 0.0, 0.0, 0.0) }
+    fn last_area() -> Result<Shot, CaptureError> { worker_shot(worker, "repeat", 0.0, 0.0, 0.0, 0.0) }
+    fn area(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> { worker_shot(worker, "area", x, y, w, h) }
+    fn scroll_target(x: f64, y: f64, display_w: f64, display_h: f64) -> bool {
+        CaptureSys.scroll_prepare_px(x, y, display_w, display_h) == 0i32
+    }
+    fn scroll_by(pixels: i32) -> bool { CaptureSys.scroll_by_pixels(pixels) == 0i32 }
+}
+
+
+test "pick meta carries the display pixels, window id and global points" {
+    let bytes = std.bytes.Bytes.with_capacity(64u64)
+    for v in [182u32, 83u32, 656u32, 422u32, 1u32, 33401u32, 3420u32, 2214u32] {
+        bytes.push_u32_le(v)
+    }
+    for p in [-1619.0f64, 41.5f64, 328.0f64, 211.0f64] {
+        bytes.push_u64_le(p.to_bits())
+    }
+    let raw = std.bytes.Bytes.into_vec(move bytes)
+    let meta: [u8; 64] = [0u8; 64]
+    let i = 0u64
+    while i < 64u64 {
+        meta[i] = raw[i]
+        i += 1u64
+    }
+    let picked = decode_pick_meta(meta)
+    assert picked.x == 182u32 && picked.y == 83u32 && picked.w == 656u32 && picked.h == 422u32
+    assert picked.kind is .Window && picked.window_id == 33401u32
+    assert picked.display_w == 3420u32 && picked.display_h == 2214u32
+    assert picked.screen_x == -1619.0f64 && picked.screen_y == 41.5f64
+    assert picked.screen_w == 328.0f64 && picked.screen_h == 211.0f64
+}

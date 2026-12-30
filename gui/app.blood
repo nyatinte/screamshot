@@ -81,15 +81,7 @@ fn startup_status(cfg_warn: str, worker_warn: str) -> str {
 }
 
 
-fn prepare_startup_worker() -> (str, str) needs { sanguine.SanguineOs } {
-    match sanguine.worker_executable() {
-        .Some(w) => (w, ""),
-        .None => ("", "キャプチャ用ワーカーを準備できませんでした。撮影できない可能性があります。"),
-    }
-}
-
-
-pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Mac } {
+pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession } {
     let dev = sanguine.SanguineOs.is_dev_profile() == 1i32
     let test_mode = sanguine.SanguineOs.is_test_mode() == 1i32
     let title = if dev { "Screamshot Dev" } else { "Screamshot" }
@@ -104,10 +96,10 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     let logo_font_ok = ui.Window.font(mut sh, ui.FACE_USER, "/System/Library/Fonts/Supplemental/Chalkduster.ttf", 0u8)
     let scene = ui.Scene.new<GuiMsg>(1400.0, 900.0)
     let (cfg, cfg_warn, cfg_path) = load_startup_config(dev)
-    let (worker, worker_warn) = prepare_startup_worker()
+    let worker_warn = if sanguine.CaptureSession.ready() { "" } else { "キャプチャ用ワーカーを準備できませんでした。撮影できない可能性があります。" }
     let status = startup_status(cfg_warn, worker_warn)
     let cfg_saved = cfg.clone()
-    let state = GuiState { cfg_saved, host, dev_mode: dev, test_mode: test_mode, worker, cfg, cfg_path, status }
+    let state = GuiState { cfg_saved, host, dev_mode: dev, test_mode: test_mode, cfg, cfg_path, status }
     let history_dir = match prepare_recent_dir(dev) {
         .Some(d) => d,
         .None => "",
@@ -144,16 +136,7 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
         let _ = register_hotkeys(state)
     }
     set_main_visible(false)
-    let warm_ok = if test_mode {
-        false
-    } else if state.worker.len() > 0u64 {
-        match sanguine.worker_capture(state.worker.clone(), "region", 0.0, 0.0, 4.0, 4.0) {
-            .Ok(_) => true,
-            .Err(_) => false,
-        }
-    } else {
-        false
-    }
+    let warm_ok = !test_mode && sanguine.CaptureSession.warm()
     std.sys.Stdio.eprintln("screamshot[gui]: warm_capture ok=${if warm_ok { "1" } else { "0" }}${if test_mode { " skipped=1" } else { "" }}")
     std.sys.Stdio.eprintln("screamshot[gui]: window_open host=${host}")
     std.sys.Stdio.eprintln("screamshot[gui]: resident hidden=1")

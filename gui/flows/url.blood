@@ -14,7 +14,7 @@ fn take_pending_url() -> Option<str> needs { sanguine.SanguineOs } {
 }
 
 
-fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Mac, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
+fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.CaptureSession, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock } {
     let url = match take_pending_url() {
         .Some(u) => u,
         .None => return,
@@ -32,8 +32,8 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
     let then = req.then.clone()
     let performed = match req.action {
         .GrabFullscreen => do_fullscreen(mut s, 0u32, "URL フルスクリーン"),
-        .GrabArea => do_selection_capture(mut s, 0i32, "URL 範囲"),
-        .GrabWindow => do_selection_capture(mut s, 1i32, "URL ウィンドウ"),
+        .GrabArea => do_selection_capture(mut s, .Area, "URL 範囲"),
+        .GrabWindow => do_selection_capture(mut s, .Window, "URL ウィンドウ"),
         .GrabScrolling => do_scroll_capture(mut s),
         .GrabDelayed { seconds } => {
             let d = match seconds { .Some(v) => v, .None => s.cfg.general.delay_seconds }
@@ -106,6 +106,6 @@ fn handle_url(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sangu
 }
 
 
-fn copy_text(text: str) -> bool needs { sanguine.Desktop, sanguine.Mac } {
+fn copy_text(text: str) -> bool needs { sanguine.Desktop } {
     sanguine.Desktop.set_clipboard_text(text)
 }

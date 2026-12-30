@@ -92,29 +92,13 @@ fn show_main() needs { sanguine.SanguineOs } {
 }
 
 
-fn ensure_worker(mut s: GuiState) -> bool needs { sanguine.SanguineOs } {
-    if s.worker.len() > 0u64 {
+fn capture_ready(mut s: GuiState) -> bool needs { sanguine.SanguineOs, sanguine.CaptureSession } {
+    if sanguine.CaptureSession.ready() {
         return true
     }
-    match sanguine.worker_executable() {
-        .Some(w) => {
-            s.worker = w
-            true
-        },
-        .None => {
-            s.status = "撮影の準備に失敗しました: キャプチャ用ワーカーを準備できません（/tmp に書き込めるか確認してください）。"
-            set_main_visible(true)
-            false
-        },
-    }
-}
-
-
-fn worker_shot(mut s: GuiState, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<sanguine.Shot, sanguine.CaptureError> needs { sanguine.SanguineOs, sanguine.Mac, std.sys.Fs } {
-    if !ensure_worker(mut s) {
-        return .Err(.Failed)
-    }
-    sanguine.worker_capture(s.worker, mode, x, y, w, h)
+    s.status = "撮影の準備に失敗しました: キャプチャ用ワーカーを準備できません（/tmp に書き込めるか確認してください）。"
+    set_main_visible(true)
+    false
 }
 
 
@@ -152,7 +136,7 @@ fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_op
 }
 
 
-fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Desktop, sanguine.Mac, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+fn apply_after_capture(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     if s.cfg.general.after_capture_copy {
         let _ = copy_current(mut s)
     }

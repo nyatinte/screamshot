@@ -137,7 +137,7 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
 }
 
 
-fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.Desktop, sanguine.Mac } {
+fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, sanguine.SanguineOs, sanguine.Desktop } {
     let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
@@ -163,7 +163,7 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
 }
 
 
-fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.Desktop, sanguine.Mac, std.sys.Fs, std.sys.Env } {
+fn copy_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.Desktop, std.sys.Fs, std.sys.Env } {
     if !ensure_flat_ready(mut s) {
         s.status = "コピーする画像がありません。"
         return false
@@ -228,7 +228,7 @@ fn pin_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.Sanguine
 }
 
 
-fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Mac, std.sys.Env } {
+fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, sanguine.SanguineOs, sanguine.SanguineVision, sanguine.Desktop, std.sys.Env } {
     if !ensure_flat_ready(mut s) {
         s.status = "OCR: エディタに画像がありません。"
         return false

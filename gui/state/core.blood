@@ -38,7 +38,6 @@ pub struct GuiState {
     pub host: u64 = 0u64
     pub dev_mode: bool = false
     pub test_mode: bool = false
-    pub worker: str = ""
     pub hover_tool: i64 = -1i64
     pub hover_action: i64 = -1i64
     pub hover_hint_x: f32 = 0.0f32
