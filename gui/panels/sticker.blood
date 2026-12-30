@@ -13,7 +13,7 @@ fn sticker_log_state(s: GuiState) needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("screamshot[gui]: sticker active=${active} color=${s.sticker_color} width=${s.sticker_width} shadow=${shadow} out=${s.out_w}x${s.out_h}")
 }
 
-fn sticker_apply(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+fn sticker_apply(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, sanguine.SanguineVision, std.sys.Stdio } {
     if !s.has_base {
         s.status = "ステッカー: エディタに画像がありません。"
         return

@@ -166,17 +166,35 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
             .Err(_) => continue,
         }
         let kind = if se.kind.len() > 0u64 { se.kind.clone() } else { recent_kind_for(se.name) }
-        out.push(HistEntry {
-            name: se.name.clone(),
-            w: se.w,
-            h: se.h,
-            base_gen: 0u64,
-            snap,
-            ops: doc.ops,
-            backdrop: doc.backdrop,
-            kind,
-            created_at_ms: se.created_at_ms,
-        })
+        if kind == "背景を透明化" && out.len() > 0u64 {
+            let last = out.len() - 1u64
+            let this_name = out[last].name.clone()
+            let this_kind = out[last].kind.clone()
+            let this_created = out[last].created_at_ms
+            out[last] = HistEntry {
+                name: this_name,
+                w: se.w,
+                h: se.h,
+                base_gen: 0u64,
+                snap,
+                ops: doc.ops,
+                backdrop: doc.backdrop,
+                kind: this_kind,
+                created_at_ms: this_created,
+            }
+        } else {
+            out.push(HistEntry {
+                name: se.name.clone(),
+                w: se.w,
+                h: se.h,
+                base_gen: 0u64,
+                snap,
+                ops: doc.ops,
+                backdrop: doc.backdrop,
+                kind,
+                created_at_ms: se.created_at_ms,
+            })
+        }
     }
     out
 }
@@ -383,6 +401,29 @@ test "recent history persists kind and creation time and derives them for old ma
         assert old[0u64].name == "フルスクリーン撮影"
         assert old[0u64].kind == "フルスクリーン"
         assert old[0u64].created_at_ms == 0u64
+    }
+}
+
+
+test "legacy cutout history entry merges into its source capture" {
+    provide { std.sys.MemFs } {
+        let root = "/recent-test-cutout-merge"
+        let entries: Vec<HistEntry> = []
+        let base = test_entry("範囲撮影", 120u8, false)
+        base.kind = "範囲"
+        base.created_at_ms = 1_700_000_000_000u64
+        entries.push(base)
+        let cut = test_entry("背景を透明化", 220u8, false)
+        cut.kind = "背景を透明化"
+        cut.created_at_ms = 1_700_000_000_500u64
+        entries.push(cut)
+        assert save_history(root, entries)
+        let loaded = load_history(root)
+        assert loaded.len() == 1u64
+        assert loaded[0u64].kind == "範囲" && loaded[0u64].name == "範囲撮影"
+        assert loaded[0u64].created_at_ms == 1_700_000_000_000u64
+        let img = sanguine.snapshot_decode(loaded[0u64].snap)
+        assert img.pixels[0u64] == 220u8
     }
 }
 
