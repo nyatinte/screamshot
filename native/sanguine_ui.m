@@ -1043,7 +1043,6 @@ int64_t sg_pin_png(const uint8_t *png, size_t png_len) {
     }
 }
 
-/// Pins straight RGBA8 pixels directly in a floating window without PNG encode/decode.
 int64_t sg_pin_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h) {
     @autoreleasepool {
         if (pixels == NULL || w == 0u || h == 0u) return -1;

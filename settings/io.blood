@@ -61,24 +61,6 @@ fn parse_quoted(rhs: str) -> Result<QuotedScan, str> {
 }
 
 
-/// Parses configuration text in Screamshot's flat TOML subset and returns the complete
-/// `Config`: keys that are absent keep their defaults. Format rules:
-///
-/// - One `key = value` assignment per line. Blank lines and `#` comment lines are
-///   ignored; a `#` after an unquoted value, or after the closing quote, starts a
-///   trailing comment. `\r\n` line endings are accepted.
-/// - Keys are the lowercase dotted names listed in `key_kind` / `get_value`. Unknown
-///   keys are **rejected** (`UnknownKey`), so a typo is reported instead of silently
-///   ignored. TOML tables (`[section]`), arrays and inline tables are not supported.
-/// - Strings must be double-quoted, with `\"`, `\\`, `\n`, `\r`, `\t` escapes; raw
-///   UTF-8 is kept as-is and raw control characters are rejected.
-/// - Integers are decimal digits only (no sign, no underscore, no hex); booleans are
-///   `true` / `false`; float fields accept integer or decimal text. Values are then
-///   validated exactly as by `set_value` (range, color, enum, hotkey).
-/// - A later assignment of the same key replaces the earlier one (last wins).
-///
-/// On failure returns a `ConfigError` with the 1-based line, the key (when known), a
-/// `ConfigErrorKind` and a message. Reading stops at the first error.
 pub fn parse_config(text: str) -> Result<Config, ConfigError> {
     let cfg = Config.default()
     let lines = text.lines()
@@ -189,12 +171,6 @@ fn quote_string(s: str) -> str {
 }
 
 
-/// Renders a complete configuration as canonical flat TOML: every key is written in a
-/// fixed order, grouped by section with `#` comments (a header, then `# ---- Save ----`
-/// style headers for Save, General, Scroll capture, Annotation defaults and Hotkeys).
-/// Strings are double-quoted and escaped; floats keep a fractional part (`4.0`).
-/// `parse_config(render_config(cfg))` returns a `Config` equal to `cfg`, so this is
-/// the format `save_config` writes.
 pub fn render_config(cfg: Config) -> str {
     let b = std.text.Builder.new()
     b.push_line("# Screamshot configuration (flat TOML subset: `key = value`, # comments, no tables).")
@@ -263,12 +239,6 @@ fn io_error(path: str, what: str) -> ConfigError {
 }
 
 
-/// Loads and parses the configuration file at `path`. Needs `std.sys.Fs`.
-///
-/// A missing file returns `Config.default()`. Reading or parsing failures are returned
-/// as `ConfigError` (kind `Io` with line 0 for file errors; parse errors carry the
-/// line/key). This is the explicit-path form used by the GUI with `s.cfg_path`
-/// (production or dev profile); `try_load_config` picks the path from the env.
 pub fn try_load_config_from(path: str) -> Result<Config, ConfigError> needs { std.sys.Fs } {
     let exists = std.sys.Fs.exists(path) catch {
         _ => return .Err(io_error(path, "cannot access config file")),
@@ -284,14 +254,6 @@ pub fn try_load_config_from(path: str) -> Result<Config, ConfigError> needs { st
 }
 
 
-/// Loads the configuration file selected by `config_path` from the process environment
-/// (`SCREAMSHOT_CONFIG`, `XDG_CONFIG_HOME`, `HOME`). Needs `std.sys.Fs` and `std.sys.Env`.
-///
-/// Equivalent to `try_load_config_from(config_path(SCREAMSHOT_CONFIG, XDG_CONFIG_HOME, HOME))`.
-/// A missing file returns `Config.default()`. Reading or parsing failures are returned
-/// as `ConfigError` (kind `Io` with line 0 for file errors; parse errors carry the
-/// line/key). Use this when the error must be shown or logged; `load_config` is the
-/// lenient variant.
 pub fn try_load_config() -> Result<Config, ConfigError> needs { std.sys.Fs, std.sys.Env } {
     try_load_config_from(config_path_from_env())
 }
@@ -305,12 +267,6 @@ priv fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } {
 }
 
 
-/// Writes `cfg` as canonical TOML (`render_config`) to `path`, creating parent
-/// directories as needed. Needs `std.sys.Fs`.
-///
-/// `Ok(())` on success; `Err(ConfigError)` with kind `Io` (line 0) when the directory
-/// or file cannot be written. This is the explicit-path form used by the GUI with
-/// `s.cfg_path` (production or dev profile); `save_config` picks the path from the env.
 pub fn try_save_config_to(cfg: Config, path: str) -> Result<(), ConfigError> needs { std.sys.Fs } {
     let parent = std.path.parent(path) ?? ""
     if parent.len() > 0u64 {
@@ -325,28 +281,16 @@ pub fn try_save_config_to(cfg: Config, path: str) -> Result<(), ConfigError> nee
 }
 
 
-/// Boolean wrapper around `try_save_config_to`: writes `render_config(cfg)` to
-/// `path` (creating parent directories) and returns `true` on success, `false` on a
-/// write failure. Needs `std.sys.Fs`.
 pub fn save_config_to(cfg: Config, path: str) -> bool needs { std.sys.Fs } {
     try_save_config_to(cfg, path) is .Ok
 }
 
 
-/// Writes `cfg` as canonical TOML (`render_config`) to the path from `config_path`,
-/// creating parent directories as needed. Needs `std.sys.Fs` and `std.sys.Env`.
-///
-/// Returns `true` on success. On failure returns `false`; use `try_save_config` to get
-/// the `ConfigError` (kind `Io`). Writes atomically via `std.sys.write_text`.
 pub fn save_config(cfg: Config) -> bool needs { std.sys.Fs, std.sys.Env } {
     save_config_to(cfg, config_path_from_env())
 }
 
 
-/// Saving variant that reports failures: `Ok(())` after writing `render_config(cfg)`
-/// to the resolved config path (creating parent directories), or `Err(ConfigError)`
-/// with kind `Io` (line 0) when the directory or file cannot be written.
-/// Needs `std.sys.Fs` and `std.sys.Env`.
 pub fn try_save_config(cfg: Config) -> Result<(), ConfigError> needs { std.sys.Fs, std.sys.Env } {
     try_save_config_to(cfg, config_path_from_env())
 }

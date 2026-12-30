@@ -1,11 +1,7 @@
 namespace sanguine
 
-/// Annotation tool kinds supported by the v1.0 editor and `screamshot annotate`.
-/// Horizontal padding around a text label background, in source pixels.
 pub const TEXT_BG_PAD_X: f64 = 12.0
-/// Vertical padding around a text label background, in source pixels.
 pub const TEXT_BG_PAD_Y: f64 = 8.0
-/// Corner radius of a text label background, in source pixels.
 pub const TEXT_BG_RADIUS: f64 = 10.0
 
 @derive(Copy, Eq, Show)
@@ -34,8 +30,6 @@ pub enum BackdropMode {
 
 const BACKDROP_MAX_PX: u32 = 1024u32
 
-/// Callout / backdrop configuration. Coordinates in ops stay in source-image pixels;
-/// the backdrop adds a margin around the base when rendering.
 @derive(Eq)
 pub struct Backdrop {
     pub enabled: bool = false
@@ -45,12 +39,9 @@ pub struct Backdrop {
     pub margin: u32 = 24u32
     pub radius: u32 = 12u32
     pub shadow: bool = true
-    /// How far the image has been resized since capture; scales the limits of the shadow blur.
     pub shadow_scale: f64 = 1.0
 }
 
-/// Canvas transforms applied before annotation rendering (CLI `annotate` only; the GUI
-/// applies them to its base image and ops immediately).
 @derive(Copy)
 pub struct CanvasSpec {
     pub crop: Option<(f64, f64, f64, f64)> = .None
@@ -64,10 +55,6 @@ pub struct Pt {
     pub y: f64
 }
 
-/// Non-destructive annotation layer. One flat shape for every tool keeps selection,
-/// movement, resizing and property editing uniform in the GUI. Box tools use (x,y,w,h);
-/// line/arrow/ruler use (x,y) as the start and (w,h) as the signed delta; freehand uses
-/// `points`. All coordinates are source-image pixels.
 pub struct AnnOp {
     pub kind: OpKind = .Rect
     pub x: f64 = 0.0
@@ -95,8 +82,6 @@ pub struct Doc {
     pub canvas: CanvasSpec = CanvasSpec {}
 }
 
-/// Error returned by ops JSON parsing / validation. `message` is shown by the CLI; `field` is
-/// the path inside the document (`ops[1].color`, `canvas.crop`), empty when unknown.
 @derive(Show)
 pub struct OpsError {
     pub message: str
@@ -157,12 +142,10 @@ struct RawDoc {
 }
 
 
-/// Parses CSS/SVG hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) into 0xRRGGBBAA.
 pub fn parse_color(text: str) -> Option<u32> {
     color.parse_hex(std.bytes.of_str(text))
 }
 
-/// Formats 0xRRGGBBAA as `#rrggbb` (or `#rrggbbaa` when `with_alpha`).
 pub fn format_color(rgba: u32, with_alpha: bool) -> str {
     let hex = "0123456789abcdef"
     let out = std.bytes.Bytes.with_capacity(12u64)
@@ -543,7 +526,6 @@ fn parse_canvas(raw: Option<RawCanvas>) -> Result<CanvasSpec, OpsError> {
     .Ok(cs)
 }
 
-/// Encodes editor ops and a backdrop as an ops JSON document accepted by `parse_doc`.
 pub fn encode_doc(ops: view Vec<AnnOp>, backdrop: view Backdrop) -> str {
     let raw_ops: Vec<RawOp> = []
     for op in ops {
@@ -595,8 +577,6 @@ pub fn encode_doc(ops: view Vec<AnnOp>, backdrop: view Backdrop) -> str {
 }
 
 
-/// Parses an ops JSON document. Unknown `op` names and invalid fields are errors (the
-/// CLI maps them to exit 2 / error.code "usage").
 pub fn parse_doc(json: str) -> Result<Doc, OpsError> {
     let raw = std.json.decode<RawDoc>(json) catch { _ => return .Err(op_error("invalid ops JSON")) }
     if raw.ops.len() > 512u64 {
@@ -626,8 +606,6 @@ pub fn parse_doc(json: str) -> Result<Doc, OpsError> {
 }
 
 
-/// Returns (x, y, w, h) of the op's bounding box in source pixels. Line-like ops use
-/// their start/delta; freehand uses the point extent; text uses its estimated/measured box.
 pub fn bounds(op: AnnOp) -> (f64, f64, f64, f64) {
     if op.kind is .Freehand {
         if op.points.len() == 0u64 {
@@ -704,7 +682,6 @@ pub fn scale_by(op: AnnOp, sx: f64, sy: f64) -> AnnOp {
     out
 }
 
-/// Applies a translation to every op, returning a new Vec (input stays available for undo).
 pub fn translate_ops(ops: Vec<AnnOp>, dx: f64, dy: f64) -> Vec<AnnOp> {
     let out: Vec<AnnOp> = []
     for op in ops {
@@ -713,7 +690,6 @@ pub fn translate_ops(ops: Vec<AnnOp>, dx: f64, dy: f64) -> Vec<AnnOp> {
     out
 }
 
-/// Applies a scale to every op, returning a new Vec.
 pub fn scale_ops(ops: Vec<AnnOp>, sx: f64, sy: f64) -> Vec<AnnOp> {
     let out: Vec<AnnOp> = []
     for op in ops {
@@ -722,13 +698,11 @@ pub fn scale_ops(ops: Vec<AnnOp>, sx: f64, sy: f64) -> Vec<AnnOp> {
     out
 }
 
-/// Scales a pixel length, keeping zero at zero and any other length within 1..=limit.
 pub fn scale_px(value: u32, factor: f64, limit: u32) -> u32 {
     if value == 0u32 { return 0u32 }
     (value.to_f64() * factor).round().max(1.0f64).min(limit.to_f64()).to_u32()
 }
 
-/// Scales the backdrop margin, corner radius and shadow along with a resized image.
 pub fn scale_backdrop(bd: view Backdrop, factor: f64) -> Backdrop {
     let out = bd.to_owned()
     out.margin = scale_px(bd.margin, factor, BACKDROP_MAX_PX)
@@ -737,8 +711,6 @@ pub fn scale_backdrop(bd: view Backdrop, factor: f64) -> Backdrop {
     out
 }
 
-/// Rotates annotation geometry clockwise 90 degrees in an image of height `frame_h`.
-/// Text stays upright at its rotated anchor (glyph rotation is out of scope for v1.0).
 pub fn rotate_ops_cw(ops: Vec<AnnOp>, frame_h: f64) -> Vec<AnnOp> {
     let out: Vec<AnnOp> = []
     for op in ops {
@@ -785,7 +757,6 @@ fn rotate_op_cw(op: AnnOp, frame_h: f64) -> AnnOp {
     n
 }
 
-/// Rotates annotation geometry counterclockwise 90 degrees in an image of width `frame_w`.
 pub fn rotate_ops_ccw(ops: Vec<AnnOp>, frame_w: f64) -> Vec<AnnOp> {
     let out: Vec<AnnOp> = []
     for op in ops {
@@ -832,7 +803,6 @@ fn rotate_op_ccw(op: AnnOp, frame_w: f64) -> AnnOp {
     n
 }
 
-/// Scales an op from an old bounding box into a new one (GUI resize-handle drag).
 pub fn resize_op(start: AnnOp, old_x: f64, old_y: f64, old_w: f64, old_h: f64, new_x: f64, new_y: f64, new_w: f64, new_h: f64) -> AnnOp {
     let bx = bounds(start)
     let (bx0, by0, bw, bh) = bx

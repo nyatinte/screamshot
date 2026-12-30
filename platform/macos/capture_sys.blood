@@ -1,7 +1,16 @@
 namespace sanguine
 
-/// ScreenCaptureKit, the capture worker and the picker overlay in `native/*.m`. Only the layers in
-/// `platform/macos` use it.
+const CAPTURE_OK: i32 = 0i32
+const CAPTURE_DENIED: i32 = 1i32
+const CAPTURE_BUFFER_TOO_SMALL: i32 = 3i32
+
+const WORKER_OK: i32 = 0i32
+const WORKER_DENIED: i32 = 3i32
+
+const PICK_SELECTED: i32 = 0i32
+const PICK_CANCELLED: i32 = 1i32
+const PICK_DENIED: i32 = 3i32
+
 pub extern service CaptureSys {
     fn fullscreen_pixel_size() -> u64 = "sg_fullscreen_pixel_size"
     fn capture_fullscreen(mut pixels: [u8], mut meta: [u8]) -> i32 = "sg_capture_fullscreen"

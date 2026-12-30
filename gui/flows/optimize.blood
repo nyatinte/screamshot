@@ -156,7 +156,6 @@ fn optimize_pane_dims(s: GuiState, before: bool) -> (u32, u32) {
 }
 
 
-/// Fit magnification (logical points per source pixel) that shows the whole image inside the preview viewport.
 pub fn optimize_fit_zoom(sw: u32, sh: u32) -> f32 {
     if sw == 0u32 || sh == 0u32 {
         return 1.0f32
@@ -485,7 +484,6 @@ fn optimize_over_backing(mut dst: [u8], backing: sanguine.Backing, at: u64, r: u
 }
 
 
-/// Renders the zoomed and panned preview viewport (2x for Retina) from the full decoded source image.
 pub fn optimize_render_preview(src: view image.Image, zoom_rel: f32, cx: f32, cy: f32) -> image.Image {
     let out_w = OPT_PREVIEW_PHYS_W
     let out_h = OPT_PREVIEW_PHYS_H

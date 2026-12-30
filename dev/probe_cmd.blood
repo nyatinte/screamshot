@@ -1,12 +1,10 @@
 namespace sanguine.dev
 
-/// Usage text for the `probe` developer command.
 pub fn probe_help() -> str {
     "screamshot-dev probe - post synthetic keyboard and mouse events for GUI automation\n\nUSAGE:\n    screamshot-dev probe activate <pid>\n    screamshot-dev probe focus <pid>\n    screamshot-dev probe click <x> <y>\n    screamshot-dev probe move <x> <y>\n    screamshot-dev probe drag <x1> <y1> <x2> <y2>\n    screamshot-dev probe keyto <pid> <key> [mods]\n    screamshot-dev probe hotkey <key> [mods]\n    screamshot-dev probe scroll <pixels> [mods]\n    screamshot-dev probe type <text> [pid]\n    screamshot-dev probe testkey <channel> <key> [mods]\n    screamshot-dev probe testclick <channel> <x> <y>\n    screamshot-dev probe testmove <channel> <x> <y>\n\nKEYS:\n    a-z, 0-9, return, space, escape, tab, delete, left, right, down, up, =, -, ,, ., /\nMODIFIERS:\n    cmd, shift, opt, ctrl separated by + (option, alt and control are accepted too)\n\nkeyto and type post to one process (CGEventPostToPid); hotkey, move, click, drag and scroll\npost to the HID event tap. Exit 0 on success, 1 when focus finds no layer-0 window,\n2 on usage errors.\n"
 }
 
 
-/// Returns the macOS virtual key code for a probe key name (case-insensitive).
 pub fn probe_key_code(name: str) -> Option<u16> {
     let key = std.text.ascii_lower_str(name.trim())
     if key == "a" { return .Some(0u16) }
@@ -125,7 +123,6 @@ fn send_key_hid(code: u16, flags: u64) needs { std.sys.Clock, sanguine.Mac } {
 }
 
 
-/// Sends `key` with `mods` to one process. Returns false when the key or modifier list is invalid.
 pub fn probe_keyto(pid: i32, key: str, mods: str) -> bool needs { std.sys.Clock, sanguine.Mac } {
     let code = match probe_key_code(key) {
         .Some(found) => found,
@@ -183,19 +180,16 @@ fn channel_send_line(channel: str, msg: str) -> bool needs { std.sys.Clock, sang
 }
 
 
-/// Sends a pointer click at logical window coordinates to the dev test channel socket.
 pub fn probe_click_channel(channel: str, x: f64, y: f64) -> bool needs { std.sys.Clock, sanguine.AppShell } {
     channel_send_line(channel, "click ${x} ${y}\n")
 }
 
 
-/// Sends a pointer move at logical window coordinates to the dev test channel socket.
 pub fn probe_move_channel(channel: str, x: f64, y: f64) -> bool needs { std.sys.Clock, sanguine.AppShell } {
     channel_send_line(channel, "move ${x} ${y}\n")
 }
 
 
-/// Sends `key` with `mods` to the dev test channel socket so an inactive test app receives UI key events without OS focus.
 pub fn probe_keyto_channel(channel: str, key: str, mods: str) -> bool needs { std.sys.Clock, sanguine.AppShell } {
     let code = match ui_key_code(key) {
         .Some(v) => v,
@@ -214,7 +208,6 @@ pub fn probe_keyto_channel(channel: str, key: str, mods: str) -> bool needs { st
 }
 
 
-/// Sends `key` with `mods` to the HID event tap. Returns false when the key or modifier list is invalid.
 pub fn probe_hotkey(key: str, mods: str) -> bool needs { std.sys.Clock, sanguine.Mac } {
     let code = match probe_key_code(key) {
         .Some(found) => found,
@@ -229,41 +222,40 @@ pub fn probe_hotkey(key: str, mods: str) -> bool needs { std.sys.Clock, sanguine
 }
 
 
-/// Activates the application owning `pid` (best-effort).
 pub fn probe_activate(pid: i32) needs { sanguine.Mac, std.sys.Env } {
     sanguine.activate_app(pid)
 }
 
 
 fn send_click(x: f64, y: f64) needs { std.sys.Clock, sanguine.Mac } {
-    sanguine.post_mouse_event(5u32, x, y)
+    sanguine.post_mouse_event(sanguine.MOUSE_MOVED, x, y)
     std.time.sleep(std.time.millis(40i64))
-    sanguine.post_mouse_event(1u32, x, y)
+    sanguine.post_mouse_event(sanguine.MOUSE_LEFT_DOWN, x, y)
     std.time.sleep(std.time.millis(40i64))
-    sanguine.post_mouse_event(2u32, x, y)
+    sanguine.post_mouse_event(sanguine.MOUSE_LEFT_UP, x, y)
     std.time.sleep(std.time.millis(60i64))
 }
 
 
 fn send_move(x: f64, y: f64) needs { std.sys.Clock, sanguine.Mac } {
-    sanguine.post_mouse_event(5u32, x, y)
+    sanguine.post_mouse_event(sanguine.MOUSE_MOVED, x, y)
     std.time.sleep(std.time.millis(120i64))
 }
 
 
 fn send_drag(x1: f64, y1: f64, x2: f64, y2: f64) needs { std.sys.Clock, sanguine.Mac } {
-    sanguine.post_mouse_event(5u32, x1, y1)
+    sanguine.post_mouse_event(sanguine.MOUSE_MOVED, x1, y1)
     std.time.sleep(std.time.millis(50i64))
-    sanguine.post_mouse_event(1u32, x1, y1)
+    sanguine.post_mouse_event(sanguine.MOUSE_LEFT_DOWN, x1, y1)
     std.time.sleep(std.time.millis(60i64))
     let i = 1u64
     while i <= 14u64 {
         let t = i.to_f64() / 14.0f64
-        sanguine.post_mouse_event(6u32, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)
+        sanguine.post_mouse_event(sanguine.MOUSE_LEFT_DRAGGED, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)
         std.time.sleep(std.time.millis(15i64))
         i += 1u64
     }
-    sanguine.post_mouse_event(2u32, x2, y2)
+    sanguine.post_mouse_event(sanguine.MOUSE_LEFT_UP, x2, y2)
     std.time.sleep(std.time.millis(80i64))
 }
 
@@ -483,7 +475,6 @@ fn execute_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sangui
 }
 
 
-/// `args` is the slice after `probe`; returns 0 on success, 1 when focus finds no window, 2 on usage errors.
 pub fn run_probe(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sanguine.Mac, std.sys.Env, sanguine.AppShell } {
     if args.len() == 0u64 {
         return probe_usage_error("missing command")

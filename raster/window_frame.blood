@@ -1,33 +1,20 @@
 namespace sanguine
 
-/// Extra room in pixels around a window in non-trim frames.
 pub const WINDOW_FRAME_MARGIN: u32 = 48u32
 
-/// Corner radius in pixels applied to opaque window crops in non-trim frames. Windows captured
-/// with transparent corners keep their own shape.
 pub const WINDOW_FRAME_RADIUS: f64 = 20.0f64
 
-/// Number of built-in gradient presets (`sunset`, `ocean`, `aurora`, `mint`, `peach`, `midnight`).
 pub const GRADIENT_PRESET_COUNT: u64 = 6u64
 
-/// Background mode for window captures (`general.window_background`).
 @derive(Copy, Eq)
 pub enum WindowBackground {
-    /// Keep the window rect crop as captured.
     Trim
-    /// Rounded window and shadow over the macOS desktop wallpaper (or its fallback).
     Wallpaper
-    /// Rounded window plus a synthetic shadow on a transparent frame.
     Transparent
-    /// Rounded window plus a synthetic shadow on an opaque solid color frame.
     Solid
-    /// Rounded window plus a synthetic shadow on a preset diagonal gradient frame.
     Gradient
 }
 
-/// Parses a `general.window_background` value (`trim`, `wallpaper`, `transparent`,
-/// `solid`, `gradient`), ignoring ASCII case and surrounding whitespace. Returns `None`
-/// otherwise.
 pub fn parse_window_background(text: str) -> Option<WindowBackground> {
     let low = std.text.ascii_lower_str(text.trim())
     if low == "trim" {
@@ -48,8 +35,6 @@ pub fn parse_window_background(text: str) -> Option<WindowBackground> {
     .None
 }
 
-/// Canonical name of a window background mode (`trim`, `wallpaper`, `transparent`,
-/// `solid`, `gradient`).
 pub fn window_background_name(mode: WindowBackground) -> str {
     match mode {
         .Trim => "trim"
@@ -60,9 +45,6 @@ pub fn window_background_name(mode: WindowBackground) -> str {
     }
 }
 
-/// Canonicalizes a `general.window_background` value (`trim`, `wallpaper`,
-/// `transparent`, `solid`, `gradient`), ignoring ASCII case and surrounding whitespace.
-/// Unknown values fall back to `trim`.
 pub fn normalize_window_background(text: str) -> str {
     match parse_window_background(text) {
         .Some(m) => window_background_name(m),
@@ -70,9 +52,6 @@ pub fn normalize_window_background(text: str) -> str {
     }
 }
 
-/// Canonical name of the built-in gradient preset with `index` (wraps modulo
-/// `GRADIENT_PRESET_COUNT`): 0 `sunset`, 1 `ocean`, 2 `aurora`, 3 `mint`, 4 `peach`,
-/// 5 `midnight`.
 pub fn gradient_preset_name(index: u64) -> str {
     let i = index % GRADIENT_PRESET_COUNT
     if i == 1u64 {
@@ -93,8 +72,6 @@ pub fn gradient_preset_name(index: u64) -> str {
     "sunset"
 }
 
-/// Index (0..`GRADIENT_PRESET_COUNT`) of a `general.window_background_preset` value,
-/// ignoring ASCII case and surrounding whitespace. Unknown values map to 0 (`sunset`).
 pub fn gradient_preset_index(name: str) -> u64 {
     let low = std.text.ascii_lower_str(name.trim())
     if low == "ocean" {
@@ -115,17 +92,10 @@ pub fn gradient_preset_index(name: str) -> u64 {
     0u64
 }
 
-/// Canonicalizes a `general.window_background_preset` value (`sunset`, `ocean`,
-/// `aurora`, `mint`, `peach`, `midnight`), ignoring ASCII case and surrounding
-/// whitespace. Unknown values fall back to `sunset`.
 pub fn normalize_gradient_preset(name: str) -> str {
     gradient_preset_name(gradient_preset_index(name))
 }
 
-/// Start and end colors (0xRRGGBBAA, both opaque) of a gradient preset, running from
-/// the top-left to the bottom-right corner: `sunset` #ff7e5f→#feb47b, `ocean`
-/// #2193b0→#6dd5ed, `aurora` #00c9a7→#845ec2, `mint` #43cea2→#185a9d, `peach`
-/// #ffecd2→#fcb69f, `midnight` #141e30→#243b55. Unknown names use `sunset`.
 pub fn gradient_colors(preset: str) -> (u32, u32) {
     let i = gradient_preset_index(preset)
     if i == 1u64 {
@@ -146,9 +116,6 @@ pub fn gradient_colors(preset: str) -> (u32, u32) {
     (0xff7e5fffu32, 0xfeb47bffu32)
 }
 
-/// Expands the window rect `(x, y, w, h)` by `margin` on all four sides and clamps it to
-/// a `canvas_w` × `canvas_h` screen. Returns `(x, y, w, h)`; an empty or out-of-bounds
-/// window rect yields a zero-sized rect at `(x, y)`.
 pub fn expand_window_rect(x: u32, y: u32, w: u32, h: u32, canvas_w: u32, canvas_h: u32, margin: u32) -> (u32, u32, u32, u32) {
     let x0 = x.to_u64()
     let y0 = y.to_u64()
@@ -169,10 +136,6 @@ pub fn expand_window_rect(x: u32, y: u32, w: u32, h: u32, canvas_w: u32, canvas_
     (ex0.to_u32(), ey0.to_u32(), (ex1 - ex0).to_u32(), (ey1 - ey0).to_u32())
 }
 
-/// Fills a `w` × `h` opaque image with a preset gradient running diagonally from the
-/// top-left pixel (start color) to the bottom-right pixel (end color):
-/// `t = (x*(w-1) + y*(h-1)) / ((w-1)^2 + (h-1)^2)` with linear RGB interpolation.
-/// Unknown presets use `sunset`; a zero-size request returns an empty image.
 @overflow(wrap)
 pub fn gradient_background(w: u32, h: u32, preset: str) -> image.Image {
     let ww = w.to_u64()
@@ -227,10 +190,6 @@ pub fn gradient_background(w: u32, h: u32, preset: str) -> image.Image {
     image.Image { w, h, pixels: move pixels }
 }
 
-/// Scales and center-crops `src` to cover exactly `out_w` × `out_h` without changing
-/// its aspect ratio (`object-fit: cover`): scale `max(out_w/w, out_h/h)`, then crop
-/// the center. Returns an empty image for a zero-sized source or target, or when
-/// resizing fails.
 @overflow(wrap)
 pub fn cover_fit_image(src: view image.Image, out_w: u32, out_h: u32) -> image.Image {
     let sw = src.w.to_u64()
@@ -349,11 +308,6 @@ fn composite_window_onto(mut out: image.Image, window: view image.Image) {
     }
 }
 
-/// Draws `window` (clipped to `WINDOW_FRAME_RADIUS` rounded corners) and a synthetic
-/// shadow over `background`, which must already be `(window.w + 2*WINDOW_FRAME_MARGIN)`
-/// × `(window.h + 2*WINDOW_FRAME_MARGIN)`. Returns a copy of `background` with the
-/// window composited; an empty window returns a copy of `background`, and a
-/// background of another size is returned unchanged (copied).
 pub fn compose_window_over_background(window: view image.Image, background: view image.Image) -> image.Image {
     let copy = image.Image { w: background.w, h: background.h, pixels: background.pixels.clone() }
     if window.w == 0u32 || window.h == 0u32 {
@@ -369,17 +323,6 @@ pub fn compose_window_over_background(window: view image.Image, background: view
     out
 }
 
-/// Composes a captured window (`window`) into its output frame for `mode`.
-///
-/// `Trim` and `Wallpaper` return a copy of `window` unchanged (the wallpaper image
-/// path is `compose_wallpaper_frame`; the GUI handles fallbacks). `Transparent`,
-/// `Solid` and `Gradient` return a `(w + 2 * WINDOW_FRAME_MARGIN)` ×
-/// `(h + 2 * WINDOW_FRAME_MARGIN)` frame: the window is clipped to
-/// `WINDOW_FRAME_RADIUS` rounded corners (clamped to half the window), surrounded by
-/// a synthetic black drop shadow, and placed on transparent pixels (`Transparent`),
-/// on opaque `solid_rgba` (`Solid`; only the RGB channels are used), or on a
-/// `preset` gradient (`Gradient`; see `gradient_colors`). An empty window returns an
-/// empty image.
 @overflow(wrap)
 pub fn compose_window_frame(window: view image.Image, mode: WindowBackground, solid_rgba: u32, preset: str) -> image.Image {
     let ww = window.w.to_u64()
@@ -405,10 +348,6 @@ pub fn compose_window_frame(window: view image.Image, mode: WindowBackground, so
     out
 }
 
-/// Composites `window` over the macOS desktop `wallpaper` image: the wallpaper is
-/// cover-fitted to the frame (`(w+96)` × `(h+96)`), then the rounded window and its
-/// synthetic shadow are drawn on top. An empty `wallpaper` (or a failed cover-fit)
-/// returns a copy of `window`; an empty `window` returns an empty image.
 pub fn compose_wallpaper_frame(window: view image.Image, wallpaper: view image.Image) -> image.Image {
     if window.w == 0u32 || window.h == 0u32 {
         return image.Image { w: 0u32, h: 0u32, pixels: [] }
@@ -425,11 +364,6 @@ pub fn compose_wallpaper_frame(window: view image.Image, wallpaper: view image.I
     compose_window_over_background(window, bg)
 }
 
-/// Applies the configured window background `mode` (`trim`, `wallpaper`,
-/// `transparent`, `solid`, `gradient`, case-insensitive) to a window crop. `Trim`,
-/// `Wallpaper` (which needs the desktop image via `compose_wallpaper_frame`) and
-/// unknown values return `window` unchanged; `Transparent`, `Solid` and `Gradient`
-/// return `compose_window_frame` with `solid_rgba` / the gradient `preset`.
 pub fn apply_window_background(move window: image.Image, mode: str, solid_rgba: u32, preset: str) -> image.Image {
     match parse_window_background(mode) {
         .Some(.Transparent) => compose_window_frame(window, .Transparent, solid_rgba, preset),

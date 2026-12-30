@@ -18,7 +18,6 @@ pub const CODE_CUTOUT: str = "cutout_failed"
 pub const CODE_WALLPAPER: str = "wallpaper_unavailable"
 
 
-/// Writes text to stdout, ignoring a closed pipe.
 pub fn write_out(s: str) needs { std.sys.Stdio } {
     std.sys.Stdio.write_out(s) catch {
         _ => std.sys.Stdio.eprintln("screamshot: failed to write to stdout"),
@@ -26,19 +25,16 @@ pub fn write_out(s: str) needs { std.sys.Stdio } {
 }
 
 
-/// Writes a diagnostic line to stderr.
 pub fn write_err(s: str) needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln(s)
 }
 
 
-/// JSON string literal for `s` (with quotes and escapes).
 pub fn json_quote(s: str) -> str {
     std.json.encode(s)
 }
 
 
-/// Resolved path of the GUI/preferences config file shown in help. The CLI itself never reads it.
 pub fn config_path() -> str needs { std.sys.Env } {
     let home = env_trimmed("HOME")
     let override = env_trimmed("SCREAMSHOT_CONFIG")
@@ -63,7 +59,6 @@ fn expand_tilde(path: str, home: str) -> str {
 }
 
 
-/// Minimal requests shown in `--help` and parsed by the test suite.
 pub fn examples() -> [str; 8] {
     [
         "{\"source\":{\"kind\":\"screen\"},\"output\":{\"path\":\"/tmp/shot.png\"}}",
@@ -78,7 +73,6 @@ pub fn examples() -> [str; 8] {
 }
 
 
-/// Product CLI help: one JSON request in, one JSON response out.
 pub fn top_help() -> str needs { std.sys.Env } {
     let b = std.text.Builder.new()
     b.push_line("screamshot ${sanguine.VERSION} - macOS screenshot and image editor written in Blood")
@@ -133,7 +127,6 @@ pub fn top_help() -> str needs { std.sys.Env } {
 }
 
 
-/// Emits the standard failure envelope for CLI-level (non-request) errors.
 pub fn fail_json(code: str, message: str, field: str, hint: str, exit_code: u8) -> u8 needs { std.sys.Stdio } {
     let b = std.text.Builder.new()
     b.push_str("{\"ok\":false,\"error\":{\"code\":")

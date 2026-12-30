@@ -1,7 +1,6 @@
 namespace sanguine.gui
 
 
-/// Default style inputs for creating a tool's annotation.
 pub struct ToolStyle {
     pub ann: sanguine.settings.AnnotationConfig = sanguine.settings.AnnotationConfig {}
     pub text_label: bool = true

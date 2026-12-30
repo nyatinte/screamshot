@@ -85,7 +85,6 @@ fn text_pad_y(op: sanguine.AnnOp) -> f64 {
 }
 
 
-/// Nearest character boundary for a click at base-image coordinates `(bx, by)` inside `op`.
 pub fn text_caret_for_click(op: sanguine.AnnOp, bx: f64, by: f64) -> u64 needs { sanguine.TextRaster } {
     let pad_x = text_pad_x(op)
     let pad_y = text_pad_y(op)
@@ -136,7 +135,6 @@ pub fn text_caret_for_click(op: sanguine.AnnOp, bx: f64, by: f64) -> u64 needs {
 }
 
 
-/// Caret geometry (base-image x, y, height) for a byte offset in a text annotation.
 pub fn text_caret_point(op: sanguine.AnnOp, caret: u64) -> (f64, f64, f64) needs { sanguine.TextRaster } {
     let c = clamp_caret(op.text, caret)
     let line_h = if op.font_size > 0.0f64 { op.font_size * 1.25f64 } else { 0.0f64 }

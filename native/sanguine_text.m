@@ -74,9 +74,6 @@ static int sg_line_cache_matches(const uint8_t *text, size_t text_len, double fo
     return 1;
 }
 
-/// Renders one line of UTF-8 text via CoreText into premultiplied RGBA8.
-/// Caches the sRGB colorspace, font, and shaped CTLine across the two-pass size-probe
-/// and draw sequence so CoreText shapes each line only once.
 int64_t sg_text_render(const uint8_t *text, size_t text_len, double font_size, uint32_t rgba,
                        uint8_t *out, size_t out_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {

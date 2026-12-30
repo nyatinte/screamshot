@@ -1,6 +1,5 @@
 namespace sanguine
 
-/// A visible window in front-to-back order.
 pub struct WindowChoice {
     pub id: u32
     pub pid: i32
@@ -9,19 +8,14 @@ pub struct WindowChoice {
 }
 
 
-/// One-off screen capture. Every call returns the pixels of what is on screen right now.
 pub service Capture {
     fn screen() -> Result<Shot, CaptureError>
-    /// A rectangle in main-display points, top-left origin.
     fn main_area(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError>
-    /// One window without the desktop or overlapping windows, keeping its corner alpha.
     fn window(id: u32) -> Result<Shot, CaptureError>
-    /// Up to `limit` visible windows, front to back.
     fn windows(limit: u64) -> Vec<WindowChoice>
 }
 
 
-/// What the user can choose in the picker overlay.
 @derive(Copy, Eq)
 pub enum PickKind {
     Area
@@ -29,7 +23,6 @@ pub enum PickKind {
 }
 
 
-/// The user's choice in the picker: display pixels plus the same rectangle in global points.
 @derive(Copy)
 pub struct Picked {
     pub x: u32
@@ -47,27 +40,15 @@ pub struct Picked {
 }
 
 
-/// Interactive capture for the resident GUI. How an OS keeps the app's own windows out of the
-/// picture, or keeps the first shot fast, stays inside its layer.
 pub service CaptureSession {
-    /// Whether captures can run. Call before hiding any window.
     fn ready() -> bool
-    /// Takes one throwaway capture so the first real one is fast.
     fn warm() -> bool
-    /// Shows the picker overlay. `.Ok(.None)` means the user cancelled.
     fn pick(kind: PickKind) -> Result<Option<Picked>, CaptureError>
-    /// The display under the cursor, including this app's own windows.
     fn screen() -> Result<Shot, CaptureError>
-    /// The display under the cursor, once this app's windows are gone from the screen.
     fn screen_without_app() -> Result<Shot, CaptureError>
-    /// One frame of a scrolling capture.
     fn scroll_frame() -> Result<Shot, CaptureError>
-    /// A rectangle in global display points, once this app's windows are gone from the screen.
     fn area_without_app(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError>
-    /// A rectangle in global display points, including every visible window.
     fn area(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError>
-    /// Targets the window under a global display point for `scroll_by`.
     fn scroll_target(x: f64, y: f64) -> bool
-    /// Scrolls the targeted window; positive `pixels` scrolls down.
     fn scroll_by(pixels: i32) -> bool
 }

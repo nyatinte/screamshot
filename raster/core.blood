@@ -1,7 +1,5 @@
 namespace sanguine
 
-/// Decoded external images referenced by overlay ops (keyed by `src`). The base image is
-/// used for overlay ops with an empty `src`.
 pub struct Assets {
     pub overlays: Map<str, image.Image> = Map.new<str, image.Image>()
 }
@@ -24,8 +22,6 @@ pub struct TextBitmap {
 }
 
 
-/// CoreText boundary wrapper: renders one line into premultiplied RGBA8. Layout (line
-/// splitting, alignment, compositing) stays in Blood; only glyph rasterization is native.
 pub fn text_bitmap(text: str, font_size: f64, rgba: u32) -> Option<TextBitmap> needs { TextRaster } {
     if text.len() == 0u64 || font_size <= 0.0 {
         return .Some(TextBitmap { w: 0u32, h: 0u32, pixels: [] })
@@ -422,7 +418,6 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
 }
 
 
-/// Renders only the base image and optional backdrop into a reusable buffer (Stage 1 cache).
 pub fn render_stage_base_into(base: view image.Image, bd: Backdrop, mut out_pixels: Vec<u8>) -> (u32, u32) {
     let margin: u32 = if bd.enabled { bd.margin } else { 0u32 }
     let out_w = base.w + margin * 2u32
@@ -445,7 +440,6 @@ pub fn render_stage_base_into(base: view image.Image, bd: Backdrop, mut out_pixe
 }
 
 
-/// Renders all annotation ops onto an already-prepared canvas image (with backdrop applied).
 pub fn render_ops_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view image.Image, assets: view Assets, margin: f64) needs { TextRaster } {
     for op in ops {
         draw_op(mut canvas, op, base, assets, margin)
@@ -454,7 +448,6 @@ pub fn render_ops_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view
 }
 
 
-/// Service-free rendering of non-text ops onto an already-prepared canvas image.
 pub fn render_ops_shapes_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view image.Image, assets: view Assets, margin: f64) {
     for op in ops {
         draw_op_shapes(mut canvas, op, base, assets, margin)
@@ -463,8 +456,6 @@ pub fn render_ops_shapes_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, bas
 }
 
 
-/// Renders the base image, optional backdrop and all annotation ops to a new image.
-/// Op coordinates stay in source-image pixels; the backdrop margin shifts them on output.
 pub fn render_doc(doc: view Doc, base: view image.Image, assets: view Assets) -> image.Image needs { TextRaster } {
     let bd = doc.backdrop
     let margin: u32 = if bd.enabled { bd.margin } else { 0u32 }
@@ -503,10 +494,6 @@ fn draw_op_shapes(mut canvas: image.Image, op: AnnOp, base: view image.Image, as
 }
 
 
-/// Service-free flattening of non-text annotations (shapes, pixellation, blur,
-/// spotlight, magnifier, overlays and backdrop). Text/ruler glyphs need CoreText
-/// via TextRaster and are skipped here; `render_doc` is the complete renderer.
-/// This exists so `blood bench` can measure the shape pipeline without a host service.
 pub fn render_doc_shapes(doc: view Doc, base: view image.Image, assets: view Assets) -> image.Image {
     let bd = doc.backdrop
     let margin: u32 = if bd.enabled { bd.margin } else { 0u32 }
@@ -603,8 +590,6 @@ pub fn rotate_image_ccw(base: view image.Image) -> image.Image {
 }
 
 
-/// Applies doc.canvas (crop -> rotate -> resize) and returns the new base + transformed
-/// ops. Used by the headless annotate CLI. The GUI applies the same helpers per gesture.
 pub fn apply_canvas(doc: view Doc, move base: image.Image) -> Result<(image.Image, Vec<AnnOp>), OpsError> {
     let img = move base
     let ops = doc.ops.clone()
@@ -655,8 +640,6 @@ pub fn apply_canvas(doc: view Doc, move base: image.Image) -> Result<(image.Imag
 }
 
 
-/// Loads overlay images referenced by ops (non-empty `src`). Base-image overlays need no
-/// asset. Errors name the missing/unreadable path so the CLI can report a usage error.
 pub fn load_assets(doc: view Doc) -> Result<Assets, OpsError> needs { std.sys.Fs } {
     let assets = new_assets()
     for op in doc.ops {
@@ -677,8 +660,6 @@ pub fn load_assets(doc: view Doc) -> Result<Assets, OpsError> needs { std.sys.Fs
 }
 
 
-/// Measures the rendered text box (widest line, total line height) in source pixels
-/// without allocating or rasterizing glyph bitmaps.
 pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { TextRaster } {
     if text.len() == 0u64 || font_size <= 0.0f64 {
         return (0.0f64, 0.0f64)
@@ -704,7 +685,6 @@ pub fn measure_text(text: str, font_size: f64) -> (f64, f64) needs { TextRaster 
     (max_w, i.to_f64() * font_size * 1.25f64)
 }
 
-/// Sizes a text op to its rendered glyphs, plus the label padding when it has a background.
 pub fn fit_text_bounds(mut op: AnnOp) needs { TextRaster } {
     let (w, h) = measure_text(op.text, op.font_size)
     if op.fill.len() > 0u64 {
@@ -719,15 +699,11 @@ pub fn fit_text_bounds(mut op: AnnOp) needs { TextRaster } {
 }
 
 
-/// Preview-only selection outline and corner handles (never drawn for export).
-/// Dims everything outside a pending crop rectangle (base pixels + backdrop margin) and
-/// outlines the region with the same cyan/white handle language as selection. Preview-only.
 pub fn draw_crop_overlay(mut img: image.Image, margin: u32, x: f64, y: f64, w: f64, h: f64) {
     draw_crop_overlay_offset(mut img, margin.to_f64(), 0.0f64, 0.0f64, x, y, w, h)
 }
 
 
-/// Draws the pending crop overlay onto a viewport-cropped buffer at `(ox, oy)` output offset.
 pub fn draw_crop_overlay_offset(mut img: image.Image, margin: f64, ox: f64, oy: f64, x: f64, y: f64, w: f64, h: f64) {
     let iw = img.w.to_f64()
     let ih = img.h.to_f64()
@@ -763,7 +739,6 @@ pub fn draw_selection_overlay(mut img: image.Image, margin: u32, op: AnnOp) {
 }
 
 
-/// Draws the selection overlay onto a viewport-cropped buffer at `(ox, oy)` output offset.
 pub fn draw_selection_overlay_offset(mut img: image.Image, margin: f64, ox: f64, oy: f64, op: AnnOp) {
     let b = bounds(op)
     let x = margin + b.0 - ox

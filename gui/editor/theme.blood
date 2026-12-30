@@ -1,7 +1,5 @@
 namespace sanguine.gui
 
-/// Semantic dark palette for every Screamshot GUI surface. UI colors come from here;
-/// `screamshot-dev check-rules` rejects `ui.Color.from_rgb` outside this file.
 pub struct Palette {
     pub bg: ui.Color
     pub surface: ui.Color
@@ -25,29 +23,17 @@ pub struct Palette {
     pub white: ui.Color
 }
 
-/// sRGB hex of the text color.
 pub const RGB_TEXT: u32 = 0xf4f4f5u32
-/// sRGB hex of the muted text color.
 pub const RGB_MUTED: u32 = 0xa1a1aau32
-/// sRGB hex of the dim text color; meets WCAG AA (4.5:1) on every flat surface.
 pub const RGB_DIM: u32 = 0x8a8a95u32
-/// sRGB hex of the window background.
 pub const RGB_BG: u32 = 0x0d0d10u32
-/// sRGB hex of the card surface.
 pub const RGB_SURFACE: u32 = 0x18181bu32
-/// sRGB hex of the chip background.
 pub const RGB_CHIP: u32 = 0x141417u32
-/// sRGB hex of the field background.
 pub const RGB_FIELD: u32 = 0x0e0e11u32
-/// sRGB hex of the preview background.
 pub const RGB_PREVIEW: u32 = 0x08080au32
-/// sRGB hex of the hover background.
 pub const RGB_HOVER: u32 = 0x24242au32
-/// sRGB hex of the primary accent.
 pub const RGB_ACCENT: u32 = 0xdc2626u32
-/// sRGB hex of the primary accent while hovered; white text still meets WCAG AA.
 pub const RGB_ACCENT_HOVER: u32 = 0xd43a42u32
-/// sRGB hex of the primary accent while pressed.
 pub const RGB_ACCENT_PRESSED: u32 = 0xb91c1cu32
 
 

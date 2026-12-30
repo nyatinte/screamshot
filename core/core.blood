@@ -1,7 +1,5 @@
 namespace sanguine
 
-/// Failures of the shared fullscreen capture core. The CLI maps `PermissionDenied`
-/// to exit code 3 / `permission_denied`; the GUI shows the same permission hint.
 @derive(Copy, Eq)
 pub enum CaptureError {
     PermissionDenied
@@ -9,7 +7,6 @@ pub enum CaptureError {
     NoLastArea
 }
 
-/// Output formats required by M1 (docs/cli-and-agent.md). GIF/BMP/QOI/PPM are later.
 @derive(Copy, Eq)
 pub enum OutputFormat {
     Png
@@ -17,13 +14,11 @@ pub enum OutputFormat {
     Webp
 }
 
-/// Failures of the shared encode core.
 @derive(Copy, Eq)
 pub enum EncodeError {
     EncodeFailed
 }
 
-/// Raw fullscreen capture: tightly packed straight RGBA8, top-down. Shared by CLI and GUI.
 pub struct Shot {
     pub rgba: Vec<u8>
     pub width: u32
@@ -31,7 +26,6 @@ pub struct Shot {
 }
 
 
-/// The last picked area in global display points, top-left origin.
 @derive(Copy, Eq)
 pub struct ScreenArea {
     pub x: f64
@@ -48,7 +42,6 @@ fn last_area_path(dev: bool) -> Option<str> needs { std.sys.Env } {
     }
 }
 
-/// Persists the last area selection for "repeat last area", separately for the dev profile.
 pub fn save_last_area(area: ScreenArea, dev: bool) -> bool needs { std.sys.Fs, std.sys.Env } {
     let path = match last_area_path(dev) {
         .Some(p) => p,
@@ -64,7 +57,6 @@ pub fn save_last_area(area: ScreenArea, dev: bool) -> bool needs { std.sys.Fs, s
     true
 }
 
-/// Reads the area saved by `save_last_area`. Files from before areas were stored in points are ignored.
 pub fn load_last_area(dev: bool) -> Option<ScreenArea> needs { std.sys.Fs, std.sys.Env } {
     let path = last_area_path(dev) ?? return .None
     let text = std.sys.Fs.read_text(path) catch {
@@ -94,13 +86,10 @@ priv fn rgba_to_image(move rgba: Vec<u8>, w: u32, h: u32) -> image.Image {
     image.Image { w, h, pixels: move rgba }
 }
 
-/// Consumes a capture Shot as a pkg/image raster without copying its pixel buffer.
 pub fn shot_to_image(move shot: Shot) -> image.Image {
     image.Image { w: shot.width, h: shot.height, pixels: move shot.rgba }
 }
 
-/// Shared encode core for PNG, JPEG (baseline 4:2:0, quality 1-100) and WebP (lossless).
-/// Borrows `img` and calls pkg/image's encoders directly without cloning.
 pub fn encode_image(img: view image.Image, format: OutputFormat, quality: u32) -> Result<Vec<u8>, EncodeError> {
     let w = img.w
     let h = img.h
@@ -140,16 +129,12 @@ pub enum DecodeError {
     DecodeFailed
 }
 
-/// Decodes any pkg/image-supported input (PNG/JPEG/WebP/GIF/BMP/QOI/PPM) to a straight
-/// RGBA8 `image.Image`. Used by annotate OCR/open flows.
 pub fn decode_image(bytes: [u8]) -> Result<image.Image, DecodeError> {
     let img = image.decode(bytes, image.Caps.default()) catch { _ => return .Err(.DecodeFailed) }
     .Ok(img)
 }
 
 
-/// Crops a straight RGBA8 image into an existing destination buffer using row-wise bulk copies.
-/// Grows `dst` only when its length is smaller than `w * h * 4` (high-water-mark reuse).
 @overflow(wrap)
 pub fn crop_image_into(base: view image.Image, x: u32, y: u32, w: u32, h: u32, mut dst: Vec<u8>) {
     let row_bytes = w.to_u64() * 4u64
@@ -174,7 +159,6 @@ pub fn crop_image_into(base: view image.Image, x: u32, y: u32, w: u32, h: u32, m
     }
 }
 
-/// Crops a straight RGBA8 image to a pixel rectangle using row-wise bulk copies.
 @overflow(wrap)
 pub fn crop_image(base: view image.Image, x: u32, y: u32, w: u32, h: u32) -> image.Image {
     let row_bytes = w.to_u64() * 4u64

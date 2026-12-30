@@ -1,95 +1,52 @@
 namespace sanguine.url
 
 
-/// A follow-up action requested through the `then=` query parameter, applied in the
-/// order listed (after de-duplication). `Copy` puts the capture on the clipboard,
-/// `Save` writes it to `save.dir`, `Edit` opens it in the editor, `Pin` pins it as a
-/// floating window.
 @derive(Copy, Eq)
 pub enum ThenAction {
-    /// `then=copy`: copy the result to the clipboard.
     Copy
-    /// `then=save`: save the result to the configured destination.
     Save
-    /// `then=edit`: open the result in the editor.
     Edit
-    /// `then=pin`: pin the result as a floating window.
     Pin
 }
 
-/// The primary action of a `screamshot://` URL (before any `then=` actions).
 @derive(Copy, Eq)
 pub enum UrlAction {
-    /// `screamshot://grab/fullscreen`: grab the full screen.
     GrabFullscreen
-    /// `screamshot://grab/area`: grab a user-selected area.
     GrabArea
-    /// `screamshot://grab/window`: grab a user-selected window.
     GrabWindow
-    /// `screamshot://grab/scrolling`: grab a scrolling capture.
     GrabScrolling
-    /// `screamshot://grab/delayed` (uses the `general.delay_seconds` default) or
-    /// `screamshot://grab/delayed=N` with N in 1..=60: grab the full screen after a delay.
     GrabDelayed { seconds: Option<u32> }
-    /// `screamshot://grab/repeat`: repeat the previous area capture.
     GrabRepeat
-    /// `screamshot://ocr`: run OCR on the clipboard image.
     Ocr
-    /// `screamshot://show`: show the most recent capture.
     Show
-    /// `screamshot://settings`: open the Preferences window.
     Settings
-    /// `screamshot://load/clipboard`: load the clipboard image into the editor.
     LoadClipboard
 }
 
-/// A parsed `screamshot://` request: the primary action plus the de-duplicated
-/// `then=` actions in the order they first appear (empty when no `then=` is given).
 @derive(Eq)
 pub struct UrlRequest {
-    /// The primary action selected by the route.
     pub action: UrlAction
-    /// Follow-up actions from `then=...`, order preserved, duplicates removed.
     pub then: Vec<ThenAction>
 }
 
-/// Classification of a `screamshot://` URL parse failure. See `parse_url`.
 @derive(Copy, Eq)
 pub enum UrlErrorKind {
-    /// The string does not start with `screamshot://` (scheme matching is case-insensitive).
     NotScreamshot
-    /// The URL has no route (`screamshot://`, `screamshot://?then=...`, `screamshot:///...`).
     EmptyRoute
-    /// Unknown route, sub-route, or wrong number of path segments (e.g. `grab`, `grab/x`,
-    /// `load/file`, `ocr/extra`).
     UnknownRoute
-    /// `grab/delayed=N` with a non-numeric, zero, out-of-range or overflowing N
-    /// (valid: digits only, 1..=60).
     InvalidDelayed
-    /// A query parameter other than `then` (including an empty key).
     UnknownQuery
-    /// Syntactically bad `then` query: empty parameter, missing `=`, duplicate `then`,
-    /// empty action list, or an empty action between commas.
     InvalidQuery
-    /// A `then` action name other than `copy`, `save`, `edit` or `pin`.
     UnknownThenAction
-    /// Malformed URL: bad percent escape, a `#fragment`, or (through the wrapper)
-    /// non-screamshot text.
     Malformed
 }
 
-/// A URL parse error: `kind` classifies it and `message` is a human-readable explanation.
-/// `UrlError.describe` returns the message. Nothing is partially parsed: on error no
-/// `UrlRequest` is produced.
 @derive(Eq)
 pub struct UrlError {
-    /// Machine-readable category of the failure.
     pub kind: UrlErrorKind
-    /// Human-readable explanation (names the offending route/query/action when known).
     pub message: str
 }
 
-/// Returns the human-readable message of a parse failure (same text as `message`).
 pub fn UrlError.describe(e: UrlError) -> str {
     e.message.clone()
 }
@@ -99,47 +56,6 @@ fn url_error(kind: UrlErrorKind, message: str) -> UrlError {
 }
 
 
-/// Parses a `screamshot://` URL into a `UrlRequest`. Pure: no I/O, no side effects.
-///
-/// ## Accepted grammar
-///
-/// ```text
-/// screamshot://<route>[/] [ ? then=<action>[,<action>...] ]
-/// ```
-///
-/// - **Case:** the whole URL is matched ASCII case-insensitively (scheme, route,
-///   query key and `then` action names); surrounding ASCII whitespace is trimmed.
-///   Route text is otherwise literal: percent escapes are **validated but never
-///   decoded**, so `%61rea` is not `area`. Malformed percent escapes are `Malformed`.
-/// - **Routes:**
-///   - `grab/fullscreen` -> `GrabFullscreen`
-///   - `grab/area` -> `GrabArea`
-///   - `grab/window` -> `GrabWindow`
-///   - `grab/scrolling` -> `GrabScrolling`
-///   - `grab/delayed` -> `GrabDelayed { seconds: None }` (use the configured default delay)
-///   - `grab/delayed=N` -> `GrabDelayed { seconds: Some(N) }`, N = digits only, 1..=60
-///   - `grab/repeat` -> `GrabRepeat`
-///   - `ocr` -> `Ocr`
-///   - `show` -> `Show`
-///   - `settings` -> `Settings`
-///   - `load/clipboard` -> `LoadClipboard`
-/// - **Trailing slashes** after the route are ignored (`grab/area/`, `ocr/`); a bare
-///   `grab` or `load` (no sub-route) is `UnknownRoute`, and so is any extra path
-///   segment (`grab/area/x`, `ocr/x`, `load/clipboard/x`).
-/// - **Query:** only `then=...` is accepted, on any route. Its value is a
-///   comma-separated list of `copy`, `save`, `edit`, `pin` in any order. Results keep
-///   the listed order and remove duplicates (first occurrence wins), so
-///   `then=pin,copy,pin` yields `[Pin, Copy]`. Whitespace around each action is
-///   ignored. An empty query (`?`) is the same as no query; a `then` with an empty
-///   list, an empty item (`then=copy,`), a missing `=`, a duplicate `then` key, or
-///   any other query key / malformed parameter is rejected. Fragments (`#...`) are
-///   not supported (`Malformed`).
-///
-/// ## Errors
-///
-/// Returns `UrlError { kind, message }`. Route errors are reported before query
-/// errors: the host/path is parsed first, then the query. Parsing stops at the first
-/// problem. See `UrlErrorKind` for the categories.
 pub fn parse_url(url: str) -> Result<UrlRequest, UrlError> {
     let raw = url.trim()
     match first_bad_percent(raw) {

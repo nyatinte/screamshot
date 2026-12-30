@@ -2,17 +2,14 @@ namespace sanguine
 
 const CORNER_REACH_MAX: u64 = 160u64
 
-/// Two 0xRRGGBB colors shown behind transparent pixels, alternating per tile.
 @derive(Copy, Eq)
 pub struct Backing {
     pub light: u32
     pub dark: u32
 }
 
-/// Gray/white checkerboard that marks transparent areas.
 pub const CHECKER: Backing = Backing { light: 0xf4f4f6u32, dark: 0xc8c8d0u32 }
 
-/// True when at least one pixel has alpha < 255.
 pub fn has_transparency(img: view image.Image) -> bool {
     !span_opaque(img.pixels.view_of(), 0u64, img.pixels.len())
 }
@@ -49,8 +46,6 @@ priv fn span_opaque(px: [u8], from: u64, to: u64) -> bool {
     true
 }
 
-/// True when every transparent pixel sits in one of the four corners, as in a captured
-/// window with rounded corners. An opaque image also counts.
 pub fn transparent_only_in_corners(img: view image.Image) -> bool {
     let w = img.w.to_u64()
     let h = img.h.to_u64()
@@ -73,7 +68,6 @@ pub fn transparent_only_in_corners(img: view image.Image) -> bool {
     true
 }
 
-/// Backing for `img`: plain `rgb` behind rounded window corners, the checkerboard otherwise.
 pub fn backing_for(img: view image.Image, rgb: u32) -> Backing {
     if transparent_only_in_corners(img) { Backing { light: rgb, dark: rgb } } else { CHECKER }
 }
@@ -82,8 +76,6 @@ priv fn rgb_channels(rgb: u32) -> (u8, u8, u8) {
     (((rgb >> 16u32) & 0xffu32).to_u8(), ((rgb >> 8u32) & 0xffu32).to_u8(), (rgb & 0xffu32).to_u8())
 }
 
-/// Output-pixel tile size that displays as roughly 10 view points at `scale`.
-/// Clamped to 4..64 output pixels so tiny zooms and huge zooms stay reasonable.
 pub fn checker_tile_for_scale(scale: f64) -> u32 {
     if !(scale > 0.0f64) {
         return 10u32
@@ -94,7 +86,6 @@ pub fn checker_tile_for_scale(scale: f64) -> u32 {
     raw.to_u32()
 }
 
-/// Composites `img` in place over `backing` tiles offset by `(ox, oy)` output pixels.
 @overflow(wrap)
 pub fn composite_over_backing(mut img: image.Image, backing: Backing, tile: u32, ox: u32, oy: u32) {
     let t = if tile == 0u32 { 1u64 } else { tile.to_u64() }

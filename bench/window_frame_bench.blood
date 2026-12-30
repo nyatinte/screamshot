@@ -20,7 +20,6 @@ priv fn wf_bench_window(w: u32, h: u32) -> image.Image {
     image.Image { w, h, pixels: move pixels }
 }
 
-/// Composes a 1600x1000 window into a transparent rounded/shadow frame.
 pub fn bench_window_frame_transparent(mut b: std.perf.Bencher) -> u64 {
     let win = wf_bench_window(1600u32, 1000u32)
     let acc: u64 = 0u64
@@ -33,7 +32,6 @@ pub fn bench_window_frame_transparent(mut b: std.perf.Bencher) -> u64 {
     acc
 }
 
-/// Composes a 1600x1000 window into an opaque solid-color rounded/shadow frame.
 pub fn bench_window_frame_solid(mut b: std.perf.Bencher) -> u64 {
     let win = wf_bench_window(1600u32, 1000u32)
     let acc: u64 = 0u64
@@ -46,7 +44,6 @@ pub fn bench_window_frame_solid(mut b: std.perf.Bencher) -> u64 {
     acc
 }
 
-/// Passes a 1600x1000 window through the `trim` / `wallpaper` path unchanged.
 pub fn bench_window_frame_passthrough(mut b: std.perf.Bencher) -> u64 {
     let win = wf_bench_window(1600u32, 1000u32)
     let acc: u64 = 0u64
@@ -60,7 +57,6 @@ pub fn bench_window_frame_passthrough(mut b: std.perf.Bencher) -> u64 {
     acc
 }
 
-/// Composes a 1600x1000 window into an opaque gradient (`sunset`) frame.
 pub fn bench_window_frame_gradient(mut b: std.perf.Bencher) -> u64 {
     let win = wf_bench_window(1600u32, 1000u32)
     let acc: u64 = 0u64
@@ -73,7 +69,6 @@ pub fn bench_window_frame_gradient(mut b: std.perf.Bencher) -> u64 {
     acc
 }
 
-/// Composites a 1600x1000 window over a 2560x1600 wallpaper image (cover-fit + shadow).
 pub fn bench_window_frame_wallpaper(mut b: std.perf.Bencher) -> u64 {
     let win = wf_bench_window(1600u32, 1000u32)
     let wallpaper = wf_bench_window(2560u32, 1600u32)

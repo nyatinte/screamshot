@@ -292,7 +292,6 @@ fn write_image_result(out_path: str, format: sanguine.OutputFormat, quality: u32
 }
 
 
-/// Executes one parsed request and writes one JSON response to stdout.
 pub fn execute_request(req: RequestSpec) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.TextRaster } {
     let window: Option<sanguine.WindowChoice> = .None
     let img = match load_source(req.source, mut window) {
@@ -345,7 +344,6 @@ fn exit_for_code(code: str) -> u8 {
 }
 
 
-/// Parses and executes one request from raw bytes; all failures become the JSON error envelope.
 pub fn run_request(bytes: [u8]) -> u8 needs { std.sys.Stdio, std.sys.Fs, sanguine.SanguineVision, sanguine.Desktop, sanguine.Capture, sanguine.TextRaster } {
     match parse_request(bytes) {
         .Ok(req) => execute_request(req),

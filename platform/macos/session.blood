@@ -1,6 +1,5 @@
 namespace sanguine
 
-/// `Capture` on ScreenCaptureKit, in this process.
 pub layer Capture.MacOs: Capture needs { CaptureSys, Mac } {
     fn screen() -> Result<Shot, CaptureError> { try capture_fullscreen() }
     fn main_area(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> {
@@ -40,12 +39,11 @@ fn decode_pick_meta(meta: [u8; 64]) -> Picked {
 fn pick_on_screen(kind: PickKind) -> Result<Option<Picked>, CaptureError> needs { CaptureSys } {
     let meta: [u8; 64] = [0u8; 64]
     let mode = if kind is .Window { 1i32 } else { 0i32 }
-    match CaptureSys.pick_region(mode, mut meta) {
-        0i32 => .Ok(.Some(decode_pick_meta(meta))),
-        1i32 => .Ok(.None),
-        3i32 => .Err(.PermissionDenied),
-        _ => .Err(.Failed),
-    }
+    let status = CaptureSys.pick_region(mode, mut meta)
+    if status == PICK_SELECTED { return .Ok(.Some(decode_pick_meta(meta))) }
+    if status == PICK_CANCELLED { return .Ok(.None) }
+    if status == PICK_DENIED { return .Err(.PermissionDenied) }
+    .Err(.Failed)
 }
 
 
@@ -63,8 +61,6 @@ fn worker_shot(prepared: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Resu
 }
 
 
-/// `CaptureSession` through a warm copy of this executable, so ScreenCaptureKit never runs in
-/// the GUI process.
 pub layer CaptureSession.MacOs(): CaptureSession needs { CaptureSys, std.sys.Fs } {
     let worker: str = worker_path("")
 

@@ -238,8 +238,6 @@ static int64_t sg_ocr_cgimage(CGImageRef image, CGImagePropertyOrientation orien
     return (int64_t)required;
 }
 
-/// Runs Vision OCR + QR detection on encoded image bytes (PNG/JPEG/WebP).
-/// Caches the JSON payload across two-pass size probes so Vision executes only once.
 int64_t sg_ocr_image(const uint8_t *data, size_t data_len, uint8_t *out, size_t out_len) {
     if (data == NULL || data_len == 0) return -1;
     if (out == NULL && out_len > 0) return -1;
@@ -275,7 +273,6 @@ int64_t sg_ocr_image(const uint8_t *data, size_t data_len, uint8_t *out, size_t 
     }
 }
 
-/// Runs Vision OCR + QR detection directly on straight RGBA8 pixels without PNG encode/decode.
 int64_t sg_ocr_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h,
                     uint8_t *out, size_t out_len) {
     if (pixels == NULL || pixels_len == 0u || w == 0u || h == 0u) return -1;
@@ -458,8 +455,6 @@ static int64_t sg_cutout_cgimage(CGImageRef image, const uint8_t *raw_rgba, size
     return -5;
 }
 
-/// Runs Vision foreground subject cutout on encoded image bytes (PNG/JPEG/WebP).
-/// Caches the cutout payload across two-pass size probes so Vision executes only once.
 int64_t sg_subject_cutout(const uint8_t *data, size_t data_len, uint8_t *out, size_t out_len) {
     @autoreleasepool {
         if (data == NULL || data_len == 0u) return -1;
@@ -480,7 +475,6 @@ int64_t sg_subject_cutout(const uint8_t *data, size_t data_len, uint8_t *out, si
     }
 }
 
-/// Runs Vision foreground subject cutout directly on straight RGBA8 pixels without PNG encode/decode.
 int64_t sg_subject_cutout_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h,
                                uint8_t *out, size_t out_len) {
     @autoreleasepool {

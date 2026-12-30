@@ -36,10 +36,10 @@ priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: 
     let mode_b = std.bytes.of_str(mode)
     let out_b = std.bytes.of_str(out_path)
     let rc = CaptureSys.run_capture_worker(worker_b, mode_b, x, y, w, h, out_b)
-    if rc == 3i32 {
+    if rc == WORKER_DENIED {
         return .Err(.PermissionDenied)
     }
-    if rc != 0i32 {
+    if rc != WORKER_OK {
         return .Err(.Failed)
     }
     let bytes = std.sys.Fs.read(out_path) catch { _ => return .Err(.Failed) }
@@ -60,15 +60,12 @@ priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: 
     .Ok(Shot { rgba: move pixels, width: ww, height: hh })
 }
 
-/// Captures via the persistent warm capture daemon over POSIX shared memory (eliminating
-/// per-capture process spawn, dyld startup, and 30 MB /tmp disk I/O), falling back to the
-/// one-shot worker only if shared-memory IPC cannot initialize.
 pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { CaptureSys, std.sys.Fs } {
     let worker_b = std.bytes.of_str(worker)
     let mode_b = std.bytes.of_str(mode)
     let meta: [u8; 16] = [0u8; 16]
     let rc = CaptureSys.worker_shm_exec(worker_b, mode_b, x, y, w, h, mut meta)
-    if rc == 0i32 {
+    if rc == WORKER_OK {
         let ww = std.bytes.load_u32_le(meta, 0)
         let hh = std.bytes.load_u32_le(meta, 4)
         if ww == 0u32 || hh == 0u32 {
@@ -81,7 +78,7 @@ pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) ->
         }
         return .Err(.Failed)
     }
-    if rc == 3i32 {
+    if rc == WORKER_DENIED {
         return .Err(.PermissionDenied)
     }
     worker_capture_file_fallback(worker, mode, x, y, w, h)
@@ -99,7 +96,6 @@ fn worker_fail(code: u8, msg: str) -> u8 needs { std.sys.Stdio } {
     code
 }
 
-/// Hidden `__capture-worker-daemon` persistent capture loop. args: req_fd rep_fd shm_name.
 pub fn run_worker_daemon(args: [str]) -> u8 needs { std.sys.Stdio, CaptureSys } {
     if args.len() < 3u64 {
         return worker_fail(1u8, "usage: __capture-worker-daemon <req_fd> <rep_fd> <shm_name>")
@@ -122,7 +118,6 @@ pub fn run_worker_daemon(args: [str]) -> u8 needs { std.sys.Stdio, CaptureSys } 
     0u8
 }
 
-/// Hidden `__capture-worker` entry point. args: mode out_path [x y w h].
 pub fn run_worker_command(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, CaptureSys } {
     if args.len() < 2u64 {
         return worker_fail(1u8, "usage: __capture-worker <fullscreen|fullscreenall|region|area|repeat> <out.raw> [x y w h]")

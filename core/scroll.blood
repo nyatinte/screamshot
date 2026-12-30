@@ -1,24 +1,12 @@
 namespace sanguine
 
 
-/// One scroll-capture frame: tightly packed top-down straight RGBA8.
-/// `pixels.len()` must be `w * h * 4`.
 pub struct ScrollFrame {
     pub w: u32
     pub h: u32
     pub pixels: Vec<u8>
 }
 
-/// Stitching options.
-///
-/// - `max_height` (default 20000): hard cap on the output height in pixels.
-///   Must be >= 1. The result is cropped at the cap; see `stitch_vertical`.
-/// - `min_overlap` (default 1): minimum number of rows that must match for an
-///   overlap to be accepted. Must be >= 1. Raise it when a single repeated row
-///   (a solid last row, a fixed divider) would cause false matches.
-///
-/// Omitted fields take their defaults, e.g. `ScrollOptions { min_overlap: 8u32 }`;
-/// `ScrollOptions.default()` spells out both for callers that prefer it.
 @derive(Copy, Eq)
 pub struct ScrollOptions {
     pub max_height: u32 = 20000u32
@@ -372,8 +360,6 @@ priv fn find_overlap_buf(
     }
 }
 
-/// Incremental scroll-capture stitcher that matches and appends each newly captured frame
-/// in O(frame_h) time without re-stitching earlier frames.
 pub struct ScrollStitcher {
     pub w: u32
     pub h: u32
@@ -382,7 +368,6 @@ pub struct ScrollStitcher {
     hashes: Vec<u64>
 }
 
-/// Creates an incremental stitcher from the initial downward viewport frame.
 pub fn scroll_stitcher_new(first: view ScrollFrame, opts: ScrollOptions) -> Result<ScrollStitcher, ScrollError> {
     if opts.max_height == 0u32 || opts.min_overlap == 0u32 {
         return .Err(.InvalidOptions)
@@ -412,7 +397,6 @@ pub fn scroll_stitcher_new(first: view ScrollFrame, opts: ScrollOptions) -> Resu
     })
 }
 
-/// Matches and appends a single downward frame to `st`, returning the new stitched height.
 pub fn scroll_stitcher_push(mut st: ScrollStitcher, frame: view ScrollFrame) -> Result<u32, ScrollError> {
     if frame.w == 0u32 || frame.h == 0u32 {
         return .Err(.InvalidDimensions)
@@ -451,14 +435,10 @@ pub fn scroll_stitcher_push(mut st: ScrollStitcher, frame: view ScrollFrame) -> 
     .Ok(st.h)
 }
 
-/// Consumes `st` and returns the stitched frame without copying.
 pub fn scroll_stitcher_into_frame(move st: ScrollStitcher) -> ScrollFrame {
     ScrollFrame { w: st.w, h: st.h, pixels: move st.pixels }
 }
 
-/// True when the bottom of `upper` overlaps the top of `lower` by at least `min_overlap`
-/// rows using the same exact/tolerant row matching as `stitch_vertical`. Used while
-/// scrolling upward so a bad frame is rejected before it reaches the stitched result.
 pub fn frames_overlap_above(upper: view ScrollFrame, lower: view ScrollFrame, min_overlap: u32) -> bool {
     if upper.w == 0u32 || upper.h == 0u32 || lower.w == 0u32 || lower.h == 0u32 || min_overlap == 0u32 || upper.w != lower.w {
         return false
@@ -488,10 +468,6 @@ pub fn frames_overlap_above(upper: view ScrollFrame, lower: view ScrollFrame, mi
     }
 }
 
-/// Stitches an upward capture (`up_frames`, nearest-first: the frame just above the
-/// base first, the topmost frame last) above a downward capture (`down_frames`,
-/// top-to-bottom starting at the initial viewport). The resulting frame is ordered
-/// top-to-bottom and passed through `stitch_vertical`.
 pub fn stitch_bidirectional(mut up_frames: Vec<ScrollFrame>, mut down_frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<ScrollFrame, ScrollError> {
     let rev: Vec<ScrollFrame> = []
     while down_frames.len() > 0u64 {
@@ -515,9 +491,6 @@ pub fn stitch_bidirectional(mut up_frames: Vec<ScrollFrame>, mut down_frames: Ve
     stitch_vertical(final_frames, opts)
 }
 
-/// Stitches `frames` top to bottom into one tall RGBA8 frame using a two-phase
-/// virtual-segment matcher (sampled row fingerprints + SIMD block equality) followed
-/// by a single exact-sized allocation and bulk row-slice copy.
 pub fn stitch_vertical(frames: Vec<ScrollFrame>, opts: ScrollOptions) -> Result<ScrollFrame, ScrollError> {
     if frames.is_empty() {
         return .Err(.NoFrames)

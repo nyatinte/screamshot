@@ -183,7 +183,6 @@ fn effective_alpha(rgba: u32, opacity: f64) -> u32 {
 }
 
 
-/// Fast SIMD 2x2 box downsample into a reusable destination buffer.
 @overflow(wrap)
 pub fn downsample_half_fast_into(src: view image.Image, mut out: Vec<u8>) -> (u32, u32) {
     let sw = src.w.to_u64()
@@ -251,7 +250,6 @@ pub fn downsample_half_fast_into(src: view image.Image, mut out: Vec<u8>) -> (u3
     (nw.to_u32(), nh.to_u32())
 }
 
-/// Fast SIMD 2x2 box downsample returning a newly allocated `image.Image`.
 pub fn downsample_half_fast(src: view image.Image) -> image.Image {
     let out: Vec<u8> = []
     let (nw, nh) = downsample_half_fast_into(src, mut out)

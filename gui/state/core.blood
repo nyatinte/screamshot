@@ -48,11 +48,8 @@ pub struct GuiState {
     pub hover_hint_desc: str = ""
     pub cfg: sanguine.settings.Config = sanguine.settings.Config {}
     pub cfg_path: str = ""
-    /// A setting changed and an auto-save must be scheduled.
     pub cfg_dirty: bool = false
-    /// Auto-save timers still running; the last one writes the file.
     pub cfg_pending: u32 = 0u32
-    /// Settings as last read from or written to the config file.
     pub cfg_saved: sanguine.settings.Config = sanguine.settings.Config {}
     pub has_base: bool = false
     pub base_gen: u64 = 0u64
@@ -111,11 +108,8 @@ pub struct GuiState {
     pub launcher_now_ms: u64 = 0u64
     pub screen: u8 = 0u8
     pub prefs_tab: u8 = 0u8
-    /// Preferences field (2-5) whose shortcut is being recorded; 0 when idle.
     pub hk_recording: u8 = 0u8
-    /// Carbon modifiers currently held while recording, for the live preview.
     pub hk_mods: u32 = 0u32
-    /// Inline message under the shortcut list.
     pub hk_note: str = ""
     pub status: str = ""
     pub ocr_text: str = ""
@@ -124,14 +118,11 @@ pub struct GuiState {
     pub sticker_color: str = sanguine.STICKER_DEFAULT_COLOR
     pub sticker_hex_draft: str = sanguine.STICKER_DEFAULT_COLOR
     pub sticker_width: u32 = sanguine.STICKER_DEFAULT_WIDTH
-    /// Outline width for the next capture; resizing the image does not change it.
     pub sticker_next_width: u32 = sanguine.STICKER_DEFAULT_WIDTH
     pub sticker_shadow: bool = sanguine.STICKER_DEFAULT_SHADOW
     pub color_pick_target: u8 = 0u8
-    /// The inspector's exact-value sliders are shown.
     pub insp_more: bool = false
     pub sample_images: Vec<ui.ImageId> = []
-    /// `sample_key` of the op the sample images were rendered from.
     pub sample_key: str = ""
     pub logo_face: u8 = 2u8
     pub logo_image: ui.ImageId = ui.ImageId.none()
@@ -151,17 +142,13 @@ pub struct GuiState {
     pub opt_sizes: Vec<u64> = []
     pub opt_before_img: ui.ImageId = ui.ImageId.none()
     pub opt_after_img: ui.ImageId = ui.ImageId.none()
-    /// Preview magnification relative to fit (1.0 = whole image shown in both cards).
     pub opt_zoom: f32 = 1.0f32
-    /// Normalized source-space center shown in the previews (0.5, 0.5 = image center).
     pub opt_cx: f32 = 0.5f32
     pub opt_cy: f32 = 0.5f32
-    /// Pointer drag in progress inside one of the previews.
     pub opt_drag_active: bool = false
     pub opt_drag_x: f32 = 0.0f32
     pub opt_drag_y: f32 = 0.0f32
     pub opt_drag_before: bool = false
-    /// Full decoded preview images kept for zoom/pan re-rendering.
     pub opt_before_src: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
     pub opt_after_src: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
 }
@@ -197,7 +184,6 @@ fn color_at(idx: u64) -> str {
 }
 
 
-/// Public palette access for the editor's color preset swatches.
 pub fn color_preset_count() -> u64 {
     9u64
 }
@@ -208,7 +194,6 @@ pub fn color_preset(idx: u64) -> str {
 }
 
 
-/// The same nine presets as packed RGBA, for swatches that only need a UI color.
 pub fn color_preset_rgba(idx: u64) -> u32 {
     let palette: [u32; 9] = [0xff3b30ffu32, 0xff9500ffu32, 0xffd60affu32, 0x34c759ffu32, 0x0a84ffffu32, 0x5e5ce6ffu32, 0xbf5af2ffu32, 0xffffffffu32, 0x000000ffu32]
     palette[(idx % 9u64)]

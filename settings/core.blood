@@ -1,189 +1,109 @@
 namespace sanguine.settings
 
-/// Save destination, output format and file naming (`save.*` keys).
 @derive(Eq)
 pub struct SaveConfig {
-    /// Directory where captures are saved. Default `~/Pictures/Screamshot`.
-    /// `~/` is expanded by `expand_home`; the raw value is kept in the config.
     pub dir: str = "~/Pictures/Screamshot"
-    /// `png`, `jpeg` or `webp` (stored lowercase). Default `png`.
     pub format: str = "png"
-    /// JPEG quality, 1..=100 (ignored for png/webp). Default 90.
     pub jpeg_quality: u32 = 90u32
-    /// File name template without the extension. Default `screamshot-{date}-{time}`.
-    /// Use `render_template` to expand `{date}`, `{time}` and `{unix_ms}`.
     pub template: str = "screamshot-{date}-{time}"
-    /// Downscale Retina captures to 1x when saving. Default false.
     pub retina_1x: bool = false
 }
 
 
-/// General behaviour (`general.*` keys).
 @derive(Eq)
 pub struct GeneralConfig {
-    /// Run the `show` action after a capture. Default true.
     pub after_capture_show: bool = true
-    /// Copy the capture to the clipboard after a capture. Default false.
     pub after_capture_copy: bool = false
-    /// Save the capture to `save.dir` after a capture. Default false.
     pub after_capture_save: bool = false
-    /// Close the editor (hide to the launcher) after a successful save or copy.
-    /// Default true. Failures, a cancelled Save As, and `after_capture_*` automatic
-    /// actions never close the editor.
     pub close_after_export: bool = true
-    /// Hide the post-capture preview thumbnail. Default false.
     pub hide_preview: bool = false
-    /// Play a screenshot shutter sound when a GUI capture succeeds. Default true.
     pub screenshot_sound: bool = true
-    /// Show the launcher (splash) window at launch instead of starting resident. Default false.
     pub show_splash: bool = false
-    /// Register a per-user LaunchAgent so Screamshot starts at login. Default false.
     pub launch_at_login: bool = false
-    /// Fill transparent holes enclosed inside the detected subject after cutout. Default true.
     pub fill_cutout_holes: bool = true
-    /// Invert two-finger scroll panning direction. Default false (image follows scroll; true restores the pre-2026-12-28 direction).
     pub scroll_pan_invert: bool = false
-    /// Default delay in seconds for `grab/delayed` (0 = no delay). Default 3.
     pub delay_seconds: u32 = 3u32
-    /// Strip line breaks from OCR text. Default false.
     pub ocr_strip_newlines: bool = false
-    /// Background for window captures: `trim`, `wallpaper`, `transparent` or `solid`. Default `trim`.
     pub window_background: str = "trim"
-    /// Solid background color for window captures when `window_background` is `solid` (`#rrggbb`). Default `#ffffff`.
     pub window_background_color: str = "#ffffff"
-    /// Gradient preset for window captures when `window_background` is `gradient`:
-    /// `sunset`, `ocean`, `aurora`, `mint`, `peach` or `midnight`. Default `sunset`.
     pub window_background_preset: str = "sunset"
 }
 
 
-/// Scrolling-capture tuning (`scroll.*` keys).
 @derive(Eq, Copy)
 pub struct ScrollConfig {
-    /// Maximum stitched height in pixels, 100..=100000. Default 20000.
     pub max_height: u32 = 20000u32
-    /// Scroll step in pixels per step, 1..=10000. Default 200.
     pub step_px: u32 = 200u32
-    /// Wait after each scroll step in milliseconds, 0..=10000. Default 500.
     pub settle_ms: u32 = 500u32
-    /// Minimum vertical overlap in pixels used to stitch frames, 0..=10000. Default 24.
     pub overlap_min: u32 = 24u32
 }
 
 
-/// Default style for annotation tools (`annotation.*` keys). Colors are `#rrggbb`.
 @derive(Eq)
 pub struct AnnotationConfig {
-    /// Default stroke/fill color for shapes, arrows and text. Default `#ff3b30` (red).
     pub color: str = "#ff3b30"
-    /// Fill closed shapes by default. Default false.
     pub fill: bool = false
-    /// Default stroke width in pixels, 1.0..=100.0. Default 4.0.
     pub width: f64 = 4.0f64
-    /// Default annotation opacity, 0.0..=1.0. Default 1.0.
     pub opacity: f64 = 1.0f64
-    /// Default text size in pixels, 4..=400. Default 40.
     pub font_size: u32 = 40u32
-    /// Highlighter color. Default `#ffeb3b` (yellow).
     pub highlighter_color: str = "#ffeb3b"
-    /// Highlighter opacity, 0.0..=1.0. Default 0.4.
     pub highlighter_opacity: f64 = 0.4f64
-    /// Spotlight dimming opacity, 0.0..=1.0. Default 0.55.
     pub spotlight_opacity: f64 = 0.55f64
-    /// Blur radius in pixels, 1..=100. Default 12.
     pub blur_radius: u32 = 12u32
-    /// Pixelate block size in pixels, 1..=200. Default 12.
     pub pixelate_block: u32 = 12u32
-    /// Ruler color. Default `#ff3b30`.
     pub ruler_color: str = "#ff3b30"
-    /// Draw a backdrop behind the screenshot when exporting. Default false.
     pub backdrop_enabled: bool = false
-    /// Backdrop color (top-left color of the diagonal gradient). Default `#ffffff`.
     pub backdrop_color: str = "#ffffff"
-    /// Bottom-right gradient color for the backdrop. Default `#e5e7eb`.
     pub backdrop_color2: str = "#e5e7eb"
-    /// Backdrop padding in pixels, 0..=500. Default 32.
     pub backdrop_margin: u32 = 32u32
-    /// Backdrop corner radius in pixels, 0..=200. Default 16.
     pub backdrop_radius: u32 = 16u32
-    /// Draw a drop shadow around the backdrop. Default true.
     pub backdrop_shadow: bool = true
 }
 
 
-/// Global hotkey strings (`hotkeys.*` keys). Values are parsed by `parse_hotkey`
-/// and stored in canonical form (`format_hotkey`), e.g. `cmd+shift+3`. An empty string
-/// means the action has no global shortcut.
 @derive(Eq)
 pub struct HotkeysConfig {
-    /// Fullscreen capture hotkey. Default `cmd+shift+3`.
     pub fullscreen: str = "cmd+shift+3"
-    /// Area capture hotkey. Default `cmd+shift+4`.
     pub area: str = "cmd+shift+4"
-    /// Window capture hotkey. Default `cmd+shift+5`.
     pub window: str = "cmd+shift+5"
-    /// Scrolling capture hotkey. Default `cmd+shift+6`.
     pub scroll: str = "cmd+shift+6"
 }
 
 
-/// Complete Screamshot configuration. Groups match the flat TOML key prefixes:
-/// `save.*`, `general.*`, `scroll.*`, `annotation.*`, `hotkeys.*`.
 @derive(Eq)
 pub struct Config {
-    /// `save.*` keys.
     pub save: SaveConfig = SaveConfig {}
-    /// `general.*` keys.
     pub general: GeneralConfig = GeneralConfig {}
-    /// `scroll.*` keys.
     pub scroll: ScrollConfig = ScrollConfig {}
-    /// `annotation.*` keys.
     pub annotation: AnnotationConfig = AnnotationConfig {}
-    /// `hotkeys.*` keys.
     pub hotkeys: HotkeysConfig = HotkeysConfig {}
 }
 
 
-/// Returns the built-in default configuration.
 pub fn Config.default() -> Config {
     Config {}
 }
 
 
-/// Classification of a configuration failure.
 @derive(Copy, Eq)
 pub enum ConfigErrorKind {
-    /// Malformed line, bad key syntax, unterminated string, bad escape, trailing junk.
     Syntax
-    /// The key is not part of the schema (typos are rejected, not ignored).
     UnknownKey
-    /// The TOML value type does not match the key's type (e.g. a string for an integer).
     BadType
-    /// The value has the right type but is invalid or out of range (enum, color, hotkey, ...).
     BadValue
-    /// Reading or writing the configuration file failed (`line` is 0, `key` is "").
     Io
 }
 
 
-/// A configuration parse or I/O error. `line` is 1-based (0 for `Io`); `key` is the
-/// offending key ("" when not applicable); `message` explains the problem without
-/// repeating the line/key prefix. Use `ConfigError.describe` for a display string.
 @derive(Eq)
 pub struct ConfigError {
-    /// Category of the failure.
     pub kind: ConfigErrorKind
-    /// 1-based line number in the TOML text, or 0 for I/O errors.
     pub line: u32
-    /// Dotted key that caused the error, or "" when no key applies.
     pub key: str
-    /// Human-readable explanation (without line/key prefix).
     pub message: str
 }
 
 
-/// Formats an error as `line N: key: message` (just `message` when line is 0, and
-/// `line N: message` when there is no key). Suitable for logs and the Preferences UI.
 pub fn ConfigError.describe(e: ConfigError) -> str {
     if e.line == 0u32 {
         return e.message.clone()
@@ -200,37 +120,16 @@ fn config_error(kind: ConfigErrorKind, line: u32, key: str, message: str) -> Con
 }
 
 
-/// A parsed global hotkey: one non-modifier key plus modifier flags. `key_code`
-/// is the macOS Carbon virtual key code (`kVK_*`).
 @derive(Copy, Eq)
 pub struct Hotkey {
-    /// macOS Carbon virtual key code, e.g. 20 for `3`, 0 for `a`, 122 for `f1`.
     pub key_code: u32
-    /// Command (⌘) modifier.
     pub cmd: bool
-    /// Shift (⇧) modifier.
     pub shift: bool
-    /// Option (⌥) modifier.
     pub opt: bool
-    /// Control (⌃) modifier.
     pub ctrl: bool
 }
 
 
-/// Parses a hotkey string such as `cmd+shift+3` into a `Hotkey`.
-///
-/// Tokens are separated by `+` and matched ASCII case-insensitively after trimming:
-/// modifiers `cmd`/`command`, `shift`, `opt`/`option`/`alt`, `ctrl`/`control`;
-/// keys `a`-`z`, `0`-`9`, `f1`-`f12`, `space`, `return`/`enter`, `escape`/`esc`,
-/// `tab`, `delete`/`backspace`, `forwarddelete`, `left`/`right`/`up`/`down`
-/// (aliases `leftarrow` etc.), and punctuation written literally (`- = [ ] \ ; ' , . / `` ` ``)
-/// or by name (`minus`, `equal`, `leftbracket`, `rightbracket`, `backslash`,
-/// `semicolon`, `quote`, `comma`, `period`/`dot`, `slash`, `backquote`/`grave`/`backtick`).
-///
-/// Exactly one non-modifier key is required. Returns `None` for an empty string,
-/// an empty token (`cmd++a`, `cmd+`), an unknown token, a duplicate modifier
-/// (including aliases, e.g. `cmd+command+a`), or more than one non-modifier key.
-/// Modifiers are optional (`f1` alone is accepted) and may appear in any order.
 pub fn parse_hotkey(text: str) -> Option<Hotkey> {
     if text.len() == 0u64 {
         return .None
@@ -288,9 +187,6 @@ pub fn parse_hotkey(text: str) -> Option<Hotkey> {
 }
 
 
-/// Renders a `Hotkey` in canonical form: `cmd+shift+opt+ctrl+<key>` with modifiers in
-/// that fixed order and the key's canonical label (e.g. `cmd+shift+3`, `ctrl+opt+a`).
-/// `parse_hotkey(format_hotkey(h))` returns the same `Hotkey`.
 pub fn format_hotkey(hk: Hotkey) -> str {
     let parts: Vec<str> = Vec.new<str>()
     if hk.cmd {
@@ -314,8 +210,6 @@ pub fn format_hotkey(hk: Hotkey) -> str {
 }
 
 
-/// Parses `text` with `parse_hotkey` and returns its canonical `format_hotkey`
-/// spelling, or `None` when the hotkey is invalid. Handy for normalizing user input.
 pub fn normalize_hotkey(text: str) -> Option<str> {
     match parse_hotkey(text) {
         .Some(hk) => .Some(format_hotkey(hk)),
@@ -324,8 +218,6 @@ pub fn normalize_hotkey(text: str) -> Option<str> {
 }
 
 
-/// Renders a stored hotkey with macOS symbols in the app's order (`cmd+shift+3` -> `⌘⇧3`).
-/// Returns "" for an unset or invalid hotkey.
 pub fn hotkey_symbols(text: str) -> str {
     let hk = match parse_hotkey(text) {
         .Some(h) => h,
@@ -339,7 +231,6 @@ pub fn hotkey_symbols(text: str) -> str {
 }
 
 
-/// The hotkey's modifiers as symbols in the app's order: ⌘⇧⌥⌃.
 pub fn modifier_symbols(hk: Hotkey) -> str {
     let a = if hk.cmd { "⌘" } else { "" }
     let b = if hk.shift { "⇧" } else { "" }
@@ -512,9 +403,6 @@ fn key_label(code: u32) -> Option<str> {
 }
 
 
-/// Expands the `{date}`, `{time}` and `{unix_ms}` tokens in a file name template in a
-/// single pass. Unknown tokens (and stray braces) are left untouched, and text
-/// inserted for a token is not scanned again. `unix_ms` is rendered in decimal.
 pub fn render_template(template: str, date: str, time: str, unix_ms: u64) -> str {
     let b = std.text.Builder.new()
     let start = 0u64
@@ -548,10 +436,6 @@ pub fn render_template(template: str, date: str, time: str, unix_ms: u64) -> str
 }
 
 
-/// Expands a leading `~` or `~/` in `path` to `home`. `~/x` becomes `<home>/x`
-/// (a trailing slash on `home` is not doubled), a bare `~` becomes `home`, and
-/// anything else (`~user/...`, absolute or relative paths) is returned unchanged.
-/// When `home` is empty, `path` is returned unchanged.
 pub fn expand_home(path: str, home: str) -> str {
     if home.len() == 0u64 {
         return path.clone()
@@ -570,24 +454,11 @@ pub fn expand_home(path: str, home: str) -> str {
 }
 
 
-/// Pure config-path resolution for the production profile: same as
-/// `config_path_for_profile(env_override, xdg_config_home, home, false)`.
 pub fn config_path(env_override: str, xdg_config_home: str, home: str) -> str {
     config_path_for_profile(env_override, xdg_config_home, home, false)
 }
 
 
-/// Pure config-path resolution for a build profile. Precedence for both profiles:
-/// 1. `env_override` (the `SCREAMSHOT_CONFIG` environment variable), when non-empty
-///    after trimming; returned as a file path (a leading `~/` is expanded with `home`).
-///    This single override wins for the production and the dev profile alike;
-/// 2. `xdg_config_home` (the `XDG_CONFIG_HOME` environment variable), when non-empty
-///    after trimming, as `<xdg>/screamshot/config.toml` (`dev = false`) or
-///    `<xdg>/screamshot-dev/config.toml` (`dev = true`);
-/// 3. `home` as `<home>/.config/screamshot/config.toml` (`dev = false`) or
-///    `<home>/.config/screamshot-dev/config.toml` (`dev = true`), or
-///    `.config/screamshot[-dev]/config.toml` when `home` is empty.
-/// Trailing slashes on directory inputs are not doubled.
 pub fn config_path_for_profile(env_override: str, xdg_config_home: str, home: str, dev: bool) -> str {
     let profile = if dev { "screamshot-dev" } else { "screamshot" }
     let override = env_override.trim()

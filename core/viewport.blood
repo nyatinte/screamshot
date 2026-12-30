@@ -8,21 +8,16 @@ pub const VIEW_MIN_ZOOM: f64 = 0.5
 pub const VIEW_MAX_ZOOM: f64 = 8.0
 
 pub struct ViewMetrics {
-    /// View points per output pixel.
     pub scale: f64
-    /// Fit scale at zoom = 1.0 (clamped to VIEW_FIT_CAP).
     pub fit: f64
-    /// Clamped pan in view points (top-left image offset inside the viewport).
     pub pan_x: f64
     pub pan_y: f64
     pub max_pan_x: f64
     pub max_pan_y: f64
-    /// Integer output-pixel crop shown in the preview.
     pub crop_x: u32
     pub crop_y: u32
     pub crop_w: u32
     pub crop_h: u32
-    /// Display size in view points (crop_w * scale, crop_h * scale).
     pub view_w: f64
     pub view_h: f64
 }
@@ -31,8 +26,6 @@ fn vp_clamp(v: f64, lo: f64, hi: f64) -> f64 {
     if v < lo { lo } else if v > hi { hi } else { v }
 }
 
-/// Fit scale: the whole output fits inside the 1300x590 preview box. Tiny images
-/// are capped at 4x so a 20x20 icon is not blown up to 80x80 view points.
 pub fn fit_scale(out_w: u32, out_h: u32) -> f64 {
     if out_w == 0u32 || out_h == 0u32 {
         return 0.0f64
@@ -46,14 +39,11 @@ pub fn fit_scale(out_w: u32, out_h: u32) -> f64 {
     f
 }
 
-/// Limits a zoom relative to `fit`. Images enlarged to fit can still go down to 1 px = 1 pt.
 pub fn clamp_zoom(z: f64, fit: f64) -> f64 {
     let actual = if fit > 0.0f64 { 1.0f64 / fit } else { 1.0f64 }
     vp_clamp(z, VIEW_MIN_ZOOM.min(actual), VIEW_MAX_ZOOM)
 }
 
-/// Computes the preview crop/view for the given output size, zoom (1.0 = fit) and pan.
-/// Pan is clamped to [0, displayed - viewport]; the viewport is at most 1300x590.
 pub fn compute_view(out_w: u32, out_h: u32, zoom: f64, pan_x: f64, pan_y: f64) -> ViewMetrics {
     if out_w == 0u32 || out_h == 0u32 {
         return ViewMetrics { scale: 0.0f64, fit: 0.0f64, pan_x: 0.0f64, pan_y: 0.0f64, max_pan_x: 0.0f64, max_pan_y: 0.0f64, crop_x: 0u32, crop_y: 0u32, crop_w: 0u32, crop_h: 0u32, view_w: 0.0f64, view_h: 0.0f64 }
@@ -105,7 +95,6 @@ pub fn compute_view(out_w: u32, out_h: u32, zoom: f64, pan_x: f64, pan_y: f64) -
     }
 }
 
-/// Pan that keeps output-space point (center_x, center_y) at the viewport center.
 pub fn pan_for_center(out_w: u32, out_h: u32, zoom: f64, center_x: f64, center_y: f64) -> (f64, f64) {
     let vm = compute_view(out_w, out_h, zoom, 0.0f64, 0.0f64)
     if vm.scale <= 0.0f64 {

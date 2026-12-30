@@ -1,9 +1,5 @@
 namespace sanguine
 
-/// Reads the 1024px launcher mark: `Contents/Resources/icon-1024.png` next to the running
-/// executable first (bundled `.app`), then `assets/icon-1024.png` (development builds).
-/// In the dev profile the `-dev` (yellow DEV band) icon is preferred and the production
-/// icon is only a fallback.
 pub fn app_icon_png(dev: bool) -> Vec<u8> needs { std.sys.Fs, std.sys.Env, AppShell } {
     let args = std.os.args()
     let names: Vec<str> = []

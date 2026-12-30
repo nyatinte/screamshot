@@ -1,6 +1,5 @@
 namespace sanguine.dev
 
-/// Usage text for the developer-only `measure-show` probe.
 pub fn measure_help() -> str {
     "screamshot-dev measure-show - post a hotkey and time the target app's editor window\n\nUSAGE:\n    screamshot-dev measure-show --pid <pid> --keycode <n> [--mods cmd+shift+opt] [--timeout-ms <n>] [--min-w <pt>] [--min-h <pt>] [--label <text>]\n\nOPTIONS:\n    --pid <pid>         Target process id (e.g. from pgrep -f)\n    --keycode <n>       Virtual key code to post (e.g. 20 for '3', 21 for '4')\n    --mods <list>       Comma/+ separated: cmd, shift, opt, ctrl (default: none)\n    --timeout-ms <n>    Timeout in milliseconds (default: 3000)\n    --min-w <pt>        Minimum editor window width in points (default: 700)\n    --min-h <pt>        Minimum editor window height in points (default: 450)\n    --label <text>      Prefix printed before the result\n\nPosts key down, waits 5 ms, posts key up via CGEvent, then polls CGWindowListCopyWindowInfo\nuntil a layer-0 window of the target process >= min-w x min-h is on screen. When the target\nalready has an editor window (warm), it waits for it to disappear and reappear; otherwise\n(cold) it waits for the first appearance. Prints elapsed_ms (wall time from key down to the\npoll that saw the window), window size/position, window id, initial window count and warm=0/1.\nExit 0 on a hit, 1 on timeout, 2 on usage error.\n"
 }
@@ -42,7 +41,6 @@ fn mod_flag(token: str) -> Option<u64> {
 }
 
 
-/// Parses a `+`-separated modifier list (`cmd`, `shift`, `opt`, `ctrl`) into `CGEventFlags` bits.
 pub fn modifier_flags(mods: str) -> Option<u64> {
     let text = mods.trim()
     if text.len() == 0u64 {
@@ -242,7 +240,6 @@ fn execute_measure(opts: MeasureOptions) -> u8 needs { std.sys.Stdio, std.sys.Cl
 }
 
 
-/// Developer command: time a hotkey to the target app's editor window appearing on screen.
 pub fn run_measure_show(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Clock, sanguine.Mac } {
     match parse_measure_args(args) {
         .Help => {

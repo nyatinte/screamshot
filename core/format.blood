@@ -15,8 +15,6 @@ pub fn parse_format_value(raw: str) -> Option<sanguine.OutputFormat> {
     .None
 }
 
-/// Infers the output format from the path's extension. Unknown or missing extensions
-/// default to PNG, matching docs/cli-and-agent.md.
 pub fn format_for_path(path: str) -> sanguine.OutputFormat {
     let ext = std.path.extension_in(std.path.PathFlavor.Posix, path) catch { std.NotFound => return .Png }
     let low = std.text.ascii_lower_str(ext)

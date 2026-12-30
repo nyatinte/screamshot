@@ -1,6 +1,5 @@
 namespace sanguine
 
-/// Sticker configuration passed into `RenderCache` Stage 0.
 pub struct StickerSpec {
     pub active: bool = false
     pub color: str = "#ffffff"
@@ -8,9 +7,7 @@ pub struct StickerSpec {
     pub shadow: bool = false
 }
 
-/// Interactive preview overlays drawn onto the Stage 3 viewport crop (never into exported images).
 pub struct PreviewOverlay {
-    /// Color shown behind rounded window corners.
     pub plain_rgb: u32 = 0u32
     pub selected: Option<AnnOp> = .None
     pub crop_active: bool = false
@@ -27,13 +24,6 @@ pub struct PreviewOverlay {
     pub caret_h: f64 = 0.0
 }
 
-/// Multi-stage render cache for interactive editing.
-/// - Stage 0 caches the sticker outline image so op edits and pan/zoom never re-run EDT.
-/// - Stage 1 caches base + sticker + backdrop so op drags skip backdrop/shadow rendering.
-/// - Stage 2 caches the flattened document and transparency flag so pan/zoom/select/crop/picker
-///   hit cache in 0 ms and exports borrow the already-flattened pixels directly.
-/// - Stage 3 reuses `preview_buf` / `downsample_buf` for viewport-first cropping and in-place
-///   checkerboard + overlays, eliminating 30 MB per-frame allocations and full-frame copies.
 pub struct RenderCache {
     pub sticker_valid: bool = false
     pub sticker_base_gen: u64 = 0u64
@@ -73,7 +63,6 @@ pub struct RenderCache {
     pub downsample_buf: Vec<u8> = []
 }
 
-/// Drops all cached buffers to release memory when idle or hidden to the launcher.
 pub fn render_cache_clear(mut c: RenderCache) {
     c.sticker_valid = false
     c.sticker_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
@@ -302,8 +291,6 @@ priv fn ops_need_text_service(ops: view Vec<AnnOp>) -> bool {
     false
 }
 
-/// Ensures Stage 2 flattened image is up to date using full CoreText rendering (`TextRaster`).
-/// Delegates directly to `render_cache_ensure_flat_shapes` when no text/ruler ops are present.
 pub fn render_cache_ensure_flat(
     mut c: RenderCache,
     base: view image.Image,
@@ -337,7 +324,6 @@ pub fn render_cache_ensure_flat(
     stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margin, ow, oh, false, alpha, corners_only)
 }
 
-/// Service-free Stage 2 flattening for benchmarks and tests without `TextRaster`.
 pub fn render_cache_ensure_flat_shapes(
     mut c: RenderCache,
     base: view image.Image,
@@ -378,7 +364,6 @@ pub fn render_cache_ensure_flat_shapes(
     stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margin, ow, oh, false, alpha, corners_only)
 }
 
-/// Selects which pixel buffer backs the uploaded preview texture (zero-copy when full + no overlay).
 @derive(Copy, Eq)
 pub enum PreviewSource {
     Base
@@ -387,9 +372,6 @@ pub enum PreviewSource {
     Downsample
 }
 
-/// Builds the viewport-cropped Stage 3 preview buffer in place (zero per-frame heap allocation)
-/// with offset checkerboard and overlays. Returns `(source, out_w, out_h)` indicating which
-/// pixel buffer should be uploaded to the GPU without redundant copies.
 pub fn render_cache_build_preview(
     mut c: RenderCache,
     base: view image.Image,

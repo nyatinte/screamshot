@@ -183,8 +183,6 @@ fn decode_cutout_buffer(out: [u8], size: u64, fill_holes: bool) -> Result<Subjec
     .Ok(SubjectCutout { image: img, x: px, y: py, filled })
 }
 
-/// Detects the main subject(s) in encoded image bytes and returns an RGBA image
-/// with the background transparent, cropped to the subject extent.
 pub fn subject_cutout(bytes: [u8], fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { SanguineVision } {
     if bytes.len() == 0u64 {
         return .Err(.ImageDecode)
@@ -209,8 +207,6 @@ pub fn subject_cutout(bytes: [u8], fill_holes: bool) -> Result<SubjectCutout, Cu
     decode_cutout_buffer(out, size, fill_holes)
 }
 
-/// Detects the main subject(s) directly from straight RGBA8 pixels in one pass without
-/// PNG encode/decode overhead.
 pub fn subject_cutout_rgba(img: view image.Image, fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { SanguineVision } {
     let w = img.w
     let h = img.h

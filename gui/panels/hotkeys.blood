@@ -1,6 +1,5 @@
 namespace sanguine.gui
 
-/// What a key press means while a shortcut is being recorded.
 @derive(Eq)
 pub enum HotkeyInput {
     Cancel

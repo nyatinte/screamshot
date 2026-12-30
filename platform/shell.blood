@@ -1,7 +1,5 @@
 namespace sanguine
 
-/// The app's own presence on the desktop: window, menu bar, global hotkeys, pins, color panel and
-/// URL events. Declared as a C ABI, so an OS supports it by implementing these `sg_*` symbols.
 pub extern service AppShell {
     fn set_ui_host(host: u64) = "sg_set_ui_host"
     fn resize_window(w: u32, h: u32) = "sg_resize_window"

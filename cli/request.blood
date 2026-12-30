@@ -797,7 +797,6 @@ fn parse_output(c: std.json.Cursor, field: str, op_kind: OpKind) -> Result<Outpu
 }
 
 
-/// Parses and strictly validates one JSON request. Unknown keys and type errors include `field`.
 pub fn parse_request(bytes: [u8]) -> Result<RequestSpec, RequestError> {
     if bytes.len() == 0u64 {
         return .Err(RequestError { message: "empty request", field: "", hint: "Send one JSON object. See 'screamshot --help'." })

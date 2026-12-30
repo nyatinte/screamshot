@@ -1,6 +1,5 @@
 namespace sanguine
 
-/// Product entry: GUI on no arguments; one JSON request/response on `--request`.
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
     provide { ui.WindowHost, AppShell, TextRaster, SanguineVision, Mac, CaptureSys, Desktop.MacOs, Capture.MacOs } {
         let args = std.os.args()

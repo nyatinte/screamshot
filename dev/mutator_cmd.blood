@@ -402,7 +402,6 @@ fn mutator_fail(message: str) -> u8 needs { std.sys.Stdio } {
 }
 
 
-/// External-runner adapter for `mutator-exec`: one JSON request on stdin, one JSON reply on stdout.
 pub fn run_mutator() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Process } {
     let raw = std.sys.Stdio.read_all_bytes(64_000_000u64) catch { std.sys.IoError => return mutator_fail("cannot read stdin") }
     let text = raw.to_str() catch { std.Malformed => return mutator_fail("request is not UTF-8") }

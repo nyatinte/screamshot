@@ -17,7 +17,6 @@ fn launch_at_login_xml_escape(text: str) -> str {
 }
 
 
-/// Builds the per-user LaunchAgent that opens the app bundle at login.
 pub fn launch_at_login_plist(label: str, bundle: str) -> str {
     let safe = launch_at_login_xml_escape(bundle)
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key>\n  <string>${launch_at_login_xml_escape(label)}</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>/usr/bin/open</string>\n    <string>-g</string>\n    <string>-a</string>\n    <string>${safe}</string>\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n</dict>\n</plist>\n"

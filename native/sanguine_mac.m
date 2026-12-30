@@ -97,7 +97,6 @@ static void sg_set_meta(uint8_t *meta, size_t meta_len, uint32_t w, uint32_t h) 
     }
 }
 
-/// Pixel width in the high 32 bits, height in the low 32 bits, of one display.
 uint64_t sg_display_pixels(uint32_t display_id) {
     @autoreleasepool {
         uint32_t w = 0;
@@ -411,8 +410,6 @@ static CGImageRef sg_acquire_display_fallback(CGDirectDisplayID display_id, NSEr
     return box.image != NULL ? CGImageRetain(box.image) : NULL;
 }
 
-/// Pixel width in the high 32 bits, height in the low 32 bits, of the display under the
-/// mouse cursor (the fullscreen capture target). Used by Blood to size the RGBA buffer.
 uint64_t sg_fullscreen_pixel_size(void) {
     @autoreleasepool {
         uint32_t w = 0;
@@ -495,11 +492,6 @@ static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t 
     return 0;
 }
 
-/// Captures the display under the cursor into caller-owned straight RGBA8 (top-down,
-/// tightly packed). Returns 0 on success, 1 when Screen Recording permission is missing,
-/// 2 on capture failure, 3 when `pixels` is too small (actual dimensions are written to
-/// `meta`), and 4 on conversion/buffer failure. `meta` receives width/height as LE u32s
-/// at byte offsets 0 and 4 on success and return 3.
 static int32_t sg_capture_fullscreen_inner(uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
         sg_set_meta(meta, meta_len, 0, 0);
@@ -540,10 +532,6 @@ int32_t sg_set_capture_include_parent(int32_t include) {
     return 0;
 }
 
-/// Fullscreen capture entry point. When this process is a GUI capture worker
-/// (SCREAMSHOT_GUI_PID set by sg_run_capture_worker), hide the parent GUI application at
-/// the window-server level for the duration of the capture and restore it afterwards.
-/// Hiding from the external worker process is reliable, unlike in-process window moves.
 int32_t sg_capture_fullscreen(uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
         int parent_pid = 0;
@@ -568,8 +556,6 @@ int32_t sg_capture_fullscreen(uint8_t *pixels, size_t pixels_len, uint8_t *meta,
     }
 }
 
-/// Pixel dimensions of a rectangular region given in main-display points: width in the
-/// high 32 bits, height in the low 32 bits. Used to size the output buffer for --area.
 uint64_t sg_region_pixel_size(double x, double y, double w, double h) {
     @autoreleasepool {
         if (x < 0.0 || y < 0.0 || !(w > 0.0) || !(h > 0.0)) return 0u;
@@ -582,9 +568,6 @@ uint64_t sg_region_pixel_size(double x, double y, double w, double h) {
     }
 }
 
-/// Captures a rectangle in main-display points (top-left origin) and returns pixel dims +
-/// pixel origin in meta[0..16]: w, h, px_x, px_y (LE u32). Same return codes as
-/// sg_capture_fullscreen. The output is at Retina pixel resolution (2x on this Mac).
 int32_t sg_capture_region(double x, double y, double w, double h,
                           uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
@@ -617,9 +600,6 @@ int32_t sg_capture_region(double x, double y, double w, double h,
     }
 }
 
-/// Captures what is on screen right now inside a rectangle given in global display points
-/// (top-left origin, any display), snapped to that display's pixel grid. Same return codes
-/// and `meta` layout as sg_capture_region; an empty `pixels` reports the size with status 3.
 int32_t sg_capture_screen_rect(double x, double y, double w, double h,
                                uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
@@ -766,14 +746,6 @@ static CGImageRef sg_acquire_window(uint32_t window_id, NSError **out_error) {
     return NULL;
 }
 
-/// Captures one window by its `CGWindowNumber` / `SCWindow.windowID` through a
-/// desktop-independent ScreenCaptureKit filter at the window's pixel size (frame × display
-/// scale). Overlapping windows and the window shadow are not included, and pixels are
-/// straight RGBA so rounded corners stay transparent. Returns 0 on success, 1 when Screen
-/// Recording permission is missing, 2 on capture failure or when the window is not found,
-/// 3 when `pixels` is too small (window dimensions are written to `meta`), and 4 on
-/// conversion/buffer failure. `meta` receives width/height as LE u32s at byte offsets 0/4
-/// on success and return 3.
 int32_t sg_capture_window(uint32_t window_id, uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
         sg_set_meta(meta, meta_len, 0, 0);
@@ -812,10 +784,6 @@ static char *sg_copy_cstr(const uint8_t *p, size_t n) {
     return s;
 }
 
-/// Copies the running executable to a distinct path
-/// (/tmp/screamshot-capture-worker-<uid>-<hash of executable path>) and returns the path
-/// bytes (no NUL) into `out`. Two-pass: returns the required length when `out` is too small.
-/// Returns -1 on failure.
 int64_t sg_prepare_worker(uint8_t *out, size_t out_len) {
     @autoreleasepool {
         char self[4096];
@@ -855,9 +823,6 @@ int64_t sg_prepare_worker(uint8_t *out, size_t out_len) {
     }
 }
 
-/// Spawns `<worker> __capture-worker <mode> <out_path> <x> <y> <w> <h>` and waits.
-/// Returns the worker's exit code (0 success, 1 failure, 3 permission denied) or -1 when
-/// the worker could not be spawned.
 int32_t sg_run_capture_worker(const uint8_t *worker, size_t worker_len,
                               const uint8_t *mode, size_t mode_len,
                               double x, double y, double w, double h,
@@ -1065,8 +1030,6 @@ static uint32_t sg_parse_mode_id(const char *mode) {
     return 0u;
 }
 
-/// Runs a capture request against the persistent warm worker over pipe + POSIX shared memory,
-/// avoiding process spawn, dyld startup, and /tmp disk I/O. Writes w/h/px_x/px_y into `meta`.
 int32_t sg_worker_shm_exec(const uint8_t *worker, size_t worker_len,
                            const uint8_t *mode, size_t mode_len,
                            double x, double y, double w, double h,
@@ -1111,7 +1074,6 @@ int32_t sg_worker_shm_exec(const uint8_t *worker, size_t worker_len,
     return 0;
 }
 
-/// Copies the most recently captured warm-worker frame from POSIX shared memory into `pixels`.
 int32_t sg_worker_shm_read(uint8_t *pixels, size_t pixels_len) {
     if (pixels == NULL || g_warm_shm == NULL || g_warm_last_bytes == 0u || pixels_len < g_warm_last_bytes) {
         return 1;
@@ -1126,7 +1088,6 @@ static int g_daemon_req_fd = -1;
 static int g_daemon_rep_fd = -1;
 static uint8_t *g_daemon_shm = NULL;
 
-/// Opens the inherited control pipes and maps the POSIX shared memory inside `__capture-worker-daemon`.
 int32_t sg_daemon_open(int32_t req_fd, int32_t rep_fd, const uint8_t *shm_name, size_t shm_len) {
     if (req_fd < 0 || rep_fd < 0 || shm_name == NULL || shm_len == 0u) return -1;
     char *c_name = sg_copy_cstr(shm_name, shm_len);
@@ -1146,7 +1107,6 @@ int32_t sg_daemon_open(int32_t req_fd, int32_t rep_fd, const uint8_t *shm_name, 
     return 0;
 }
 
-/// Blocks for the next capture request in `__capture-worker-daemon`. Returns 1 on request, 0 on EOF.
 int32_t sg_daemon_recv(uint8_t *req_out, size_t req_len) {
     if (g_daemon_req_fd < 0 || req_out == NULL || req_len < sizeof(SgWorkerReq)) return 0;
     SgWorkerReq req;
@@ -1161,7 +1121,6 @@ static int32_t sg_daemon_send_reply(SgWorkerRep rep) {
     return sg_write_exact(g_daemon_rep_fd, &rep, sizeof(rep));
 }
 
-/// Sends an error status reply from `__capture-worker-daemon` back to the parent GUI.
 int32_t sg_daemon_reply_err(int32_t rc) {
     SgWorkerRep rep = { rc, 0u, 0u, 0u, 0u, 0u };
     return sg_daemon_send_reply(rep);
@@ -1188,7 +1147,6 @@ static void sg_wait_for_hidden_parent(void) {
     }
 }
 
-/// Captures directly into mapped shared memory and sends the reply header (zero intermediate copy).
 int32_t sg_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, double h) {
     if (g_daemon_shm == NULL) return sg_daemon_reply_err(1);
     uint8_t meta[16];

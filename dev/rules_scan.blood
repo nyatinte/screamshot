@@ -141,7 +141,7 @@ pub fn push_err(mut errors: Vec<str>, path: str, line: u64, msg: str) {
     errors.push("${path}:${line}: ${msg}")
 }
 
-fn find_comment(line: str) -> (i64, bool) {
+fn find_comment(line: str) -> i64 {
     let b: [u8] = line
     let i = 0u64
     let quote = 0u8
@@ -166,10 +166,10 @@ fn find_comment(line: str) -> (i64, bool) {
             i += 1u64
             continue
         }
-        if c == 47u8 && i + 1u64 < b.len() && b[i + 1u64] == 47u8 { return (i.to_i64(), match_at_bytes(b, i, "///")) }
+        if match_at_bytes(b, i, "//") || match_at_bytes(b, i, "/*") { return i.to_i64() }
         i += 1u64
     }
-    (-1i64, false)
+    -1i64
 }
 
 fn strip_blood_strings(code: str) -> str {
@@ -198,89 +198,11 @@ fn strip_blood_strings(code: str) -> str {
     out
 }
 
-fn count_byte(s: str, ch: u8) -> i64 {
-    let b: [u8] = s
-    let n = 0i64
-    let i = 0u64
-    while i < b.len() {
-        if b[i] == ch { n += 1i64 }
-        i += 1u64
-    }
-    n
-}
-
-fn is_pub_type_decl(code: str) -> bool {
-    let b: [u8] = code
-    let n = b.len()
-    let i = 0u64
-    while i < n && is_space_byte(b[i]) { i += 1u64 }
-    if !match_at_bytes(b, i, "pub") { return false }
-    i += 3u64
-    let ws_start = i
-    while i < n && is_space_byte(b[i]) { i += 1u64 }
-    if i == ws_start { return false }
-    if match_at_bytes(b, i, "struct") { i += 6u64 } else if match_at_bytes(b, i, "enum") { i += 4u64 } else if match_at_bytes(b, i, "service") { i += 7u64 } else { return false }
-    !(i < n && is_word_byte(b[i]))
-}
-
-fn starts_after_ws(line: str, marker: str) -> bool {
-    let b: [u8] = line
-    let i = 0u64
-    while i < b.len() && is_space_byte(b[i]) { i += 1u64 }
-    match_at_bytes(b, i, marker)
-}
-
-pub fn scan_blood(path: str, lines: [str], mut errors: Vec<str>) {
-    let depth = 0i64
-    let pub_depth = 0i64
-    let inside_pub: Vec<bool> = Vec.new()
-    for line in lines {
-        inside_pub.push(pub_depth != 0i64 && depth >= pub_depth)
-        let (ci, _doc) = find_comment(line)
-        let code = if ci < 0i64 { line.clone() } else { line[0u64..ci.to_u64()].clone() }
-        let stripped = strip_blood_strings(code)
-        let before = depth
-        depth += count_byte(stripped, 123u8) - count_byte(stripped, 125u8)
-        if is_pub_type_decl(stripped) && stripped.contains("{") { pub_depth = before + 1i64 }
-        if pub_depth != 0i64 && depth < pub_depth { pub_depth = 0i64 }
-    }
+pub fn scan_comments(path: str, lines: [str], mut errors: Vec<str>) {
     let i = 0u64
     while i < lines.len() {
-        let line = lines[i]
-        let (ci, is_doc) = find_comment(line)
-        if ci >= 0i64 && line[0u64..ci.to_u64()].trim().len() == 0u64 && is_doc {
-            let j = i
-            while j < lines.len() {
-                let (cj, dj) = find_comment(lines[j])
-                if !(cj >= 0i64 && lines[j][0u64..cj.to_u64()].trim().len() == 0u64 && dj) { break }
-                j += 1u64
-            }
-            let k = j
-            while k < lines.len() && starts_after_ws(lines[k], "@") { k += 1u64 }
-            let target = if k < lines.len() { lines[k].clone() } else { "" }
-            let (ck, _dk) = find_comment(target)
-            let tcode = if ck < 0i64 { target.trim().clone() } else { target[0u64..ck.to_u64()].trim().clone() }
-            let keep = tcode.starts_with("pub ") || (k < lines.len() && inside_pub[k] && tcode.len() > 0u64 && !tcode.starts_with("}"))
-            if !keep { push_err(mut errors, path, i + 1u64, "Blood doc comment must document a public API item/field/variant") }
-            i = j
-            continue
-        }
-        if ci >= 0i64 && !is_doc {
-            push_err(mut errors, path, i + 1u64, "non-doc comment in Blood (use a test/assert/rule or public API `///` docs instead)")
-        }
-        i += 1u64
-    }
-}
-
-pub fn scan_c(path: str, lines: [str], mut errors: Vec<str>) {
-    let i = 0u64
-    while i < lines.len() {
-        let line = lines[i]
-        let (ci, is_doc) = find_comment(line)
-        if ci >= 0i64 && !is_doc {
-            push_err(mut errors, path, i + 1u64, "comment in Objective-C/Swift; keep only public `///` API docs")
-        } else if ci >= 0i64 && line[0u64..ci.to_u64()].trim().len() != 0u64 {
-            push_err(mut errors, path, i + 1u64, "inline doc comment; put `///` on its own line above the FFI declaration")
+        if find_comment(lines[i]) >= 0i64 {
+            push_err(mut errors, path, i + 1u64, "comment; express it as a name, type, test or rule instead")
         }
         i += 1u64
     }
@@ -301,55 +223,13 @@ pub fn scan_hash_shell(path: str, lines: [str], mut errors: Vec<str>) {
                 } else if c == 39u8 || c == 34u8 {
                     quote = c
                 } else if c == 35u8 && (i == 0u64 || b[i - 1u64] == 32u8 || b[i - 1u64] == 9u8) {
-                    push_err(mut errors, path, idx + 1u64, "shell comment; move the rule into a test/lint or docs")
+                    push_err(mut errors, path, idx + 1u64, "shell comment; express it as a name, test or rule instead")
                     break
                 }
                 i += 1u64
             }
         }
         idx += 1u64
-    }
-}
-
-fn banned_word_at(b: [u8], i: u64, word: str) -> bool {
-    let w: [u8] = word
-    if i + w.len() > b.len() { return false }
-    if i > 0u64 && is_word_byte(b[i - 1u64]) { return false }
-    let k = 0u64
-    while k < w.len() {
-        if b[i + k] != w[k] { return false }
-        k += 1u64
-    }
-    !(i + w.len() < b.len() && is_word_byte(b[i + w.len()]))
-}
-
-fn has_banned(text: str) -> bool {
-    let low = std.text.ascii_lower_str(text)
-    let b: [u8] = low
-    let i = 0u64
-    while i < b.len() {
-        if banned_word_at(b, i, "todo") || banned_word_at(b, i, "fixme") || banned_word_at(b, i, "xxx") || banned_word_at(b, i, "hack") || banned_word_at(b, i, "important") { return true }
-        if match_at_bytes(b, i, "do not remove") || match_at_bytes(b, i, "do not change") || match_at_bytes(b, i, "too risky") || match_at_bytes(b, i, "fine for now") { return true }
-        i += 1u64
-    }
-    false
-}
-
-pub fn scan_banned(path: str, lines: [str], suffix: str, mut errors: Vec<str>) {
-    let i = 0u64
-    while i < lines.len() {
-        let line = lines[i]
-        let ci = if suffix == ".blood" || suffix == ".m" || suffix == ".swift" {
-            find_comment(line).0
-        } else if suffix == ".sh" {
-            if !line.starts_with("#!") { find_from_i(line, "#", 0u64) } else { -1i64 }
-        } else {
-            -1i64
-        }
-        if ci >= 0i64 && has_banned(line[ci.to_u64()..]) {
-            push_err(mut errors, path, i + 1u64, "banned comment idiom (TODO/FIXME/IMPORTANT/do-not-remove/...): encode it as a rule or delete it")
-        }
-        i += 1u64
     }
 }
 
@@ -374,18 +254,25 @@ fn is_os_boundary_file(rel: str) -> bool {
     top == "platform" || top == "dev" || top == "main.blood" || top == "devtool_main.blood"
 }
 
-/// OS access has one home: `platform/`. Elsewhere, code names a service, never a raw OS API or
-/// the OS it runs on.
 pub fn scan_os_boundary(path: str, lines: [str], mut errors: Vec<str>) {
     if is_os_boundary_file(path) { return }
     let i = 0u64
     while i < lines.len() {
-        let (ci, _) = find_comment(lines[i])
+        let ci = find_comment(lines[i])
         let line = strip_blood_strings(if ci < 0i64 { lines[i].clone() } else { lines[i][0u64..ci.to_u64()].clone() })
         for word in ["extern service", "sanguine.Mac", "CaptureSys", "std.os.target", "std.os.macos", "std.os.windows", "std.os.linux", "@target("] {
             if line.contains(word) { push_err(mut errors, path, i + 1u64, "'${word}' belongs in platform/; use or extend a service there") }
         }
         i += 1u64
+    }
+}
+
+pub fn scan_docs(files: [str], mut errors: Vec<str>) {
+    for rel in files {
+        if !rel.starts_with("docs/") || base_name(rel).starts_with(".") { continue }
+        if rel == "docs/reference.md" || rel == "docs/releasing.md" || rel == "docs/credits.md" || rel.starts_with("docs/releases/") { continue }
+        if (rel.starts_with("docs/readme/") || rel.starts_with("docs/ui/")) && suffix_of(rel) != ".md" { continue }
+        push_err(mut errors, rel, 0u64, "docs/ holds only the reference, release and credit documents; put findings in the commit message")
     }
 }
 
@@ -662,46 +549,29 @@ test "dev plist uses Screenshot Dev name and AppIcon-Dev" {
 }
 
 
-test "comment scanners and strings" {
-    let (ci, doc) = find_comment("let s = \"http://x\" // note")
-    assert ci == 19i64 && !doc
-    let (di, ddoc) = find_comment("  /// public docs")
-    assert di == 2i64 && ddoc
-    assert find_comment("let s = \"// not a comment\"").0 < 0i64
-    assert find_comment("let c = '\"' // trailing").0 == 12i64
+test "comments are found outside string and character literals" {
+    assert find_comment("let s = \"http://x\" // note") == 19i64
+    assert find_comment("  /// docs") == 2i64 && find_comment("int x; /* block */") == 7i64
+    assert find_comment("let s = \"// not a comment\"") < 0i64
+    assert find_comment("let c = '\"' // trailing") == 12i64
     assert strip_blood_strings("let s = \"a { // b\" + x") == "let s = \"\" + x"
-    assert count_byte(strip_blood_strings("f(\"{\") {"), 123u8) == 1i64
-    assert is_pub_type_decl("  pub struct Foo {") && is_pub_type_decl("pub enum Bar {") && is_pub_type_decl("pub struct")
-    assert !is_pub_type_decl("pub structs Foo {") && !is_pub_type_decl("pub fn Foo {") && !is_pub_type_decl("struct Foo {")
 }
 
-test "scan_blood flags comments and unattached docs" {
+test "every comment is rejected" {
     let errs: Vec<str> = Vec.new()
-    scan_blood("x.blood", ["let x = 1 // nope", "/// doc", "fn f() {}", "/// ok", "pub fn g() {}"], mut errs)
-    assert errs.len() == 2u64
-    assert errs[0u64].contains("x.blood:1: non-doc comment") && errs[1u64].contains("x.blood:2: Blood doc comment")
-    let ok: Vec<str> = Vec.new()
-    scan_blood("y.blood", ["/// docs", "pub struct A {", "    /// field", "    x: u64,", "}"], mut ok)
-    let bad: Vec<str> = Vec.new()
-    scan_blood("z.blood", ["pub struct A {", "    /// end", "}"], mut bad)
-    assert ok.len() == 0u64 && bad.len() == 1u64 && bad[0u64].contains("z.blood:2: Blood doc comment")
-}
-
-test "scan_c and scan_hash enforce comment rules" {
-    let cerrs: Vec<str> = Vec.new()
-    scan_c("a.m", ["/// docs", "int x; // bad", "int y; /// inline"], mut cerrs)
-    assert cerrs.len() == 2u64 && cerrs[0u64].contains("a.m:2: comment in Objective-C/Swift") && cerrs[1u64].contains("a.m:3: inline doc comment")
+    scan_comments("x.blood", ["let x = 1 // nope", "/// docs", "pub fn g() {}", "/* block */"], mut errs)
+    assert errs.len() == 3u64 && errs[0u64].contains("x.blood:1: comment") && errs[1u64].contains("x.blood:2: comment") && errs[2u64].contains("x.blood:4: comment")
     let serrs: Vec<str> = Vec.new()
     scan_hash_shell("a.sh", ["#!/bin/bash", "# comment", "echo \"# not\"", "echo hi # trailing", "echo a#b"], mut serrs)
     assert serrs.len() == 2u64 && serrs[0u64].contains("a.sh:2: shell comment") && serrs[1u64].contains("a.sh:4: shell comment")
 }
 
-test "banned comment idioms match whole words and phrases" {
-    assert has_banned("// TODO fix") && has_banned("// fixme later") && has_banned("// it is fine for now") && has_banned("// do not remove") && has_banned("// IMPORTANT note")
-    assert !has_banned("// notodo") && !has_banned("// todolist") && !has_banned("// fine for later")
+test "docs hold only the listed documents" {
     let errs: Vec<str> = Vec.new()
-    scan_banned("a.sh", ["# TODO x", "echo \"# FIXME\"", "echo fine"], ".sh", mut errs)
-    assert errs.len() == 2u64 && errs[0u64].contains("a.sh:1: banned comment idiom")
+    scan_docs(["docs/reference.md", "docs/releases/v0.1.0.md", "docs/readme/en/hero.webp", "docs/ui/editor.jpg", "main.blood"], mut errs)
+    assert errs.len() == 0u64
+    scan_docs(["docs/notes.md", "docs/readme/plan.md", "docs/measurements/a.jpg"], mut errs)
+    assert errs.len() == 3u64 && errs[0u64].contains("docs/notes.md:0: ")
 }
 
 test "paths sort and split like tuples" {

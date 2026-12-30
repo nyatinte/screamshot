@@ -1,6 +1,5 @@
 namespace sanguine.gui
 
-/// Maximum number of recent captures persisted across launches.
 pub const HISTORY_LIMIT: u64 = 8u64
 
 const HISTORY_VERSION: u32 = 3u32
@@ -27,7 +26,6 @@ struct StoredManifest {
 }
 
 
-/// Resolves the per-user recent-capture store directory for the given profile; `None` without `HOME`.
 pub fn recent_store_dir(dev: bool) -> Option<str> needs { std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
         .Some(home) => {
@@ -39,7 +37,6 @@ pub fn recent_store_dir(dev: bool) -> Option<str> needs { std.sys.Env } {
 }
 
 
-/// Creates the recent-capture store directory for the given profile when possible.
 pub fn prepare_recent_dir(dev: bool) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
     match std.sys.Env.var_non_empty("HOME") {
         .Some(home) => {
@@ -86,7 +83,6 @@ fn decode_snapshot(bytes: [u8]) -> Option<sanguine.ImageSnapshot> {
 }
 
 
-/// Writes up to the newest 8 history entries to `dir`; fixed snapshot slots keep disk use bounded.
 pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.sys.Fs } {
     if dir.len() == 0u64 {
         return false
@@ -126,7 +122,6 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
 }
 
 
-/// Loads valid history entries in order; missing/corrupt snapshots or docs are skipped.
 pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
     let out: Vec<HistEntry> = []
     if dir.len() == 0u64 {
@@ -200,7 +195,6 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
 }
 
 
-/// Persists the current history to the directory configured in `GuiState`.
 pub fn persist_history(s: GuiState) -> bool needs { std.sys.Fs } {
     if s.history_dir.len() == 0u64 {
         return false

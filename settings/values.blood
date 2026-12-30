@@ -75,8 +75,6 @@ fn float_error(lo: f64, hi: f64, value: str) -> str {
 }
 
 
-/// Formats a float setting value: `std.text.show` with at least one fractional digit
-/// (`4.0`, `0.55`). Values that `std.text.show` prints in exponent form keep it.
 pub fn format_float(x: f64) -> str {
     let s = std.text.show(x)
     if s.contains(".") || s.contains("e") || s.contains("E") {
@@ -86,8 +84,6 @@ pub fn format_float(x: f64) -> str {
 }
 
 
-/// True when `value` is exactly `#` followed by six ASCII hex digits (e.g. `#ff3b30`;
-/// upper-case digits are accepted and normalized to lower case by `set_value`).
 pub fn is_hex_color(value: str) -> bool {
     if value.len() != 7u64 || value.byte(0u64) != '#' {
         return false
@@ -196,10 +192,6 @@ fn key_kind(key: str) -> Option<ValueKind> {
 }
 
 
-/// Reads a setting in its logical string form: strings unquoted and raw, booleans as
-/// `true`/`false`, integers in decimal, floats with a fractional part (`4.0`, `0.55`),
-/// and hotkeys in canonical `format_hotkey` form. Returns `None` for unknown keys.
-/// The result of `get_value` can be passed back to `set_value` for any valid field.
 pub fn get_value(cfg: Config, key: str) -> Option<str> {
     if key == "save.dir" { return .Some(cfg.save.dir.clone()) }
     if key == "save.format" { return .Some(cfg.save.format.clone()) }
@@ -250,29 +242,6 @@ pub fn get_value(cfg: Config, key: str) -> Option<str> {
 }
 
 
-/// Sets one setting from its logical string form (the same shape `get_value` returns:
-/// unquoted strings, `true`/`false`, decimal integers, float or integer text for float
-/// fields, and hotkey strings such as `cmd+shift+3`). The value is validated:
-///
-/// - `save.format`: `png`, `jpeg` or `webp` (case-insensitive, stored lowercase);
-/// - `save.dir`: non-empty, no control characters; `save.template`: non-empty, no
-///   control characters, no `/`; `save.jpeg_quality`: 1..=100;
-/// - `general.delay_seconds`: 0..=60; `general.*` / `save.retina_1x` booleans:
-///   `true` or `false`; `general.window_background`: `trim`, `wallpaper`, `transparent`,
-///   `solid` or `gradient` (case-insensitive, stored lowercase); `general.window_background_color`:
-///   `#rrggbb` (stored lowercase); `general.window_background_preset`: `sunset`, `ocean`,
-///   `aurora`, `mint`, `peach` or `midnight` (case-insensitive, stored lowercase);
-/// - `scroll.max_height`: 100..=100000; `scroll.step_px`: 1..=10000;
-///   `scroll.settle_ms` and `scroll.overlap_min`: 0..=10000;
-/// - colors: `#rrggbb` (stored lowercase); `annotation.width`: 1.0..=100.0;
-///   `annotation.opacity`, `annotation.highlighter_opacity` and
-///   `annotation.spotlight_opacity`: 0.0..=1.0; `annotation.font_size`: 4..=400;
-///   `annotation.blur_radius`: 1..=100; `annotation.pixelate_block`: 1..=200;
-///   `annotation.backdrop_margin`: 0..=500; `annotation.backdrop_radius`: 0..=200;
-/// - `hotkeys.*`: empty (no shortcut), or must satisfy `parse_hotkey` and is stored in canonical `format_hotkey` form.
-///
-/// Returns `true` when the value was accepted and applied, `false` for an unknown key
-/// or an invalid value; on `false` the configuration is left unchanged.
 pub fn set_value(mut cfg: Config, key: str, value: str) -> bool {
     cfg.apply(key, value) is .None
 }
@@ -748,7 +717,6 @@ fn is_valid_key(key: str) -> bool {
 }
 
 
-/// Every configuration key, in file order.
 pub fn config_keys() -> Vec<str> {
     ["save.dir", "save.format", "save.jpeg_quality", "save.template", "save.retina_1x",
         "general.after_capture.show", "general.after_capture.copy", "general.after_capture.save", "general.close_after_export",
@@ -765,8 +733,6 @@ pub fn config_keys() -> Vec<str> {
 }
 
 
-/// Copies the keys that differ between `before` and `after` into `target`, so saving one
-/// change does not overwrite edits made to the file by hand.
 pub fn merge_changes(mut target: Config, before: Config, after: Config) {
     for key in config_keys() {
         let next = get_value(after, key) ?? ""

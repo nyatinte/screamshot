@@ -1,6 +1,5 @@
 namespace sanguine
 
-/// `Desktop` on AppKit.
 pub layer Desktop.MacOs: Desktop needs { Mac } {
     fn clipboard_image() -> Vec<u8> { clipboard_read_png() }
     fn set_clipboard_image(png: [u8]) -> bool { clipboard_set_png(png) }

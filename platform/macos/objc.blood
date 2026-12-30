@@ -2,18 +2,12 @@ namespace sanguine
 
 @derive(Copy)
 @repr(transparent)
-/// An Objective-C object or class used by the direct AppKit calls below. Only the clipboard
-/// helpers expose it, and every `Ref` stays inside this file.
 pub struct Ref { priv raw: u64 = 0 }
 
 @derive(Copy)
 @repr(C)
 struct CGPoint { x: f64, y: f64 }
 
-/// Direct Objective-C calls for the pasteboard, following the bloodcast pattern (`@objc_class`
-/// and `@objc` selectors declared in Blood instead of an Objective-C wrapper). Kept to the
-/// pasteboard because the remaining AppKit work (windows, menus, panels, picker overlay,
-/// scroll events) has callbacks and view state that are simpler next to AppKit.
 pub extern service Mac {
     fn pool() -> u64 = "objc_autoreleasePoolPush";
     fn drain(pool: u64) = "objc_autoreleasePoolPop";
@@ -212,7 +206,6 @@ fn play_screenshot_sound() -> bool needs { Mac } {
 }
 
 
-/// Best-effort removal of a temporary file.
 pub fn remove_file(path: str) -> bool needs { Mac } {
     let bytes = std.bytes.of_str(path).clone()
     bytes.push(0)
@@ -284,7 +277,6 @@ fn save_panel(default_name: str) -> Option<str> needs { Mac } {
 }
 
 
-/// A layer-0 on-screen window owned by one process, in screen points.
 @derive(Copy)
 pub struct WindowRect {
     pub id: u32
@@ -295,7 +287,6 @@ pub struct WindowRect {
 }
 
 
-/// On-screen layer-0 windows owned by `pid`, top to bottom, as reported by `CGWindowListCopyWindowInfo`.
 pub fn onscreen_windows(pid: i32) -> Vec<WindowRect> needs { Mac } {
     briefly(|| -> Vec<WindowRect> {
         let out: Vec<WindowRect> = []
@@ -345,7 +336,6 @@ pub fn onscreen_windows(pid: i32) -> Vec<WindowRect> needs { Mac } {
 }
 
 
-/// Posts one synthetic keyboard event to the HID event tap. `flags` is a `CGEventFlags` bitmask.
 pub fn post_key_event(keycode: u16, flags: u64, down: bool) needs { Mac } {
     briefly(|| {
         let src = match Mac.event_source(1u32) {
@@ -365,7 +355,6 @@ pub fn post_key_event(keycode: u16, flags: u64, down: bool) needs { Mac } {
 }
 
 
-/// Posts one synthetic keyboard event for `keycode` (with `CGEventFlags` bits) to a single process.
 pub fn post_key_event_to_pid(pid: i32, keycode: u16, flags: u64, down: bool) needs { Mac } {
     briefly(|| {
         let src = match Mac.event_source(1u32) {
@@ -385,8 +374,11 @@ pub fn post_key_event_to_pid(pid: i32, keycode: u16, flags: u64, down: bool) nee
 }
 
 
-/// Posts one synthetic left-button mouse event to the HID tap. `kind` is a `CGEventType`:
-/// 1 = left down, 2 = left up, 5 = moved, 6 = left dragged. Coordinates are screen points.
+pub const MOUSE_LEFT_DOWN: u32 = 1u32
+pub const MOUSE_LEFT_UP: u32 = 2u32
+pub const MOUSE_MOVED: u32 = 5u32
+pub const MOUSE_LEFT_DRAGGED: u32 = 6u32
+
 pub fn post_mouse_event(kind: u32, x: f64, y: f64) needs { Mac } {
     briefly(|| {
         let src = match Mac.event_source(1u32) {
@@ -406,7 +398,6 @@ pub fn post_mouse_event(kind: u32, x: f64, y: f64) needs { Mac } {
 }
 
 
-/// Posts one pixel-unit scroll wheel event to the HID tap; positive `pixels` scrolls down.
 pub fn post_scroll_event(pixels: i32, flags: u64) needs { Mac } {
     briefly(|| {
         let src = match Mac.event_source(1u32) {
@@ -426,8 +417,6 @@ pub fn post_scroll_event(pixels: i32, flags: u64) needs { Mac } {
 }
 
 
-/// Posts one synthetic key event (keycode 0) carrying UTF-16 `units` to `pid`, or to the HID
-/// event tap when `pid` is `.None`.
 pub fn post_text_event(pid: Option<i32>, units: [u16], down: bool) needs { Mac } {
     briefly(|| {
         let src = match Mac.event_source(1u32) {
@@ -450,8 +439,6 @@ pub fn post_text_event(pid: Option<i32>, units: [u16], down: bool) needs { Mac }
 }
 
 
-/// Activates the application owning `pid` through `NSRunningApplication` (all windows,
-/// ignoring other apps). Best-effort: an unknown pid does nothing.
 pub fn activate_app(pid: i32) needs { Mac, std.sys.Env } {
     if std.sys.Env.var_non_empty("SCREAMSHOT_TEST_MODE") is .Some(_) {
         return

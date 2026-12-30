@@ -1,8 +1,5 @@
 namespace sanguine
 
-/// Losslessly compressed (QOI) or raw RGBA8 image snapshot for history and undo storage.
-/// Compresses typical desktop screenshots 8x-20x with sub-50ms encode/decode while keeping
-/// pixel-exact lossless fidelity.
 pub struct ImageSnapshot {
     pub w: u32 = 0u32
     pub h: u32 = 0u32
@@ -10,17 +7,14 @@ pub struct ImageSnapshot {
     pub data: Vec<u8> = []
 }
 
-/// Returns an empty zero-byte snapshot (used for the active history entry to avoid duplicating `s.base`).
 pub fn snapshot_empty() -> ImageSnapshot {
     ImageSnapshot { w: 0u32, h: 0u32, compressed: false, data: [] }
 }
 
-/// True when the snapshot holds no pixel payload.
 pub fn snapshot_is_empty(snap: view ImageSnapshot) -> bool {
     snap.w == 0u32 || snap.h == 0u32 || snap.data.is_empty()
 }
 
-/// Encodes `img` losslessly via QOI; falls back to raw RGBA8 only if QOI fails or does not shrink.
 pub fn snapshot_encode(img: view image.Image) -> ImageSnapshot {
     if img.w == 0u32 || img.h == 0u32 || img.pixels.is_empty() {
         return snapshot_empty()
@@ -42,7 +36,6 @@ pub fn snapshot_encode(img: view image.Image) -> ImageSnapshot {
     }
 }
 
-/// Decodes a snapshot back into a straight RGBA8 `image.Image`.
 pub fn snapshot_decode(snap: view ImageSnapshot) -> image.Image {
     if snap.w == 0u32 || snap.h == 0u32 || snap.data.is_empty() {
         return image.Image { w: 0u32, h: 0u32, pixels: [] }

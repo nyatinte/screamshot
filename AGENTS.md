@@ -6,7 +6,9 @@ Blood で書いた macOS のスクリーンショット＆注釈アプリ。`htt
 - Blood の文法は `blood guide`、標準ライブラリは `blood guide std` で調べる。
 - 変更の理由と過去の調査は `git log` と `git log -S <語>` で探す。
 
-## 文書
+## コメントと文書
+
+コードにコメントを書かない。`///` も書かない。意図は名前、型、名前付き定数、テスト名と assert で表す。守らせたい決まりは `check-rules` に足す。macOS や Blood の都合でコードから読み取れないことは、下の「macOS と Blood の制約」に1行で書く。
 
 文書は最小限にする。コード、テスト、`--help` から分かることは書かない。
 
@@ -44,7 +46,7 @@ blood build --release -o /tmp/screamshot-dev-bin devtool_main.blood
 - 公開（push、リリース、`/Applications` への導入）は、指示があったときだけ行う。
 - 該当する作業では `.agents/skills/<name>/SKILL.md` を読む。
 
-`screamshot-dev check-rules` は、モジュールの依存、OS 境界、ファイルの大きさ、UI の色、アイコンと plist を検査する。
+`screamshot-dev check-rules` は、コメント、`docs/` に置くファイル、モジュールの依存、OS 境界、ファイルの大きさ、UI の色、アイコンと plist を検査する。
 
 ## 設計
 

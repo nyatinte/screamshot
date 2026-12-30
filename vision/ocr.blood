@@ -1,15 +1,11 @@
 namespace sanguine
 
-/// OCR text and QR payloads for one image. `text` is `lines` joined by "\n".
 pub struct OcrResult {
     pub text: str
     pub lines: Vec<str>
     pub qr: Vec<str>
 }
 
-/// Failures of `recognize`: the helper could not decode the image bytes
-/// (`ImageDecode`, helper code -2) or Vision text/QR detection failed
-/// (`VisionFailed`, helper code -3 or any other negative result).
 @derive(Copy, Eq)
 pub enum OcrError {
     ImageDecode
@@ -36,9 +32,6 @@ fn decode_ocr_json(bytes: [u8]) -> Result<OcrResult, OcrError> {
     .Ok(OcrResult { text: raw.text, lines: raw.lines, qr: raw.qr })
 }
 
-/// Recognizes Japanese + English text and QR codes in encoded image bytes.
-/// Uses a 64 KiB initial buffer so typical pages finish in a single Vision pass,
-/// falling back to a second pass only when the JSON output exceeds 64 KiB.
 pub fn recognize(bytes: [u8]) -> Result<OcrResult, OcrError> needs { SanguineVision } {
     if bytes.len() == 0u64 {
         return .Err(.ImageDecode)
@@ -66,8 +59,6 @@ pub fn recognize(bytes: [u8]) -> Result<OcrResult, OcrError> needs { SanguineVis
     decode_ocr_json(out[0..size])
 }
 
-/// Recognizes Japanese + English text and QR codes directly from straight RGBA8 pixels
-/// in a single pass without PNG encode/decode overhead.
 pub fn recognize_rgba(img: view image.Image) -> Result<OcrResult, OcrError> needs { SanguineVision } {
     if img.w == 0u32 || img.h == 0u32 {
         return .Err(.ImageDecode)
@@ -95,18 +86,6 @@ pub fn recognize_rgba(img: view image.Image) -> Result<OcrResult, OcrError> need
     decode_ocr_json(out[0..size])
 }
 
-/// Cleans up recognized text before it is shown or copied.
-///
-/// - Runs of ASCII spaces (0x20) collapse to one space.
-/// - Spaces at the start/end of the text and directly before or after a
-///   newline are dropped.
-/// - With `strip_newlines == false`, newlines (`\n`) are kept; consecutive
-///   newlines are kept as-is (no space is inserted around them).
-/// - With `strip_newlines == true`, newline characters are removed and the
-///   surrounding lines are concatenated without a space, so
-///   `"a \n b"` becomes `"ab"` and `"a\nb"` becomes `"ab"`.
-/// - Only ASCII space and `\n` are treated specially; tabs and other
-///   whitespace, as well as all non-ASCII text (Japanese etc.), pass through.
 pub fn normalize_text(text: str, strip_newlines: bool) -> str {
     let out = std.bytes.Bytes.with_capacity(text.len() + 1u64)
     let i = 0u64
