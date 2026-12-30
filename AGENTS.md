@@ -42,7 +42,7 @@ blood build --release -o /tmp/screamshot-dev-bin devtool_main.blood
 
 - 文書は日本語、識別子とコミットメッセージは英語で書く。
 - 実際の画面を写した画像をコミットしない。ベンチとテストには合成画像を使う。
-- 名前は `Screamshot` / `screamshot` にそろえる。`native/` の C 関数の接頭辞は `sg_`。
+- 名前は `Screamshot` / `screamshot` にそろえる。`native/` の C 関数の接頭辞は `scream_`。
 - 公開（push、リリース、`/Applications` への導入）は、指示があったときだけ行う。
 - 該当する作業では `.agents/skills/<name>/SKILL.md` を読む。
 

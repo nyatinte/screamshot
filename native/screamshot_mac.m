@@ -13,13 +13,13 @@
 #include <stdio.h>
 #include <string.h>
 
-@interface SgCaptureBox : NSObject
+@interface ScreamCaptureBox : NSObject
 @property (nonatomic, strong) dispatch_semaphore_t sem;
 @property (nonatomic, strong) NSError *error;
 @property (nonatomic) CGImageRef image;
 @end
 
-@implementation SgCaptureBox
+@implementation ScreamCaptureBox
 - (instancetype)init {
     self = [super init];
     if (self) {
@@ -35,13 +35,13 @@
 }
 @end
 
-@interface SgShareBox : NSObject
+@interface ScreamShareBox : NSObject
 @property (nonatomic, strong) dispatch_semaphore_t sem;
 @property (nonatomic, strong) SCShareableContent *content;
 @property (nonatomic, strong) NSError *error;
 @end
 
-@implementation SgShareBox
+@implementation ScreamShareBox
 - (instancetype)init {
     self = [super init];
     if (self) {
@@ -51,9 +51,9 @@
 }
 @end
 
-static const int64_t SG_TIMEOUT_NS = 15LL * NSEC_PER_SEC;
+static const int64_t SCREAM_TIMEOUT_NS = 15LL * NSEC_PER_SEC;
 
-static void sg_display_pixel_size(CGDirectDisplayID display_id, uint32_t *out_w, uint32_t *out_h) {
+static void scream_display_pixel_size(CGDirectDisplayID display_id, uint32_t *out_w, uint32_t *out_h) {
     uint32_t w = 0;
     uint32_t h = 0;
     CGDisplayModeRef mode = CGDisplayCopyDisplayMode(display_id);
@@ -80,7 +80,7 @@ static void sg_display_pixel_size(CGDirectDisplayID display_id, uint32_t *out_w,
     *out_h = h;
 }
 
-static BOOL sg_is_permission_error(NSError *error) {
+static BOOL scream_is_permission_error(NSError *error) {
     if (error == nil) {
         return NO;
     }
@@ -90,23 +90,23 @@ static BOOL sg_is_permission_error(NSError *error) {
     return NO;
 }
 
-static void sg_set_meta(uint8_t *meta, size_t meta_len, uint32_t w, uint32_t h) {
+static void scream_set_meta(uint8_t *meta, size_t meta_len, uint32_t w, uint32_t h) {
     if (meta != NULL && meta_len >= 8) {
         memcpy(meta, &w, sizeof(w));
         memcpy(meta + 4, &h, sizeof(h));
     }
 }
 
-uint64_t sg_display_pixels(uint32_t display_id) {
+uint64_t scream_display_pixels(uint32_t display_id) {
     @autoreleasepool {
         uint32_t w = 0;
         uint32_t h = 0;
-        sg_display_pixel_size(display_id, &w, &h);
+        scream_display_pixel_size(display_id, &w, &h);
         return ((uint64_t)w << 32) | (uint64_t)h;
     }
 }
 
-static CGDirectDisplayID sg_cursor_display_id(void) {
+static CGDirectDisplayID scream_cursor_display_id(void) {
     CGDirectDisplayID did = CGMainDisplayID();
     CGEventRef ev = CGEventCreate(NULL);
     if (ev != NULL) {
@@ -121,17 +121,17 @@ static CGDirectDisplayID sg_cursor_display_id(void) {
     return did;
 }
 
-static double sg_display_scale(CGDirectDisplayID display_id) {
+static double scream_display_scale(CGDirectDisplayID display_id) {
     CGRect bounds = CGDisplayBounds(display_id);
     uint32_t pw = 0, ph = 0;
-    sg_display_pixel_size(display_id, &pw, &ph);
+    scream_display_pixel_size(display_id, &pw, &ph);
     if (bounds.size.width > 0.0 && pw > 0) {
         return (double)pw / (double)bounds.size.width;
     }
     return 1.0;
 }
 
-static void sg_log_capture_error(const char *where, NSError *error) {
+static void scream_log_capture_error(const char *where, NSError *error) {
     if (error == nil) {
         fprintf(stderr, "screamshot: %s failed without an NSError\n", where);
         return;
@@ -140,7 +140,7 @@ static void sg_log_capture_error(const char *where, NSError *error) {
             error.localizedDescription.UTF8String, error.domain.UTF8String, (long)error.code);
 }
 
-static void sg_resolve_self_path(char *out, size_t out_size) {
+static void scream_resolve_self_path(char *out, size_t out_size) {
     char raw[PATH_MAX];
     uint32_t size = (uint32_t)sizeof(raw);
     if (_NSGetExecutablePath(raw, &size) != 0) {
@@ -155,14 +155,14 @@ static void sg_resolve_self_path(char *out, size_t out_size) {
     }
 }
 
-static BOOL sg_should_use_filtered_capture(void) {
+static BOOL scream_should_use_filtered_capture(void) {
     if (getenv("SCREAMSHOT_USE_FILTERED_CAPTURE") != NULL) {
         if (getenv("SCREAMSHOT_GUI_PID") != NULL) return YES;
     }
     return NO;
     if (getenv("SCREAMSHOT_GUI_PID") != NULL) return YES;
     char self_path[PATH_MAX];
-    sg_resolve_self_path(self_path, sizeof(self_path));
+    scream_resolve_self_path(self_path, sizeof(self_path));
     if (self_path[0] == '\0') return NO;
     NSArray<NSRunningApplication *> *apps = [[NSWorkspace sharedWorkspace] runningApplications];
     for (NSRunningApplication *app in apps) {
@@ -178,14 +178,14 @@ static BOOL sg_should_use_filtered_capture(void) {
 
 static int g_capture_include_parent = 0;
 
-static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
-    SgShareBox *share = [[SgShareBox alloc] init];
+static CGImageRef scream_acquire_filtered_rect(CGRect rect, NSError **out_error) {
+    ScreamShareBox *share = [[ScreamShareBox alloc] init];
     [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *error) {
         share.content = content;
         share.error = error;
         dispatch_semaphore_signal(share.sem);
     }];
-    long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
+    long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
     if (waited != 0 || share.content == nil) {
         if (out_error != NULL) {
             *out_error = share.error != nil ? share.error : [NSError errorWithDomain:@"Screamshot" code:1001
@@ -219,7 +219,7 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
         return NULL;
     }
     char self_path[PATH_MAX];
-    sg_resolve_self_path(self_path, sizeof(self_path));
+    scream_resolve_self_path(self_path, sizeof(self_path));
     int parent_pid = 0;
     const char *env_pid = getenv("SCREAMSHOT_GUI_PID");
     if (env_pid != NULL) parent_pid = atoi(env_pid);
@@ -245,13 +245,13 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
                                                    excludingWindows:excludedWindows];
     SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
     uint32_t pw = 0, ph = 0;
-    sg_display_pixel_size(display.displayID, &pw, &ph);
+    scream_display_pixel_size(display.displayID, &pw, &ph);
     config.width = (size_t)pw;
     config.height = (size_t)ph;
     config.showsCursor = NO;
     config.capturesAudio = NO;
     config.colorSpaceName = kCGColorSpaceSRGB;
-    SgCaptureBox *box = [[SgCaptureBox alloc] init];
+    ScreamCaptureBox *box = [[ScreamCaptureBox alloc] init];
     [SCScreenshotManager captureImageWithFilter:filter
                                   configuration:config
                                completionHandler:^(CGImageRef image, NSError *error) {
@@ -259,7 +259,7 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
                                    box.error = error;
                                    dispatch_semaphore_signal(box.sem);
                                }];
-    waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
+    waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
     if (waited != 0 || box.image == NULL) {
         if (out_error != NULL) {
             *out_error = box.error != nil ? box.error : [NSError errorWithDomain:@"Screamshot" code:1001
@@ -298,13 +298,13 @@ static CGImageRef sg_acquire_filtered_rect(CGRect rect, NSError **out_error) {
     return cropped;
 }
 
-static CGImageRef sg_acquire_rect(CGRect rect, NSError **out_error) {
+static CGImageRef scream_acquire_rect(CGRect rect, NSError **out_error) {
     if (@available(macOS 14.0, *)) {
-        if (sg_should_use_filtered_capture()) {
-            return sg_acquire_filtered_rect(rect, out_error);
+        if (scream_should_use_filtered_capture()) {
+            return scream_acquire_filtered_rect(rect, out_error);
         }
     }
-    SgCaptureBox *box = [[SgCaptureBox alloc] init];
+    ScreamCaptureBox *box = [[ScreamCaptureBox alloc] init];
     if (@available(macOS 15.2, *)) {
         [SCScreenshotManager captureImageInRect:rect
                              completionHandler:^(CGImageRef image, NSError *error) {
@@ -321,7 +321,7 @@ static CGImageRef sg_acquire_rect(CGRect rect, NSError **out_error) {
         }
         return NULL;
     }
-    long waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
+    long waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
     if (waited != 0) {
         if (out_error != NULL) {
             *out_error = [NSError errorWithDomain:@"Screamshot" code:1001
@@ -335,14 +335,14 @@ static CGImageRef sg_acquire_rect(CGRect rect, NSError **out_error) {
     return box.image != NULL ? CGImageRetain(box.image) : NULL;
 }
 
-static CGImageRef sg_acquire_display_fallback(CGDirectDisplayID display_id, NSError **out_error) {
-    SgShareBox *share = [[SgShareBox alloc] init];
+static CGImageRef scream_acquire_display_fallback(CGDirectDisplayID display_id, NSError **out_error) {
+    ScreamShareBox *share = [[ScreamShareBox alloc] init];
     [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *error) {
         share.content = content;
         share.error = error;
         dispatch_semaphore_signal(share.sem);
     }];
-    long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
+    long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
     if (waited != 0) {
         if (out_error != NULL) {
             *out_error = [NSError errorWithDomain:@"Screamshot" code:1001
@@ -379,14 +379,14 @@ static CGImageRef sg_acquire_display_fallback(CGDirectDisplayID display_id, NSEr
     SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
     uint32_t pw = 0;
     uint32_t ph = 0;
-    sg_display_pixel_size(display.displayID, &pw, &ph);
+    scream_display_pixel_size(display.displayID, &pw, &ph);
     config.width = (size_t)pw;
     config.height = (size_t)ph;
     config.showsCursor = NO;
     config.capturesAudio = NO;
     config.colorSpaceName = kCGColorSpaceSRGB;
 
-    SgCaptureBox *box = [[SgCaptureBox alloc] init];
+    ScreamCaptureBox *box = [[ScreamCaptureBox alloc] init];
     [SCScreenshotManager captureImageWithFilter:filter
                                   configuration:config
                                completionHandler:^(CGImageRef image, NSError *error) {
@@ -396,7 +396,7 @@ static CGImageRef sg_acquire_display_fallback(CGDirectDisplayID display_id, NSEr
                                    box.error = error;
                                    dispatch_semaphore_signal(box.sem);
                                }];
-    waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
+    waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
     if (waited != 0) {
         if (out_error != NULL) {
             *out_error = [NSError errorWithDomain:@"Screamshot" code:1001
@@ -410,16 +410,16 @@ static CGImageRef sg_acquire_display_fallback(CGDirectDisplayID display_id, NSEr
     return box.image != NULL ? CGImageRetain(box.image) : NULL;
 }
 
-uint64_t sg_fullscreen_pixel_size(void) {
+uint64_t scream_fullscreen_pixel_size(void) {
     @autoreleasepool {
         uint32_t w = 0;
         uint32_t h = 0;
-        sg_display_pixel_size(sg_cursor_display_id(), &w, &h);
+        scream_display_pixel_size(scream_cursor_display_id(), &w, &h);
         return ((uint64_t)w << 32) | (uint64_t)h;
     }
 }
 
-static CGColorSpaceRef sg_capture_srgb(void) {
+static CGColorSpaceRef scream_capture_srgb(void) {
     static CGColorSpaceRef s_cs = NULL;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -428,7 +428,7 @@ static CGColorSpaceRef sg_capture_srgb(void) {
     return s_cs;
 }
 
-static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t pixels_len,
+static int32_t scream_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t pixels_len,
                                       uint8_t *meta, size_t meta_len, uint32_t px_x, uint32_t px_y,
                                       BOOL keep_alpha) {
     size_t w = CGImageGetWidth(image);
@@ -437,7 +437,7 @@ static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t 
         CGImageRelease(image);
         return 2;
     }
-    sg_set_meta(meta, meta_len, (uint32_t)w, (uint32_t)h);
+    scream_set_meta(meta, meta_len, (uint32_t)w, (uint32_t)h);
     if (meta != NULL && meta_len >= 16) {
         memcpy(meta + 8, &px_x, sizeof(px_x));
         memcpy(meta + 12, &px_y, sizeof(px_y));
@@ -451,7 +451,7 @@ static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t 
         CGImageRelease(image);
         return 3;
     }
-    CGColorSpaceRef colors = sg_capture_srgb();
+    CGColorSpaceRef colors = scream_capture_srgb();
     if (colors == NULL) {
         CGImageRelease(image);
         return 4;
@@ -492,47 +492,47 @@ static int32_t sg_emit_captured_image(CGImageRef image, uint8_t *pixels, size_t 
     return 0;
 }
 
-static int32_t sg_capture_fullscreen_inner(uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
+static int32_t scream_capture_fullscreen_inner(uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
-        sg_set_meta(meta, meta_len, 0, 0);
+        scream_set_meta(meta, meta_len, 0, 0);
         if (pixels == NULL || meta == NULL || meta_len < 8) {
             return 4;
         }
         if (!CGPreflightScreenCaptureAccess()) {
             return 1;
         }
-        CGDirectDisplayID did = sg_cursor_display_id();
+        CGDirectDisplayID did = scream_cursor_display_id();
         NSError *error = nil;
         CGImageRef image = NULL;
         if (@available(macOS 15.2, *)) {
-            image = sg_acquire_rect(CGDisplayBounds(did), &error);
+            image = scream_acquire_rect(CGDisplayBounds(did), &error);
         } else {
-            image = sg_acquire_display_fallback(did, &error);
+            image = scream_acquire_display_fallback(did, &error);
         }
         if (image == NULL) {
-            if (sg_is_permission_error(error)) {
+            if (scream_is_permission_error(error)) {
                 return 1;
             }
-            sg_log_capture_error("screen capture", error);
+            scream_log_capture_error("screen capture", error);
             return 2;
         }
-        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u, NO);
+        return scream_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u, NO);
     }
 }
 
 static int32_t g_worker_keep_hidden = 0;
 
-int32_t sg_set_worker_keep_hidden(int32_t keep) {
+int32_t scream_set_worker_keep_hidden(int32_t keep) {
     g_worker_keep_hidden = keep ? 1 : 0;
     return 0;
 }
 
-int32_t sg_set_capture_include_parent(int32_t include) {
+int32_t scream_set_capture_include_parent(int32_t include) {
     g_capture_include_parent = include ? 1 : 0;
     return 0;
 }
 
-int32_t sg_capture_fullscreen(uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
+int32_t scream_capture_fullscreen(uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
         int parent_pid = 0;
         const char *env = getenv("SCREAMSHOT_GUI_PID");
@@ -546,7 +546,7 @@ int32_t sg_capture_fullscreen(uint8_t *pixels, size_t pixels_len, uint8_t *meta,
                 usleep(600000);
             }
         }
-        int32_t rc = sg_capture_fullscreen_inner(pixels, pixels_len, meta, meta_len);
+        int32_t rc = scream_capture_fullscreen_inner(pixels, pixels_len, meta, meta_len);
         if (parentApp != nil) {
             [parentApp unhide];
             [parentApp activateWithOptions:NSApplicationActivateIgnoringOtherApps];
@@ -556,11 +556,11 @@ int32_t sg_capture_fullscreen(uint8_t *pixels, size_t pixels_len, uint8_t *meta,
     }
 }
 
-uint64_t sg_region_pixel_size(double x, double y, double w, double h) {
+uint64_t scream_region_pixel_size(double x, double y, double w, double h) {
     @autoreleasepool {
         if (x < 0.0 || y < 0.0 || !(w > 0.0) || !(h > 0.0)) return 0u;
         CGDirectDisplayID did = CGMainDisplayID();
-        double scale = sg_display_scale(did);
+        double scale = scream_display_scale(did);
         double pw = ceil(w * scale);
         double ph = ceil(h * scale);
         if (!(pw >= 1.0) || !(ph >= 1.0) || pw > 32768.0 || ph > 32768.0) return 0u;
@@ -568,16 +568,16 @@ uint64_t sg_region_pixel_size(double x, double y, double w, double h) {
     }
 }
 
-int32_t sg_capture_region(double x, double y, double w, double h,
+int32_t scream_capture_region(double x, double y, double w, double h,
                           uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
-        sg_set_meta(meta, meta_len, 0, 0);
+        scream_set_meta(meta, meta_len, 0, 0);
         if (pixels == NULL || meta == NULL || meta_len < 16) return 4;
         if (x < 0.0 || y < 0.0 || !(w > 0.0) || !(h > 0.0)) return 4;
         if (!CGPreflightScreenCaptureAccess()) return 1;
         CGDirectDisplayID did = CGMainDisplayID();
         CGRect bounds = CGDisplayBounds(did);
-        double scale = sg_display_scale(did);
+        double scale = scream_display_scale(did);
         if (x + w > bounds.size.width + 0.001 || y + h > bounds.size.height + 0.001) {
             return 2;
         }
@@ -585,25 +585,25 @@ int32_t sg_capture_region(double x, double y, double w, double h,
         CGImageRef image = NULL;
         if (@available(macOS 15.2, *)) {
             CGRect rect = CGRectMake(bounds.origin.x + x, bounds.origin.y + y, w, h);
-            image = sg_acquire_rect(rect, &error);
+            image = scream_acquire_rect(rect, &error);
         } else {
-            image = sg_acquire_display_fallback(did, &error);
+            image = scream_acquire_display_fallback(did, &error);
         }
         if (image == NULL) {
-            if (sg_is_permission_error(error)) return 1;
-            sg_log_capture_error("region capture", error);
+            if (scream_is_permission_error(error)) return 1;
+            scream_log_capture_error("region capture", error);
             return 2;
         }
         uint32_t px_x = (uint32_t)llround(x * scale);
         uint32_t px_y = (uint32_t)llround(y * scale);
-        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len, px_x, px_y, NO);
+        return scream_emit_captured_image(image, pixels, pixels_len, meta, meta_len, px_x, px_y, NO);
     }
 }
 
-int32_t sg_capture_screen_rect(double x, double y, double w, double h,
+int32_t scream_capture_screen_rect(double x, double y, double w, double h,
                                uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
-        sg_set_meta(meta, meta_len, 0, 0);
+        scream_set_meta(meta, meta_len, 0, 0);
         if (meta == NULL || meta_len < 16 || !(w > 0.0) || !(h > 0.0)) return 4;
         if (!CGPreflightScreenCaptureAccess()) return 1;
         CGDirectDisplayID did = CGMainDisplayID();
@@ -616,13 +616,13 @@ int32_t sg_capture_screen_rect(double x, double y, double w, double h,
         NSError *error = nil;
         CGImageRef full = NULL;
         if (@available(macOS 15.2, *)) {
-            full = sg_acquire_rect(bounds, &error);
+            full = scream_acquire_rect(bounds, &error);
         } else {
-            full = sg_acquire_display_fallback(did, &error);
+            full = scream_acquire_display_fallback(did, &error);
         }
         if (full == NULL) {
-            if (sg_is_permission_error(error)) return 1;
-            sg_log_capture_error("area capture", error);
+            if (scream_is_permission_error(error)) return 1;
+            scream_log_capture_error("area capture", error);
             return 2;
         }
         double sx = (double)CGImageGetWidth(full) / bounds.size.width;
@@ -637,20 +637,20 @@ int32_t sg_capture_screen_rect(double x, double y, double w, double h,
         CGImageRef image = CGImageCreateWithImageInRect(full, crop);
         CGImageRelease(full);
         if (image == NULL) return 4;
-        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len,
+        return scream_emit_captured_image(image, pixels, pixels_len, meta, meta_len,
                                       (uint32_t)crop.origin.x, (uint32_t)crop.origin.y, NO);
     }
 }
 
-static CGImageRef sg_acquire_window(uint32_t window_id, NSError **out_error) {
+static CGImageRef scream_acquire_window(uint32_t window_id, NSError **out_error) {
     if (@available(macOS 15.2, *)) {
-        SgShareBox *share = [[SgShareBox alloc] init];
+        ScreamShareBox *share = [[ScreamShareBox alloc] init];
         [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *error) {
             share.content = content;
             share.error = error;
             dispatch_semaphore_signal(share.sem);
         }];
-        long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
+        long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
         if (waited != 0 || share.content == nil) {
             if (out_error != NULL) {
                 *out_error = share.error != nil ? share.error : [NSError errorWithDomain:@"Screamshot" code:1001
@@ -695,7 +695,7 @@ static CGImageRef sg_acquire_window(uint32_t window_id, NSError **out_error) {
         if (display != nil) {
             uint32_t pw = 0u;
             uint32_t ph = 0u;
-            sg_display_pixel_size(display.displayID, &pw, &ph);
+            scream_display_pixel_size(display.displayID, &pw, &ph);
             CGRect db = CGDisplayBounds(display.displayID);
             if (db.size.width > 0.0 && pw > 0u) scale_x = (double)pw / (double)db.size.width;
             if (db.size.height > 0.0 && ph > 0u) scale_y = (double)ph / (double)db.size.height;
@@ -721,7 +721,7 @@ static CGImageRef sg_acquire_window(uint32_t window_id, NSError **out_error) {
         config.capturesAudio = NO;
         config.ignoreShadowsSingleWindow = YES;
         config.colorSpaceName = kCGColorSpaceSRGB;
-        SgCaptureBox *box = [[SgCaptureBox alloc] init];
+        ScreamCaptureBox *box = [[ScreamCaptureBox alloc] init];
         [SCScreenshotManager captureImageWithFilter:filter
                                       configuration:config
                                    completionHandler:^(CGImageRef image, NSError *error) {
@@ -729,7 +729,7 @@ static CGImageRef sg_acquire_window(uint32_t window_id, NSError **out_error) {
                                        box.error = error;
                                        dispatch_semaphore_signal(box.sem);
                                    }];
-        waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SG_TIMEOUT_NS));
+        waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
         if (waited != 0 || box.image == NULL) {
             if (out_error != NULL) {
                 *out_error = box.error != nil ? box.error : [NSError errorWithDomain:@"Screamshot" code:1001
@@ -746,9 +746,9 @@ static CGImageRef sg_acquire_window(uint32_t window_id, NSError **out_error) {
     return NULL;
 }
 
-int32_t sg_capture_window(uint32_t window_id, uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
+int32_t scream_capture_window(uint32_t window_id, uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
     @autoreleasepool {
-        sg_set_meta(meta, meta_len, 0, 0);
+        scream_set_meta(meta, meta_len, 0, 0);
         if (meta == NULL || meta_len < 8) {
             return 4;
         }
@@ -756,15 +756,15 @@ int32_t sg_capture_window(uint32_t window_id, uint8_t *pixels, size_t pixels_len
             return 1;
         }
         NSError *error = nil;
-        CGImageRef image = sg_acquire_window(window_id, &error);
+        CGImageRef image = scream_acquire_window(window_id, &error);
         if (image == NULL) {
-            if (sg_is_permission_error(error)) {
+            if (scream_is_permission_error(error)) {
                 return 1;
             }
-            sg_log_capture_error("window capture", error);
+            scream_log_capture_error("window capture", error);
             return 2;
         }
-        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u, YES);
+        return scream_emit_captured_image(image, pixels, pixels_len, meta, meta_len, 0u, 0u, YES);
     }
 }
 
@@ -776,7 +776,7 @@ int32_t sg_capture_window(uint32_t window_id, uint8_t *pixels, size_t pixels_len
 #include <sys/stat.h>
 extern char **environ;
 
-static char *sg_copy_cstr(const uint8_t *p, size_t n) {
+static char *scream_copy_cstr(const uint8_t *p, size_t n) {
     char *s = (char *)malloc(n + 1u);
     if (s == NULL) return NULL;
     if (n > 0u && p != NULL) memcpy(s, p, n);
@@ -784,7 +784,7 @@ static char *sg_copy_cstr(const uint8_t *p, size_t n) {
     return s;
 }
 
-int64_t sg_prepare_worker(uint8_t *out, size_t out_len) {
+int64_t scream_prepare_worker(uint8_t *out, size_t out_len) {
     @autoreleasepool {
         char self[4096];
         uint32_t size = (uint32_t)sizeof(self);
@@ -823,14 +823,14 @@ int64_t sg_prepare_worker(uint8_t *out, size_t out_len) {
     }
 }
 
-int32_t sg_run_capture_worker(const uint8_t *worker, size_t worker_len,
+int32_t scream_run_capture_worker(const uint8_t *worker, size_t worker_len,
                               const uint8_t *mode, size_t mode_len,
                               double x, double y, double w, double h,
                               const uint8_t *out_path, size_t out_len) {
     @autoreleasepool {
-        char *c_worker = sg_copy_cstr(worker, worker_len);
-        char *c_mode = sg_copy_cstr(mode, mode_len);
-        char *c_out = sg_copy_cstr(out_path, out_len);
+        char *c_worker = scream_copy_cstr(worker, worker_len);
+        char *c_mode = scream_copy_cstr(mode, mode_len);
+        char *c_out = scream_copy_cstr(out_path, out_len);
         if (c_worker == NULL || c_mode == NULL || c_out == NULL) {
             free(c_worker); free(c_mode); free(c_out);
             return -1;
@@ -866,7 +866,7 @@ int32_t sg_run_capture_worker(const uint8_t *worker, size_t worker_len,
 #include <signal.h>
 #include <errno.h>
 
-static const size_t SG_SHM_CAPACITY = 96u * 1024u * 1024u;
+static const size_t SCREAM_SHM_CAPACITY = 96u * 1024u * 1024u;
 
 typedef struct {
     uint32_t mode_id;
@@ -875,7 +875,7 @@ typedef struct {
     double y;
     double w;
     double h;
-} SgWorkerReq;
+} ScreamWorkerReq;
 
 typedef struct {
     int32_t rc;
@@ -884,9 +884,9 @@ typedef struct {
     uint32_t px_x;
     uint32_t px_y;
     uint32_t reserved;
-} SgWorkerRep;
+} ScreamWorkerRep;
 
-static int sg_write_exact(int fd, const void *buf, size_t len) {
+static int scream_write_exact(int fd, const void *buf, size_t len) {
     const uint8_t *p = (const uint8_t *)buf;
     size_t left = len;
     while (left > 0u) {
@@ -902,7 +902,7 @@ static int sg_write_exact(int fd, const void *buf, size_t len) {
     return 0;
 }
 
-static int sg_read_exact(int fd, void *buf, size_t len) {
+static int scream_read_exact(int fd, void *buf, size_t len) {
     uint8_t *p = (uint8_t *)buf;
     size_t left = len;
     while (left > 0u) {
@@ -927,7 +927,7 @@ static char g_warm_shm_name[32] = { 0 };
 static uint32_t g_warm_seq = 0u;
 static int g_warm_atexit_registered = 0;
 
-static void sg_warm_shutdown(void) {
+static void scream_warm_shutdown(void) {
     if (g_warm_req_fd >= 0) { close(g_warm_req_fd); g_warm_req_fd = -1; }
     if (g_warm_rep_fd >= 0) { close(g_warm_rep_fd); g_warm_rep_fd = -1; }
     if (g_warm_pid > 0) {
@@ -939,7 +939,7 @@ static void sg_warm_shutdown(void) {
         g_warm_pid = -1;
     }
     if (g_warm_shm != NULL) {
-        munmap(g_warm_shm, SG_SHM_CAPACITY);
+        munmap(g_warm_shm, SCREAM_SHM_CAPACITY);
         g_warm_shm = NULL;
     }
     if (g_warm_shm_name[0] != '\0') {
@@ -949,33 +949,33 @@ static void sg_warm_shutdown(void) {
     g_warm_last_bytes = 0u;
 }
 
-static int sg_warm_ensure(const char *worker_path) {
+static int scream_warm_ensure(const char *worker_path) {
     if (g_warm_pid > 0 && g_warm_req_fd >= 0 && g_warm_rep_fd >= 0 && g_warm_shm != NULL) {
         int st = 0;
         if (waitpid(g_warm_pid, &st, WNOHANG) == 0) {
             return 0;
         }
     }
-    sg_warm_shutdown();
+    scream_warm_shutdown();
     if (!g_warm_atexit_registered) {
-        atexit(sg_warm_shutdown);
+        atexit(scream_warm_shutdown);
         g_warm_atexit_registered = 1;
     }
     g_warm_seq += 1u;
-    snprintf(g_warm_shm_name, sizeof(g_warm_shm_name), "/sg_%u_%u", (unsigned)getpid(), (unsigned)g_warm_seq);
+    snprintf(g_warm_shm_name, sizeof(g_warm_shm_name), "/scream_%u_%u", (unsigned)getpid(), (unsigned)g_warm_seq);
     shm_unlink(g_warm_shm_name);
     int shm_fd = shm_open(g_warm_shm_name, O_CREAT | O_EXCL | O_RDWR, 0600);
     if (shm_fd < 0) {
         g_warm_shm_name[0] = '\0';
         return -1;
     }
-    if (ftruncate(shm_fd, (off_t)SG_SHM_CAPACITY) != 0) {
+    if (ftruncate(shm_fd, (off_t)SCREAM_SHM_CAPACITY) != 0) {
         close(shm_fd);
         shm_unlink(g_warm_shm_name);
         g_warm_shm_name[0] = '\0';
         return -1;
     }
-    void *mapped = mmap(NULL, SG_SHM_CAPACITY, PROT_READ | PROT_WRITE, MAP_SHARED, shm_fd, 0);
+    void *mapped = mmap(NULL, SCREAM_SHM_CAPACITY, PROT_READ | PROT_WRITE, MAP_SHARED, shm_fd, 0);
     close(shm_fd);
     if (mapped == MAP_FAILED) {
         shm_unlink(g_warm_shm_name);
@@ -991,7 +991,7 @@ static int sg_warm_ensure(const char *worker_path) {
         if (req_p[1] >= 0) close(req_p[1]);
         if (rep_p[0] >= 0) close(rep_p[0]);
         if (rep_p[1] >= 0) close(rep_p[1]);
-        sg_warm_shutdown();
+        scream_warm_shutdown();
         return -1;
     }
     (void)fcntl(req_p[1], F_SETFD, FD_CLOEXEC);
@@ -1011,7 +1011,7 @@ static int sg_warm_ensure(const char *worker_path) {
     if (rc != 0) {
         close(req_p[1]);
         close(rep_p[0]);
-        sg_warm_shutdown();
+        scream_warm_shutdown();
         return -1;
     }
     g_warm_pid = pid;
@@ -1020,7 +1020,7 @@ static int sg_warm_ensure(const char *worker_path) {
     return 0;
 }
 
-static uint32_t sg_parse_mode_id(const char *mode) {
+static uint32_t scream_parse_mode_id(const char *mode) {
     if (strcmp(mode, "fullscreen") == 0) return 1u;
     if (strcmp(mode, "scrollfull") == 0) return 2u;
     if (strcmp(mode, "region") == 0) return 3u;
@@ -1030,42 +1030,42 @@ static uint32_t sg_parse_mode_id(const char *mode) {
     return 0u;
 }
 
-int32_t sg_worker_shm_exec(const uint8_t *worker, size_t worker_len,
+int32_t scream_worker_shm_exec(const uint8_t *worker, size_t worker_len,
                            const uint8_t *mode, size_t mode_len,
                            double x, double y, double w, double h,
                            uint8_t *meta, size_t meta_len) {
     if (worker == NULL || mode == NULL || meta == NULL || meta_len < 16u) return -1;
-    char *c_worker = sg_copy_cstr(worker, worker_len);
-    char *c_mode = sg_copy_cstr(mode, mode_len);
+    char *c_worker = scream_copy_cstr(worker, worker_len);
+    char *c_mode = scream_copy_cstr(mode, mode_len);
     if (c_worker == NULL || c_mode == NULL) {
         free(c_worker); free(c_mode);
         return -1;
     }
-    uint32_t mode_id = sg_parse_mode_id(c_mode);
+    uint32_t mode_id = scream_parse_mode_id(c_mode);
     free(c_mode);
     if (mode_id == 0u) {
         free(c_worker);
         return -1;
     }
-    SgWorkerReq req = { mode_id, 0u, x, y, w, h };
-    SgWorkerRep rep;
+    ScreamWorkerReq req = { mode_id, 0u, x, y, w, h };
+    ScreamWorkerRep rep;
     memset(&rep, 0, sizeof(rep));
     int ok = 0;
     for (int attempt = 0; attempt < 2; attempt++) {
-        if (sg_warm_ensure(c_worker) != 0) break;
-        if (sg_write_exact(g_warm_req_fd, &req, sizeof(req)) == 0 &&
-            sg_read_exact(g_warm_rep_fd, &rep, sizeof(rep)) == 0) {
+        if (scream_warm_ensure(c_worker) != 0) break;
+        if (scream_write_exact(g_warm_req_fd, &req, sizeof(req)) == 0 &&
+            scream_read_exact(g_warm_rep_fd, &rep, sizeof(rep)) == 0) {
             ok = 1;
             break;
         }
-        sg_warm_shutdown();
+        scream_warm_shutdown();
     }
     free(c_worker);
     if (!ok) return -1;
-    if (rep.rc != 0 && rep.rc != 4) sg_warm_shutdown();
+    if (rep.rc != 0 && rep.rc != 4) scream_warm_shutdown();
     if (rep.rc != 0) return rep.rc;
     size_t need = (size_t)rep.w * (size_t)rep.h * 4u;
-    if (rep.w == 0u || rep.h == 0u || need > SG_SHM_CAPACITY) return 1;
+    if (rep.w == 0u || rep.h == 0u || need > SCREAM_SHM_CAPACITY) return 1;
     g_warm_last_bytes = need;
     memcpy(meta, &rep.w, 4u);
     memcpy(meta + 4u, &rep.h, 4u);
@@ -1074,12 +1074,12 @@ int32_t sg_worker_shm_exec(const uint8_t *worker, size_t worker_len,
     return 0;
 }
 
-int32_t sg_worker_shm_read(uint8_t *pixels, size_t pixels_len) {
+int32_t scream_worker_shm_read(uint8_t *pixels, size_t pixels_len) {
     if (pixels == NULL || g_warm_shm == NULL || g_warm_last_bytes == 0u || pixels_len < g_warm_last_bytes) {
         return 1;
     }
     memcpy(pixels, g_warm_shm, g_warm_last_bytes);
-    (void)madvise(g_warm_shm, SG_SHM_CAPACITY, MADV_FREE_REUSABLE);
+    (void)madvise(g_warm_shm, SCREAM_SHM_CAPACITY, MADV_FREE_REUSABLE);
     g_warm_last_bytes = 0u;
     return 0;
 }
@@ -1088,9 +1088,9 @@ static int g_daemon_req_fd = -1;
 static int g_daemon_rep_fd = -1;
 static uint8_t *g_daemon_shm = NULL;
 
-int32_t sg_daemon_open(int32_t req_fd, int32_t rep_fd, const uint8_t *shm_name, size_t shm_len) {
+int32_t scream_daemon_open(int32_t req_fd, int32_t rep_fd, const uint8_t *shm_name, size_t shm_len) {
     if (req_fd < 0 || rep_fd < 0 || shm_name == NULL || shm_len == 0u) return -1;
-    char *c_name = sg_copy_cstr(shm_name, shm_len);
+    char *c_name = scream_copy_cstr(shm_name, shm_len);
     if (c_name == NULL) return -1;
     int fd = shm_open(c_name, O_RDWR, 0600);
     if (fd >= 0) {
@@ -1098,7 +1098,7 @@ int32_t sg_daemon_open(int32_t req_fd, int32_t rep_fd, const uint8_t *shm_name, 
     }
     free(c_name);
     if (fd < 0) return -1;
-    void *mapped = mmap(NULL, SG_SHM_CAPACITY, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    void *mapped = mmap(NULL, SCREAM_SHM_CAPACITY, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
     if (mapped == MAP_FAILED) return -1;
     g_daemon_req_fd = req_fd;
@@ -1107,26 +1107,26 @@ int32_t sg_daemon_open(int32_t req_fd, int32_t rep_fd, const uint8_t *shm_name, 
     return 0;
 }
 
-int32_t sg_daemon_recv(uint8_t *req_out, size_t req_len) {
-    if (g_daemon_req_fd < 0 || req_out == NULL || req_len < sizeof(SgWorkerReq)) return 0;
-    SgWorkerReq req;
-    int rc = sg_read_exact(g_daemon_req_fd, &req, sizeof(req));
+int32_t scream_daemon_recv(uint8_t *req_out, size_t req_len) {
+    if (g_daemon_req_fd < 0 || req_out == NULL || req_len < sizeof(ScreamWorkerReq)) return 0;
+    ScreamWorkerReq req;
+    int rc = scream_read_exact(g_daemon_req_fd, &req, sizeof(req));
     if (rc != 0) return 0;
     memcpy(req_out, &req, sizeof(req));
     return 1;
 }
 
-static int32_t sg_daemon_send_reply(SgWorkerRep rep) {
+static int32_t scream_daemon_send_reply(ScreamWorkerRep rep) {
     if (g_daemon_rep_fd < 0) return -1;
-    return sg_write_exact(g_daemon_rep_fd, &rep, sizeof(rep));
+    return scream_write_exact(g_daemon_rep_fd, &rep, sizeof(rep));
 }
 
-int32_t sg_daemon_reply_err(int32_t rc) {
-    SgWorkerRep rep = { rc, 0u, 0u, 0u, 0u, 0u };
-    return sg_daemon_send_reply(rep);
+int32_t scream_daemon_reply_err(int32_t rc) {
+    ScreamWorkerRep rep = { rc, 0u, 0u, 0u, 0u, 0u };
+    return scream_daemon_send_reply(rep);
 }
 
-static BOOL sg_pid_has_visible_window(pid_t pid) {
+static BOOL scream_pid_has_visible_window(pid_t pid) {
     NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
         kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
     for (NSDictionary *info in windows) {
@@ -1137,39 +1137,39 @@ static BOOL sg_pid_has_visible_window(pid_t pid) {
     return NO;
 }
 
-static void sg_wait_for_hidden_parent(void) {
+static void scream_wait_for_hidden_parent(void) {
     @autoreleasepool {
         const char *env = getenv("SCREAMSHOT_GUI_PID");
         pid_t parent = env != NULL ? (pid_t)atoi(env) : 0;
-        if (parent <= 0 || !sg_pid_has_visible_window(parent)) return;
-        for (int i = 0; i < 150 && sg_pid_has_visible_window(parent); i++) usleep(2000);
+        if (parent <= 0 || !scream_pid_has_visible_window(parent)) return;
+        for (int i = 0; i < 150 && scream_pid_has_visible_window(parent); i++) usleep(2000);
         usleep(6000);
     }
 }
 
-int32_t sg_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, double h) {
-    if (g_daemon_shm == NULL) return sg_daemon_reply_err(1);
+int32_t scream_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, double h) {
+    if (g_daemon_shm == NULL) return scream_daemon_reply_err(1);
     uint8_t meta[16];
     memset(meta, 0, sizeof(meta));
     g_worker_keep_hidden = (mode_id == 2u || mode_id == 5u) ? 1 : 0;
     g_capture_include_parent = (mode_id == 5u) ? 1 : 0;
     int32_t st = 2;
-    if (mode_id != 5u && mode_id != 6u) sg_wait_for_hidden_parent();
+    if (mode_id != 5u && mode_id != 6u) scream_wait_for_hidden_parent();
     if (mode_id == 1u || mode_id == 2u || mode_id == 5u) {
-        st = sg_capture_fullscreen(g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
+        st = scream_capture_fullscreen(g_daemon_shm, SCREAM_SHM_CAPACITY, meta, sizeof(meta));
     } else if (mode_id == 3u) {
-        st = sg_capture_region(x, y, w, h, g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
+        st = scream_capture_region(x, y, w, h, g_daemon_shm, SCREAM_SHM_CAPACITY, meta, sizeof(meta));
     } else if (mode_id == 4u || mode_id == 6u) {
-        st = sg_capture_screen_rect(x, y, w, h, g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
+        st = scream_capture_screen_rect(x, y, w, h, g_daemon_shm, SCREAM_SHM_CAPACITY, meta, sizeof(meta));
     }
     g_capture_include_parent = 0;
-    if (st == 1) return sg_daemon_reply_err(3);
-    if (st != 0) return sg_daemon_reply_err(1);
+    if (st == 1) return scream_daemon_reply_err(3);
+    if (st != 0) return scream_daemon_reply_err(1);
     uint32_t gw = 0u, gh = 0u, px_x = 0u, px_y = 0u;
     memcpy(&gw, meta, 4u);
     memcpy(&gh, meta + 4u, 4u);
     memcpy(&px_x, meta + 8u, 4u);
     memcpy(&px_y, meta + 12u, 4u);
-    SgWorkerRep rep = { 0, gw, gh, px_x, px_y, 0u };
-    return sg_daemon_send_reply(rep);
+    ScreamWorkerRep rep = { 0, gw, gh, px_x, px_y, 0u };
+    return scream_daemon_send_reply(rep);
 }

@@ -20,15 +20,15 @@
 #include <dlfcn.h>
 #include <stdio.h>
 
-@class SgAppDelegate;
+@class ScreamAppDelegate;
 
 extern uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods, int64_t a, int64_t b);
 extern uint64_t blood_ui_set_visible(uint64_t host, uint64_t visible);
 extern void blood_ui_set_logical_size(uint64_t host, uint32_t w_pt, uint32_t h_pt);
-static CGDirectDisplayID sg_ui_cursor_display(void);
-extern uint64_t sg_display_pixels(uint32_t display_id);
+static CGDirectDisplayID scream_ui_cursor_display(void);
+extern uint64_t scream_display_pixels(uint32_t display_id);
 
-static void sg_set_min_size(uint32_t w_pt, uint32_t h_pt);
+static void scream_set_min_size(uint32_t w_pt, uint32_t h_pt);
 
 static uint64_t g_ui_host = 0u;
 static NSStatusItem *g_status_item = nil;
@@ -40,7 +40,7 @@ static EventHandlerRef g_hotkey_handler = NULL;
 static EventHotKeyRef g_hotkey_refs[5] = { NULL, NULL, NULL, NULL, NULL };
 static NSMutableArray *g_pins = nil;
 static NSInteger g_pin_seq = 0;
-static void sg_close_all_pins(void);
+static void scream_close_all_pins(void);
 static int g_picker_active = 0;
 static int32_t g_menu_has_image = 0;
 static int32_t g_menu_can_prev = 0;
@@ -54,9 +54,9 @@ static NSColorPanel *g_color_panel = nil;
 static id g_color_panel_target = nil;
 static uint32_t g_picked_color = 0u;
 
-static void sg_install_window_delegate(void);
+static void scream_install_window_delegate(void);
 
-static int sg_profile_dev(void) {
+static int scream_profile_dev(void) {
     const char *p = getenv("SCREAMSHOT_PROFILE");
     if (p != NULL) {
         if (strcmp(p, "dev") == 0) return 1;
@@ -71,17 +71,17 @@ static int sg_profile_dev(void) {
     return [path hasPrefix:@"/Applications/"] ? 0 : 1;
 }
 
-static void sg_post_action(int32_t action);
-@class SgPickerView;
-static SgPickerView *g_test_picker_view = nil;
-static void sg_test_pick_own(void);
-static void sg_test_pick_rect(double x, double y, double w, double h);
+static void scream_post_action(int32_t action);
+@class ScreamPickerView;
+static ScreamPickerView *g_test_picker_view = nil;
+static void scream_test_pick_own(void);
+static void scream_test_pick_rect(double x, double y, double w, double h);
 
 static int g_test_channel_fd = -1;
 static dispatch_source_t g_test_channel_source = nil;
 static char g_test_channel_path[512];
 
-static void sg_test_channel_line(const char *line) {
+static void scream_test_channel_line(const char *line) {
     if (g_ui_host == 0u) return;
     if (strncmp(line, "key ", 4) == 0) {
         long code = 0;
@@ -99,7 +99,7 @@ static void sg_test_channel_line(const char *line) {
     } else if (strncmp(line, "action ", 7) == 0) {
         long action = 0;
         if (sscanf(line + 7, "%ld", &action) == 1) {
-            sg_post_action((int32_t)action);
+            scream_post_action((int32_t)action);
         }
     } else if (strncmp(line, "move ", 5) == 0) {
         double x = 0.0;
@@ -118,19 +118,19 @@ static void sg_test_channel_line(const char *line) {
             (void)blood_ui_post_event(g_ui_host, 5u, 0u, px, py);
         }
     } else if (strncmp(line, "pickown", 7) == 0) {
-        sg_test_pick_own();
+        scream_test_pick_own();
     } else if (strncmp(line, "pickrect ", 9) == 0) {
         double x = 0.0;
         double y = 0.0;
         double w = 0.0;
         double h = 0.0;
-        if (sscanf(line + 9, "%lf %lf %lf %lf", &x, &y, &w, &h) == 4) sg_test_pick_rect(x, y, w, h);
+        if (sscanf(line + 9, "%lf %lf %lf %lf", &x, &y, &w, &h) == 4) scream_test_pick_rect(x, y, w, h);
     } else if (strncmp(line, "pinclose", 8) == 0) {
-        sg_close_all_pins();
+        scream_close_all_pins();
     }
 }
 
-static void sg_test_channel_start(void) {
+static void scream_test_channel_start(void) {
     if (g_test_channel_fd >= 0) return;
     const char *path = getenv("SCREAMSHOT_TEST_CHANNEL");
     if (path == NULL || path[0] == '\0') return;
@@ -179,7 +179,7 @@ static void sg_test_channel_start(void) {
             char *save = NULL;
             char *line = strtok_r(buf, "\n", &save);
             while (line != NULL) {
-                sg_test_channel_line(line);
+                scream_test_channel_line(line);
                 line = strtok_r(NULL, "\n", &save);
             }
         }
@@ -188,7 +188,7 @@ static void sg_test_channel_start(void) {
     fprintf(stderr, "screamshot[gui]: test_channel ok=1 path=%s\n", g_test_channel_path);
 }
 
-int32_t sg_test_channel_send(const uint8_t *path, size_t path_len, const uint8_t *msg, size_t msg_len) {
+int32_t scream_test_channel_send(const uint8_t *path, size_t path_len, const uint8_t *msg, size_t msg_len) {
     if (path == NULL || path_len == 0u || path_len >= 500u || msg == NULL) return 1;
     char p[512];
     memcpy(p, path, path_len);
@@ -214,21 +214,21 @@ int32_t sg_test_channel_send(const uint8_t *path, size_t path_len, const uint8_t
     return (w == (ssize_t)msg_len) ? 0 : 5;
 }
 
-static int sg_test_mode(void) {
+static int scream_test_mode(void) {
     const char *v = getenv("SCREAMSHOT_TEST_MODE");
     return (v != NULL && strcmp(v, "1") == 0) ? 1 : 0;
 }
 
-int32_t sg_is_dev_profile(void) {
-    return sg_profile_dev();
+int32_t scream_is_dev_profile(void) {
+    return scream_profile_dev();
 }
 
-int32_t sg_is_test_mode(void) {
-    return sg_test_mode();
+int32_t scream_is_test_mode(void) {
+    return scream_test_mode();
 }
 
-static void sg_force_activate(void) {
-    if (sg_test_mode()) return;
+static void scream_force_activate(void) {
+    if (scream_test_mode()) return;
     NSRunningApplication *selfApp = [NSRunningApplication currentApplication];
     if (selfApp != nil) {
         [selfApp activateWithOptions:NSApplicationActivateAllWindows];
@@ -236,30 +236,30 @@ static void sg_force_activate(void) {
     [NSApp activateIgnoringOtherApps:YES];
 }
 
-static void sg_post_action(int32_t action);
+static void scream_post_action(int32_t action);
 
-int32_t sg_post_action_delayed(int32_t action, int32_t delay_ms) {
+int32_t scream_post_action_delayed(int32_t action, int32_t delay_ms) {
     if (delay_ms < 0) delay_ms = 0;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delay_ms * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-        sg_post_action(action);
+        scream_post_action(action);
     });
     return 0;
 }
 
-static void sg_post_action(int32_t action) {
+static void scream_post_action(int32_t action) {
     if (g_ui_host != 0u) {
         (void)blood_ui_post_event(g_ui_host, 11u, 0u, (int64_t)action, 0);
     }
 }
 
-int32_t sg_update_menu_state(int32_t has_image, int32_t can_prev, int32_t can_next) {
+int32_t scream_update_menu_state(int32_t has_image, int32_t can_prev, int32_t can_next) {
     g_menu_has_image = has_image;
     g_menu_can_prev = can_prev;
     g_menu_can_next = can_next;
     return 0;
 }
 
-int32_t sg_request_screen_recording(void) {
+int32_t scream_request_screen_recording(void) {
     @autoreleasepool {
         (void)CGRequestScreenCaptureAccess();
         NSURL *url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"];
@@ -272,7 +272,7 @@ int32_t sg_request_screen_recording(void) {
 
 static id g_magnify_monitor = nil;
 
-static void sg_install_magnify_monitor(void) {
+static void scream_install_magnify_monitor(void) {
     if (g_magnify_monitor != nil) return;
     g_magnify_monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMagnify handler:^NSEvent *(NSEvent *event) {
         if (g_ui_host == 0u) return event;
@@ -285,21 +285,21 @@ static void sg_install_magnify_monitor(void) {
     }];
 }
 
-void sg_set_ui_host(uint64_t host) {
+void scream_set_ui_host(uint64_t host) {
     g_ui_host = host;
-    sg_set_min_size(1400u, 900u);
-    sg_install_magnify_monitor();
+    scream_set_min_size(1400u, 900u);
+    scream_install_magnify_monitor();
 }
 
-void sg_resize_window(uint32_t w_pt, uint32_t h_pt) {
+void scream_resize_window(uint32_t w_pt, uint32_t h_pt) {
     if (g_ui_host != 0u) {
-        sg_set_min_size(w_pt, h_pt);
+        scream_set_min_size(w_pt, h_pt);
         blood_ui_set_logical_size(g_ui_host, w_pt, h_pt);
         (void)blood_ui_post_event(g_ui_host, 2u, 0u, (int64_t)w_pt * 16, (int64_t)h_pt * 16);
     }
 }
 
-static NSWindow *sg_main_window(void) {
+static NSWindow *scream_main_window(void) {
     for (NSWindow *w in [NSApp windows]) {
         if ([w isKindOfClass:[NSPanel class]]) continue;
         if (w.title != nil && [w.title hasPrefix:@"Screamshot"]) return w;
@@ -307,18 +307,18 @@ static NSWindow *sg_main_window(void) {
     return nil;
 }
 
-static const CGFloat SG_EDITOR_MIN_W = 1060.0;
-static const CGFloat SG_EDITOR_MIN_H = 600.0;
+static const CGFloat SCREAM_EDITOR_MIN_W = 1060.0;
+static const CGFloat SCREAM_EDITOR_MIN_H = 600.0;
 
-static void sg_set_min_size(uint32_t w_pt, uint32_t h_pt) {
-    NSWindow *w = sg_main_window();
-    if (w != nil) w.contentMinSize = NSMakeSize(MIN((CGFloat)w_pt, SG_EDITOR_MIN_W), MIN((CGFloat)h_pt, SG_EDITOR_MIN_H));
+static void scream_set_min_size(uint32_t w_pt, uint32_t h_pt) {
+    NSWindow *w = scream_main_window();
+    if (w != nil) w.contentMinSize = NSMakeSize(MIN((CGFloat)w_pt, SCREAM_EDITOR_MIN_W), MIN((CGFloat)h_pt, SCREAM_EDITOR_MIN_H));
 }
 
 static NSUInteger g_pull_generation = 0u;
 
-static void sg_pull_main_to_active_space(void) {
-    NSWindow *w = sg_main_window();
+static void scream_pull_main_to_active_space(void) {
+    NSWindow *w = scream_main_window();
     if (w == nil || (w.styleMask & NSWindowStyleMaskFullScreen) != 0) return;
     if (!w.isOnActiveSpace || [NSApp isHidden]) [w orderOut:nil];
     w.collectionBehavior |= NSWindowCollectionBehaviorMoveToActiveSpace;
@@ -328,7 +328,7 @@ static void sg_pull_main_to_active_space(void) {
     });
 }
 
-static BOOL sg_shows_window_here(void) {
+static BOOL scream_shows_window_here(void) {
     if ([NSApp isHidden]) return NO;
     for (NSWindow *w in [NSApp windows]) {
         if (w.title != nil && [w.title hasPrefix:@"Item-"]) continue;
@@ -337,9 +337,9 @@ static BOOL sg_shows_window_here(void) {
     return NO;
 }
 
-int32_t sg_step_aside(void) {
+int32_t scream_step_aside(void) {
     @autoreleasepool {
-        if (sg_test_mode() || !sg_shows_window_here()) return 0;
+        if (scream_test_mode() || !scream_shows_window_here()) return 0;
         int32_t state = [NSApp isActive] ? 3 : 1;
         for (NSWindow *w in [NSApp windows]) w.animationBehavior = NSWindowAnimationBehaviorNone;
         [NSApp hide:nil];
@@ -350,17 +350,17 @@ int32_t sg_step_aside(void) {
     }
 }
 
-void sg_step_back(int32_t state) {
+void scream_step_back(int32_t state) {
     if ((state & 1) == 0) return;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         [NSApp unhideWithoutActivation];
-        if ((state & 2) != 0 && sg_shows_window_here()) sg_force_activate();
+        if ((state & 2) != 0 && scream_shows_window_here()) scream_force_activate();
     });
 }
 
-int32_t sg_set_main_visible(int32_t visible) {
+int32_t scream_set_main_visible(int32_t visible) {
     @autoreleasepool {
-        if (sg_test_mode()) {
+        if (scream_test_mode()) {
             if (visible && getenv("SCREAMSHOT_TEST_SHOW") != NULL) {
                 NSRunningApplication *prev = [[NSWorkspace sharedWorkspace] frontmostApplication];
                 pid_t prevPid = prev != nil ? prev.processIdentifier : -1;
@@ -379,23 +379,23 @@ int32_t sg_set_main_visible(int32_t visible) {
         if (!visible) {
             for (NSWindow *w in [NSApp windows]) w.animationBehavior = NSWindowAnimationBehaviorNone;
         } else {
-            sg_pull_main_to_active_space();
+            scream_pull_main_to_active_space();
         }
         if (g_ui_host != 0u) {
             ok = blood_ui_set_visible(g_ui_host, visible ? 1u : 0u);
         }
-        if (sg_test_mode()) {
+        if (scream_test_mode()) {
             return ok == 1u ? 0 : 1;
         }
         if (!visible) {
             [NSApp hide:nil];
             [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];
         } else {
-            sg_install_window_delegate();
+            scream_install_window_delegate();
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
                 [NSApp unhide:nil];
                 if (g_picker_active) return;
-                sg_force_activate();
+                scream_force_activate();
                 for (NSWindow *w in [NSApp windows]) {
                     NSString *t = w.title != nil ? w.title : @"";
                     if (![t hasPrefix:@"Item-"]) [w orderFront:nil];
@@ -409,17 +409,17 @@ int32_t sg_set_main_visible(int32_t visible) {
     }
 }
 
-void sg_activate_app(void) {
+void scream_activate_app(void) {
     @autoreleasepool {
-        sg_force_activate();
+        scream_force_activate();
     }
 }
 
 
-@interface SgMenuTarget : NSObject
+@interface ScreamMenuTarget : NSObject
 - (void)menuAction:(id)sender;
 @end
-@implementation SgMenuTarget
+@implementation ScreamMenuTarget
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
     NSInteger tag = item.tag;
     if (tag == 7) return g_menu_can_prev != 0;
@@ -435,11 +435,11 @@ void sg_activate_app(void) {
         [NSApp terminate:nil];
         return;
     }
-    sg_post_action((int32_t)tag);
+    scream_post_action((int32_t)tag);
 }
 @end
 
-static NSMenuItem *sg_menu_item(NSMenu *menu, NSString *title, NSInteger tag, NSString *key, NSEventModifierFlags mods) {
+static NSMenuItem *scream_menu_item(NSMenu *menu, NSString *title, NSInteger tag, NSString *key, NSEventModifierFlags mods) {
     NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title action:@selector(menuAction:) keyEquivalent:key ? key : @""];
     item.target = g_menu_target;
     item.tag = tag;
@@ -448,21 +448,21 @@ static NSMenuItem *sg_menu_item(NSMenu *menu, NSString *title, NSInteger tag, NS
     return item;
 }
 
-@interface SgUrlHandler : NSObject
+@interface ScreamUrlHandler : NSObject
 - (void)handleGetURLEvent:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply;
 @end
-@implementation SgUrlHandler
+@implementation ScreamUrlHandler
 - (void)handleGetURLEvent:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply {
     (void)reply;
     NSString *url = [[event paramDescriptorForKeyword:keyDirectObject] stringValue];
     if (url == nil) return;
     if (g_pending_url != NULL) { free(g_pending_url); g_pending_url = NULL; }
     g_pending_url = strdup(url.UTF8String);
-    if (g_pending_url != NULL) sg_post_action(200);
+    if (g_pending_url != NULL) scream_post_action(200);
 }
 @end
 
-static void sg_rename_menu_item(NSMenu *menu, NSString *old_title, NSString *new_title) {
+static void scream_rename_menu_item(NSMenu *menu, NSString *old_title, NSString *new_title) {
     for (NSMenuItem *it in menu.itemArray) {
         if (it.title != nil && [it.title isEqualToString:old_title]) {
             it.title = new_title;
@@ -470,7 +470,7 @@ static void sg_rename_menu_item(NSMenu *menu, NSString *old_title, NSString *new
     }
 }
 
-static void sg_localize_system_menus(void) {
+static void scream_localize_system_menus(void) {
     NSMenu *bar = [NSApp mainMenu];
     if (bar == nil) return;
     for (NSMenuItem *top in bar.itemArray) {
@@ -481,62 +481,62 @@ static void sg_localize_system_menus(void) {
         if ([name isEqualToString:@"Edit"]) {
             top.title = @"編集";
             sub.title = @"編集";
-            sg_rename_menu_item(sub, @"Undo", @"元に戻す");
-            sg_rename_menu_item(sub, @"Redo", @"やり直す");
-            sg_rename_menu_item(sub, @"Cut", @"カット");
-            sg_rename_menu_item(sub, @"Copy", @"コピー");
-            sg_rename_menu_item(sub, @"Paste", @"ペースト");
-            sg_rename_menu_item(sub, @"Select All", @"すべてを選択");
+            scream_rename_menu_item(sub, @"Undo", @"元に戻す");
+            scream_rename_menu_item(sub, @"Redo", @"やり直す");
+            scream_rename_menu_item(sub, @"Cut", @"カット");
+            scream_rename_menu_item(sub, @"Copy", @"コピー");
+            scream_rename_menu_item(sub, @"Paste", @"ペースト");
+            scream_rename_menu_item(sub, @"Select All", @"すべてを選択");
         } else if ([name isEqualToString:@"View"]) {
             top.title = @"表示";
             sub.title = @"表示";
-            sg_rename_menu_item(sub, @"Enter Full Screen", @"フルスクリーンにする");
+            scream_rename_menu_item(sub, @"Enter Full Screen", @"フルスクリーンにする");
         } else if ([name isEqualToString:@"Window"]) {
             top.title = @"ウインドウ";
             sub.title = @"ウインドウ";
-            sg_rename_menu_item(sub, @"Minimize", @"しまう");
-            sg_rename_menu_item(sub, @"Zoom", @"拡大/縮小");
-            sg_rename_menu_item(sub, @"Close", @"閉じる");
-            sg_rename_menu_item(sub, @"Close Window", @"ウインドウを閉じる");
+            scream_rename_menu_item(sub, @"Minimize", @"しまう");
+            scream_rename_menu_item(sub, @"Zoom", @"拡大/縮小");
+            scream_rename_menu_item(sub, @"Close", @"閉じる");
+            scream_rename_menu_item(sub, @"Close Window", @"ウインドウを閉じる");
         } else {
-            sg_rename_menu_item(sub, @"Hide Screamshot", @"Screamshot を隠す");
-            sg_rename_menu_item(sub, @"Hide Others", @"ほかを隠す");
-            sg_rename_menu_item(sub, @"Show All", @"すべてを表示");
-            sg_rename_menu_item(sub, @"Quit Screamshot", @"Screamshot を終了");
+            scream_rename_menu_item(sub, @"Hide Screamshot", @"Screamshot を隠す");
+            scream_rename_menu_item(sub, @"Hide Others", @"ほかを隠す");
+            scream_rename_menu_item(sub, @"Show All", @"すべてを表示");
+            scream_rename_menu_item(sub, @"Quit Screamshot", @"Screamshot を終了");
         }
     }
 }
 
-static void sg_add_capture_actions(NSMenu *menu) {
-    sg_menu_item(menu, @"フルスクリーン撮影", 1, nil, 0);
-    sg_menu_item(menu, @"範囲を撮影…", 2, nil, 0);
-    sg_menu_item(menu, @"ウインドウを撮影…", 3, nil, 0);
-    sg_menu_item(menu, @"スクロール撮影…", 4, nil, 0);
-    sg_menu_item(menu, @"遅延撮影", 5, nil, 0);
-    sg_menu_item(menu, @"前回の範囲を再撮影", 6, nil, 0);
+static void scream_add_capture_actions(NSMenu *menu) {
+    scream_menu_item(menu, @"フルスクリーン撮影", 1, nil, 0);
+    scream_menu_item(menu, @"範囲を撮影…", 2, nil, 0);
+    scream_menu_item(menu, @"ウインドウを撮影…", 3, nil, 0);
+    scream_menu_item(menu, @"スクロール撮影…", 4, nil, 0);
+    scream_menu_item(menu, @"遅延撮影", 5, nil, 0);
+    scream_menu_item(menu, @"前回の範囲を再撮影", 6, nil, 0);
     [menu addItem:[NSMenuItem separatorItem]];
-    sg_menu_item(menu, @"前の撮影", 7, nil, 0);
-    sg_menu_item(menu, @"次の撮影", 8, nil, 0);
+    scream_menu_item(menu, @"前の撮影", 7, nil, 0);
+    scream_menu_item(menu, @"次の撮影", 8, nil, 0);
     [menu addItem:[NSMenuItem separatorItem]];
-    sg_menu_item(menu, @"画像を開く…", 11, nil, 0);
-    sg_menu_item(menu, @"クリップボードから読み込む", 17, nil, 0);
-    sg_menu_item(menu, @"保存", 12, nil, 0);
-    sg_menu_item(menu, @"名前を付けて保存…", 13, nil, 0);
-    sg_menu_item(menu, @"画像をコピー", 14, nil, 0);
-    sg_menu_item(menu, @"画像をピン留め", 15, nil, 0);
-    sg_menu_item(menu, @"OCR / QR 読み取り", 16, nil, 0);
-    sg_menu_item(menu, @"背景を透明化", 19, nil, 0);
+    scream_menu_item(menu, @"画像を開く…", 11, nil, 0);
+    scream_menu_item(menu, @"クリップボードから読み込む", 17, nil, 0);
+    scream_menu_item(menu, @"保存", 12, nil, 0);
+    scream_menu_item(menu, @"名前を付けて保存…", 13, nil, 0);
+    scream_menu_item(menu, @"画像をコピー", 14, nil, 0);
+    scream_menu_item(menu, @"画像をピン留め", 15, nil, 0);
+    scream_menu_item(menu, @"OCR / QR 読み取り", 16, nil, 0);
+    scream_menu_item(menu, @"背景を透明化", 19, nil, 0);
     [menu addItem:[NSMenuItem separatorItem]];
-    sg_menu_item(menu, @"設定…", 9, nil, 0);
-    sg_menu_item(menu, @"画面収録の権限を確認…", 20, nil, 0);
+    scream_menu_item(menu, @"設定…", 9, nil, 0);
+    scream_menu_item(menu, @"画面収録の権限を確認…", 20, nil, 0);
 }
 
-@interface SgAppDelegate : NSObject <NSApplicationDelegate>
+@interface ScreamAppDelegate : NSObject <NSApplicationDelegate>
 @property (nonatomic, strong) id inner;
 - (NSMenu *)applicationDockMenu:(NSApplication *)sender;
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag;
 @end
-@implementation SgAppDelegate
+@implementation ScreamAppDelegate
 - (BOOL)respondsToSelector:(SEL)sel {
     if (sel == @selector(applicationDockMenu:)) return YES;
     if (sel == @selector(applicationShouldHandleReopen:hasVisibleWindows:)) return YES;
@@ -561,16 +561,16 @@ static void sg_add_capture_actions(NSMenu *menu) {
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
     (void)sender;
     (void)flag;
-    sg_post_action(210);
+    scream_post_action(210);
     return YES;
 }
 @end
 
-@interface SgCloseDelegate : NSObject
+@interface ScreamCloseDelegate : NSObject
 @property (nonatomic, strong) id inner;
 - (BOOL)windowShouldClose:(NSWindow *)sender;
 @end
-@implementation SgCloseDelegate
+@implementation ScreamCloseDelegate
 - (BOOL)respondsToSelector:(SEL)sel {
     if (sel == @selector(windowShouldClose:)) return YES;
     return [super respondsToSelector:sel] || [self.inner respondsToSelector:sel];
@@ -582,28 +582,28 @@ static void sg_add_capture_actions(NSMenu *menu) {
 - (BOOL)windowShouldClose:(NSWindow *)sender {
     (void)sender;
     if (g_quitting) return YES;
-    sg_set_main_visible(0);
-    sg_post_action(211);
+    scream_set_main_visible(0);
+    scream_post_action(211);
     return NO;
 }
 @end
 
-@interface SgWindowDelegate : SgCloseDelegate
+@interface ScreamWindowDelegate : ScreamCloseDelegate
 @end
-@implementation SgWindowDelegate
+@implementation ScreamWindowDelegate
 @end
 
-static void sg_install_window_delegate(void) {
+static void scream_install_window_delegate(void) {
     if (g_window_delegate != nil) return;
     for (NSWindow *w in [NSApp windows]) {
         if ([w isKindOfClass:[NSPanel class]]) continue;
         id inner = w.delegate;
         if (inner == nil) continue;
-        if ([inner isKindOfClass:[SgWindowDelegate class]]) {
+        if ([inner isKindOfClass:[ScreamWindowDelegate class]]) {
             g_window_delegate = inner;
             return;
         }
-        SgWindowDelegate *d = [[SgWindowDelegate alloc] init];
+        ScreamWindowDelegate *d = [[ScreamWindowDelegate alloc] init];
         d.inner = inner;
         g_window_delegate = d;
         w.delegate = d;
@@ -611,12 +611,12 @@ static void sg_install_window_delegate(void) {
     }
 }
 
-static void sg_install_capture_menu(void) {
+static void scream_install_capture_menu(void) {
     if (g_capture_menu_installed) return;
     NSMenu *bar = [NSApp mainMenu];
     if (bar == nil) return;
     NSMenu *cap = [[NSMenu alloc] initWithTitle:@"撮影"];
-    sg_add_capture_actions(cap);
+    scream_add_capture_actions(cap);
     NSMenuItem *top = [[NSMenuItem alloc] initWithTitle:@"撮影" action:nil keyEquivalent:@""];
     top.submenu = cap;
     NSInteger insert_at = bar.numberOfItems;
@@ -632,18 +632,18 @@ static void sg_install_capture_menu(void) {
     g_capture_menu_installed = 1;
 }
 
-int32_t sg_install_app(void) {
+int32_t scream_install_app(void) {
     @autoreleasepool {
-        if (sg_profile_dev()) {
+        if (scream_profile_dev()) {
             [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
-            sg_install_window_delegate();
-            if (sg_test_mode()) sg_test_channel_start();
+            scream_install_window_delegate();
+            if (scream_test_mode()) scream_test_channel_start();
             return 0;
         }
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-        sg_localize_system_menus();
+        scream_localize_system_menus();
         if (g_status_item == nil) {
-            g_menu_target = [[SgMenuTarget alloc] init];
+            g_menu_target = [[ScreamMenuTarget alloc] init];
             g_status_item = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
             NSStatusBarButton *button = g_status_item.button;
             button.toolTip = @"Screamshot — スクリーンショットと注釈";
@@ -660,42 +660,42 @@ int32_t sg_install_app(void) {
                 button.title = @"S";
             }
             g_status_menu = [[NSMenu alloc] initWithTitle:@"Screamshot"];
-            sg_menu_item(g_status_menu, @"フルスクリーン撮影", 1, nil, 0);
-            sg_menu_item(g_status_menu, @"範囲を撮影…", 2, nil, 0);
-            sg_menu_item(g_status_menu, @"ウインドウを撮影…", 3, nil, 0);
-            sg_menu_item(g_status_menu, @"スクロール撮影…", 4, nil, 0);
-            sg_menu_item(g_status_menu, @"遅延撮影", 5, nil, 0);
-            sg_menu_item(g_status_menu, @"前回の範囲を再撮影", 6, nil, 0);
+            scream_menu_item(g_status_menu, @"フルスクリーン撮影", 1, nil, 0);
+            scream_menu_item(g_status_menu, @"範囲を撮影…", 2, nil, 0);
+            scream_menu_item(g_status_menu, @"ウインドウを撮影…", 3, nil, 0);
+            scream_menu_item(g_status_menu, @"スクロール撮影…", 4, nil, 0);
+            scream_menu_item(g_status_menu, @"遅延撮影", 5, nil, 0);
+            scream_menu_item(g_status_menu, @"前回の範囲を再撮影", 6, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            sg_menu_item(g_status_menu, @"前の撮影", 7, nil, 0);
-            sg_menu_item(g_status_menu, @"次の撮影", 8, nil, 0);
+            scream_menu_item(g_status_menu, @"前の撮影", 7, nil, 0);
+            scream_menu_item(g_status_menu, @"次の撮影", 8, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            sg_menu_item(g_status_menu, @"画像を開く…", 11, @"o", NSEventModifierFlagCommand);
-            sg_menu_item(g_status_menu, @"クリップボードから読み込む", 17, @"L", NSEventModifierFlagCommand | NSEventModifierFlagShift);
-            sg_menu_item(g_status_menu, @"保存", 12, @"s", NSEventModifierFlagCommand);
-            sg_menu_item(g_status_menu, @"名前を付けて保存…", 13, @"S", NSEventModifierFlagCommand | NSEventModifierFlagShift);
-            sg_menu_item(g_status_menu, @"画像をコピー", 14, @"c", NSEventModifierFlagCommand);
-            sg_menu_item(g_status_menu, @"画像をピン留め", 15, nil, 0);
-            sg_menu_item(g_status_menu, @"OCR / QR 読み取り", 16, nil, 0);
-            sg_menu_item(g_status_menu, @"背景を透明化", 19, nil, 0);
+            scream_menu_item(g_status_menu, @"画像を開く…", 11, @"o", NSEventModifierFlagCommand);
+            scream_menu_item(g_status_menu, @"クリップボードから読み込む", 17, @"L", NSEventModifierFlagCommand | NSEventModifierFlagShift);
+            scream_menu_item(g_status_menu, @"保存", 12, @"s", NSEventModifierFlagCommand);
+            scream_menu_item(g_status_menu, @"名前を付けて保存…", 13, @"S", NSEventModifierFlagCommand | NSEventModifierFlagShift);
+            scream_menu_item(g_status_menu, @"画像をコピー", 14, @"c", NSEventModifierFlagCommand);
+            scream_menu_item(g_status_menu, @"画像をピン留め", 15, nil, 0);
+            scream_menu_item(g_status_menu, @"OCR / QR 読み取り", 16, nil, 0);
+            scream_menu_item(g_status_menu, @"背景を透明化", 19, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            sg_menu_item(g_status_menu, @"設定…", 9, @",", NSEventModifierFlagCommand);
+            scream_menu_item(g_status_menu, @"設定…", 9, @",", NSEventModifierFlagCommand);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            sg_menu_item(g_status_menu, @"Screamshot を終了", 10, @"q", NSEventModifierFlagCommand);
+            scream_menu_item(g_status_menu, @"Screamshot を終了", 10, @"q", NSEventModifierFlagCommand);
             g_status_item.menu = g_status_menu;
-            sg_install_capture_menu();
+            scream_install_capture_menu();
             g_dock_menu = [[NSMenu alloc] initWithTitle:@"Screamshot"];
-            sg_add_capture_actions(g_dock_menu);
+            scream_add_capture_actions(g_dock_menu);
             id currentDelegate = NSApp.delegate;
-            if (![currentDelegate isKindOfClass:[SgAppDelegate class]]) {
-                g_app_delegate = [[SgAppDelegate alloc] init];
-                ((SgAppDelegate *)g_app_delegate).inner = currentDelegate;
+            if (![currentDelegate isKindOfClass:[ScreamAppDelegate class]]) {
+                g_app_delegate = [[ScreamAppDelegate alloc] init];
+                ((ScreamAppDelegate *)g_app_delegate).inner = currentDelegate;
                 [NSApp setDelegate:g_app_delegate];
             }
         }
-        sg_install_window_delegate();
+        scream_install_window_delegate();
         if (g_url_handler == nil) {
-            g_url_handler = [[SgUrlHandler alloc] init];
+            g_url_handler = [[ScreamUrlHandler alloc] init];
             [[NSAppleEventManager sharedAppleEventManager] setEventHandler:g_url_handler
                                                                andSelector:@selector(handleGetURLEvent:withReplyEvent:)
                                                              forEventClass:kInternetEventClass
@@ -706,16 +706,16 @@ int32_t sg_install_app(void) {
 }
 
 
-static OSStatus sg_hotkey_cb(EventHandlerCallRef next, EventRef event, void *user_data) {
+static OSStatus scream_hotkey_cb(EventHandlerCallRef next, EventRef event, void *user_data) {
     (void)next; (void)user_data;
     EventHotKeyID hk;
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(hk), NULL, &hk) == noErr) {
-        if (hk.id >= 1u && hk.id <= 4u && !g_picker_active) sg_post_action((int32_t)hk.id);
+        if (hk.id >= 1u && hk.id <= 4u && !g_picker_active) scream_post_action((int32_t)hk.id);
     }
     return noErr;
 }
 
-int32_t sg_unregister_hotkey(int32_t slot) {
+int32_t scream_unregister_hotkey(int32_t slot) {
     if (slot < 1 || slot > 4) return 1;
     if (g_hotkey_refs[slot] != NULL) {
         UnregisterEventHotKey(g_hotkey_refs[slot]);
@@ -730,7 +730,7 @@ static id g_record_resign_observer = nil;
 static uint64_t g_record_key = 0u;
 static uint64_t g_record_mods = 0u;
 
-static uint64_t sg_carbon_mods(NSEventModifierFlags f) {
+static uint64_t scream_carbon_mods(NSEventModifierFlags f) {
     uint64_t m = 0u;
     if (f & NSEventModifierFlagCommand) m |= cmdKey;
     if (f & NSEventModifierFlagShift) m |= shiftKey;
@@ -739,12 +739,12 @@ static uint64_t sg_carbon_mods(NSEventModifierFlags f) {
     return m;
 }
 
-static NSEvent *sg_record_event(NSEvent *event) {
+static NSEvent *scream_record_event(NSEvent *event) {
     if (event.type == NSEventTypeLeftMouseDown || event.type == NSEventTypeRightMouseDown) {
-        sg_post_action(223);
+        scream_post_action(223);
         return event;
     }
-    uint64_t mods = sg_carbon_mods(event.modifierFlags) << 8;
+    uint64_t mods = scream_carbon_mods(event.modifierFlags) << 8;
     if (event.type == NSEventTypeKeyDown) {
         if (event.isARepeat) return nil;
         g_record_key = ((uint64_t)2u << 32) | mods | (uint64_t)(event.keyCode & 0xffu);
@@ -753,16 +753,16 @@ static NSEvent *sg_record_event(NSEvent *event) {
     } else {
         return event.type == NSEventTypeKeyUp ? nil : event;
     }
-    sg_post_action(222);
+    scream_post_action(222);
     return nil;
 }
 
-static NSEvent *sg_next_event(id self, SEL cmd, NSEventMask mask, NSDate *until, NSRunLoopMode mode, BOOL dequeue) {
+static NSEvent *scream_next_event(id self, SEL cmd, NSEventMask mask, NSDate *until, NSRunLoopMode mode, BOOL dequeue) {
     NSEvent *event = ((NSEvent *(*)(id, SEL, NSEventMask, NSDate *, NSRunLoopMode, BOOL))g_next_event_imp)(self, cmd, mask, until, mode, dequeue);
-    return g_recording && dequeue && event != nil ? sg_record_event(event) : event;
+    return g_recording && dequeue && event != nil ? scream_record_event(event) : event;
 }
 
-int32_t sg_hotkey_record(int32_t enabled) {
+int32_t scream_hotkey_record(int32_t enabled) {
     g_record_key = 0u;
     g_record_mods = 0u;
     g_recording = NO;
@@ -774,31 +774,31 @@ int32_t sg_hotkey_record(int32_t enabled) {
     if (g_next_event_imp == NULL) {
         Method m = class_getInstanceMethod([NSApplication class], @selector(nextEventMatchingMask:untilDate:inMode:dequeue:));
         if (m == NULL) return 1;
-        g_next_event_imp = method_setImplementation(m, (IMP)sg_next_event);
+        g_next_event_imp = method_setImplementation(m, (IMP)scream_next_event);
     }
     g_recording = YES;
     g_record_resign_observer = [[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationDidResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         (void)note;
-        sg_post_action(223);
+        scream_post_action(223);
     }];
     return 0;
 }
 
-uint64_t sg_take_recorded_hotkey(void) {
+uint64_t scream_take_recorded_hotkey(void) {
     uint64_t v = g_record_key != 0u ? g_record_key : g_record_mods;
     if (g_record_key != 0u) g_record_key = 0u;
     else g_record_mods = 0u;
     return v;
 }
 
-int32_t sg_register_hotkey(int32_t slot, uint32_t key_code, uint32_t carbon_mods) {
+int32_t scream_register_hotkey(int32_t slot, uint32_t key_code, uint32_t carbon_mods) {
     if (slot < 1 || slot > 4) return 1;
     if (g_hotkey_handler == NULL) {
         EventTypeSpec spec = { kEventClassKeyboard, kEventHotKeyPressed };
-        if (InstallApplicationEventHandler(sg_hotkey_cb, 1, &spec, NULL, &g_hotkey_handler) != noErr) return 1;
+        if (InstallApplicationEventHandler(scream_hotkey_cb, 1, &spec, NULL, &g_hotkey_handler) != noErr) return 1;
     }
-    (void)sg_unregister_hotkey(slot);
-    EventHotKeyID hkid = { 'SgHK', (UInt32)slot };
+    (void)scream_unregister_hotkey(slot);
+    EventHotKeyID hkid = { 'ScreamHK', (UInt32)slot };
     if (RegisterEventHotKey((UInt32)key_code, (UInt32)carbon_mods, hkid, GetApplicationEventTarget(), 0, &g_hotkey_refs[slot]) != noErr) {
         return 1;
     }
@@ -806,7 +806,7 @@ int32_t sg_register_hotkey(int32_t slot, uint32_t key_code, uint32_t carbon_mods
 }
 
 
-int64_t sg_take_url(uint8_t *out, size_t out_len) {
+int64_t scream_take_url(uint8_t *out, size_t out_len) {
     if (g_pending_url == NULL) return 0;
     size_t need = strlen(g_pending_url);
     if (out == NULL || out_len < need) return (int64_t)need;
@@ -817,9 +817,9 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
 }
 
 
-@interface SgPinCloseButton : NSButton
+@interface ScreamPinCloseButton : NSButton
 @end
-@implementation SgPinCloseButton
+@implementation ScreamPinCloseButton
 - (void)drawRect:(NSRect)dirtyRect {
     (void)dirtyRect;
     NSRect circle = NSInsetRect(self.bounds, 1.0, 1.0);
@@ -844,11 +844,11 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
 }
 @end
 
-@interface SgPinView : NSView
+@interface ScreamPinView : NSView
 @property (nonatomic, strong) NSImage *pinImage;
 @property (nonatomic) NSPoint lastMouse;
 @end
-@implementation SgPinView
+@implementation ScreamPinView
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)isOpaque { return NO; }
@@ -901,7 +901,7 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
 }
 - (void)pinCloseAllAction:(id)sender {
     (void)sender;
-    sg_close_all_pins();
+    scream_close_all_pins();
 }
 - (NSMenu *)menuForEvent:(NSEvent *)event {
     (void)event;
@@ -917,15 +917,15 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
 }
 @end
 
-@interface SgPinWindow : NSWindow
+@interface ScreamPinWindow : NSWindow
 @property (nonatomic) NSInteger pinId;
-- (void)sg_closePin;
+- (void)scream_closePin;
 @end
-@implementation SgPinWindow
+@implementation ScreamPinWindow
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)canBecomeMainWindow { return NO; }
 - (BOOL)isClosable { return YES; }
-- (void)sg_closePin {
+- (void)scream_closePin {
     if (g_pins == nil || ![g_pins containsObject:self]) return;
     [g_pins removeObject:self];
     [self orderOut:nil];
@@ -933,14 +933,14 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
 }
 - (void)performClose:(id)sender {
     (void)sender;
-    [self sg_closePin];
+    [self scream_closePin];
 }
 - (void)close {
-    [self sg_closePin];
+    [self scream_closePin];
 }
 - (void)keyDown:(NSEvent *)event {
     if (event.keyCode == 53u) {
-        [self sg_closePin];
+        [self scream_closePin];
         return;
     }
     [super keyDown:event];
@@ -951,11 +951,11 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
         NSEventModifierFlags mods = event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask;
         if ((mods & NSEventModifierFlagCommand) && [chars isEqualToString:@"w"] &&
             !(mods & (NSEventModifierFlagShift | NSEventModifierFlagOption | NSEventModifierFlagControl))) {
-            [self sg_closePin];
+            [self scream_closePin];
             return YES;
         }
         if (event.keyCode == 53u && mods == 0) {
-            [self sg_closePin];
+            [self scream_closePin];
             return YES;
         }
     }
@@ -963,15 +963,15 @@ int64_t sg_take_url(uint8_t *out, size_t out_len) {
 }
 @end
 
-static void sg_close_all_pins(void) {
+static void scream_close_all_pins(void) {
     if (g_pins == nil || g_pins.count == 0u) return;
     NSArray *pins = [g_pins copy];
     for (NSWindow *w in pins) {
-        if ([w isKindOfClass:[SgPinWindow class]]) [(SgPinWindow *)w sg_closePin];
+        if ([w isKindOfClass:[ScreamPinWindow class]]) [(ScreamPinWindow *)w scream_closePin];
     }
 }
 
-static int64_t sg_pin_nsimage(NSImage *img) {
+static int64_t scream_pin_nsimage(NSImage *img) {
     if (img == nil || img.size.width <= 0.0 || img.size.height <= 0.0) return -1;
     if (g_pins == nil) g_pins = [[NSMutableArray alloc] init];
     CGFloat iw = img.size.width, ih = img.size.height;
@@ -984,7 +984,7 @@ static int64_t sg_pin_nsimage(NSImage *img) {
     NSUInteger n = g_pins.count;
     CGFloat ox = vf.origin.x + 80.0 + 26.0 * (CGFloat)n;
     CGFloat oy = vf.origin.y + vf.size.height - h - 80.0 - 26.0 * (CGFloat)n;
-    SgPinWindow *win = [[SgPinWindow alloc] initWithContentRect:NSMakeRect(ox, oy, w, h)
+    ScreamPinWindow *win = [[ScreamPinWindow alloc] initWithContentRect:NSMakeRect(ox, oy, w, h)
                                                       styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskClosable
                                                         backing:NSBackingStoreBuffered
                                                           defer:NO];
@@ -999,12 +999,12 @@ static int64_t sg_pin_nsimage(NSImage *img) {
     win.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
     win.releasedWhenClosed = NO;
     win.canHide = NO;
-    SgPinView *view = [[SgPinView alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
+    ScreamPinView *view = [[ScreamPinView alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
     view.pinImage = img;
     view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [view setAccessibilityLabel:@"ピン留めした画像"];
     CGFloat b = 24.0;
-    SgPinCloseButton *closeBtn = [[SgPinCloseButton alloc] initWithFrame:NSMakeRect(w - b - 8.0, h - b - 8.0, b, b)];
+    ScreamPinCloseButton *closeBtn = [[ScreamPinCloseButton alloc] initWithFrame:NSMakeRect(w - b - 8.0, h - b - 8.0, b, b)];
     closeBtn.bordered = NO;
     closeBtn.bezelStyle = NSBezelStyleRegularSquare;
     closeBtn.title = @"";
@@ -1021,7 +1021,7 @@ static int64_t sg_pin_nsimage(NSImage *img) {
     return (int64_t)g_pin_seq;
 }
 
-int64_t sg_app_icon_png(uint8_t *out, size_t out_len) {
+int64_t scream_app_icon_png(uint8_t *out, size_t out_len) {
     @autoreleasepool {
         NSString *path = [[NSBundle mainBundle] pathForResource:@"icon-1024-dev" ofType:@"png"];
         if (path == nil) path = [[NSBundle mainBundle] pathForResource:@"icon-1024" ofType:@"png"];
@@ -1034,16 +1034,16 @@ int64_t sg_app_icon_png(uint8_t *out, size_t out_len) {
     }
 }
 
-int64_t sg_pin_png(const uint8_t *png, size_t png_len) {
+int64_t scream_pin_png(const uint8_t *png, size_t png_len) {
     @autoreleasepool {
         if (png == NULL || png_len == 0u) return -1;
         NSData *data = [NSData dataWithBytes:png length:png_len];
         NSImage *img = [[NSImage alloc] initWithData:data];
-        return sg_pin_nsimage(img);
+        return scream_pin_nsimage(img);
     }
 }
 
-int64_t sg_pin_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h) {
+int64_t scream_pin_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h) {
     @autoreleasepool {
         if (pixels == NULL || w == 0u || h == 0u) return -1;
         size_t sw = (size_t)w;
@@ -1069,13 +1069,13 @@ int64_t sg_pin_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32
         if (rep == nil) return -1;
         NSImage *img = [[NSImage alloc] initWithSize:NSMakeSize((CGFloat)sw, (CGFloat)sh)];
         [img addRepresentation:rep];
-        return sg_pin_nsimage(img);
+        return scream_pin_nsimage(img);
     }
 }
 
 
 
-static CGPoint sg_cursor_point(void) {
+static CGPoint scream_cursor_point(void) {
     CGEventRef ev = CGEventCreate(NULL);
     if (ev == NULL) return CGPointMake(0.0, 0.0);
     CGPoint p = CGEventGetLocation(ev);
@@ -1083,7 +1083,7 @@ static CGPoint sg_cursor_point(void) {
     return p;
 }
 
-static pid_t sg_window_pid_at_point(CGPoint p) {
+static pid_t scream_window_pid_at_point(CGPoint p) {
     CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
     if (list == NULL) return 0;
     pid_t selfPid = getpid();
@@ -1102,15 +1102,15 @@ static pid_t sg_window_pid_at_point(CGPoint p) {
     return found;
 }
 
-int32_t sg_scroll_prepare(double x, double y) {
+int32_t scream_scroll_prepare(double x, double y) {
     @autoreleasepool {
-        if (sg_test_mode()) {
+        if (scream_test_mode()) {
             fprintf(stderr, "screamshot[gui]: scroll_prepare skipped=1 reason=test_mode\n");
             return 1;
         }
         CGPoint p = CGPointMake(x, y);
         CGWarpMouseCursorPosition(p);
-        pid_t pid = sg_window_pid_at_point(p);
+        pid_t pid = scream_window_pid_at_point(p);
         [NSApp hide:nil];
         [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.18]];
         usleep(80000);
@@ -1137,9 +1137,9 @@ int32_t sg_scroll_prepare(double x, double y) {
     }
 }
 
-int32_t sg_scroll_by_pixels(int32_t pixels) {
+int32_t scream_scroll_by_pixels(int32_t pixels) {
     if (pixels == 0) return 1;
-    if (sg_test_mode()) return 1;
+    if (scream_test_mode()) return 1;
     CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
     CGEventRef ev = CGEventCreateScrollWheelEvent(src, kCGScrollEventUnitPixel, 1, -(int32_t)pixels);
     if (src != NULL) CFRelease(src);
@@ -1156,7 +1156,7 @@ int32_t sg_scroll_by_pixels(int32_t pixels) {
 
 
 
-static CGDirectDisplayID sg_ui_cursor_display(void) {
+static CGDirectDisplayID scream_ui_cursor_display(void) {
     CGDirectDisplayID did = CGMainDisplayID();
     CGEventRef ev = CGEventCreate(NULL);
     if (ev != NULL) {
@@ -1169,7 +1169,7 @@ static CGDirectDisplayID sg_ui_cursor_display(void) {
     return did;
 }
 
-static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
+static NSScreen *scream_screen_for_display(CGDirectDisplayID did) {
     for (NSScreen *s in [NSScreen screens]) {
         NSNumber *num = s.deviceDescription[@"NSScreenNumber"];
         if (num != nil && num.unsignedIntValue == did) return s;
@@ -1177,24 +1177,24 @@ static NSScreen *sg_screen_for_display(CGDirectDisplayID did) {
     return [NSScreen mainScreen];
 }
 
-static void sg_allow_background_cursor(BOOL allow) {
-    typedef int (*SgConnectionFn)(void);
-    typedef int (*SgSetPropertyFn)(int, int, CFStringRef, CFTypeRef);
-    SgConnectionFn connection = (SgConnectionFn)dlsym(RTLD_DEFAULT, "CGSMainConnectionID");
-    SgSetPropertyFn set_property = (SgSetPropertyFn)dlsym(RTLD_DEFAULT, "CGSSetConnectionProperty");
+static void scream_allow_background_cursor(BOOL allow) {
+    typedef int (*ScreamConnectionFn)(void);
+    typedef int (*ScreamSetPropertyFn)(int, int, CFStringRef, CFTypeRef);
+    ScreamConnectionFn connection = (ScreamConnectionFn)dlsym(RTLD_DEFAULT, "CGSMainConnectionID");
+    ScreamSetPropertyFn set_property = (ScreamSetPropertyFn)dlsym(RTLD_DEFAULT, "CGSSetConnectionProperty");
     if (connection == NULL || set_property == NULL) return;
     int cid = connection();
     (void)set_property(cid, cid, CFSTR("SetsCursorInBackground"), allow ? kCFBooleanTrue : kCFBooleanFalse);
 }
 
-@interface SgPickerPanel : NSPanel
+@interface ScreamPickerPanel : NSPanel
 @end
-@implementation SgPickerPanel
+@implementation ScreamPickerPanel
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
-@interface SgPickerView : NSView
+@interface ScreamPickerView : NSView
 @property (nonatomic) double imgW;
 @property (nonatomic) double imgH;
 @property (nonatomic) double dispX;
@@ -1217,7 +1217,7 @@ static void sg_allow_background_cursor(BOOL allow) {
 @property (nonatomic) double startY;
 @end
 
-@implementation SgPickerView
+@implementation ScreamPickerView
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
@@ -1250,7 +1250,7 @@ static void sg_allow_background_cursor(BOOL allow) {
         CGRect r = CGRectMake([b[@"X"] doubleValue], [b[@"Y"] doubleValue], [b[@"Width"] doubleValue], [b[@"Height"] doubleValue]);
         if (r.size.width < 20.0 || r.size.height < 20.0) continue;
         if (!CGRectContainsPoint(r, p)) continue;
-        CGRect inter = CGRectIntersection(r, CGDisplayBounds(sg_ui_cursor_display()));
+        CGRect inter = CGRectIntersection(r, CGDisplayBounds(scream_ui_cursor_display()));
         if (CGRectIsNull(inter) || inter.size.width < 4.0 || inter.size.height < 4.0) continue;
         double x0 = (inter.origin.x - _dispX) * _scaleX;
         double y0 = (inter.origin.y - _dispY) * _scaleY;
@@ -1271,7 +1271,7 @@ static void sg_allow_background_cursor(BOOL allow) {
 }
 
 - (BOOL)windowRectUnderCursor:(NSRect *)rect windowID:(uint32_t *)windowID {
-    return [self windowRectAtPoint:sg_cursor_point() rect:rect windowID:windowID];
+    return [self windowRectAtPoint:scream_cursor_point() rect:rect windowID:windowID];
 }
 
 - (void)testPickAtX:(double)x y:(double)y {
@@ -1519,7 +1519,7 @@ static void sg_allow_background_cursor(BOOL allow) {
 }
 @end
 
-static void sg_wait_until_offscreen(CGWindowID number) {
+static void scream_wait_until_offscreen(CGWindowID number) {
     for (int i = 0; i < 100; i++) {
         const void *ids[1] = { (const void *)(uintptr_t)number };
         CFArrayRef wanted = CFArrayCreate(NULL, ids, 1, NULL);
@@ -1536,25 +1536,25 @@ static void sg_wait_until_offscreen(CGWindowID number) {
     usleep(20000);
 }
 
-static void sg_put_f64(uint8_t *out, size_t at, double v) {
+static void scream_put_f64(uint8_t *out, size_t at, double v) {
     memcpy(out + at, &v, sizeof(v));
 }
 
-int32_t sg_pick_region(int32_t mode, uint8_t *out, size_t out_len) {
+int32_t scream_pick_region(int32_t mode, uint8_t *out, size_t out_len) {
     @autoreleasepool {
         if (out == NULL || out_len < 64u || (mode != 0 && mode != 1)) return -1;
         if (g_picker_active) return 1;
         if (!CGPreflightScreenCaptureAccess()) return 3;
-        CGDirectDisplayID did = sg_ui_cursor_display();
-        NSScreen *screen = sg_screen_for_display(did);
+        CGDirectDisplayID did = scream_ui_cursor_display();
+        NSScreen *screen = scream_screen_for_display(did);
         if (screen == nil) return -2;
         CGRect db = CGDisplayBounds(did);
-        uint64_t packed = sg_display_pixels(did);
+        uint64_t packed = scream_display_pixels(did);
         uint32_t w = (uint32_t)(packed >> 32);
         uint32_t h = (uint32_t)packed;
         if (w == 0u || h == 0u || !(db.size.width > 0.0) || !(db.size.height > 0.0)) return -2;
         NSRect sframe = screen.frame;
-        SgPickerView *view = [[SgPickerView alloc] initWithFrame:NSMakeRect(0.0, 0.0, sframe.size.width, sframe.size.height)];
+        ScreamPickerView *view = [[ScreamPickerView alloc] initWithFrame:NSMakeRect(0.0, 0.0, sframe.size.width, sframe.size.height)];
         view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         view.imgW = (double)w;
         view.imgH = (double)h;
@@ -1568,7 +1568,7 @@ int32_t sg_pick_region(int32_t mode, uint8_t *out, size_t out_len) {
         view.hasSelection = NO;
         view.confirmed = NO;
         view.cancelled = NO;
-        SgPickerPanel *win = [[SgPickerPanel alloc] initWithContentRect:sframe
+        ScreamPickerPanel *win = [[ScreamPickerPanel alloc] initWithContentRect:sframe
                                                   styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                                                     backing:NSBackingStoreBuffered
                                                       defer:NO];
@@ -1588,7 +1588,7 @@ int32_t sg_pick_region(int32_t mode, uint8_t *out, size_t out_len) {
         win.contentView = view;
         g_picker_active = 1;
         g_test_picker_view = view;
-        sg_allow_background_cursor(YES);
+        scream_allow_background_cursor(YES);
         [win makeKeyAndOrderFront:nil];
         [win orderFrontRegardless];
         [win makeFirstResponder:view];
@@ -1616,7 +1616,7 @@ int32_t sg_pick_region(int32_t mode, uint8_t *out, size_t out_len) {
         g_picker_active = 0;
         g_test_picker_view = nil;
         [[NSCursor arrowCursor] set];
-        sg_allow_background_cursor(NO);
+        scream_allow_background_cursor(NO);
         CGWindowID number = (CGWindowID)win.windowNumber;
         [win orderOut:nil];
         [CATransaction flush];
@@ -1639,28 +1639,28 @@ int32_t sg_pick_region(int32_t mode, uint8_t *out, size_t out_len) {
                 memcpy(out + 20u, &picked_window, 4u);
                 memcpy(out + 24u, &w, 4u);
                 memcpy(out + 28u, &h, 4u);
-                sg_put_f64(out, 32u, db.origin.x + (double)x / view.scaleX);
-                sg_put_f64(out, 40u, db.origin.y + (double)y / view.scaleY);
-                sg_put_f64(out, 48u, (double)sw / view.scaleX);
-                sg_put_f64(out, 56u, (double)sh / view.scaleY);
+                scream_put_f64(out, 32u, db.origin.x + (double)x / view.scaleX);
+                scream_put_f64(out, 40u, db.origin.y + (double)y / view.scaleY);
+                scream_put_f64(out, 48u, (double)sw / view.scaleX);
+                scream_put_f64(out, 56u, (double)sh / view.scaleY);
                 rc = 0;
             }
         }
-        if (rc == 0) sg_wait_until_offscreen(number);
+        if (rc == 0) scream_wait_until_offscreen(number);
         [win close];
         return rc;
     }
 }
 
-static void sg_test_pick_rect(double x, double y, double w, double h) {
+static void scream_test_pick_rect(double x, double y, double w, double h) {
     @autoreleasepool {
         [g_test_picker_view testPickRect:NSMakeRect(x, y, w, h)];
     }
 }
 
-static void sg_test_pick_own(void) {
+static void scream_test_pick_own(void) {
     @autoreleasepool {
-        SgPickerView *view = g_test_picker_view;
+        ScreamPickerView *view = g_test_picker_view;
         if (view == nil) return;
         uint32_t pickerNum = view.window != nil ? (uint32_t)view.window.windowNumber : 0u;
         CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
@@ -1694,17 +1694,17 @@ static void sg_test_pick_own(void) {
 }
 
 
-static uint32_t sg_panel_byte(CGFloat v) {
+static uint32_t scream_panel_byte(CGFloat v) {
     CGFloat scaled = v * 255.0 + 0.5;
     if (scaled < 0.0) return 0u;
     if (scaled > 255.0) return 255u;
     return (uint32_t)scaled;
 }
 
-@interface SgColorPanelTarget : NSObject
+@interface ScreamColorPanelTarget : NSObject
 - (void)colorChanged:(id)sender;
 @end
-@implementation SgColorPanelTarget
+@implementation ScreamColorPanelTarget
 - (void)colorChanged:(id)sender {
     @autoreleasepool {
         NSColor *raw = [sender color];
@@ -1713,16 +1713,16 @@ static uint32_t sg_panel_byte(CGFloat v) {
         if (c == nil) return;
         CGFloat r = 0.0, g = 0.0, b = 0.0, a = 1.0;
         [c getRed:&r green:&g blue:&b alpha:&a];
-        uint32_t rr = sg_panel_byte(r);
-        uint32_t gg = sg_panel_byte(g);
-        uint32_t bb = sg_panel_byte(b);
+        uint32_t rr = scream_panel_byte(r);
+        uint32_t gg = scream_panel_byte(g);
+        uint32_t bb = scream_panel_byte(b);
         g_picked_color = (rr << 24u) | (gg << 16u) | (bb << 8u) | 0xffu;
-        sg_post_action(220);
+        scream_post_action(220);
     }
 }
 @end
 
-int32_t sg_color_panel_open(uint32_t rgba) {
+int32_t scream_color_panel_open(uint32_t rgba) {
     @autoreleasepool {
         CGFloat r = (CGFloat)((rgba >> 24u) & 0xffu) / 255.0;
         CGFloat g = (CGFloat)((rgba >> 16u) & 0xffu) / 255.0;
@@ -1730,7 +1730,7 @@ int32_t sg_color_panel_open(uint32_t rgba) {
         if (g_color_panel == nil) {
             g_color_panel = [NSColorPanel sharedColorPanel];
             if (g_color_panel == nil) return 1;
-            g_color_panel_target = [[SgColorPanelTarget alloc] init];
+            g_color_panel_target = [[ScreamColorPanelTarget alloc] init];
             [g_color_panel setShowsAlpha:NO];
             [g_color_panel setContinuous:NO];
         }
@@ -1746,7 +1746,7 @@ int32_t sg_color_panel_open(uint32_t rgba) {
     }
 }
 
-uint64_t sg_take_picked_color(void) {
+uint64_t scream_take_picked_color(void) {
     @autoreleasepool {
         uint64_t out = (uint64_t)g_picked_color;
         g_picked_color = 0u;

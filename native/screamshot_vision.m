@@ -11,7 +11,7 @@
 
 static const double kScreamshotRowTolerance = 0.008;
 
-static CGColorSpaceRef sg_vision_srgb(void) {
+static CGColorSpaceRef scream_vision_srgb(void) {
     static CGColorSpaceRef s_cs = NULL;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -20,7 +20,7 @@ static CGColorSpaceRef sg_vision_srgb(void) {
     return s_cs;
 }
 
-static uint64_t sg_vision_key(uint64_t tag, const uint8_t *data, size_t len, uint32_t w, uint32_t h) {
+static uint64_t scream_vision_key(uint64_t tag, const uint8_t *data, size_t len, uint32_t w, uint32_t h) {
     uint64_t key = 0xcbf29ce484222325ULL ^ tag;
     key = (key ^ (uint64_t)len) * 0x100000001b3ULL;
     key = (key ^ ((uint64_t)w << 32 | (uint64_t)h)) * 0x100000001b3ULL;
@@ -38,43 +38,43 @@ typedef struct {
     uint64_t key;
     uint8_t *bytes;
     size_t len;
-} SgVisionBlobCache;
+} ScreamVisionBlobCache;
 
-static SgVisionBlobCache g_ocr_cache = { 0u, NULL, 0u };
-static SgVisionBlobCache g_cutout_cache = { 0u, NULL, 0u };
+static ScreamVisionBlobCache g_ocr_cache = { 0u, NULL, 0u };
+static ScreamVisionBlobCache g_cutout_cache = { 0u, NULL, 0u };
 
-static void sg_blob_cache_clear(SgVisionBlobCache *c) {
+static void scream_blob_cache_clear(ScreamVisionBlobCache *c) {
     free(c->bytes);
     c->bytes = NULL;
     c->len = 0u;
     c->key = 0u;
 }
 
-static void sg_blob_cache_store(SgVisionBlobCache *c, uint64_t key, uint8_t *owned_bytes, size_t len) {
-    sg_blob_cache_clear(c);
+static void scream_blob_cache_store(ScreamVisionBlobCache *c, uint64_t key, uint8_t *owned_bytes, size_t len) {
+    scream_blob_cache_clear(c);
     c->key = key;
     c->bytes = owned_bytes;
     c->len = len;
 }
 
-static int64_t sg_blob_cache_try_take(SgVisionBlobCache *c, uint64_t key, uint8_t *out, size_t out_len) {
+static int64_t scream_blob_cache_try_take(ScreamVisionBlobCache *c, uint64_t key, uint8_t *out, size_t out_len) {
     if (c->bytes == NULL || c->key != key) return -1;
     size_t need = c->len;
     if (out != NULL && out_len >= need) {
         memcpy(out, c->bytes, need);
-        sg_blob_cache_clear(c);
+        scream_blob_cache_clear(c);
     }
     return (int64_t)need;
 }
 
-static CGImageRef sg_cgimage_from_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h) {
+static CGImageRef scream_cgimage_from_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h) {
     if (pixels == NULL || w == 0u || h == 0u) return NULL;
     size_t sw = (size_t)w;
     size_t sh = (size_t)h;
     if (sh > SIZE_MAX / 4u / sw) return NULL;
     size_t need = sw * sh * 4u;
     if (pixels_len < need) return NULL;
-    CGColorSpaceRef colors = sg_vision_srgb();
+    CGColorSpaceRef colors = scream_vision_srgb();
     if (colors == NULL) return NULL;
     CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, pixels, need, NULL);
     if (provider == NULL) return NULL;
@@ -85,7 +85,7 @@ static CGImageRef sg_cgimage_from_rgba(const uint8_t *pixels, size_t pixels_len,
     return img;
 }
 
-static NSArray<NSDictionary *> *sg_sort_reading_order(NSArray<NSDictionary *> *items) {
+static NSArray<NSDictionary *> *scream_sort_reading_order(NSArray<NSDictionary *> *items) {
     return [items sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
         double ay = [a[@"y"] doubleValue];
         double by = [b[@"y"] doubleValue];
@@ -100,8 +100,8 @@ static NSArray<NSDictionary *> *sg_sort_reading_order(NSArray<NSDictionary *> *i
     }];
 }
 
-static NSArray<NSArray<NSDictionary *> *> *sg_row_groups(NSArray<NSDictionary *> *items) {
-    NSArray<NSDictionary *> *sorted = sg_sort_reading_order(items);
+static NSArray<NSArray<NSDictionary *> *> *scream_row_groups(NSArray<NSDictionary *> *items) {
+    NSArray<NSDictionary *> *sorted = scream_sort_reading_order(items);
     NSMutableArray<NSMutableArray<NSDictionary *> *> *groups = [NSMutableArray array];
     NSMutableArray<NSDictionary *> *current = nil;
     double anchor_y = 0.0;
@@ -137,7 +137,7 @@ static NSArray<NSArray<NSDictionary *> *> *sg_row_groups(NSArray<NSDictionary *>
     return rows;
 }
 
-static NSArray<NSString *> *sg_text_rows(NSArray<VNRecognizedTextObservation *> *observations) {
+static NSArray<NSString *> *scream_text_rows(NSArray<VNRecognizedTextObservation *> *observations) {
     NSMutableArray<NSDictionary *> *items = [NSMutableArray arrayWithCapacity:observations.count];
     for (VNRecognizedTextObservation *obs in observations) {
         VNRecognizedText *candidate = [obs topCandidates:1].firstObject;
@@ -151,7 +151,7 @@ static NSArray<NSString *> *sg_text_rows(NSArray<VNRecognizedTextObservation *> 
         }];
     }
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
-    for (NSArray<NSDictionary *> *row in sg_row_groups(items)) {
+    for (NSArray<NSDictionary *> *row in scream_row_groups(items)) {
         NSMutableArray<NSString *> *parts = [NSMutableArray arrayWithCapacity:row.count];
         for (NSDictionary *item in row) {
             [parts addObject:item[@"text"]];
@@ -161,7 +161,7 @@ static NSArray<NSString *> *sg_text_rows(NSArray<VNRecognizedTextObservation *> 
     return lines;
 }
 
-static NSArray<NSString *> *sg_qr_payloads(NSArray<VNBarcodeObservation *> *observations) {
+static NSArray<NSString *> *scream_qr_payloads(NSArray<VNBarcodeObservation *> *observations) {
     NSMutableArray<NSDictionary *> *items = [NSMutableArray arrayWithCapacity:observations.count];
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
     for (VNBarcodeObservation *obs in observations) {
@@ -178,7 +178,7 @@ static NSArray<NSString *> *sg_qr_payloads(NSArray<VNBarcodeObservation *> *obse
         }];
     }
     NSMutableArray<NSString *> *payloads = [NSMutableArray arrayWithCapacity:items.count];
-    for (NSArray<NSDictionary *> *row in sg_row_groups(items)) {
+    for (NSArray<NSDictionary *> *row in scream_row_groups(items)) {
         for (NSDictionary *item in row) {
             [payloads addObject:item[@"text"]];
         }
@@ -186,7 +186,7 @@ static NSArray<NSString *> *sg_qr_payloads(NSArray<VNBarcodeObservation *> *obse
     return payloads;
 }
 
-static int64_t sg_ocr_cgimage(CGImageRef image, CGImagePropertyOrientation orientation,
+static int64_t scream_ocr_cgimage(CGImageRef image, CGImagePropertyOrientation orientation,
                               uint64_t cache_key, uint8_t *out, size_t out_len) {
     VNRecognizeTextRequest *text_request = [[VNRecognizeTextRequest alloc] init];
     text_request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
@@ -205,9 +205,9 @@ static int64_t sg_ocr_cgimage(CGImageRef image, CGImagePropertyOrientation orien
     NSArray<NSString *> *qr = @[];
     if (ok) {
         NSArray<VNRecognizedTextObservation *> *text_results = text_request.results;
-        lines = sg_text_rows(text_results != nil ? text_results : @[]);
+        lines = scream_text_rows(text_results != nil ? text_results : @[]);
         NSArray<VNBarcodeObservation *> *barcode_results = barcode_request.results;
-        qr = sg_qr_payloads(barcode_results != nil ? barcode_results : @[]);
+        qr = scream_qr_payloads(barcode_results != nil ? barcode_results : @[]);
     }
     if (!ok) return -3;
 
@@ -227,24 +227,24 @@ static int64_t sg_ocr_cgimage(CGImageRef image, CGImagePropertyOrientation orien
     if (required > (NSUInteger)INT64_MAX) return -3;
     if (out != NULL && out_len >= required) {
         memcpy(out, json.bytes, required);
-        sg_blob_cache_clear(&g_ocr_cache);
+        scream_blob_cache_clear(&g_ocr_cache);
         return (int64_t)required;
     }
     uint8_t *copy = (uint8_t *)malloc(required > 0u ? required : 1u);
     if (copy != NULL) {
         if (required > 0u) memcpy(copy, json.bytes, required);
-        sg_blob_cache_store(&g_ocr_cache, cache_key, copy, required);
+        scream_blob_cache_store(&g_ocr_cache, cache_key, copy, required);
     }
     return (int64_t)required;
 }
 
-int64_t sg_ocr_image(const uint8_t *data, size_t data_len, uint8_t *out, size_t out_len) {
+int64_t scream_ocr_image(const uint8_t *data, size_t data_len, uint8_t *out, size_t out_len) {
     if (data == NULL || data_len == 0) return -1;
     if (out == NULL && out_len > 0) return -1;
     if (data_len > (size_t)INT64_MAX || out_len > (size_t)INT64_MAX) return -1;
 
-    uint64_t key = sg_vision_key(0x4f435249ULL, data, data_len, 0u, 0u);
-    int64_t cached = sg_blob_cache_try_take(&g_ocr_cache, key, out, out_len);
+    uint64_t key = scream_vision_key(0x4f435249ULL, data, data_len, 0u, 0u);
+    int64_t cached = scream_blob_cache_try_take(&g_ocr_cache, key, out, out_len);
     if (cached >= 0) return cached;
 
     @autoreleasepool {
@@ -267,32 +267,32 @@ int64_t sg_ocr_image(const uint8_t *data, size_t data_len, uint8_t *out, size_t 
         CGImageRef image = CGImageSourceCreateImageAtIndex(source, 0, NULL);
         CFRelease(source);
         if (image == NULL) return -2;
-        int64_t rc = sg_ocr_cgimage(image, orientation, key, out, out_len);
+        int64_t rc = scream_ocr_cgimage(image, orientation, key, out, out_len);
         CGImageRelease(image);
         return rc;
     }
 }
 
-int64_t sg_ocr_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h,
+int64_t scream_ocr_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h,
                     uint8_t *out, size_t out_len) {
     if (pixels == NULL || pixels_len == 0u || w == 0u || h == 0u) return -1;
     if (out == NULL && out_len > 0u) return -1;
     if (pixels_len > (size_t)INT64_MAX || out_len > (size_t)INT64_MAX) return -1;
 
-    uint64_t key = sg_vision_key(0x4f435252ULL, pixels, pixels_len, w, h);
-    int64_t cached = sg_blob_cache_try_take(&g_ocr_cache, key, out, out_len);
+    uint64_t key = scream_vision_key(0x4f435252ULL, pixels, pixels_len, w, h);
+    int64_t cached = scream_blob_cache_try_take(&g_ocr_cache, key, out, out_len);
     if (cached >= 0) return cached;
 
     @autoreleasepool {
-        CGImageRef image = sg_cgimage_from_rgba(pixels, pixels_len, w, h);
+        CGImageRef image = scream_cgimage_from_rgba(pixels, pixels_len, w, h);
         if (image == NULL) return -2;
-        int64_t rc = sg_ocr_cgimage(image, kCGImagePropertyOrientationUp, key, out, out_len);
+        int64_t rc = scream_ocr_cgimage(image, kCGImagePropertyOrientationUp, key, out, out_len);
         CGImageRelease(image);
         return rc;
     }
 }
 
-static int64_t sg_cutout_cgimage(CGImageRef image, const uint8_t *raw_rgba, size_t raw_w, size_t raw_h,
+static int64_t scream_cutout_cgimage(CGImageRef image, const uint8_t *raw_rgba, size_t raw_w, size_t raw_h,
                                  uint64_t cache_key, uint8_t *out, size_t out_len) {
     size_t W = CGImageGetWidth(image);
     size_t H = CGImageGetHeight(image);
@@ -327,7 +327,7 @@ static int64_t sg_cutout_cgimage(CGImageRef image, const uint8_t *raw_rgba, size
                 CVPixelBufferRelease(mask);
                 return -1;
             }
-            CGColorSpaceRef colors = sg_vision_srgb();
+            CGColorSpaceRef colors = scream_vision_srgb();
             CGContextRef ctx = (colors != NULL)
                 ? CGBitmapContextCreate(owned_rgba, W, H, 8u, W * 4u, colors,
                                         kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big)
@@ -446,20 +446,20 @@ static int64_t sg_cutout_cgimage(CGImageRef image, const uint8_t *raw_rgba, size
         free(alpha_buf);
         free(owned_rgba);
         if (cached_buf != NULL) {
-            sg_blob_cache_store(&g_cutout_cache, cache_key, cached_buf, total);
+            scream_blob_cache_store(&g_cutout_cache, cache_key, cached_buf, total);
         } else {
-            sg_blob_cache_clear(&g_cutout_cache);
+            scream_blob_cache_clear(&g_cutout_cache);
         }
         return (int64_t)total;
     }
     return -5;
 }
 
-int64_t sg_subject_cutout(const uint8_t *data, size_t data_len, uint8_t *out, size_t out_len) {
+int64_t scream_subject_cutout(const uint8_t *data, size_t data_len, uint8_t *out, size_t out_len) {
     @autoreleasepool {
         if (data == NULL || data_len == 0u) return -1;
-        uint64_t key = sg_vision_key(0x43555449ULL, data, data_len, 0u, 0u);
-        int64_t cached = sg_blob_cache_try_take(&g_cutout_cache, key, out, out_len);
+        uint64_t key = scream_vision_key(0x43555449ULL, data, data_len, 0u, 0u);
+        int64_t cached = scream_blob_cache_try_take(&g_cutout_cache, key, out, out_len);
         if (cached >= 0) return cached;
 
         NSData *ns = [NSData dataWithBytesNoCopy:(void *)data length:data_len freeWhenDone:NO];
@@ -469,23 +469,23 @@ int64_t sg_subject_cutout(const uint8_t *data, size_t data_len, uint8_t *out, si
         CGImageRef image = CGImageSourceCreateImageAtIndex(src, 0, NULL);
         CFRelease(src);
         if (image == NULL) return -2;
-        int64_t rc = sg_cutout_cgimage(image, NULL, 0u, 0u, key, out, out_len);
+        int64_t rc = scream_cutout_cgimage(image, NULL, 0u, 0u, key, out, out_len);
         CGImageRelease(image);
         return rc;
     }
 }
 
-int64_t sg_subject_cutout_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h,
+int64_t scream_subject_cutout_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h,
                                uint8_t *out, size_t out_len) {
     @autoreleasepool {
         if (pixels == NULL || pixels_len == 0u || w == 0u || h == 0u) return -1;
-        uint64_t key = sg_vision_key(0x43555452ULL, pixels, pixels_len, w, h);
-        int64_t cached = sg_blob_cache_try_take(&g_cutout_cache, key, out, out_len);
+        uint64_t key = scream_vision_key(0x43555452ULL, pixels, pixels_len, w, h);
+        int64_t cached = scream_blob_cache_try_take(&g_cutout_cache, key, out, out_len);
         if (cached >= 0) return cached;
 
-        CGImageRef image = sg_cgimage_from_rgba(pixels, pixels_len, w, h);
+        CGImageRef image = scream_cgimage_from_rgba(pixels, pixels_len, w, h);
         if (image == NULL) return -2;
-        int64_t rc = sg_cutout_cgimage(image, pixels, (size_t)w, (size_t)h, key, out, out_len);
+        int64_t rc = scream_cutout_cgimage(image, pixels, (size_t)w, (size_t)h, key, out, out_len);
         CGImageRelease(image);
         return rc;
     }

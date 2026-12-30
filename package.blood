@@ -9,7 +9,7 @@ Package {
         Dep { name: "color", source: .Blood }
     ]
     ffi: Ffi {
-        symbols: ["sg_*", "objc_autoreleasePoolPush", "objc_autoreleasePoolPop", "memcpy",
+        symbols: ["scream_*", "objc_autoreleasePoolPush", "objc_autoreleasePoolPop", "memcpy",
             "NSString", "stringWithUTF8String:", "alloc", "init",
             "NSData", "dataWithBytes:length:", "bytes", "length",
             "NSPasteboard", "generalPasteboard", "clearContents", "setData:forType:", "dataForType:", "setString:forType:",
