@@ -101,7 +101,7 @@ priv const PNG_TYPE: u64 = 4u64
 priv const BIGGEST: u64 = 64u64 * 1024u64 * 1024u64
 
 
-fn briefly<R>(f: || -> R from { f }) -> R needs { Mac } {
+fn briefly<R>(f: () -> R from { f }) -> R needs { Mac } {
     let pool = Mac.pool()
     defer Mac.drain(pool)
     f()

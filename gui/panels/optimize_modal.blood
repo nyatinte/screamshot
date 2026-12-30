@@ -53,14 +53,14 @@ fn optimize_modal_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
                 })
                 v.col("opt_panel", ui.Box { w: .Fixed { pt: OPT_MODAL_W }, h: .Hug, gap: 16.0, style: panel_st }) { mut v =>
                     v.describe_dialog()
-                    v.key(ui.KeyIn.Escape, ui.Mods {}, .OptimizeClose)
-                    v.key(ui.KeyIn.Enter, ui.Mods {}, .OptimizeSave)
-                    v.key(ui.KeyIn.Char { ch: 's' }, ui.Mods { cmd: true }, .OptimizeSave)
-                    v.key(ui.KeyIn.Char { ch: 'c' }, ui.Mods { cmd: true }, .OptimizeCopy)
-                    v.key(ui.KeyIn.Char { ch: 'e' }, ui.Mods { cmd: true }, .OptimizeClose)
+                    v.key(.Escape, ui.Mods {}, .OptimizeClose)
+                    v.key(.Enter, ui.Mods {}, .OptimizeSave)
+                    v.key(.Char { ch: 's' }, ui.Mods { cmd: true }, .OptimizeSave)
+                    v.key(.Char { ch: 'c' }, ui.Mods { cmd: true }, .OptimizeCopy)
+                    v.key(.Char { ch: 'e' }, ui.Mods { cmd: true }, .OptimizeClose)
                     let i = 0u64
                     while i < optimize_preset_count() {
-                        v.key(ui.KeyIn.Char { ch: 49u32 + i.to_u32() }, ui.Mods {}, .OptimizeSelect { preset: i.to_u8() })
+                        v.key(.Char { ch: 49u32 + i.to_u32() }, ui.Mods {}, .OptimizeSelect { preset: i.to_u8() })
                         i += 1u64
                     }
                     optimize_modal_header(s, mut v)
@@ -86,7 +86,7 @@ fn optimize_modal_header(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.row("opt_head", ui.Box { w: .Fill, gap: 12.0, align: .Center, justify: .SpaceBetween }) { mut v =>
         v.row("opt_head_l", ui.Box { w: .Hug, gap: 12.0, align: .Center }) { mut v =>
             v.row("opt_icon_box", ui.Box { w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 40.0 }, align: .Center, justify: .Center, style: icon_box_st }) { mut v =>
-                v.system_symbol("opt_icon", "sparkles", 20.0, 16.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
+                v.system_symbol("opt_icon", "sparkles", 20.0, 16.0, ui.FACE_MEDIUM, .Color { color: th.accent })
             }
             v.col("opt_head_t", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
                 v.text("opt_title", "画像の出力設定", title_st)
@@ -125,14 +125,14 @@ fn optimize_preset_card(mut v: ui.View<GuiMsg>, idx: u8, selected: bool, size: u
             pad: ui.Insets.zero()
             focus_for: action_id
         })
-        v.button_box("action", "${label}（${spec}）", .Fill, .Fill, st, GuiMsg.OptimizeSelect { preset: idx })
+        v.button_box("action", "${label}（${spec}）", .Fill, .Fill, st, .OptimizeSelect { preset: idx })
         v.describe(if selected { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
         v.col("overlay", ui.Box { style: overlay_st, w: .Fill, h: .Fill, gap: 2.0, justify: .Center }) { mut v =>
             v.decorative()
             v.row("name_row", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .SpaceBetween }) { mut v =>
                 v.text("name", label, name_st)
                 if selected {
-                    v.system_symbol("check", "checkmark", 12.0, 9.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: th.accent })
+                    v.system_symbol("check", "checkmark", 12.0, 9.0, ui.FACE_SEMIBOLD, .Color { color: th.accent })
                 }
             }
             v.text("spec", spec, spec_st)
@@ -203,11 +203,11 @@ fn optimize_preview_card(s: GuiState, mut v: ui.View<GuiMsg>, before: bool) {
             let x = ev.x
             let y = ev.y
             match move ev.kind {
-                .Down { clicks, .. } => .Send(GuiMsg.OptimizePreviewPointer { before, phase: 0u8, x, y, clicks }),
-                .Move => .Send(GuiMsg.OptimizePreviewPointer { before, phase: 1u8, x, y, clicks: 0u32 }),
-                .Up { .. } => .Send(GuiMsg.OptimizePreviewPointer { before, phase: 2u8, x, y, clicks: 0u32 }),
-                .Cancel => .Send(GuiMsg.OptimizePreviewPointer { before, phase: 3u8, x: 0.0, y: 0.0, clicks: 0u32 }),
-                .Wheel { dy, .. } => .Send(GuiMsg.OptimizePreviewWheel { before, x, y, dy }),
+                .Down { clicks, .. } => .Send(.OptimizePreviewPointer { before, phase: 0u8, x, y, clicks }),
+                .Move => .Send(.OptimizePreviewPointer { before, phase: 1u8, x, y, clicks: 0u32 }),
+                .Up => .Send(.OptimizePreviewPointer { before, phase: 2u8, x, y, clicks: 0u32 }),
+                .Cancel => .Send(.OptimizePreviewPointer { before, phase: 3u8, x: 0.0, y: 0.0, clicks: 0u32 }),
+                .Wheel { dy, .. } => .Send(.OptimizePreviewWheel { before, x, y, dy }),
                 _ => .Pass,
             }
         })
@@ -283,13 +283,13 @@ priv fn optimize_action_button(mut v: ui.View<GuiMsg>, key: str, label: str, ico
             pad: ui.Insets.zero()
             focus_for: action_id
         })
-        v.button_box("action", label, .Fill, .Fill, st, if enabled { msg } else { GuiMsg.Noop })
+        v.button_box("action", label, .Fill, .Fill, st, if enabled { msg } else { .Noop })
         if !enabled {
             v.describe(ui.DISABLED, "")
         }
         v.row("overlay", ui.Box { style: overlay_st, w: .Fill, h: .Fill, gap: 7.0, align: .Center, justify: .Center }) { mut v =>
             v.decorative()
-            v.system_symbol("icon", icon, 15.0, 12.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: fg })
+            v.system_symbol("icon", icon, 15.0, 12.0, ui.FACE_SEMIBOLD, .Color { color: fg })
             v.text("label", label, label_st)
         }
     }

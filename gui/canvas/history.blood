@@ -9,12 +9,12 @@ fn sync_menu_state(s: GuiState) needs { screamshot.AppShell } {
 
 
 fn sticker_undo_entry(s: GuiState) -> UndoEntry {
-    UndoEntry.Sticker { active: s.sticker_active, color: s.sticker_color.clone(), width: s.sticker_width, shadow: s.sticker_shadow }
+    .Sticker { active: s.sticker_active, color: s.sticker_color.clone(), width: s.sticker_width, shadow: s.sticker_shadow }
 }
 
 
 fn image_undo_entry(s: GuiState) -> UndoEntry {
-    UndoEntry.Image {
+    .Image {
         snap: screamshot.snapshot_encode(s.base),
         ops: s.ops.clone(),
         backdrop: s.backdrop.clone(),
@@ -61,7 +61,7 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShe
     let prev = s.undo_stack.pop() catch { NotFound => return }
     match prev {
         .Ops { ops } => {
-            push_redo_capped(mut s, UndoEntry.Ops { ops: s.ops.clone() })
+            push_redo_capped(mut s, .Ops { ops: s.ops.clone() })
             s.ops = ops
             s.selected = -1i64
             s.editing_text = false
@@ -83,7 +83,7 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShe
             std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=sticker")
         },
         .Backdrop { backdrop } => {
-            push_redo_capped(mut s, UndoEntry.Backdrop { backdrop: s.backdrop.clone() })
+            push_redo_capped(mut s, .Backdrop { backdrop: s.backdrop.clone() })
             s.backdrop = backdrop
             refresh(mut s)
             s.status = ""
@@ -104,7 +104,7 @@ fn redo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShe
     let next = s.redo_stack.pop() catch { NotFound => return }
     match next {
         .Ops { ops } => {
-            push_undo_capped(mut s, UndoEntry.Ops { ops: s.ops.clone() })
+            push_undo_capped(mut s, .Ops { ops: s.ops.clone() })
             s.ops = ops
             s.selected = -1i64
             s.editing_text = false
@@ -126,7 +126,7 @@ fn redo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShe
             std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=sticker")
         },
         .Backdrop { backdrop } => {
-            push_undo_capped(mut s, UndoEntry.Backdrop { backdrop: s.backdrop.clone() })
+            push_undo_capped(mut s, .Backdrop { backdrop: s.backdrop.clone() })
             s.backdrop = backdrop
             refresh(mut s)
             s.status = ""
@@ -252,7 +252,7 @@ fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShe
 
 
 fn record_backdrop_undo(mut s: GuiState, move before: screamshot.Backdrop) {
-    push_undo_entry(mut s, UndoEntry.Backdrop { backdrop: before })
+    push_undo_entry(mut s, .Backdrop { backdrop: before })
 }
 
 

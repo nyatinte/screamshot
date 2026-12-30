@@ -99,11 +99,11 @@ test "resizing the image scales the backdrop and sticker but not the defaults fo
 
 
 fn undo_ops(width: f64) -> UndoEntry {
-    UndoEntry.Ops { ops: [screamshot.AnnOp { kind: .Rect, width }] }
+    .Ops { ops: [screamshot.AnnOp { kind: .Rect, width }] }
 }
 
 fn undo_image() -> UndoEntry {
-    UndoEntry.Image { snap: screamshot.snapshot_empty(), ops: [], backdrop: screamshot.Backdrop {}, state: ImageUndoState {} }
+    .Image { snap: screamshot.snapshot_empty(), ops: [], backdrop: screamshot.Backdrop {}, state: ImageUndoState {} }
 }
 
 test "a drag keeps redo until it is committed, other edits clear it" {

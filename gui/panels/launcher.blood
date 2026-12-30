@@ -319,7 +319,7 @@ fn launcher_recent_card(s: GuiState, mut v: ui.View<GuiMsg>, index: u64, newest:
                 pad: ui.Insets.zero()
                 focus_for: action_id
             })
-            v.button_box("action", "${kind} ${dims} ${sub}", .Fill, .Fill, st, GuiMsg.RestoreRecent { index })
+            v.button_box("action", "${kind} ${dims} ${sub}", .Fill, .Fill, st, .RestoreRecent { index })
             v.row("recent_overlay_${index}", ui.Box { w: .Fill, h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 8.0) }) { mut v =>
                 v.decorative()
                 let has_thumb = index < s.launcher_thumbs.len() && !s.launcher_thumbs[index].is_none()
@@ -328,7 +328,7 @@ fn launcher_recent_card(s: GuiState, mut v: ui.View<GuiMsg>, index: u64, newest:
                 } else {
                     v.row("recent_thumb_ph_${index}", ui.Box { w: .Fixed { pt: RECENT_THUMB_W.to_f32() }, h: .Fixed { pt: RECENT_THUMB_H.to_f32() }, align: .Center, justify: .Center, style: thumb_ph_st }) { mut v =>
                         v.decorative()
-                        v.system_symbol("recent_thumb_icon_${index}", "photo", 18.0, 14.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.dim })
+                        v.system_symbol("recent_thumb_icon_${index}", "photo", 18.0, 14.0, ui.FACE_MEDIUM, .Color { color: th.dim })
                     }
                 }
                 v.col("recent_meta_${index}", ui.Box { w: .Fill, h: .Hug, gap: 2.0, justify: .Center }) { mut v =>
@@ -350,7 +350,7 @@ fn launcher_recent_card(s: GuiState, mut v: ui.View<GuiMsg>, index: u64, newest:
                 }
             }
         }
-        ui.kit.icon_button(mut v, "recent_del_${index}", "履歴から削除", "xmark", .Md, .Ghost, .Dark, GuiMsg.RecentDelete { index })
+        ui.kit.icon_button(mut v, "recent_del_${index}", "履歴から削除", "xmark", .Md, .Ghost, .Dark, .RecentDelete { index })
     }
 }
 
@@ -421,13 +421,13 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let now = s.launcher_now_ms
     v.col("launcher", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
         if s.launcher_clear_confirm {
-            v.key(ui.KeyIn.Escape, ui.Mods {}, .RecentClearCancel)
+            v.key(.Escape, ui.Mods {}, .RecentClearCancel)
         }
         v.row("launcher_brand", ui.Box { w: .Hug, h: .Hug, gap: 10.0, align: .Center }) { mut v =>
             if !s.logo_image.is_none() {
                 v.image("launcher_icon", ui.Size { w: 42.0, h: 42.0 }, s.logo_image)
             } else {
-                v.system_symbol("launcher_icon", "camera.viewfinder", 26.0, 22.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.accent })
+                v.system_symbol("launcher_icon", "camera.viewfinder", 26.0, 22.0, ui.FACE_MEDIUM, .Color { color: th.accent })
             }
             v.text("launcher_title", "Screamshot", title_st)
         }

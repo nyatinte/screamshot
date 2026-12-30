@@ -255,13 +255,13 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
 
     v.row("pref_head", ui.Box { w: .Fill, gap: 10.0, align: .Center, justify: .SpaceBetween }) { mut v =>
         v.row("pref_head_l", ui.Box { w: .Hug, gap: 12.0, align: .Center }) { mut v =>
-            v.system_symbol("pref_icon", "gearshape.fill", 30.0, 24.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: accent })
+            v.system_symbol("pref_icon", "gearshape.fill", 30.0, 24.0, ui.FACE_MEDIUM, .Color { color: accent })
             v.text("pref_title", "設定", title_st)
         }
         ui.kit.button(mut v, "pref_back_top", "閉じる", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: 8.0 }, .Dark, .CloseSettings)
     }
 
-    ui.kit.segments(mut v, "pref_tabs", ["一般", "ホットキー", "保存"], s.prefs_tab.to_u64(), 330.0, .Dark, |i| GuiMsg.SetPrefsTab { tab: i.to_u8() })
+    ui.kit.segments(mut v, "pref_tabs", ["一般", "ホットキー", "保存"], s.prefs_tab.to_u64(), 330.0, .Dark, |i| .SetPrefsTab { tab: i.to_u8() })
 
     v.col("pref_card", ui.Box { w: .Fill, h: .Fill, gap: 2.0, style: card_st }) { mut v =>
         if s.prefs_tab == 0u8 {
@@ -280,10 +280,10 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             }
             v.row("gen_win_bg", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                 v.text("gen_win_bg_l", "ウィンドウ背景", label_st)
-                ui.kit.segments(mut v, "g_win_bg", ["切り抜き", "壁紙", "透過", "単色", "グラデ"], window_bg_index(s.cfg.general.window_background), 324.0, .Dark, |i| GuiMsg.SetField { field: 6u8, value: window_bg_value(i) })
+                ui.kit.segments(mut v, "g_win_bg", ["切り抜き", "壁紙", "透過", "単色", "グラデ"], window_bg_index(s.cfg.general.window_background), 324.0, .Dark, |i| .SetField { field: 6u8, value: window_bg_value(i) })
                 if s.cfg.general.window_background == "solid" {
                     v.text("gen_win_bg_color_l", "背景色", label_st)
-                    v.field("g_win_bg_color", "", s.window_color_draft, ui.FieldSpec { w: .Fixed { pt: 96.0 }, h: .Fixed { pt: 32.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 7u8, value: move value })
+                    v.field("g_win_bg_color", "", s.window_color_draft, ui.FieldSpec { w: .Fixed { pt: 96.0 }, h: .Fixed { pt: 32.0 }, style: field_st }, |move value| .SetField { field: 7u8, value: move value })
                 } else if s.cfg.general.window_background == "gradient" {
                     v.text("gen_win_bg_preset_l", "プリセット", label_st)
                     pill_btn(mut v, "g_win_bg_preset", gradient_preset_label(s.cfg.general.window_background_preset), false, .PrefCycle { field: 8u8 })
@@ -306,11 +306,11 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.text("sv_h", "保存先と形式", section_st)
             v.col("sv1", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
                 v.text("sv1_l", "保存フォルダ", label_st)
-                v.field("sv1_f", "", s.cfg.save.dir, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 0u8, value: move value })
+                v.field("sv1_f", "", s.cfg.save.dir, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| .SetField { field: 0u8, value: move value })
             }
             v.col("sv2", ui.Box { h: .Hug, gap: 4.0 }) { mut v =>
                 v.text("sv2_l", "ファイル名テンプレート", label_st)
-                v.field("sv2_f", "", s.cfg.save.template, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| GuiMsg.SetField { field: 1u8, value: move value })
+                v.field("sv2_f", "", s.cfg.save.template, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 34.0 }, style: field_st }, |move value| .SetField { field: 1u8, value: move value })
                 v.text("sv_hint", "{date} {time} {unix_ms} が使えます", hint_st)
             }
             v.row("sv3", ui.Box { gap: 4.0, align: .Center }) { mut v =>

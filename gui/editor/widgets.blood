@@ -11,8 +11,8 @@ fn pill_hint(mut v: ui.View<GuiMsg>, wrap_key: str, key: str, label: str, emphas
         pill_btn(mut v, key, label, emphasis, move msg)
         v.on_input(|move ev| -> ui.Reply<GuiMsg> {
             match move ev.kind {
-                .Move => .Send(GuiMsg.HoverHint { x: anchor_x, y: anchor_y, sym: sym.clone(), name: name.clone(), key: shortcut.clone(), desc: desc.clone() }),
-                .Leave => .Send(GuiMsg.HoverHintEnd),
+                .Move => .Send(.HoverHint { x: anchor_x, y: anchor_y, sym: sym.clone(), name: name.clone(), key: shortcut.clone(), desc: desc.clone() }),
+                .Leave => .Send(.HoverHintEnd),
                 _ => .Pass,
             }
         })

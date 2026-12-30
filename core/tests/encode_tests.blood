@@ -61,7 +61,7 @@ test "shared encode core: RGBA -> PNG/JPEG/WebP" {
             return
         },
     }
-    assert p_hdr.w == w && p_hdr.h == h && p_hdr.format == image.Format.Png
+    assert p_hdr.w == w && p_hdr.h == h && p_hdr.format == .Png
     let j_hdr = match image.probe(jpg, caps) {
         .Some(header) => header,
         .None => {
@@ -69,7 +69,7 @@ test "shared encode core: RGBA -> PNG/JPEG/WebP" {
             return
         },
     }
-    assert j_hdr.w == w && j_hdr.h == h && j_hdr.format == image.Format.Jpeg
+    assert j_hdr.w == w && j_hdr.h == h && j_hdr.format == .Jpeg
     let w_hdr = match image.probe(webp, caps) {
         .Some(header) => header,
         .None => {
@@ -77,7 +77,7 @@ test "shared encode core: RGBA -> PNG/JPEG/WebP" {
             return
         },
     }
-    assert w_hdr.w == w && w_hdr.h == h && w_hdr.format == image.Format.Webp
+    assert w_hdr.w == w && w_hdr.h == h && w_hdr.format == .Webp
     let q40 = match encode_rgba(rgba, w, h, .Jpeg, 40u32) {
         .Ok(bytes) => bytes,
         .Err(_) => {

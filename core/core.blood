@@ -185,7 +185,7 @@ test "the last area keeps its display position and is separate for the dev profi
         let left = ScreenArea { x: -1619.5, y: 41.0, w: 328.0, h: 211.5 }
         assert load_last_area(false).is_none()
         assert save_last_area(left, false)
-        assert load_last_area(false) == Option.Some(left)
+        assert load_last_area(false) == .Some(left)
         assert load_last_area(true).is_none()
         std.sys.write_text("/h/.config/screamshot/last-area", "10,20,300,200\n") catch { std.sys.IoError => assert false }
         assert load_last_area(false).is_none()

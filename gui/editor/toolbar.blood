@@ -23,17 +23,17 @@ fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
             pad: ui.Insets.zero()
             focus_for: action_id
         })
-        v.button_box("action", tool_name(tool), .Fill, .Fill, action_st, GuiMsg.Tool { tool })
+        v.button_box("action", tool_name(tool), .Fill, .Fill, action_st, .Tool { tool })
         let overlay_st = v.style(ui.Style { pad: ui.Insets.all(pad) })
         v.col("overlay", ui.Box { style: overlay_st, h: .Fill }) { mut v =>
             v.decorative()
-            v.system_symbol("icon", tool_symbol(tool), icon_box, icon_pt, ui.FACE_MEDIUM, ui.IconTint.Color { color: fg })
+            v.system_symbol("icon", tool_symbol(tool), icon_box, icon_pt, ui.FACE_MEDIUM, .Color { color: fg })
         }
     }
     v.on_input(|move ev| -> ui.Reply<GuiMsg> {
         match move ev.kind {
-            .Move => .Send(GuiMsg.HoverTool { tool }),
-            .Leave => .Send(GuiMsg.HoverToolEnd { tool }),
+            .Move => .Send(.HoverTool { tool }),
+            .Leave => .Send(.HoverToolEnd { tool }),
             _ => .Pass,
         }
     })
@@ -65,13 +65,13 @@ fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, mo
         let overlay_st = v.style(ui.Style { pad: ui.Insets.all(pad) })
         v.col("overlay", ui.Box { style: overlay_st, h: .Fill }) { mut v =>
             v.decorative()
-            v.system_symbol("icon", symbol, icon_box, icon_pt, ui.FACE_MEDIUM, ui.IconTint.Color { color: fg })
+            v.system_symbol("icon", symbol, icon_box, icon_pt, ui.FACE_MEDIUM, .Color { color: fg })
         }
     }
     v.on_input(|move ev| -> ui.Reply<GuiMsg> {
         match move ev.kind {
-            .Move => .Send(GuiMsg.HoverAction { action }),
-            .Leave => .Send(GuiMsg.HoverActionEnd { action }),
+            .Move => .Send(.HoverAction { action }),
+            .Leave => .Send(.HoverActionEnd { action }),
             _ => .Pass,
         }
     })
@@ -98,7 +98,7 @@ fn canvas_icon_btn(mut v: ui.View<GuiMsg>, key: str, symbol: str, visible_label:
         v.button_box("action", name.clone(), .Fill, .Fill, action_st, move msg)
         v.row("overlay", ui.Box { w: .Fill, h: .Fill, gap: 3.0, align: .Center, justify: .Center }) { mut v =>
             v.decorative()
-            v.system_symbol("icon", symbol.clone(), 16.0, 13.5, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.icon_fg })
+            v.system_symbol("icon", symbol.clone(), 16.0, 13.5, ui.FACE_MEDIUM, .Color { color: th.icon_fg })
             if visible_label.len() > 0u64 {
                 v.text("label", visible_label.clone(), label_st)
             }
@@ -106,8 +106,8 @@ fn canvas_icon_btn(mut v: ui.View<GuiMsg>, key: str, symbol: str, visible_label:
     }
     v.on_input(|move ev| -> ui.Reply<GuiMsg> {
         match move ev.kind {
-            .Move => .Send(GuiMsg.HoverHint { x: anchor_x, y: anchor_y, sym: symbol.clone(), name: name.clone(), key: shortcut.clone(), desc: desc.clone() }),
-            .Leave => .Send(GuiMsg.HoverHintEnd),
+            .Move => .Send(.HoverHint { x: anchor_x, y: anchor_y, sym: symbol.clone(), name: name.clone(), key: shortcut.clone(), desc: desc.clone() }),
+            .Leave => .Send(.HoverHintEnd),
             _ => .Pass,
         }
     })

@@ -265,7 +265,7 @@ fn inspector_color_cell(mut v: ui.View<GuiMsg>, key: str, name: str, fill: Optio
         if fill is .None {
             v.col("plus", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 v.decorative()
-                v.system_symbol("icon", "plus", 12.0, 10.0, ui.FACE_SEMIBOLD, ui.IconTint.Color { color: th.muted })
+                v.system_symbol("icon", "plus", 12.0, 10.0, ui.FACE_SEMIBOLD, .Color { color: th.muted })
             }
         }
     }
@@ -299,7 +299,7 @@ fn inspector_colors(s: GuiState, mut v: ui.View<GuiMsg>) {
 }
 
 
-fn inspector_slider(mut v: ui.View<GuiMsg>, key: str, label: str, value: f32, text: str, min: f32, max: f32, step: f32, on_change: |f32| -> GuiMsg) {
+fn inspector_slider(mut v: ui.View<GuiMsg>, key: str, label: str, value: f32, text: str, min: f32, max: f32, step: f32, on_change: f32 -> GuiMsg) {
     let th = dark_palette()
     let label_st = v.style(ui.Style { font: ui.Font.sized(11.0, ui.FACE_MEDIUM), color: .Some(th.muted) })
     let value_st = v.style(ui.Style { font: ui.Font.aligned(11.0, ui.FACE_SEMIBOLD, .Right), color: .Some(th.text) })
@@ -323,19 +323,19 @@ fn opacity_label(kind: screamshot.OpKind) -> str {
 fn inspector_sliders(s: GuiState, mut v: ui.View<GuiMsg>, kind: screamshot.OpKind) {
     if op_accepts_width(kind) {
         let value = inspector_width_value(s)
-        inspector_slider(mut v, "insp_width", "太さ", value, "${value.to_u32()} px", 2.0, 24.0, 1.0, |value| GuiMsg.SetInspectorWidth { value })
+        inspector_slider(mut v, "insp_width", "太さ", value, "${value.to_u32()} px", 2.0, 24.0, 1.0, |value| .SetInspectorWidth { value })
     }
     if op_accepts_strength(kind) {
         let value = inspector_strength_value(s)
-        inspector_slider(mut v, "insp_strength", "強さ", value, "${value.to_u32()} px", 2.0, 48.0, 1.0, |value| GuiMsg.SetInspectorStrength { value })
+        inspector_slider(mut v, "insp_strength", "強さ", value, "${value.to_u32()} px", 2.0, 48.0, 1.0, |value| .SetInspectorStrength { value })
     }
     if op_accepts_font(kind) {
         let value = inspector_font_value(s)
-        inspector_slider(mut v, "insp_font", if kind is .Ruler { "文字" } else { "サイズ" }, value, "${value.to_u32()} px", 12.0, 96.0, 2.0, |value| GuiMsg.SetInspectorFontSize { value })
+        inspector_slider(mut v, "insp_font", if kind is .Ruler { "文字" } else { "サイズ" }, value, "${value.to_u32()} px", 12.0, 96.0, 2.0, |value| .SetInspectorFontSize { value })
     }
     if op_accepts_opacity(kind) {
         let value = inspector_opacity_value(s)
-        inspector_slider(mut v, "insp_opacity", opacity_label(kind), value, "${(value * 100.0f32).round().to_u32()}%", 0.0, 1.0, 0.05, |value| GuiMsg.SetInspectorOpacity { value })
+        inspector_slider(mut v, "insp_opacity", opacity_label(kind), value, "${(value * 100.0f32).round().to_u32()}%", 0.0, 1.0, 0.05, |value| .SetInspectorOpacity { value })
     }
 }
 
@@ -372,7 +372,7 @@ fn annotation_inspector_panel(s: GuiState, mut v: ui.View<GuiMsg>, kind: screams
         sample_grid(s, mut v, kind)
         if kind is .Text || op_accepts_fill(kind) {
             let labels = if kind is .Text { ["文字だけ", "背景つき"] } else { ["枠だけ", "塗りつぶす"] }
-            ui.kit.segments(mut v, "insp_fill", labels, if fill_active(s) { 1u64 } else { 0u64 }, 212.0, .Dark, |index| GuiMsg.SetFill { on: index == 1u64 })
+            ui.kit.segments(mut v, "insp_fill", labels, if fill_active(s) { 1u64 } else { 0u64 }, 212.0, .Dark, |index| .SetFill { on: index == 1u64 })
         }
         if op_accepts_color(kind) {
             v.col("insp_color", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>

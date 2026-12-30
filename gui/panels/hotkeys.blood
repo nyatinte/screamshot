@@ -98,11 +98,11 @@ fn classify_hotkey(hk: screamshot.settings.HotkeysConfig, field: u8, code: u32, 
 fn ends_hotkey_recording(msg: GuiMsg) -> bool {
     match msg {
         .HotkeyRecorded => false,
-        .HoverHint { .. } => false,
+        .HoverHint => false,
         .HoverHintEnd => false,
-        .KeyInput { .. } => false,
-        .TextInput { .. } => false,
-        .Wheel { .. } => false,
+        .KeyInput => false,
+        .TextInput => false,
+        .Wheel => false,
         .PlayCaptureSound => false,
         .AutoSave => false,
         _ => true,
@@ -218,7 +218,7 @@ fn hotkey_row(s: GuiState, mut v: ui.View<GuiMsg>, field: u8) {
                 border: .Some(if recording { th.accent } else { th.border_strong })
                 focus_for: action_id
             })
-            v.button_box("action", "${name}のショートカット: ${shown}", .Fill, .Fill, st, GuiMsg.HotkeyRecord { field })
+            v.button_box("action", "${name}のショートカット: ${shown}", .Fill, .Fill, st, .HotkeyRecord { field })
             v.col("overlay", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 v.decorative()
                 v.text("value", shown, value_st)
@@ -228,10 +228,10 @@ fn hotkey_row(s: GuiState, mut v: ui.View<GuiMsg>, field: u8) {
             if keys.len() > 0u64 {
                 let action_id = v.scope_id().child("action")
                 let st = v.style(ui.Style { font: ui.Font.sized(0.0, 0u8), bg: .Some(ui.Color.clear()), hover_bg: .Some(th.hover_bg), pressed_bg: .Some(th.pressed_bg), radius: 6.0, pad: ui.Insets.zero(), focus_for: action_id })
-                v.button_box("action", "${name}のショートカットを未設定にする", .Fill, .Fill, st, GuiMsg.HotkeyClear { field })
+                v.button_box("action", "${name}のショートカットを未設定にする", .Fill, .Fill, st, .HotkeyClear { field })
                 v.col("overlay", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                     v.decorative()
-                    v.system_symbol("icon", "xmark.circle.fill", 16.0, 13.0, ui.FACE_MEDIUM, ui.IconTint.Color { color: th.dim })
+                    v.system_symbol("icon", "xmark.circle.fill", 16.0, 13.0, ui.FACE_MEDIUM, .Color { color: th.dim })
                 }
             }
         }

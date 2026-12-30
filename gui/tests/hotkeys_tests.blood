@@ -10,13 +10,13 @@ fn hk_rejects(hk: screamshot.settings.HotkeysConfig, field: u8, code: u32, mods:
 
 test "recorded keys set, clear, cancel or are rejected" {
     let hk = screamshot.settings.HotkeysConfig {}
-    assert classify_hotkey(hk, 3u8, 21u32, 0x0300u32) == HotkeyInput.Set { text: "cmd+shift+4" }
-    assert classify_hotkey(hk, 3u8, 0u32, 0x1800u32) == HotkeyInput.Set { text: "opt+ctrl+a" }
-    assert classify_hotkey(hk, 3u8, 96u32, 0u32) == HotkeyInput.Set { text: "f5" }
-    assert classify_hotkey(hk, 3u8, 53u32, 0u32) == HotkeyInput.Cancel
-    assert classify_hotkey(hk, 3u8, 51u32, 0u32) == HotkeyInput.Clear
-    assert classify_hotkey(hk, 3u8, 117u32, 0u32) == HotkeyInput.Clear
-    assert classify_hotkey(hk, 3u8, 51u32, 0x0100u32) == HotkeyInput.Set { text: "cmd+delete" }
+    assert classify_hotkey(hk, 3u8, 21u32, 0x0300u32) == .Set { text: "cmd+shift+4" }
+    assert classify_hotkey(hk, 3u8, 0u32, 0x1800u32) == .Set { text: "opt+ctrl+a" }
+    assert classify_hotkey(hk, 3u8, 96u32, 0u32) == .Set { text: "f5" }
+    assert classify_hotkey(hk, 3u8, 53u32, 0u32) == .Cancel
+    assert classify_hotkey(hk, 3u8, 51u32, 0u32) == .Clear
+    assert classify_hotkey(hk, 3u8, 117u32, 0u32) == .Clear
+    assert classify_hotkey(hk, 3u8, 51u32, 0x0100u32) == .Set { text: "cmd+delete" }
     assert hk_rejects(hk, 3u8, 0u32, 0u32, "組み合わせて")
     assert hk_rejects(hk, 3u8, 0u32, 0x0200u32, "組み合わせて")
     assert hk_rejects(hk, 3u8, 93u32, 0x0100u32, "使えません")

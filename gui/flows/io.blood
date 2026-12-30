@@ -186,7 +186,7 @@ fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.E
             return false
         },
     }
-    let name = std.path.file_name_in(std.path.PathFlavor.Posix, pair.0) ?? "screamshot.png"
+    let name = std.path.file_name_in(.Posix, pair.0) ?? "screamshot.png"
     let path = match screamshot.Desktop.choose_save_path(name) {
         .Some(chosen) => chosen,
         .None => {

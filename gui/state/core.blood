@@ -348,11 +348,11 @@ fn push_undo_entry(mut s: GuiState, move entry: UndoEntry) {
 }
 
 fn begin_undo(mut s: GuiState) {
-    push_undo_entry(mut s, UndoEntry.Ops { ops: s.ops.clone() })
+    push_undo_entry(mut s, .Ops { ops: s.ops.clone() })
 }
 
 fn begin_drag_undo(mut s: GuiState) {
-    push_undo_capped(mut s, UndoEntry.Ops { ops: s.ops.clone() })
+    push_undo_capped(mut s, .Ops { ops: s.ops.clone() })
 }
 
 const SLIDER_UNDO_GAP_MS: u64 = 800

@@ -422,7 +422,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
         .OptimizeSelect { preset } => optimize_select(mut s, preset),
         .OptimizeSave | .OptimizeCopy => (),
         .OptimizeClose => optimize_close(mut s),
-        .OptimizeZoomIn | .OptimizeZoomOut | .OptimizeZoomReset | .OptimizePreviewWheel { .. } | .OptimizePreviewPointer { .. } => (),
+        .OptimizeZoomIn | .OptimizeZoomOut | .OptimizeZoomReset | .OptimizePreviewWheel | .OptimizePreviewPointer => (),
     }
 }
 

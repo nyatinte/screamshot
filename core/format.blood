@@ -16,7 +16,7 @@ pub fn parse_format_value(raw: str) -> Option<screamshot.OutputFormat> {
 }
 
 pub fn format_for_path(path: str) -> screamshot.OutputFormat {
-    let ext = std.path.extension_in(std.path.PathFlavor.Posix, path) catch { std.NotFound => return .Png }
+    let ext = std.path.extension_in(.Posix, path) catch { std.NotFound => return .Png }
     let low = std.text.ascii_lower_str(ext)
     if low == "jpg" || low == "jpeg" {
         return .Jpeg

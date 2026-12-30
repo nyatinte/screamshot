@@ -276,7 +276,7 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, screamshot.Desktop, s
             return false
         },
     }
-    let name = std.path.file_name_in(std.path.PathFlavor.Posix, path) ?? path.clone()
+    let name = std.path.file_name_in(.Posix, path) ?? path.clone()
     load_new_document(mut s, img, screamshot.png_scale(bytes), name, "画像を開く")
     switch_to_editor_after_load(mut s)
     s.tool = .Select

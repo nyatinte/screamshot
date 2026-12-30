@@ -86,7 +86,7 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     let test_mode = screamshot.AppShell.is_test_mode() == 1i32
     let title = if dev { "Screamshot Dev" } else { "Screamshot" }
     let surface = if dev { ui.SurfaceMode.Standard { start_hidden: true } } else { ui.SurfaceMode.Standard {} }
-    let sh = ui.Window.open(1400.0, 900.0, title, ui.tokens.Theme.Dark, surface)
+    let sh = ui.Window.open(1400.0, 900.0, title, .Dark, surface)
     if !sh.is_open() {
         std.sys.Stdio.eprintln("screamshot[gui]: failed to open window")
         return 2u8

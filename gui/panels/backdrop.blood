@@ -63,7 +63,7 @@ fn backdrop_radius_step(index: u64) -> u32 {
 }
 
 
-fn backdrop_step_index(value: u32, step: |u64| -> u32) -> u64 {
+fn backdrop_step_index(value: u32, step: u64 -> u32) -> u64 {
     for i in 0u64..4u64 {
         if step(i) == value {
             return i
@@ -156,11 +156,11 @@ fn backdrop_swatch(mut v: ui.View<GuiMsg>, index: u64, selected: bool) {
         v.decorative()
         let action_id = v.scope_id().child("action")
         let hit_st = v.style(ui.Style { font: ui.Font.sized(0.0, 0u8), bg: .Some(ui.Color.clear()), hover_bg: .Some(th.white.with_alpha(0.18)), pressed_bg: .Some(ui.Color.clear()), radius: 9.0, focus_for: action_id })
-        v.button_box("action", "背景: ${name}", .Fill, .Fill, hit_st, GuiMsg.BackdropPreset { index })
+        v.button_box("action", "背景: ${name}", .Fill, .Fill, hit_st, .BackdropPreset { index })
         v.on_input(|move ev| -> ui.Reply<GuiMsg> {
             match move ev.kind {
-                .Move => .Send(GuiMsg.HoverHint { x: anchor_x, y: 158.0, sym: "paintpalette", name: name.clone(), key: "", desc: "" }),
-                .Leave => .Send(GuiMsg.HoverHintEnd),
+                .Move => .Send(.HoverHint { x: anchor_x, y: 158.0, sym: "paintpalette", name: name.clone(), key: "", desc: "" }),
+                .Leave => .Send(.HoverHintEnd),
                 _ => .Pass,
             }
         })
@@ -187,10 +187,10 @@ fn backdrop_bar(s: GuiState, mut v: ui.View<GuiMsg>) {
         if on {
             v.spacer("bg_gap_margin", .Fixed { pt: 12.0 }, .Fill)
             v.text("bg_margin_label", "余白", label_st)
-            ui.kit.segments(mut v, "bg_margin", ["32", "64", "128", "256"], backdrop_step_index(s.backdrop.margin, backdrop_margin_step), 172.0, .Dark, |index| GuiMsg.BackdropMargin { index })
+            ui.kit.segments(mut v, "bg_margin", ["32", "64", "128", "256"], backdrop_step_index(s.backdrop.margin, backdrop_margin_step), 172.0, .Dark, |index| .BackdropMargin { index })
             v.spacer("bg_gap_radius", .Fixed { pt: 12.0 }, .Fill)
             v.text("bg_radius_label", "角丸", label_st)
-            ui.kit.segments(mut v, "bg_radius", ["0", "16", "32", "64"], backdrop_step_index(s.backdrop.radius, backdrop_radius_step), 132.0, .Dark, |index| GuiMsg.BackdropRadius { index })
+            ui.kit.segments(mut v, "bg_radius", ["0", "16", "32", "64"], backdrop_step_index(s.backdrop.radius, backdrop_radius_step), 132.0, .Dark, |index| .BackdropRadius { index })
             v.spacer("bg_gap_shadow", .Fixed { pt: 8.0 }, .Fill)
             pill_btn(mut v, "shadow", "影", shadow_active(s), .ShadowToggle)
         }

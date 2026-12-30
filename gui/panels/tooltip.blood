@@ -85,7 +85,7 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         v.row("tt_row", ui.Box { w: .Fill, h: .Hug }) { mut v =>
             v.spacer("tt_left", .Fixed { pt: tip_x }, .Fill)
             v.row("tt_panel", ui.Box { w: .Fixed { pt: tip_w }, h: .Hug, gap: 6.0, align: .Center, style: tip_st }) { mut v =>
-                v.system_symbol("tt_icon", sym, 15.0, 12.5, ui.FACE_MEDIUM, ui.IconTint.Color { color: tip_accent })
+                v.system_symbol("tt_icon", sym, 15.0, 12.5, ui.FACE_MEDIUM, .Color { color: tip_accent })
                 v.text("tt_name", name, tip_name_st)
                 if key.len() > 0u64 {
                     v.row("tt_key_box", ui.Box { w: .Hug, h: .Hug, align: .Center, style: tip_key_box }) { mut v =>
