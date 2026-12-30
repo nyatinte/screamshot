@@ -97,6 +97,16 @@ static void sg_set_meta(uint8_t *meta, size_t meta_len, uint32_t w, uint32_t h) 
     }
 }
 
+/// Pixel width in the high 32 bits, height in the low 32 bits, of one display.
+uint64_t sg_display_pixels(uint32_t display_id) {
+    @autoreleasepool {
+        uint32_t w = 0;
+        uint32_t h = 0;
+        sg_display_pixel_size(display_id, &w, &h);
+        return ((uint64_t)w << 32) | (uint64_t)h;
+    }
+}
+
 static CGDirectDisplayID sg_cursor_display_id(void) {
     CGDirectDisplayID did = CGMainDisplayID();
     CGEventRef ev = CGEventCreate(NULL);
@@ -607,6 +617,51 @@ int32_t sg_capture_region(double x, double y, double w, double h,
     }
 }
 
+/// Captures what is on screen right now inside a rectangle given in global display points
+/// (top-left origin, any display), snapped to that display's pixel grid. Same return codes
+/// and `meta` layout as sg_capture_region; an empty `pixels` reports the size with status 3.
+int32_t sg_capture_screen_rect(double x, double y, double w, double h,
+                               uint8_t *pixels, size_t pixels_len, uint8_t *meta, size_t meta_len) {
+    @autoreleasepool {
+        sg_set_meta(meta, meta_len, 0, 0);
+        if (meta == NULL || meta_len < 16 || !(w > 0.0) || !(h > 0.0)) return 4;
+        if (!CGPreflightScreenCaptureAccess()) return 1;
+        CGDirectDisplayID did = CGMainDisplayID();
+        CGDirectDisplayID ids[1] = { 0 };
+        uint32_t count = 0;
+        CGPoint center = CGPointMake(x + w * 0.5, y + h * 0.5);
+        if (CGGetDisplaysWithPoint(center, 1, ids, &count) != kCGErrorSuccess || count == 0) return 2;
+        did = ids[0];
+        CGRect bounds = CGDisplayBounds(did);
+        NSError *error = nil;
+        CGImageRef full = NULL;
+        if (@available(macOS 15.2, *)) {
+            full = sg_acquire_rect(bounds, &error);
+        } else {
+            full = sg_acquire_display_fallback(&error);
+        }
+        if (full == NULL) {
+            if (sg_is_permission_error(error)) return 1;
+            sg_log_capture_error("area capture", error);
+            return 2;
+        }
+        double sx = (double)CGImageGetWidth(full) / bounds.size.width;
+        double sy = (double)CGImageGetHeight(full) / bounds.size.height;
+        CGRect crop = CGRectMake((double)llround((x - bounds.origin.x) * sx), (double)llround((y - bounds.origin.y) * sy),
+                                 (double)llround(w * sx), (double)llround(h * sy));
+        crop = CGRectIntersection(crop, CGRectMake(0.0, 0.0, (double)CGImageGetWidth(full), (double)CGImageGetHeight(full)));
+        if (CGRectIsNull(crop) || crop.size.width < 1.0 || crop.size.height < 1.0) {
+            CGImageRelease(full);
+            return 2;
+        }
+        CGImageRef image = CGImageCreateWithImageInRect(full, crop);
+        CGImageRelease(full);
+        if (image == NULL) return 4;
+        return sg_emit_captured_image(image, pixels, pixels_len, meta, meta_len,
+                                      (uint32_t)crop.origin.x, (uint32_t)crop.origin.y, NO);
+    }
+}
+
 static CGImageRef sg_acquire_window(uint32_t window_id, NSError **out_error) {
     if (@available(macOS 15.2, *)) {
         SgShareBox *share = [[SgShareBox alloc] init];
@@ -1006,6 +1061,7 @@ static uint32_t sg_parse_mode_id(const char *mode) {
     if (strcmp(mode, "region") == 0) return 3u;
     if (strcmp(mode, "repeat") == 0) return 4u;
     if (strcmp(mode, "fullscreenall") == 0) return 5u;
+    if (strcmp(mode, "area") == 0) return 6u;
     return 0u;
 }
 
@@ -1139,11 +1195,13 @@ int32_t sg_daemon_capture_reply(uint32_t mode_id, double x, double y, double w, 
     g_worker_keep_hidden = (mode_id == 2u || mode_id == 5u) ? 1 : 0;
     g_capture_include_parent = (mode_id == 5u) ? 1 : 0;
     int32_t st = 2;
-    if (mode_id != 5u) sg_wait_for_hidden_parent();
+    if (mode_id != 5u && mode_id != 6u) sg_wait_for_hidden_parent();
     if (mode_id == 1u || mode_id == 2u || mode_id == 4u || mode_id == 5u) {
         st = sg_capture_fullscreen(g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
     } else if (mode_id == 3u) {
         st = sg_capture_region(x, y, w, h, g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
+    } else if (mode_id == 6u) {
+        st = sg_capture_screen_rect(x, y, w, h, g_daemon_shm, SG_SHM_CAPACITY, meta, sizeof(meta));
     }
     g_capture_include_parent = 0;
     if (st == 1) return sg_daemon_reply_err(3);

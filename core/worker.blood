@@ -134,7 +134,7 @@ pub fn run_worker_daemon(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, s
 /// Hidden `__capture-worker` entry point. args: mode out_path [x y w h].
 pub fn run_worker_command(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, SanguineOs } {
     if args.len() < 2u64 {
-        return worker_fail(1u8, "usage: __capture-worker <fullscreen|fullscreenall|region|repeat> <out.raw> [x y w h]")
+        return worker_fail(1u8, "usage: __capture-worker <fullscreen|fullscreenall|region|area|repeat> <out.raw> [x y w h]")
     }
     let mode = args[0u64].clone()
     let out_path = args[1u64].clone()
@@ -169,6 +169,12 @@ pub fn run_worker_command(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, 
         px_x = ca.px_x
         px_y = ca.px_y
         ca.shot
+    } else if mode == "area" {
+        sanguine.capture_screen_rect(x, y, w, h) catch {
+            sanguine.CaptureError.PermissionDenied => return worker_fail(3u8, "permission_denied"),
+            sanguine.CaptureError.NoLastArea => return worker_fail(1u8, "capture_failed"),
+            sanguine.CaptureError.Failed => return worker_fail(1u8, "capture_failed"),
+        }
     } else if mode == "repeat" {
         sanguine.capture_last_area() catch {
             sanguine.CaptureError.PermissionDenied => return worker_fail(3u8, "permission_denied"),

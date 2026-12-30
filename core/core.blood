@@ -144,11 +144,30 @@ pub fn capture_area(x: f64, y: f64, w: f64, h: f64) -> Result<AreaCapture, Captu
 /// retried once. Missing Screen Recording permission maps to `PermissionDenied`; window
 /// not found, capture, buffer and conversion failures map to `Failed`.
 pub fn capture_window(window_id: u32) -> Result<Shot, CaptureError> needs { SanguineOs } {
+    capture_sized(.Window { id: window_id })
+}
+
+/// Captures what is on screen right now inside a rectangle in global display points
+/// (top-left origin, any display), including every visible window.
+pub fn capture_screen_rect(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { SanguineOs } {
+    capture_sized(.ScreenRect { x, y, w, h })
+}
+
+@derive(Copy)
+enum CaptureCall {
+    Window { id: u32 }
+    ScreenRect { x: f64, y: f64, w: f64, h: f64 }
+}
+
+fn capture_sized(take: CaptureCall) -> Result<Shot, CaptureError> needs { SanguineOs } {
     let pixels: Vec<u8> = []
     let meta: [u8; 16] = [0u8; 16]
     let attempt = 0u32
     while attempt < 2u32 {
-        let status = SanguineOs.capture_window(window_id, mut pixels, mut meta)
+        let status = match take {
+            .Window { id } => SanguineOs.capture_window(id, mut pixels, mut meta),
+            .ScreenRect { x, y, w, h } => SanguineOs.capture_screen_rect(x, y, w, h, mut pixels, mut meta),
+        }
         if status == 0 {
             let got_w = std.bytes.load_u32_le(meta, 0)
             let got_h = std.bytes.load_u32_le(meta, 4)

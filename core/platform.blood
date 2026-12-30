@@ -11,6 +11,7 @@ pub extern service SanguineOs {
     fn text_render(text: [u8], font_size: f64, rgba: u32, mut out: [u8], mut meta: [u8]) -> i64 = "sg_text_render"
     fn region_pixel_size(x: f64, y: f64, w: f64, h: f64) -> u64 = "sg_region_pixel_size"
     fn capture_region(x: f64, y: f64, w: f64, h: f64, mut pixels: [u8], mut meta: [u8]) -> i32 = "sg_capture_region"
+    fn capture_screen_rect(x: f64, y: f64, w: f64, h: f64, mut pixels: [u8], mut meta: [u8]) -> i32 = "sg_capture_screen_rect"
     fn capture_window(window_id: u32, mut pixels: [u8], mut meta: [u8]) -> i32 = "sg_capture_window"
     fn prepare_worker(mut out: [u8]) -> i64 = "sg_prepare_worker"
     fn run_capture_worker(worker: [u8], mode: [u8], x: f64, y: f64, w: f64, h: f64, out_path: [u8]) -> i32 = "sg_run_capture_worker"
