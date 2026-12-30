@@ -336,7 +336,7 @@ static CGImageRef sg_acquire_rect(CGRect rect, NSError **out_error) {
     return box.image != NULL ? CGImageRetain(box.image) : NULL;
 }
 
-static CGImageRef sg_acquire_display_fallback(NSError **out_error) {
+static CGImageRef sg_acquire_display_fallback(CGDirectDisplayID display_id, NSError **out_error) {
     SgShareBox *share = [[SgShareBox alloc] init];
     [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *error) {
         share.content = content;
@@ -358,7 +358,7 @@ static CGImageRef sg_acquire_display_fallback(NSError **out_error) {
         }
         return NULL;
     }
-    CGDirectDisplayID main_id = sg_cursor_display_id();
+    CGDirectDisplayID main_id = display_id;
     SCDisplay *display = nil;
     for (SCDisplay *candidate in share.content.displays) {
         if (candidate.displayID == main_id) {
@@ -515,7 +515,7 @@ static int32_t sg_capture_fullscreen_inner(uint8_t *pixels, size_t pixels_len, u
         if (@available(macOS 15.2, *)) {
             image = sg_acquire_rect(CGDisplayBounds(did), &error);
         } else {
-            image = sg_acquire_display_fallback(&error);
+            image = sg_acquire_display_fallback(did, &error);
         }
         if (image == NULL) {
             if (sg_is_permission_error(error)) {
@@ -604,7 +604,7 @@ int32_t sg_capture_region(double x, double y, double w, double h,
             CGRect rect = CGRectMake(bounds.origin.x + x, bounds.origin.y + y, w, h);
             image = sg_acquire_rect(rect, &error);
         } else {
-            image = sg_acquire_display_fallback(&error);
+            image = sg_acquire_display_fallback(did, &error);
         }
         if (image == NULL) {
             if (sg_is_permission_error(error)) return 1;
@@ -638,7 +638,7 @@ int32_t sg_capture_screen_rect(double x, double y, double w, double h,
         if (@available(macOS 15.2, *)) {
             full = sg_acquire_rect(bounds, &error);
         } else {
-            full = sg_acquire_display_fallback(&error);
+            full = sg_acquire_display_fallback(did, &error);
         }
         if (full == NULL) {
             if (sg_is_permission_error(error)) return 1;
