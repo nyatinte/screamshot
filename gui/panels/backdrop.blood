@@ -100,6 +100,7 @@ fn handle_backdrop_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost,
     if !s.has_base {
         return
     }
+    let before = s.backdrop.clone()
     match move msg {
         .BackdropOff => s.backdrop.enabled = false,
         .BackdropPreset { index } => pick_backdrop_preset(mut s, index),
@@ -117,6 +118,10 @@ fn handle_backdrop_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost,
         },
         _ => return,
     }
+    if s.backdrop == before {
+        return
+    }
+    record_backdrop_undo(mut s, move before)
     refresh(mut s)
     s.status = ""
     log_backdrop(s)

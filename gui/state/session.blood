@@ -145,6 +145,8 @@ fn load_new_document(mut s: GuiState, move base: image.Image, name: str, keep_op
     s.editing_text = false
     s.drag_kind = 0u8
     reset_sticker(mut s)
+    s.undo_stack.clear()
+    s.redo_stack.clear()
     after_canvas_change(mut s)
     push_history(mut s, name.clone())
 }

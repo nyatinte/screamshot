@@ -25,6 +25,7 @@ pub struct ImageUndoState {
 pub enum UndoEntry {
     Ops { ops: Vec<sanguine.AnnOp> }
     Sticker { active: bool, color: str, width: u32, shadow: bool }
+    Backdrop { backdrop: sanguine.Backdrop }
     Image {
         snap: sanguine.ImageSnapshot
         ops: Vec<sanguine.AnnOp>

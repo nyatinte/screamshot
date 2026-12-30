@@ -81,6 +81,13 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
             s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=sticker")
         },
+        .Backdrop { backdrop } => {
+            push_redo_capped(mut s, UndoEntry.Backdrop { backdrop: s.backdrop.clone() })
+            s.backdrop = backdrop
+            refresh(mut s)
+            s.status = ""
+            std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=backdrop")
+        },
         .Image { snap, ops, backdrop, state } => {
             push_redo_capped(mut s, image_undo_entry(s))
             apply_undo_image(mut s, snap, ops, backdrop, state)
@@ -115,6 +122,13 @@ fn redo(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs, std.sys.Std
             refresh(mut s)
             s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=sticker")
+        },
+        .Backdrop { backdrop } => {
+            push_undo_capped(mut s, UndoEntry.Backdrop { backdrop: s.backdrop.clone() })
+            s.backdrop = backdrop
+            refresh(mut s)
+            s.status = ""
+            std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=backdrop")
         },
         .Image { snap, ops, backdrop, state } => {
             push_undo_capped(mut s, image_undo_entry(s))
@@ -227,13 +241,17 @@ fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, sanguine.Sanguine
     s.selected = -1i64
     s.editing_text = false
     s.drag_kind = 0u8
+    s.drag_undo_started = false
     s.crop_pending = false
-    s.undo_stack.clear()
-    s.redo_stack.clear()
     s.zoom = 1.0f64
     s.pan_x = 0.0f64
     s.pan_y = 0.0f64
     refresh(mut s)
+}
+
+
+fn record_backdrop_undo(mut s: GuiState, move before: sanguine.Backdrop) {
+    push_undo_entry(mut s, UndoEntry.Backdrop { backdrop: before })
 }
 
 

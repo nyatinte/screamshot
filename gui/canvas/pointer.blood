@@ -49,11 +49,18 @@ fn update_text_bounds(mut op: sanguine.AnnOp) needs { sanguine.SanguineOs } {
 
 
 fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, sanguine.SanguineOs } {
+    if text.len() == 0u64 {
+        return
+    }
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
     }
     let (next_text, next_caret) = insert_text_at(s.ops[idx].text.clone(), s.text_caret, text)
+    if next_text == s.ops[idx].text && next_caret == s.text_caret {
+        return
+    }
+    begin_undo(mut s)
     s.ops[idx].text = next_text
     s.text_caret = next_caret
     update_text_bounds(mut s.ops[idx])
@@ -67,6 +74,10 @@ fn backspace_text(mut s: GuiState) needs { ui.WindowHost, sanguine.SanguineOs } 
         return
     }
     let (next_text, next_caret) = backspace_at(s.ops[idx].text.clone(), s.text_caret)
+    if next_text == s.ops[idx].text && next_caret == s.text_caret {
+        return
+    }
+    begin_undo(mut s)
     s.ops[idx].text = next_text
     s.text_caret = next_caret
     update_text_bounds(mut s.ops[idx])
@@ -80,6 +91,10 @@ fn delete_forward_text(mut s: GuiState) needs { ui.WindowHost, sanguine.Sanguine
         return
     }
     let (next_text, next_caret) = delete_at(s.ops[idx].text.clone(), s.text_caret)
+    if next_text == s.ops[idx].text && next_caret == s.text_caret {
+        return
+    }
+    begin_undo(mut s)
     s.ops[idx].text = next_text
     s.text_caret = next_caret
     update_text_bounds(mut s.ops[idx])

@@ -34,6 +34,7 @@ pub enum BackdropMode {
 
 /// Callout / backdrop configuration. Coordinates in ops stay in source-image pixels;
 /// the backdrop adds a margin around the base when rendering.
+@derive(Eq)
 pub struct Backdrop {
     pub enabled: bool = false
     pub mode: BackdropMode = .Gradient
