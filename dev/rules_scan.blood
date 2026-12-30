@@ -270,7 +270,7 @@ pub fn scan_os_boundary(path: str, lines: [str], mut errors: Vec<str>) {
 pub fn scan_docs(files: [str], mut errors: Vec<str>) {
     for rel in files {
         if !rel.starts_with("docs/") || base_name(rel).starts_with(".") { continue }
-        if rel == "docs/reference.md" || rel == "docs/releasing.md" || rel == "docs/credits.md" || rel.starts_with("docs/releases/") { continue }
+        if rel == "docs/reference.md" || rel == "docs/releasing.md" || rel == "docs/credits.md" { continue }
         push_err(mut errors, rel, 0u64, "docs/ holds only the reference, release and credit documents; put findings in the commit message and images in assets/")
     }
 }
@@ -567,10 +567,10 @@ test "every comment is rejected" {
 
 test "docs hold only the listed documents" {
     let errs: Vec<str> = Vec.new()
-    scan_docs(["docs/reference.md", "docs/releases/v0.1.0.md", "main.blood"], mut errs)
+    scan_docs(["docs/reference.md", "docs/releasing.md", "docs/credits.md", "main.blood"], mut errs)
     assert errs.len() == 0u64
-    scan_docs(["docs/notes.md", "docs/readme/hero.webp", "docs/measurements/a.md"], mut errs)
-    assert errs.len() == 3u64 && errs[0u64].contains("docs/notes.md:0: ")
+    scan_docs(["docs/notes.md", "docs/releases/v0.1.0.md", "docs/readme/hero.webp", "docs/measurements/a.md"], mut errs)
+    assert errs.len() == 4u64 && errs[0u64].contains("docs/notes.md:0: ")
 }
 
 test "paths sort and split like tuples" {

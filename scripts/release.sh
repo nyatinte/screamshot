@@ -1,25 +1,31 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
 PUBLISH=0
-for arg in "$@"; do
-  case "$arg" in
-    --publish) PUBLISH=1 ;;
+NOTES=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --publish)
+      PUBLISH=1
+      [ -s "${2:-}" ] || { echo "release: --publish needs a non-empty release notes file" >&2; exit 2; }
+      NOTES="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
+      shift
+      ;;
     -h|--help)
-      echo "usage: scripts/release.sh [--publish]"
+      echo "usage: scripts/release.sh [--publish <notes.md>]"
       echo "  builds and verifies dist/release/Screamshot-<version>-arm64.{dmg,zip} and SHA256SUMS.txt"
-      echo "  --publish  also tag the pushed main commit and create the GitHub release"
+      echo "  --publish  also tag the pushed main commit and create the GitHub release with these notes"
       exit 0
       ;;
-    *) echo "release: unknown option $arg" >&2; exit 2 ;;
+    *) echo "release: unknown option $1" >&2; exit 2 ;;
   esac
+  shift
 done
+cd "$(dirname "$0")/.."
 fail() { echo "release: $1" >&2; exit 1; }
 
 VERSION=$(sed -n 's/^pub const VERSION: str = "\(.*\)"$/\1/p' core/version.blood)
 [ -n "$VERSION" ] || fail "no version in core/version.blood"
 TAG="v$VERSION"
-NOTES="docs/releases/$TAG.md"
 IDENTITY=${SCREAMSHOT_SIGN_IDENTITY:-"Screamshot Local Signing"}
 grep -qF "version: \"$VERSION\"" package.blood || fail "package.blood is not $VERSION"
 for readme in README.md README.en.md; do
@@ -28,7 +34,6 @@ done
 for plist in packaging/Info.plist packaging/Info-dev.plist; do
   [ "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$VERSION" ] || fail "$plist is not $VERSION"
 done
-[ -s "$NOTES" ] || fail "missing release notes: $NOTES"
 
 if [ "$PUBLISH" = "1" ]; then
   [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "commit or stash your changes first"
