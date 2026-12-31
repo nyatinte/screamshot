@@ -93,22 +93,26 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 v.on_input(|move ev| -> ui.Reply<GuiMsg> {
                     let x = ev.x
                     let y = ev.y
+                    let rx = ev.rect.x
+                    let ry = ev.rect.y
                     let mods = ev.mods
                     match move ev.kind {
-                        .Down => .Send(.Pointer { phase: 0u8, x, y, shift: mods.shift }),
-                        .Move => .Send(.Pointer { phase: 1u8, x, y, shift: mods.shift }),
-                        .Up => .Send(.Pointer { phase: 2u8, x, y, shift: mods.shift }),
-                        .Cancel => .Send(.Pointer { phase: 3u8, x: 0.0, y: 0.0, shift: false }),
+                        .Down => .Send(.Pointer { phase: 0u8, x, y, shift: mods.shift, rx, ry }),
+                        .Move => .Send(.Pointer { phase: 1u8, x, y, shift: mods.shift, rx, ry }),
+                        .Up => .Send(.Pointer { phase: 2u8, x, y, shift: mods.shift, rx, ry }),
+                        .Cancel => .Send(.Pointer { phase: 3u8, x: 0.0, y: 0.0, shift: false, rx, ry }),
                         .Text { text } => .Send(.TextInput { text: move text }),
+                        .Composing { text, caret } => .Send(.TextComposing { text: move text, caret }),
                         .Key { key, .. } => {
-                            if mods.cmd || mods.ctrl {
+                            let edits = key is .Backspace || key is .Delete || key is .Left || key is .Right
+                            if (mods.cmd || mods.ctrl) && !edits {
                                 .Pass
                             } else {
-                                .Send(.KeyInput { key: move key, shift: mods.shift, opt: mods.opt, ctrl: mods.ctrl })
+                                .Send(.KeyInput { key: move key, shift: mods.shift, opt: mods.opt, ctrl: mods.ctrl, cmd: mods.cmd })
                             }
                         },
                         .Wheel { dx, dy, .. } => .Send(.Wheel { dx, dy, zoom: mods.cmd, x, y }),
-                        .Leave => .Send(.Pointer { phase: 4u8, x: 0.0, y: 0.0, shift: false }),
+                        .Leave => .Send(.Pointer { phase: 4u8, x: 0.0, y: 0.0, shift: false, rx, ry }),
                         _ => .Pass,
                     }
                 })

@@ -7,18 +7,6 @@ fn clamp_caret(text: str, caret: u64) -> u64 {
 }
 
 
-fn prev_char_boundary(text: str, caret: u64) -> u64 {
-    if caret == 0u64 {
-        return 0u64
-    }
-    let j = caret - 1u64
-    while j > 0u64 && (text.byte(j) & 0xc0u8) == 0x80u8 {
-        j -= 1u64
-    }
-    j
-}
-
-
 fn next_char_boundary(text: str, caret: u64) -> u64 {
     let n = text.len()
     if caret >= n {
@@ -32,13 +20,113 @@ fn next_char_boundary(text: str, caret: u64) -> u64 {
 }
 
 
-fn move_caret_left(text: str, caret: u64) -> u64 {
-    prev_char_boundary(text, clamp_caret(text, caret))
+pub fn line_span(text: str, caret: u64) -> (u64, u64) {
+    let c = clamp_caret(text, caret)
+    let start = 0u64
+    let i = 0u64
+    while i < c {
+        if text.byte(i) == 10u8 {
+            start = i + 1u64
+        }
+        i += 1u64
+    }
+    let end = c
+    while end < text.len() && text.byte(end) != 10u8 {
+        end += 1u64
+    }
+    (start, end)
 }
 
 
-fn move_caret_right(text: str, caret: u64) -> u64 {
-    next_char_boundary(text, clamp_caret(text, caret))
+fn caret_unit(mods: ui.Mods) -> ui.CaretUnit {
+    if mods.cmd {
+        return ui.CaretUnit.Line
+    }
+    if mods.opt {
+        return ui.CaretUnit.Word
+    }
+    ui.CaretUnit.Grapheme
+}
+
+
+fn step_caret(text: str, caret: u64, right: bool, unit: ui.CaretUnit) -> u64 {
+    if unit is .Line {
+        let (lo, hi) = line_span(text, caret)
+        return if right { hi } else { lo }
+    }
+    ui.edit_step(text, 0u64, text.len(), clamp_caret(text, caret), right, unit)
+}
+
+
+fn shown_edit(s: GuiState) -> Option<(screamshot.AnnOp, u64)> needs { screamshot.TextRaster } {
+    if !s.editing_text || s.text_composing.is_empty() {
+        return .None
+    }
+    let op = match selected_op(s) {
+        .Some(op) => if op.kind is .Text { op } else { return .None },
+        .None => return .None,
+    }
+    let c = clamp_caret(op.text, s.text_caret)
+    let cc = clamp_caret(s.text_composing, s.text_composing_caret)
+    let adj = op.clone()
+    adj.text = "${op.text[0u64..c]}${s.text_composing[0u64..cc]}${op.text[c..]}"
+    screamshot.fit_text_bounds(mut adj)
+    .Some((adj, c + cc))
+}
+
+
+pub fn set_text_composing(mut s: GuiState, move text: str, caret: u64) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
+    if s.text_composing == text && s.text_composing_caret == caret {
+        return
+    }
+    s.text_composing = text
+    s.text_composing_caret = caret
+    refresh_overlay(mut s)
+}
+
+
+pub fn sync_ime_cursor(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster } {
+    if !s.editing_text {
+        s.text_composing = ""
+        s.text_composing_caret = 0u64
+        if s.ime_active {
+            let _ = ui.WindowHost.set_ime_cursor(s.host, [ui.ImeCursor.inactive()])
+            s.ime_active = false
+        }
+        return
+    }
+    let shown = shown_edit(s)
+    let (op, caret) = match shown {
+        .Some((adj, caret)) => (adj, caret),
+        .None => match selected_op(s) {
+            .Some(op) => if op.kind is .Text { (op, s.text_caret) } else { return deactivate_ime(mut s) },
+            .None => return deactivate_ime(mut s),
+        },
+    }
+    if s.preview_scale <= 0.0f64 {
+        return
+    }
+    let (cx, cy, ch) = text_caret_point(op, caret)
+    let vx = s.canvas_x + ((s.margin.to_f64() + cx - s.preview_x0.to_f64()) * s.preview_scale).to_f32()
+    let vy = s.canvas_y + ((s.margin.to_f64() + cy - s.preview_y0.to_f64()) * s.preview_scale).to_f32()
+    let line_h = if s.preview_scale > 0.0f64 { (ch * s.preview_scale).to_f32() } else { 16.0f32 }
+    let base_u16 = ui.edit_utf16(op.text, 0u64, op.text.len(), s.text_caret)
+    let comp_u16 = if s.text_composing.is_empty() {
+        0u32
+    } else {
+        ui.edit_utf16(s.text_composing, 0u64, s.text_composing.len(), s.text_composing_caret)
+    }
+    let cursor = ui.ImeCursor.at(ui.Rect.new(vx, vy, 1.5f32, line_h.max(8.0f32)), base_u16, base_u16 + comp_u16)
+    let _ = ui.WindowHost.set_ime_cursor(s.host, [cursor])
+    s.ime_active = true
+}
+
+
+fn deactivate_ime(mut s: GuiState) needs { ui.WindowHost } {
+    if s.ime_active {
+        let _ = ui.WindowHost.set_ime_cursor(s.host, [ui.ImeCursor.inactive()])
+        s.ime_active = false
+    }
 }
 
 
@@ -51,27 +139,8 @@ fn insert_text_at(text: str, caret: u64, insert: str) -> (str, u64) {
 }
 
 
-fn backspace_at(text: str, caret: u64) -> (str, u64) {
-    let c = clamp_caret(text, caret)
-    if c == 0u64 {
-        return (text.clone(), 0u64)
-    }
-    let p = prev_char_boundary(text, c)
-    let before = text[0u64..p].clone()
-    let after = text[c..].clone()
-    ("${before}${after}", p)
-}
-
-
-fn delete_at(text: str, caret: u64) -> (str, u64) {
-    let c = clamp_caret(text, caret)
-    if c >= text.len() {
-        return (text.clone(), c)
-    }
-    let nx = next_char_boundary(text, c)
-    let before = text[0u64..c].clone()
-    let after = text[nx..].clone()
-    ("${before}${after}", c)
+fn remove_span(text: str, lo: u64, hi: u64) -> str {
+    "${text[0u64..lo]}${text[hi..]}"
 }
 
 
@@ -158,16 +227,16 @@ pub fn text_caret_point(op: screamshot.AnnOp, caret: u64) -> (f64, f64, f64) nee
 }
 
 
-test "text edit helpers insert and delete at UTF-8 boundaries" {
+test "text edit helpers insert and remove at UTF-8 boundaries" {
     let (t1, c1) = insert_text_at("あいう", 6u64, "X")
     assert t1 == "あいXう" && c1 == 7u64
-    let (t2, c2) = backspace_at(t1, c1)
-    assert t2 == "あいう" && c2 == 6u64
-    let (t3, c3) = delete_at("あいう", 6u64)
-    assert t3 == "あい" && c3 == 6u64
-    assert move_caret_left("あいう", 6u64) == 3u64
-    assert move_caret_right("あいう", 0u64) == 3u64
-    assert move_caret_right("あいう", 3u64) == 6u64
+    let back = step_caret(t1, c1, false, ui.CaretUnit.Grapheme)
+    assert back == 6u64
+    assert remove_span(t1, back, c1) == "あいう"
+    assert remove_span(t1, 6u64, 7u64) == "あいう"
+    assert remove_span("あいう", 3u64, 6u64) == "あう"
+    assert step_caret(t1, 6u64, true, ui.CaretUnit.Grapheme) == 7u64
+    assert step_caret(t1, 7u64, true, ui.CaretUnit.Grapheme) == 10u64
     let (t4, c4) = insert_text_at("あいう", 7u64, "X")
     assert t4 == "あいXう" && c4 == 7u64
     let (t5, c5) = insert_text_at("", 0u64, "あ")
@@ -198,5 +267,43 @@ test "text caret for click resolves the nearest character boundary" {
         assert (cx - (op.x + w1)).abs() < 0.001f64 && (cy - op.y).abs() < 0.001f64 && ch == 50.0f64
         let (mx, my, mh) = text_caret_point(multi, 7u64)
         assert (mx - multi.x).abs() < 0.001f64 && (my - (multi.y + 50.0f64)).abs() < 0.001f64 && mh == 50.0f64
+    }
+}
+
+test "caret steps respect lines, words and grapheme clusters" {
+    let t = "あい\nうえお"
+    assert line_span(t, 0u64) == (0u64, 6u64)
+    assert line_span(t, 3u64) == (0u64, 6u64)
+    assert line_span(t, 6u64) == (0u64, 6u64)
+    assert line_span(t, 7u64) == (7u64, 16u64)
+    assert line_span(t, 15u64) == (7u64, 16u64)
+    assert step_caret(t, 3u64, false, ui.CaretUnit.Line) == 0u64
+    assert step_caret(t, 3u64, true, ui.CaretUnit.Line) == 6u64
+    assert step_caret(t, 6u64, true, ui.CaretUnit.Line) == 6u64
+    assert step_caret(t, 9u64, false, ui.CaretUnit.Line) == 7u64
+    assert step_caret(t, 9u64, true, ui.CaretUnit.Line) == 16u64
+    assert step_caret(t, 0u64, false, ui.CaretUnit.Line) == 0u64
+    assert step_caret(t, 15u64, true, ui.CaretUnit.Line) == 16u64
+    let w = "aaa bbb ccc"
+    assert step_caret(w, 4u64, false, ui.CaretUnit.Word) == 0u64
+    assert step_caret(w, 4u64, true, ui.CaretUnit.Word) == 7u64
+    assert step_caret(w, 4u64, false, ui.CaretUnit.Grapheme) == 3u64
+}
+
+test "the editing view folds composing text into the op bounds" {
+    provide { screamshot.TextRaster } {
+    let s = GuiState {
+        editing_text: true
+        selected: 0i64
+        ops: [screamshot.AnnOp { kind: .Text, x: 10.0, y: 20.0, font_size: 40.0, color: "#ffffff", text: "あいう" }]
+        text_caret: 3u64
+        text_composing: "にほん"
+        text_composing_caret: 6u64
+    }
+    let (op, caret) = shown_edit(s) ?? { assert false; return }
+    assert op.text == "あにほいう" && caret == 9u64
+    assert op.w > 0.0f64 && op.h > 0.0f64
+    let st = GuiState { editing_text: true, selected: 0i64, ops: s.ops.clone() }
+    assert shown_edit(st) is .None
     }
 }

@@ -83,10 +83,11 @@ pub enum GuiMsg {
     ZoomOut
     ZoomFit
     Zoom100
-    Pointer { phase: u8, x: f32, y: f32, shift: bool }
+    Pointer { phase: u8, x: f32, y: f32, shift: bool, rx: f32, ry: f32 }
     Wheel { dx: f32, dy: f32, zoom: bool, x: f32, y: f32 }
     TextInput { text: str }
-    KeyInput { key: ui.KeyIn, shift: bool, opt: bool, ctrl: bool }
+    TextComposing { text: str, caret: u64 }
+    KeyInput { key: ui.KeyIn, shift: bool, opt: bool, ctrl: bool, cmd: bool }
     Url
     Reopen
     HideToLauncher

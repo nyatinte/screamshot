@@ -54,51 +54,59 @@ fn append_char(mut s: GuiState, text: str) needs { ui.WindowHost, screamshot.Tex
 }
 
 
-fn backspace_text(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
+fn delete_text_span(mut s: GuiState, lo: u64, hi: u64) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
     }
-    let (next_text, next_caret) = backspace_at(s.ops[idx].text.clone(), s.text_caret)
-    if next_text == s.ops[idx].text && next_caret == s.text_caret {
+    let text = s.ops[idx].text.clone()
+    if hi <= lo || hi > text.len() {
         return
     }
     begin_undo(mut s)
-    s.ops[idx].text = next_text
-    s.text_caret = next_caret
+    s.ops[idx].text = remove_span(text, lo, hi)
+    s.text_caret = lo
     screamshot.fit_text_bounds(mut s.ops[idx])
     refresh(mut s)
 }
 
 
-fn delete_forward_text(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
+fn text_backspace(mut s: GuiState, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
     }
-    let (next_text, next_caret) = delete_at(s.ops[idx].text.clone(), s.text_caret)
-    if next_text == s.ops[idx].text && next_caret == s.text_caret {
+    let to = step_caret(s.ops[idx].text, s.text_caret, false, caret_unit(mods))
+    if to >= s.text_caret {
         return
     }
-    begin_undo(mut s)
-    s.ops[idx].text = next_text
-    s.text_caret = next_caret
-    screamshot.fit_text_bounds(mut s.ops[idx])
-    refresh(mut s)
+    delete_text_span(mut s, to, s.text_caret)
 }
 
 
-fn move_text_caret(mut s: GuiState, forward: bool) needs { ui.WindowHost, screamshot.TextRaster } {
+fn text_forward_delete(mut s: GuiState, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
     let idx = match selected_index(s) { .Some(i) => i, .None => return }
     if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
         return
     }
-    s.text_caret = if forward {
-        move_caret_right(s.ops[idx].text, s.text_caret)
-    } else {
-        move_caret_left(s.ops[idx].text, s.text_caret)
+    let to = step_caret(s.ops[idx].text, s.text_caret, true, caret_unit(mods))
+    if to <= s.text_caret {
+        return
     }
-    refresh_overlay(mut s)
+    delete_text_span(mut s, s.text_caret, to)
+}
+
+
+fn text_move(mut s: GuiState, mods: ui.Mods, forward: bool) needs { ui.WindowHost, screamshot.TextRaster } {
+    let idx = match selected_index(s) { .Some(i) => i, .None => return }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
+        return
+    }
+    let next = step_caret(s.ops[idx].text, s.text_caret, forward, caret_unit(mods))
+    if next != s.text_caret {
+        s.text_caret = next
+        refresh_overlay(mut s)
+    }
 }
 
 
@@ -191,7 +199,7 @@ fn cancel_drag(mut s: GuiState) -> bool needs { ui.WindowHost, screamshot.AppShe
 }
 
 
-fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs { ui.WindowHost, screamshot.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.TextRaster, screamshot.AppShell } {
+fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool, rx: f32, ry: f32) needs { ui.WindowHost, screamshot.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.TextRaster, screamshot.AppShell } {
     if !s.has_base {
         return
     }
@@ -202,6 +210,8 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool) needs 
         }
         return
     }
+    s.canvas_x = rx
+    s.canvas_y = ry
     s.cursor_x = x
     s.cursor_y = y
     s.cursor_inside = x >= 0.0f32 && y >= 0.0f32 && x <= s.view_w && y <= s.view_h

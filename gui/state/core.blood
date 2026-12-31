@@ -62,6 +62,11 @@ pub struct GuiState {
     pub selected: i64 = -1i64
     pub editing_text: bool = false
     pub text_caret: u64 = 0u64
+    pub text_composing: str = ""
+    pub text_composing_caret: u64 = 0u64
+    pub ime_active: bool = false
+    pub canvas_x: f32 = 0.0f32
+    pub canvas_y: f32 = 0.0f32
     pub text_label: bool = true
     pub tool: Tool = .Select
     pub tool_styles: Vec<ToolStyle> = []

@@ -391,8 +391,9 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             zoom_100(mut s)
             log_zoom(s)
         },
-        .Pointer { phase, x, y, shift } => pointer_event(mut s, phase, x, y, shift),
+        .Pointer { phase, x, y, shift, rx, ry } => pointer_event(mut s, phase, x, y, shift, rx, ry),
         .TextInput { text } => {
+            set_text_composing(mut s, "", 0u64)
             if s.editing_text {
                 append_char(mut s, text)
             } else if text.len() == 1u64 {
@@ -400,9 +401,10 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
                 if changed { log_tool(s) }
             }
         },
-        .KeyInput { key, shift, opt, ctrl } => {
+        .TextComposing { text, caret } => set_text_composing(mut s, move text, caret),
+        .KeyInput { key, shift, opt, ctrl, cmd } => {
             let before = tool_index(s.tool)
-            key_event(mut s, key, shift)
+            key_event(mut s, key, ui.Mods { cmd, shift, opt, ctrl })
             if tool_index(s.tool) != before { log_tool(s) }
         },
         .Url => handle_url(mut s),

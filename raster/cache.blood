@@ -22,6 +22,11 @@ pub struct PreviewOverlay {
     pub caret_x: f64 = 0.0
     pub caret_y: f64 = 0.0
     pub caret_h: f64 = 0.0
+    pub composing: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    pub composing_color: str = ""
+    pub ul_x0: f64 = 0.0
+    pub ul_x1: f64 = 0.0
+    pub ul_y: f64 = 0.0
 }
 
 pub struct RenderCache {
@@ -428,6 +433,11 @@ pub fn render_cache_build_preview(
             let cy = margin_f + ov.caret_y - oy
             fill_box(mut tmp, cx - 2.0, cy - 1.0, cx + 2.0, cy + ov.caret_h + 1.0, 0x08080aff, 0.85f64)
             fill_box(mut tmp, cx - 0.75, cy, cx + 1.75, cy + ov.caret_h, 0xffffffffu32, 1.0f64)
+            if ov.composing.w > 0u32 && ov.composing.h > 0u32 {
+                blit_premul_image(mut tmp, ov.composing, (margin_f + ov.ul_x0 - ox).round().to_i64(), cy.round().to_i64())
+                let col = parse_color(ov.composing_color) ?? 0xffffffffu32
+                fill_box(mut tmp, margin_f + ov.ul_x0 - ox, margin_f + ov.ul_y - oy, margin_f + ov.ul_x1 - ox, margin_f + ov.ul_y + 1.5 - oy, col, 0.9f64)
+            }
         }
         if ov.picker_active && vm.scale > 0.0f64 {
             let bx = vm.crop_x.to_f64() + ov.cursor_x / vm.scale - margin_f
@@ -447,7 +457,38 @@ pub fn render_cache_build_preview(
     (.Preview, cw, ch)
 }
 
+fn blit_premul_image(mut img: image.Image, src: view image.Image, ax: i64, ay: i64) {
+    let cw = img.w.to_i64()
+    let ch = img.h.to_i64()
+    let tw = src.w.to_i64()
+    let th = src.h.to_i64()
+    let sy0 = if ay < 0i64 { -ay } else { 0i64 }
+    let sy1 = min_i(th, ch - ay)
+    let sx0 = if ax < 0i64 { -ax } else { 0i64 }
+    let sx1 = min_i(tw, cw - ax)
+    if sx1 <= sx0 || sy1 <= sy0 {
+        return
+    }
+    let sp: [u8] = src.pixels.view_of()
+    let dst: [u8] = img.pixels.view_of_mut()
+    let s_stride = src.w.to_u64() * 4u64
+    let d_stride = img.w.to_u64() * 4u64
+    for yy in sy0..sy1 {
+        let srow = yy.to_u64() * s_stride
+        let drow = (ay + yy).to_u64() * d_stride
+        for xx in sx0..sx1 {
+            let si = srow + xx.to_u64() * 4u64
+            let sa = sp[si + 3u64].to_u32()
+            if sa > 0u32 {
+                blend_premul_unchecked(mut dst, drow + (ax + xx).to_u64() * 4u64, sp[si].to_u32(), sp[si + 1u64].to_u32(), sp[si + 2u64].to_u32(), sa)
+            }
+        }
+    }
+}
+
+
 test "RenderCache reuses Stage 2 across viewport pan/zoom and isolates overlays" {
+    provide { screamshot.TextRaster } {
     let w = 160u32
     let h = 120u32
     let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
@@ -483,4 +524,46 @@ test "RenderCache reuses Stage 2 across viewport pan/zoom and isolates overlays"
     assert cache.preview_buf.len() == cap_before
     render_cache_clear(mut cache)
     assert !cache.flat_valid && cache.preview_buf.is_empty()
+    }
+}
+
+test "the preview draws composing text at the caret" {
+    provide { screamshot.TextRaster } {
+    let w = 160u32
+    let h = 120u32
+    let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    let i = 0u64
+    while i < px.len() {
+        px[i] = 40u8
+        px[i + 1u64] = 80u8
+        px[i + 2u64] = 120u8
+        px[i + 3u64] = 255u8
+        i += 4u64
+    }
+    let base = image.Image { w, h, pixels: move px }
+    let bd = Backdrop { enabled: true, mode: .Solid, color: "#111111", margin: 16u32, radius: 0u32, shadow: false }
+    let ops: Vec<AnnOp> = [AnnOp { kind: .Rect, x: 20.0, y: 20.0, w: 40.0, h: 30.0, color: "#ff0000", width: 4.0 }]
+    let cache = RenderCache {}
+    let st = StickerSpec {}
+    render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st)
+    let vm = compute_view(cache.flat_out_w, cache.flat_out_h, 2.0f64, 10.0f64, 10.0f64)
+    let plain = PreviewOverlay { editing_text: true, caret_x: 30.0, caret_y: 30.0, caret_h: 24.0 }
+    let (src1, pw1, ph1) = render_cache_build_preview(mut cache, base, vm, plain)
+    assert src1 == .Preview && pw1 == vm.crop_w && ph1 == vm.crop_h
+    let before = cache.preview_buf.clone()
+    let composing = PreviewOverlay {
+        editing_text: true
+        caret_x: 50.0
+        caret_y: 30.0
+        caret_h: 24.0
+        composing: text_image("に", 20.0, "#ffffff")
+        composing_color: "#ffffff"
+        ul_x0: 30.0
+        ul_x1: 50.0
+        ul_y: 54.0
+    }
+    let (src2, _, _) = render_cache_build_preview(mut cache, base, vm, composing)
+    assert src2 == .Preview
+    assert cache.preview_buf != before
+    }
 }

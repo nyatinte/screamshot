@@ -1,14 +1,17 @@
 namespace screamshot.gui
 
-fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
+fn key_event(mut s: GuiState, key: ui.KeyIn, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
     if s.editing_text {
+        if !s.text_composing.is_empty() {
+            return
+        }
         match key {
             .Space => append_char(mut s, " "),
             .Enter => append_char(mut s, "\n"),
-            .Backspace => backspace_text(mut s),
-            .Delete => delete_forward_text(mut s),
-            .Left => move_text_caret(mut s, false),
-            .Right => move_text_caret(mut s, true),
+            .Backspace => text_backspace(mut s, mods),
+            .Delete => text_forward_delete(mut s, mods),
+            .Left => text_move(mut s, mods, false),
+            .Right => text_move(mut s, mods, true),
             .Home => home_text_caret(mut s),
             .End => end_text_caret(mut s),
             .Escape => {
@@ -48,7 +51,7 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
             },
             .Left | .Right | .Up | .Down => {
                 if s.crop_pending {
-                    let step = if shift { 10.0f64 } else { 1.0f64 }
+                    let step = if mods.shift { 10.0f64 } else { 1.0f64 }
                     let dx = if key is .Left { -step } else if key is .Right { step } else { 0.0f64 }
                     let dy = if key is .Up { -step } else if key is .Down { step } else { 0.0f64 }
                     let max_x = (s.base.w.to_f64() - s.crop_w).max(0.0f64)
@@ -79,10 +82,10 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, shift: bool) needs { ui.WindowHost,
             refresh(mut s)
         },
         .Backspace | .Delete => delete_selected(mut s),
-        .Left => nudge_selected(mut s, if shift { -10.0 } else { -1.0 }, 0.0),
-        .Right => nudge_selected(mut s, if shift { 10.0 } else { 1.0 }, 0.0),
-        .Up => nudge_selected(mut s, 0.0, if shift { -10.0 } else { -1.0 }),
-        .Down => nudge_selected(mut s, 0.0, if shift { 10.0 } else { 1.0 }),
+        .Left => if !mods.cmd { nudge_selected(mut s, if mods.shift { -10.0 } else { -1.0 }, 0.0) },
+        .Right => if !mods.cmd { nudge_selected(mut s, if mods.shift { 10.0 } else { 1.0 }, 0.0) },
+        .Up => nudge_selected(mut s, 0.0, if mods.shift { -10.0 } else { -1.0 }),
+        .Down => nudge_selected(mut s, 0.0, if mods.shift { 10.0 } else { 1.0 }),
         _ => (),
     }
 }

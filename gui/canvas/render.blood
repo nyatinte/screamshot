@@ -10,14 +10,17 @@ fn ensure_flat_ready(mut s: GuiState) -> bool needs { screamshot.TextRaster } {
         width: s.sticker_width,
         shadow: s.sticker_shadow,
     }
-    screamshot.render_cache_ensure_flat(
-        mut s.render_cache,
-        s.base,
-        s.base_gen,
-        s.ops,
-        s.backdrop,
-        st,
-    )
+    match shown_edit(s) {
+        .Some((adj, _)) => {
+            let idx = s.selected.to_u64()
+            let ops: Vec<screamshot.AnnOp> = s.ops.clone()
+            if idx < ops.len() {
+                ops[idx] = adj
+            }
+            screamshot.render_cache_ensure_flat(mut s.render_cache, s.base, s.base_gen, ops, s.backdrop, st)
+        },
+        .None => screamshot.render_cache_ensure_flat(mut s.render_cache, s.base, s.base_gen, s.ops, s.backdrop, st),
+    }
     s.render_cache.flat_valid
 }
 
@@ -63,23 +66,44 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster
     let caret_x = 0.0f64
     let caret_y = 0.0f64
     let caret_h = 0.0f64
+    let composing_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    let composing_color = ""
+    let ul_x0 = 0.0f64
+    let ul_x1 = 0.0f64
+    let ul_y = 0.0f64
     let editing = s.editing_text
+    let ov_selected = selected_op(s)
     if editing {
-        match selected_index(s) {
-            .Some(i) => {
-                if i < s.ops.len() && s.ops[i].kind is .Text {
-                    let (cx, cy, ch) = text_caret_point(s.ops[i], s.text_caret)
-                    caret_x = cx
-                    caret_y = cy
-                    caret_h = ch
-                }
+        match shown_edit(s) {
+            .Some((op, caret)) => {
+                let comp_caret = clamp_caret(s.text_composing, s.text_composing_caret)
+                let (sx, sy, sh) = text_caret_point(op, caret - comp_caret)
+                let (ex, ey, eh) = text_caret_point(op, caret)
+                caret_x = ex
+                caret_y = ey
+                caret_h = eh
+                composing_img = screamshot.text_image(s.text_composing, op.font_size, op.color)
+                composing_color = op.color.clone()
+                ul_x0 = sx
+                ul_x1 = ex
+                ul_y = sy + sh
             },
-            .None => (),
+            .None => match selected_index(s) {
+                .Some(i) => {
+                    if i < s.ops.len() && s.ops[i].kind is .Text {
+                        let (cx, cy, ch) = text_caret_point(s.ops[i], s.text_caret)
+                        caret_x = cx
+                        caret_y = cy
+                        caret_h = ch
+                    }
+                },
+                .None => (),
+            },
         }
     }
     let ov = screamshot.PreviewOverlay {
         plain_rgb: RGB_PREVIEW,
-        selected: selected_op(s),
+        selected: ov_selected,
         crop_active: s.tool is .Crop && s.crop_pending,
         crop_x: s.crop_x,
         crop_y: s.crop_y,
@@ -92,6 +116,11 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster
         caret_x,
         caret_y,
         caret_h,
+        composing: move composing_img,
+        composing_color: composing_color.clone(),
+        ul_x0,
+        ul_x1,
+        ul_y,
     }
     let (src, up_w, up_h) = screamshot.render_cache_build_preview(mut s.render_cache, s.base, vm, ov)
     s.zoom = vm.scale / vm.fit

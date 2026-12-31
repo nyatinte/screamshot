@@ -22,6 +22,15 @@ pub struct TextBitmap {
 }
 
 
+pub fn text_image(text: str, font_size: f64, color: str) -> image.Image needs { TextRaster } {
+    let col = parse_color(color) ?? 0xffffffffu32
+    let (r, g, b, _) = color_channels(col)
+    let rgba = (r.to_u32() << 24u32) | (g.to_u32() << 16u32) | (b.to_u32() << 8u32) | 0xffu32
+    let tb = text_bitmap(text, font_size, rgba) ?? return image.Image { w: 0u32, h: 0u32, pixels: [] }
+    image.Image { w: tb.w, h: tb.h, pixels: tb.pixels.clone() }
+}
+
+
 pub fn text_bitmap(text: str, font_size: f64, rgba: u32) -> Option<TextBitmap> needs { TextRaster } {
     if text.is_empty() || font_size <= 0.0 {
         return .Some(TextBitmap { w: 0u32, h: 0u32, pixels: [] })
