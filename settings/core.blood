@@ -39,13 +39,16 @@ pub struct ScrollConfig {
 }
 
 
+pub const DEFAULT_ANNOTATION_WIDTH: f64 = 12.0f64
+pub const DEFAULT_ANNOTATION_FONT_SIZE: u32 = 80u32
+
 @derive(Eq)
 pub struct AnnotationConfig {
     pub color: str = "#ff3b30"
     pub fill: bool = false
-    pub width: f64 = 4.0f64
+    pub width: f64 = DEFAULT_ANNOTATION_WIDTH
     pub opacity: f64 = 1.0f64
-    pub font_size: u32 = 40u32
+    pub font_size: u32 = DEFAULT_ANNOTATION_FONT_SIZE
     pub highlighter_color: str = "#ffeb3b"
     pub highlighter_opacity: f64 = 0.4f64
     pub spotlight_opacity: f64 = 0.55f64

@@ -236,7 +236,7 @@ fn width_cycle(current: f64, up: bool) -> f64 {
             return vals[if i == 0u64 { 0u64 } else { i - 1u64 }]
         }
     }
-    4.0f64
+    screamshot.settings.DEFAULT_ANNOTATION_WIDTH
 }
 
 
@@ -248,7 +248,7 @@ fn font_cycle(current: f64, up: bool) -> f64 {
             return vals[if i == 0u64 { 0u64 } else { i - 1u64 }]
         }
     }
-    40.0f64
+    screamshot.settings.DEFAULT_ANNOTATION_FONT_SIZE.to_f64()
 }
 
 

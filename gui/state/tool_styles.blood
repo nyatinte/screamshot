@@ -1,17 +1,19 @@
 namespace screamshot.gui
 
-pub const TOOL_STYLES_VERSION: u32 = 2u32
+pub const TOOL_STYLES_VERSION: u32 = 3u32
 
 pub const SPOTLIGHT_DEFAULT_COLOR: str = "#000000"
+const LEGACY_DEFAULT_WIDTH: f64 = 4.0f64
+const LEGACY_DEFAULT_FONT_SIZE: u32 = 40u32
 
 @derive(std.Json)
 struct StoredToolStyle {
     tool: u8 = 0u8
     color: str = "#ff3b30"
     fill: bool = false
-    width: f64 = 4.0
+    width: f64 = screamshot.settings.DEFAULT_ANNOTATION_WIDTH
     opacity: f64 = 1.0
-    font_size: u32 = 40u32
+    font_size: u32 = screamshot.settings.DEFAULT_ANNOTATION_FONT_SIZE
     highlighter_color: str = "#ffeb3b"
     highlighter_opacity: f64 = 0.4
     spotlight_opacity: f64 = 0.55
@@ -203,6 +205,14 @@ pub fn load_tool_styles_from(path: str, cfg: screamshot.settings.AnnotationConfi
             styles[idx].ann.width = rec.width
             styles[idx].ann.opacity = rec.opacity
             styles[idx].ann.font_size = rec.font_size
+            if stored.version < 3u32 {
+                if (rec.width - LEGACY_DEFAULT_WIDTH).abs() < 0.001f64 {
+                    styles[idx].ann.width = screamshot.settings.DEFAULT_ANNOTATION_WIDTH
+                }
+                if rec.font_size == LEGACY_DEFAULT_FONT_SIZE {
+                    styles[idx].ann.font_size = screamshot.settings.DEFAULT_ANNOTATION_FONT_SIZE
+                }
+            }
             styles[idx].ann.highlighter_color = rec.highlighter_color.clone()
             styles[idx].ann.highlighter_opacity = rec.highlighter_opacity
             styles[idx].ann.spotlight_opacity = rec.spotlight_opacity

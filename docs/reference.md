@@ -72,9 +72,9 @@ PNG には撮影した画面の倍率を書き込みます（Retina なら 144 d
 | `scroll.overlap_min` | `24` | 0–10000 px |
 | `annotation.color` | `#ff3b30` | `#rrggbb` |
 | `annotation.fill` | `false` | 図形を塗る |
-| `annotation.width` | `4.0` | 1–100 |
+| `annotation.width` | `12.0` | 1–100 |
 | `annotation.opacity` | `1.0` | 0–1 |
-| `annotation.font_size` | `40` | 4–400 |
+| `annotation.font_size` | `80` | 4–400 |
 | `annotation.highlighter_color` | `#ffeb3b` | `#rrggbb` |
 | `annotation.highlighter_opacity` | `0.4` | 0–1 |
 | `annotation.spotlight_opacity` | `0.55` | 0–1 |

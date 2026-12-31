@@ -58,7 +58,7 @@ fn inspector_visible(s: GuiState) -> bool {
 
 fn inspector_width_value(s: GuiState) -> f32 {
     match selected_index(s) {
-        .Some(idx) => if idx < s.ops.len() { s.ops[idx].width.to_f32() } else { 4.0f32 },
+        .Some(idx) => if idx < s.ops.len() { s.ops[idx].width.to_f32() } else { screamshot.settings.DEFAULT_ANNOTATION_WIDTH.to_f32() },
         .None => tool_style(s).ann.width.to_f32(),
     }
 }
@@ -66,7 +66,7 @@ fn inspector_width_value(s: GuiState) -> f32 {
 
 fn inspector_font_value(s: GuiState) -> f32 {
     match selected_index(s) {
-        .Some(idx) => if idx < s.ops.len() { s.ops[idx].font_size.to_f32() } else { 40.0f32 },
+        .Some(idx) => if idx < s.ops.len() { s.ops[idx].font_size.to_f32() } else { screamshot.settings.DEFAULT_ANNOTATION_FONT_SIZE.to_f32() },
         .None => tool_style(s).ann.font_size.to_f32(),
     }
 }

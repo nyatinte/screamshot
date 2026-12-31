@@ -99,9 +99,9 @@ test "defaults: every key has the documented default" {
     assert cfg.scroll.overlap_min == 24u32
     assert cfg.annotation.color == "#ff3b30"
     assert !cfg.annotation.fill
-    assert cfg.annotation.width == 4.0f64
+    assert cfg.annotation.width == 12.0f64
     assert cfg.annotation.opacity == 1.0f64
-    assert cfg.annotation.font_size == 40u32
+    assert cfg.annotation.font_size == 80u32
     assert cfg.annotation.highlighter_color == "#ffeb3b"
     assert cfg.annotation.highlighter_opacity == 0.4f64
     assert cfg.annotation.spotlight_opacity == 0.55f64
@@ -147,9 +147,9 @@ test "get_value: logical form of every default key and unknown keys" {
     assert key_eq(cfg, "scroll.overlap_min", "24")
     assert key_eq(cfg, "annotation.color", "#ff3b30")
     assert key_eq(cfg, "annotation.fill", "false")
-    assert key_eq(cfg, "annotation.width", "4.0")
+    assert key_eq(cfg, "annotation.width", "12.0")
     assert key_eq(cfg, "annotation.opacity", "1.0")
-    assert key_eq(cfg, "annotation.font_size", "40")
+    assert key_eq(cfg, "annotation.font_size", "80")
     assert key_eq(cfg, "annotation.highlighter_color", "#ffeb3b")
     assert key_eq(cfg, "annotation.highlighter_opacity", "0.4")
     assert key_eq(cfg, "annotation.spotlight_opacity", "0.55")
@@ -671,9 +671,9 @@ test "render_config: canonical TOML with section comments and all 45 keys" {
     assert out.contains("scroll.overlap_min = 24\n")
     assert out.contains("annotation.color = \"#ff3b30\"\n")
     assert out.contains("annotation.fill = false\n")
-    assert out.contains("annotation.width = 4.0\n")
+    assert out.contains("annotation.width = 12.0\n")
     assert out.contains("annotation.opacity = 1.0\n")
-    assert out.contains("annotation.font_size = 40\n")
+    assert out.contains("annotation.font_size = 80\n")
     assert out.contains("annotation.highlighter_color = \"#ffeb3b\"\n")
     assert out.contains("annotation.highlighter_opacity = 0.4\n")
     assert out.contains("annotation.spotlight_opacity = 0.55\n")

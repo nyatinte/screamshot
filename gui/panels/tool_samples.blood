@@ -26,9 +26,9 @@ fn sample_axis(kind: screamshot.OpKind) -> SampleAxis {
 
 fn sample_step(kind: screamshot.OpKind, index: u64) -> (str, f32) {
     let i = std.num.min(index, SAMPLE_COUNT - 1u64)
-    let widths: [(str, f32); 4] = [("細い", 2.0f32), ("ふつう", 4.0f32), ("太い", 8.0f32), ("極太", 16.0f32)]
+    let widths: [(str, f32); 4] = [("細い", 4.0f32), ("ふつう", 8.0f32), ("太い", 12.0f32), ("極太", 16.0f32)]
     let strengths: [(str, f32); 4] = [("弱い", 6.0f32), ("ふつう", 12.0f32), ("強い", 24.0f32), ("最強", 48.0f32)]
-    let fonts: [(str, f32); 4] = [("小", 20.0f32), ("中", 40.0f32), ("大", 64.0f32), ("特大", 96.0f32)]
+    let fonts: [(str, f32); 4] = [("小", 40.0f32), ("中", 64.0f32), ("大", 80.0f32), ("特大", 96.0f32)]
     let dims: [(str, f32); 4] = [("うっすら", 0.3f32), ("ふつう", 0.55f32), ("暗い", 0.75f32), ("真っ暗", 0.9f32)]
     let tints: [(str, f32); 4] = [("薄い", 0.2f32), ("ふつう", 0.4f32), ("濃い", 0.6f32), ("くっきり", 0.8f32)]
     match sample_axis(kind) {

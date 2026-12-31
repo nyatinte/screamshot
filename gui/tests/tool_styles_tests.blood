@@ -25,11 +25,11 @@ test "tool styles keep independent values per tool" {
     st.tool = .Rect
     assert inspector_width_value(st) == 9.0f32
     assert inspector_opacity_value(st) == 0.5f32
-    assert inspector_font_value(st) == 40.0f32
+    assert inspector_font_value(st) == 80.0f32
     assert fill_active(st)
     assert current_color_hex(st) == "#0a84ff"
     st.tool = .Ellipse
-    assert inspector_width_value(st) == 4.0f32
+    assert inspector_width_value(st) == 12.0f32
     assert inspector_opacity_value(st) == 1.0f32
     assert !fill_active(st)
     assert current_color_hex(st) == "#ff3b30"
@@ -98,7 +98,8 @@ test "tool styles round-trip through json and fall back safely" {
         std.sys.Fs.write_atomic("/tool-styles-bad.json", std.bytes.of_str("{bad")) catch { std.sys.IoError => assert false }
         let bad = load_tool_styles_from("/tool-styles-bad.json", cfg.annotation.clone())
         assert bad[rect_i].ann.color == "#ff3b30"
-        assert bad[rect_i].ann.width == 4.0
+        assert bad[rect_i].ann.width == 12.0
+        assert bad[text_i].ann.font_size == 80u32
         let missing = load_tool_styles_from("/tool-styles-missing.json", cfg.annotation.clone())
         assert missing.len() == 14u64
         assert missing[rect_i].ann.color == "#ff3b30"
@@ -166,14 +167,18 @@ test "tool styles save to the production and dev app support directories" {
 }
 
 
-test "every drawing tool offers four rising samples and starts on one of them" {
+test "every drawing tool offers four rising samples and defaults to one of them" {
     let st = style_state()
     let kinds = 0u64
     for t in all_tools() {
         st.tool = t
         if tool_op_kind(t) is .Some(kind) {
             kinds += 1u64
-            assert sample_choice(st, kind) == 1u64
+            let expected = match sample_axis(kind) {
+                .Width | .Font => 2u64,
+                _ => 1u64,
+            }
+            assert sample_choice(st, kind) == expected
             for i in 1u64..SAMPLE_COUNT {
                 let (_, lower) = sample_step(kind, i - 1u64)
                 let (_, higher) = sample_step(kind, i)
@@ -188,12 +193,22 @@ test "every drawing tool offers four rising samples and starts on one of them" {
 }
 
 
+test "annotation defaults match the third sample for width and font" {
+    let st = style_state()
+    let (_, width3) = sample_step(.Rect, 2u64)
+    assert inspector_width_value(st) == width3
+    st.tool = .Text
+    let (_, font3) = sample_step(.Text, 2u64)
+    assert inspector_font_value(st) == font3
+}
+
+
 test "samples follow the selected annotation and draw every step differently" {
     let blue = screamshot.AnnOp { kind: .Ellipse, color: "#0a84ff", width: 8.0, opacity: 0.5 }
     let st = GuiState { ops: [blue], selected: 0, tool: .Select }
     let source = sample_source_op(st)
     assert source.kind is .Ellipse && source.color == "#0a84ff"
-    assert sample_choice(st, .Ellipse) == 2u64
+    assert sample_choice(st, .Ellipse) == 1u64
     for kind in [screamshot.OpKind.Rect, .Ellipse, .Line, .Arrow, .Freehand, .Highlight, .Spotlight] {
         let previous: Vec<u8> = sample_canvas(false).pixels
         for i in 0u64..SAMPLE_COUNT {
@@ -251,5 +266,19 @@ test "version 1 tool styles keep everything but the undrawn spotlight color" {
         styles[spot].ann.color = "#0a84ff"
         assert save_tool_styles_to(path, styles)
         assert load_tool_styles_from(path, cfg.annotation.clone())[spot].ann.color == "#0a84ff"
+    }
+}
+
+test "version 2 tool styles move old default sizes to the new default and keep custom sizes" {
+    provide { std.sys.MemFs } {
+        let cfg = screamshot.settings.Config {}
+        let path = "/tool-styles-v2.json"
+        let old = "{\"version\":2,\"tools\":[{\"tool\":1,\"color\":\"#973eb5\",\"width\":4.0,\"font_size\":40},{\"tool\":2,\"color\":\"#973eb5\",\"width\":8.0,\"font_size\":64}]}"
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(old)) catch { std.sys.IoError => assert false }
+        let styles = load_tool_styles_from(path, cfg.annotation.clone())
+        let rect = tool_index(.Rect).to_u64()
+        let ellipse = tool_index(.Ellipse).to_u64()
+        assert styles[rect].ann.width == 12.0 && styles[rect].ann.font_size == 80u32
+        assert styles[ellipse].ann.width == 8.0 && styles[ellipse].ann.font_size == 64u32
     }
 }
