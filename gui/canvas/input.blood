@@ -1,9 +1,38 @@
 namespace screamshot.gui
 
-fn key_event(mut s: GuiState, key: ui.KeyIn, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
-    if s.editing_text {
-        if !s.text_composing.is_empty() {
+fn key_event(mut s: GuiState, key: ui.KeyIn, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell, screamshot.Desktop } {
+    if !s.text_edit.is_none() {
+        let preedit_len = match s.text_edit {
+            .Some(te) => te.preedit.len(),
+            .None => 0u64,
+        }
+        if preedit_len > 0u64 {
             return
+        }
+        if key is .Escape && escape_after_preedit_clear(s, now_ms()) {
+            return
+        }
+        if mods.cmd || mods.ctrl {
+            match ui.edit_key(key, mods) {
+                .SelectAll => {
+                    select_all_text(mut s)
+                    refresh_overlay(mut s)
+                    return
+                },
+                .Cut => {
+                    cut_text_selection(mut s)
+                    return
+                },
+                .Paste => {
+                    paste_text_selection(mut s)
+                    return
+                },
+                .Copy => {
+                    let _ = copy_text_selection(s)
+                    return
+                },
+                _ => (),
+            }
         }
         match key {
             .Space => append_char(mut s, " "),
@@ -12,10 +41,12 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, mods: ui.Mods) needs { ui.WindowHos
             .Delete => text_forward_delete(mut s, mods),
             .Left => text_move(mut s, mods, false),
             .Right => text_move(mut s, mods, true),
-            .Home => home_text_caret(mut s),
-            .End => end_text_caret(mut s),
+            .Up => text_vertical_move(mut s, mods, true),
+            .Down => text_vertical_move(mut s, mods, false),
+            .Home => home_text_caret(mut s, mods.shift),
+            .End => end_text_caret(mut s, mods.shift),
             .Escape => {
-                s.editing_text = false
+                let _ = end_edit(mut s)
                 s.status = ""
                 refresh_overlay(mut s)
             },
@@ -27,49 +58,36 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, mods: ui.Mods) needs { ui.WindowHos
         return
     }
     if key is .Char { ch } {
-        if tool_shortcut_from_char(mut s, ch) {
-            return
+        if !mods.cmd && !mods.ctrl {
+            if tool_shortcut_from_char(mut s, ch) {
+                return
+            }
         }
     }
     if s.tool is .Crop {
         match key {
             .Enter => {
-                if s.crop_pending {
-                    crop_canvas(mut s, s.crop_x, s.crop_y, s.crop_w, s.crop_h)
-                } else {
-                    s.status = "切り抜き: まず画像上で範囲をドラッグしてください。"
+                match s.crop {
+                    .Some(c) => crop_canvas(mut s, c.x, c.y, c.w, c.h),
+                    .None => s.status = "切り抜き: まず画像上で範囲をドラッグしてください。",
                 }
                 return
             },
             .Escape => {
-                if s.crop_pending {
-                    s.crop_pending = false
-                    s.status = ""
-                    refresh(mut s)
-                    return
-                }
+                s.crop = .None
+                s.status = ""
+                refresh(mut s)
+                return
             },
             .Left | .Right | .Up | .Down => {
-                if s.crop_pending {
-                    let step = if mods.shift { 10.0f64 } else { 1.0f64 }
-                    let dx = if key is .Left { -step } else if key is .Right { step } else { 0.0f64 }
-                    let dy = if key is .Up { -step } else if key is .Down { step } else { 0.0f64 }
-                    let max_x = (s.base.w.to_f64() - s.crop_w).max(0.0f64)
-                    let max_y = (s.base.h.to_f64() - s.crop_h).max(0.0f64)
-                    s.crop_x = (s.crop_x + dx).max(0.0f64).min(max_x)
-                    s.crop_y = (s.crop_y + dy).max(0.0f64).min(max_y)
-                    refresh(mut s)
-                    s.status = "切り抜き: ${s.crop_w.round().to_u64()} × ${s.crop_h.round().to_u64()} px · Enter で確定"
-                    return
-                }
+                move_crop(mut s, key, mods.shift)
+                return
             },
             .Backspace | .Delete => {
-                if s.crop_pending {
-                    s.crop_pending = false
-                    s.status = ""
-                    refresh(mut s)
-                    return
-                }
+                s.crop = .None
+                s.status = ""
+                refresh(mut s)
+                return
             },
             _ => return,
         }
@@ -84,17 +102,37 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, mods: ui.Mods) needs { ui.WindowHos
         .Backspace | .Delete => delete_selected(mut s),
         .Left => if !mods.cmd { nudge_selected(mut s, if mods.shift { -10.0 } else { -1.0 }, 0.0) },
         .Right => if !mods.cmd { nudge_selected(mut s, if mods.shift { 10.0 } else { 1.0 }, 0.0) },
-        .Up => nudge_selected(mut s, 0.0, if mods.shift { -10.0 } else { -1.0 }),
-        .Down => nudge_selected(mut s, 0.0, if mods.shift { 10.0 } else { 1.0 }),
+        .Up => if !mods.cmd { nudge_selected(mut s, 0.0, if mods.shift { -10.0 } else { -1.0 }) },
+        .Down => if !mods.cmd { nudge_selected(mut s, 0.0, if mods.shift { 10.0 } else { 1.0 }) },
         _ => (),
     }
 }
 
 
+fn clamp_nudge(s: GuiState, idx: u64, dx: f64, dy: f64) -> (f64, f64) {
+    if !s.has_base {
+        return (dx, dy)
+    }
+    let (x, y, w, h) = screamshot.painted_bounds(s.ops[idx])
+    let iw = s.base.w.to_f64()
+    let ih = s.base.h.to_f64()
+    let min_dx = -(x + w) + 1.0f64
+    let max_dx = iw - x - 1.0f64
+    let min_dy = -(y + h) + 1.0f64
+    let max_dy = ih - y - 1.0f64
+    (std.num.clamp(dx, min_dx, max_dx), std.num.clamp(dy, min_dy, max_dy))
+}
+
+
 fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
-    let idx = match selected_index(s) { .Some(i) => i, .None => return }
-    begin_undo(mut s)
-    s.ops[idx] = screamshot.translate(s.ops[idx].clone(), dx, dy)
+    let idx = match selected_index(s) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let (ndx, ndy) = clamp_nudge(s, idx, dx, dy)
+    let before = s.ops.clone()
+    s.ops[idx] = screamshot.translate(s.ops[idx].clone(), ndx, ndy)
+    let _ = commit_ops(mut s, before, .Nudge)
     refresh(mut s)
     s.status = ""
 }
@@ -109,10 +147,7 @@ fn op_accepts_color(kind: screamshot.OpKind) -> bool {
 
 
 fn op_accepts_width(kind: screamshot.OpKind) -> bool {
-    match kind {
-        .Rect | .Ellipse | .Line | .Arrow | .Freehand | .Ruler => true,
-        _ => false,
-    }
+    screamshot.op_accepts(kind, .Width)
 }
 
 
@@ -125,10 +160,7 @@ fn op_accepts_opacity(kind: screamshot.OpKind) -> bool {
 
 
 fn op_accepts_font(kind: screamshot.OpKind) -> bool {
-    match kind {
-        .Text | .Ruler => true,
-        _ => false,
-    }
+    screamshot.op_accepts(kind, .Font)
 }
 
 
@@ -141,10 +173,7 @@ fn op_accepts_fill(kind: screamshot.OpKind) -> bool {
 
 
 fn op_accepts_strength(kind: screamshot.OpKind) -> bool {
-    match kind {
-        .Blur | .Pixelate => true,
-        _ => false,
-    }
+    screamshot.op_accepts(kind, .Blur) || screamshot.op_accepts(kind, .Pixelate)
 }
 
 
@@ -171,9 +200,7 @@ fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sy
                     s.ops[idx].fill = screamshot.format_color(screamshot.with_alpha(c, 0x55u8), true)
                 }
             }
-            if s.ops[idx].color != before[idx].color || s.ops[idx].fill != before[idx].fill {
-                push_undo_entry(mut s, .Ops { ops: before })
-            }
+            let _ = commit_ops(mut s, before, .None)
             let tool = tool_for_op_kind(s.ops[idx].kind)
             remember_color(mut s, tool, hex)
             persist_tool_styles(s)
@@ -234,7 +261,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
                 s.status = "選択中の注釈はこの項目の変更に対応していません。"
                 return
             }
-            begin_undo(mut s)
+            let before = s.ops.clone()
             match which {
                 0u8 => {
                     if s.ops[idx].kind is .Text && !s.ops[idx].fill.is_empty() {
@@ -250,16 +277,21 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
                         }
                     }
                 },
-                1u8 => s.ops[idx].width = width_cycle(s.ops[idx].width, up),
+                1u8 => {
+                    let r = screamshot.param_range(.Width)
+                    s.ops[idx].width = std.num.clamp(width_cycle(s.ops[idx].width, up), r.user_min, r.user_max)
+                },
                 2u8 => s.ops[idx].opacity = opacity_cycle(s.ops[idx].opacity, up),
                 3u8 => {
                     if s.ops[idx].kind is .Text || s.ops[idx].kind is .Ruler {
-                        s.ops[idx].font_size = font_cycle(s.ops[idx].font_size, up)
+                        let r = screamshot.param_range(.Font)
+                        s.ops[idx].font_size = std.num.clamp(font_cycle(s.ops[idx].font_size, up), r.user_min, r.user_max)
                         if s.ops[idx].kind is .Text { screamshot.fit_text_bounds(mut s.ops[idx]) }
                     }
                 },
                 _ => (),
             }
+            let _ = commit_ops(mut s, before, .None)
             let tool = tool_for_op_kind(kind)
             match which {
                 0u8 => {
@@ -315,7 +347,7 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs
         .Some(idx) => {
             if idx >= s.ops.len() { return }
             if s.ops[idx].kind is .Text {
-                begin_undo(mut s)
+                let before = s.ops.clone()
                 if !s.ops[idx].fill.is_empty() {
                     let label_color = s.ops[idx].fill.clone()
                     s.ops[idx].fill = ""
@@ -326,6 +358,7 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs
                     s.ops[idx].color = "#ffffff"
                 }
                 screamshot.fit_text_bounds(mut s.ops[idx])
+                let _ = commit_ops(mut s, before, .None)
                 let on = !s.ops[idx].fill.is_empty()
                 let label_color = if on { s.ops[idx].fill.clone() } else { s.ops[idx].color.clone() }
                 remember_fill(mut s, .Text, on)
@@ -340,13 +373,14 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs
                 s.status = "塗りは矩形と楕円のみ対応しています。"
                 return
             }
-            begin_undo(mut s)
+            let before = s.ops.clone()
             if !s.ops[idx].fill.is_empty() {
                 s.ops[idx].fill = ""
             } else {
                 let c = screamshot.parse_color(s.ops[idx].color.clone()) ?? 0xff3b30ffu32
                 s.ops[idx].fill = screamshot.format_color(screamshot.with_alpha(c, 0x55u8), true)
             }
+            let _ = commit_ops(mut s, before, .None)
             remember_fill(mut s, tool_for_op_kind(s.ops[idx].kind), !s.ops[idx].fill.is_empty())
             persist_tool_styles(s)
             refresh(mut s)
@@ -371,19 +405,14 @@ fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs
 
 
 fn select_tool(mut s: GuiState, tool: Tool) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
-    let _ = cancel_drag(mut s)
-    let was_editing = s.editing_text
-    let had_crop = s.crop_pending
+    let _ = end_edit(mut s)
+    reset_interaction(mut s)
     let was_picker = s.tool is .Picker
     s.tool = tool
-    s.editing_text = false
-    s.crop_pending = false
-    if !(tool is .Select) || had_crop || was_picker {
+    if !(tool is .Select) || was_picker {
         s.selected = -1i64
-        refresh_overlay(mut s)
-    } else if was_editing {
-        refresh_overlay(mut s)
     }
+    refresh_overlay(mut s)
     s.status = ""
 }
 
@@ -456,7 +485,7 @@ fn add_shortcuts(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.key(.Hotkey { id: 17u32 }, ui.Mods {}, .LoadClipboard)
     v.key(.Hotkey { id: 12u32 }, ui.Mods {}, .Save)
     v.key(.Hotkey { id: 13u32 }, ui.Mods {}, .SaveAs)
-    v.key(.Hotkey { id: 14u32 }, ui.Mods {}, .Copy)
+    v.key(.Hotkey { id: 14u32 }, ui.Mods {}, .CopyImage)
     v.key(.Hotkey { id: 15u32 }, ui.Mods {}, .Pin)
     v.key(.Hotkey { id: 16u32 }, ui.Mods {}, .Ocr)
     v.key(.Hotkey { id: 19u32 }, ui.Mods {}, .RemoveBackground)
@@ -469,4 +498,114 @@ fn add_shortcuts(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.key(.Hotkey { id: 224u32 }, ui.Mods {}, .AutoSave)
     v.key(.Hotkey { id: 222u32 }, ui.Mods {}, .HotkeyRecorded)
     v.key(.Hotkey { id: 223u32 }, ui.Mods {}, .HotkeyRecordCancel)
+}
+
+fn log_zoom(s: GuiState) needs { std.sys.Stdio } {
+    if s.has_base {
+        let fit = screamshot.fit_scale(s.out_w, s.out_h)
+        let pct = (s.zoom * fit * 100.0f64).round().to_u64()
+        let rel = (s.zoom * 100.0f64).round().to_u64()
+        std.sys.Stdio.eprintln("screamshot[gui]: zoom ok=1 zoom_pct=${pct} zoom_rel=${rel} view=${s.view_w.to_u64()}x${s.view_h.to_u64()} crop=${s.preview_x0},${s.preview_y0} scale=${s.preview_scale}")
+    }
+}
+
+
+fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
+    if !s.has_base {
+        return
+    }
+    let old = screamshot.compute_view(s.out_w, s.out_h, s.zoom, s.pan_x, s.pan_y)
+    if old.scale <= 0.0f64 {
+        return
+    }
+    let cx = old.crop_x.to_f64() + old.view_w / (2.0f64 * old.scale)
+    let cy = old.crop_y.to_f64() + old.view_h / (2.0f64 * old.scale)
+    let z = screamshot.clamp_zoom(new_zoom, screamshot.fit_scale(s.out_w, s.out_h))
+    if reset_pan {
+        s.zoom = z
+        s.pan_x = 0.0f64
+        s.pan_y = 0.0f64
+    } else {
+        s.zoom = z
+        let (px, py) = screamshot.pan_for_center(s.out_w, s.out_h, z, cx, cy)
+        s.pan_x = px
+        s.pan_y = py
+    }
+    refresh(mut s)
+    s.status = ""
+}
+
+
+fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs { ui.WindowHost, std.sys.Stdio, screamshot.TextRaster } {
+    if !s.has_base {
+        return
+    }
+    let old = screamshot.compute_view(s.out_w, s.out_h, s.zoom, s.pan_x, s.pan_y)
+    if old.scale <= 0.0f64 {
+        return
+    }
+    let ax = clamp_f(anchor_x, 0.0f64, old.view_w)
+    let ay = clamp_f(anchor_y, 0.0f64, old.view_h)
+    let cx = old.crop_x.to_f64() + ax / old.scale
+    let cy = old.crop_y.to_f64() + ay / old.scale
+    let z = screamshot.clamp_zoom(new_zoom, screamshot.fit_scale(s.out_w, s.out_h))
+    let fit = screamshot.fit_scale(s.out_w, s.out_h)
+    let scale = fit * z
+    s.zoom = z
+    s.pan_x = cx * scale - ax
+    s.pan_y = cy * scale - ay
+    refresh_overlay(mut s)
+    let pct = (s.zoom * fit * 100.0f64).round().to_u64()
+    s.status = ""
+    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=zoom zoom_pct=${pct} anchor=${ax.to_u64()},${ay.to_u64()}")
+}
+
+
+fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
+    if !s.has_base {
+        return
+    }
+    if zoom {
+        let factor = clamp_f(1.0f64 + dy.to_f64() * 0.004f64, 0.5f64, 2.0f64)
+        zoom_at(mut s, s.zoom * factor, x.to_f64(), y.to_f64())
+        return
+    }
+    if s.cfg.general.scroll_pan_invert {
+        s.pan_x = s.pan_x - dx.to_f64()
+        s.pan_y = s.pan_y - dy.to_f64()
+    } else {
+        s.pan_x = s.pan_x + dx.to_f64()
+        s.pan_y = s.pan_y + dy.to_f64()
+    }
+    refresh(mut s)
+    s.status = ""
+    let inv = if s.cfg.general.scroll_pan_invert { 1u8 } else { 0u8 }
+    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=pan dx=${dx.round().to_i64()} dy=${dy.round().to_i64()} pan=${s.pan_x.round().to_i64()},${s.pan_y.round().to_i64()} invert=${inv}")
+}
+
+
+fn zoom_in(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
+    zoom_to(mut s, s.zoom * 1.25f64, false)
+}
+
+
+fn zoom_out(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
+    zoom_to(mut s, s.zoom / 1.25f64, false)
+}
+
+
+fn zoom_fit(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
+    zoom_to(mut s, 1.0f64, true)
+}
+
+
+fn zoom_100(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
+    if !s.has_base {
+        return
+    }
+    let f = screamshot.fit_scale(s.out_w, s.out_h)
+    if f <= 0.0f64 {
+        return
+    }
+    zoom_to(mut s, 1.0f64 / f, false)
 }

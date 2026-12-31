@@ -117,6 +117,21 @@ static void scream_test_channel_line(const char *line) {
             (void)blood_ui_post_event(g_ui_host, 4u, 0u, px, py);
             (void)blood_ui_post_event(g_ui_host, 5u, 0u, px, py);
         }
+    } else if (strncmp(line, "drag ", 5) == 0) {
+        double x1 = 0.0;
+        double y1 = 0.0;
+        double x2 = 0.0;
+        double y2 = 0.0;
+        if (sscanf(line + 5, "%lf %lf %lf %lf", &x1, &y1, &x2, &y2) == 4) {
+            int64_t ax = (int64_t)llround(x1 * 16.0);
+            int64_t ay = (int64_t)llround(y1 * 16.0);
+            int64_t bx = (int64_t)llround(x2 * 16.0);
+            int64_t by = (int64_t)llround(y2 * 16.0);
+            (void)blood_ui_post_event(g_ui_host, 3u, 0u, ax, ay);
+            (void)blood_ui_post_event(g_ui_host, 4u, 0u, ax, ay);
+            (void)blood_ui_post_event(g_ui_host, 3u, 0u, bx, by);
+            (void)blood_ui_post_event(g_ui_host, 5u, 0u, bx, by);
+        }
     } else if (strncmp(line, "pickown", 7) == 0) {
         scream_test_pick_own();
     } else if (strncmp(line, "pickrect ", 9) == 0) {

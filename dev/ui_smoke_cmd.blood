@@ -1,7 +1,7 @@
 namespace screamshot.dev
 
 pub fn ui_smoke_help() -> str {
-    "screamshot-dev ui-smoke - end-to-end GUI smoke test for the Screenshot editor\n\nUSAGE:\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n\nOPTIONS:\n    --retina-1x     Set save.retina_1x = true in the isolated config (also UI_SMOKE_RETINA_1X=1)\n    --bin <path>    Binary to test (default: /tmp/screamshot-bin)\n    --help, -h      Show this help\n\nFLOW:\n    Preflights a headless screen capture through `screamshot --request` (writes a screen\n    request to the temp dir; prints SKIPPED and exits 0 when the display is asleep/locked\n    or Screen Recording is not granted), then starts the GUI under an isolated HOME and\n    SCREAMSHOT_CONFIG with SCREAMSHOT_PROFILE=dev, SCREAMSHOT_TEST_MODE=1,\n    SCREAMSHOT_TEST_CLIPBOARD=<temp>/clipboard.png and\n    SCREAMSHOT_TEST_CHANNEL=/tmp/screamshot-ui-smoke-<pid>-<ns>.sock (short /tmp path for the\n    UNIX socket limit; dev profile, non-activating accessory; screenshot sound off in the\n    temp config), drives it with `screamshot-dev probe` keys injected over the test channel\n    (no HID events, no CGEventPostToPid, no activation; test-mode capture key\n    cmd+shift+opt+7), and checks stderr logs plus the saved PNG: window_open/resident,\n    hotkey capture, copy and auto-close, reopen, clipboard load, zoom, 14 tool shortcuts,\n    an area capture through the live picker, Preferences capture, OCR, save (PNG signature, dimensions, size > 10000 bytes) and\n    auto-close, reopen, pin (and close it again via the pinclose test command), then the optimize modal (Cmd+E, Esc cancel, key 4 -> light preset,\n    Enter apply, Cmd+Z / Cmd+Shift+Z, Cmd+S writing the cached bytes that match the apply log\n    and closing). It fails if the GUI under test becomes the foreground app or the foreground\n    app changes; it restarts under the isolated HOME (Screamshot Dev history) and checks\n    history load plus launcher restore, including the persisted preset.\n\nEXIT CODES:\n    0  OK, or SKIPPED because the capture preflight failed\n    1  a GUI log, saved-file or foreground check failed\n    2  usage error, or the binary is missing / not executable\n"
+    "screamshot-dev ui-smoke - end-to-end GUI smoke test for the Screenshot editor\n\nUSAGE:\n    screamshot-dev ui-smoke [--retina-1x] [--bin <path>]\n\nOPTIONS:\n    --retina-1x     Set save.retina_1x = true in the isolated config (also UI_SMOKE_RETINA_1X=1)\n    --bin <path>    Binary to test (default: /tmp/screamshot-bin)\n    --help, -h      Show this help\n\nFLOW:\n    Preflights a headless screen capture through `screamshot --request` (writes a screen\n    request to the temp dir; prints SKIPPED and exits 0 when the display is asleep/locked\n    or Screen Recording is not granted), then starts the GUI under an isolated HOME and\n    SCREAMSHOT_CONFIG with SCREAMSHOT_PROFILE=dev, SCREAMSHOT_TEST_MODE=1,\n    SCREAMSHOT_TEST_CLIPBOARD=<temp>/clipboard.png and\n    SCREAMSHOT_TEST_CHANNEL=/tmp/screamshot-ui-smoke-<pid>-<ns>.sock (short /tmp path for the\n    UNIX socket limit; dev profile, non-activating accessory; screenshot sound off in the\n    temp config), drives it with `screamshot-dev probe` keys injected over the test channel\n    (no HID events, no CGEventPostToPid, no activation; test-mode capture key\n    cmd+shift+opt+7), and checks stderr logs plus the saved PNG: window_open/resident,\n    hotkey capture, copy and auto-close, reopen, clipboard load, zoom, 14 tool shortcuts,\n    an area capture through the live picker, Preferences capture, OCR, save (PNG signature, dimensions, size > 10000 bytes) and\n    auto-close, reopen, pin (and close it again via the pinclose test command), then the optimize modal (Cmd+E, Esc cancel, key 4 -> light preset,\n    Enter apply, Cmd+Z / Cmd+Shift+Z, Cmd+S writing the cached bytes that match the apply log\n    and closing). It fails if the GUI under test becomes the foreground app or the foreground\n    app changes; it restarts under the isolated HOME (Screamshot Dev history) and checks\n    history load plus launcher restore, including the persisted preset. It also draws with canvas focus and copies, double-clicks a small text annotation, resizes from the top-left handle, and adjusts a crop before Enter.\n\nEXIT CODES:\n    0  OK, or SKIPPED because the capture preflight failed\n    1  a GUI log, saved-file or foreground check failed\n    2  usage error, or the binary is missing / not executable\n"
 }
 
 
@@ -210,6 +210,13 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     }
     std.time.sleep(std.time.millis(1000i64))
 
+    let _ = ui_smoke_key(test_channel, "r", "")
+    std.time.sleep(std.time.millis(150i64))
+    let draw_count = ui_smoke_count_lines(log, "screamshot[gui]: draw ok=1")
+    let _ = ui_smoke_channel(test_channel, "drag 560 460 760 560\n")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: draw ok=1", draw_count + 1u64, 5000u64) {
+        return ui_smoke_fail(move child, log, "drawing a rectangle with canvas focus did not register before Cmd+C")
+    }
     let copy_count = ui_smoke_count_lines(log, "screamshot[gui]: copy ok=1")
     let hide_count = ui_smoke_count_lines(log, "launcher hide=1")
     let _ = ui_smoke_key(test_channel, "c", "cmd")
@@ -306,6 +313,10 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     }
     let _ = ui_smoke_key(test_channel, "v", "")
     std.time.sleep(std.time.millis(200i64))
+
+    if ui_smoke_editor_interaction(mut child, mut log, test_channel) is .Some(message) {
+        return ui_smoke_fail(move child, log, message)
+    }
 
     let _ = ui_smoke_key(test_channel, ",", "cmd")
     if !ui_smoke_wait_for(mut child, mut log, "screamshot[gui]: settings open=1", 5000u64) {
@@ -578,6 +589,65 @@ fn ui_smoke_execute(opts: UiSmokeOptions, retina_env: bool) -> u8 needs { std.sy
     }
     write_out("  clean-capture is not asserted automatically (log/file checks only); verify visually when changing capture hide logic.\n")
     EXIT_OK
+}
+
+
+fn ui_smoke_editor_interaction(mut child: std.sys.IoChild, mut log: str, test_channel: str) -> Option<str> needs { std.sys.Clock, screamshot.AppShell } {
+    let text_x = 600.0f64
+    let text_y = 470.0f64
+
+    let _ = ui_smoke_key(test_channel, "t", "")
+    std.time.sleep(std.time.millis(150i64))
+    let text_count = ui_smoke_count_lines(log, "screamshot[gui]: text_edit ok=1")
+    let _ = ui_smoke_channel(test_channel, "click ${text_x} ${text_y}\n")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: text_edit ok=1", text_count + 1u64, 5000u64) {
+        return .Some("the Text tool did not start editing on click")
+    }
+    let _ = ui_smoke_key(test_channel, "space", "")
+    std.time.sleep(std.time.millis(120i64))
+    let _ = ui_smoke_key(test_channel, "escape", "")
+    std.time.sleep(std.time.millis(150i64))
+    let _ = ui_smoke_key(test_channel, "v", "")
+    std.time.sleep(std.time.millis(150i64))
+    let edit_count = ui_smoke_count_lines(log, "screamshot[gui]: text_edit ok=1")
+    let _ = ui_smoke_channel(test_channel, "click ${text_x} ${text_y}\n")
+    std.time.sleep(std.time.millis(60i64))
+    let _ = ui_smoke_channel(test_channel, "click ${text_x} ${text_y}\n")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: text_edit ok=1", edit_count + 1u64, 5000u64) {
+        return .Some("double-clicking a small text annotation did not enter editing")
+    }
+    let _ = ui_smoke_key(test_channel, "escape", "")
+    std.time.sleep(std.time.millis(150i64))
+
+    let _ = ui_smoke_key(test_channel, "r", "")
+    std.time.sleep(std.time.millis(150i64))
+    let _ = ui_smoke_channel(test_channel, "drag 620 470 780 570\n")
+    std.time.sleep(std.time.millis(150i64))
+    let _ = ui_smoke_key(test_channel, "v", "")
+    std.time.sleep(std.time.millis(150i64))
+    let select_count = ui_smoke_count_lines(log, "screamshot[gui]: select ok=1")
+    let _ = ui_smoke_channel(test_channel, "drag 620 470 580 430\n")
+    std.time.sleep(std.time.millis(200i64))
+    if ui_smoke_count_lines(log, "screamshot[gui]: select ok=1") != select_count {
+        return .Some("dragging the top-left handle selected the body instead of resizing")
+    }
+    let _ = ui_smoke_key(test_channel, "z", "cmd")
+    std.time.sleep(std.time.millis(150i64))
+
+    let _ = ui_smoke_key(test_channel, "c", "")
+    std.time.sleep(std.time.millis(150i64))
+    let _ = ui_smoke_channel(test_channel, "drag 640 490 840 620\n")
+    std.time.sleep(std.time.millis(200i64))
+    let _ = ui_smoke_channel(test_channel, "drag 640 490 620 470\n")
+    std.time.sleep(std.time.millis(200i64))
+    let crop_undo_count = ui_smoke_count_lines(log, "screamshot[gui]: undo ok=1 kind=image")
+    let _ = ui_smoke_key(test_channel, "return", "")
+    std.time.sleep(std.time.millis(300i64))
+    let _ = ui_smoke_key(test_channel, "z", "cmd")
+    if !ui_smoke_wait_count(mut child, mut log, "screamshot[gui]: undo ok=1 kind=image", crop_undo_count + 1u64, 5000u64) {
+        return .Some("crop adjusted after release did not apply on Enter")
+    }
+    .None
 }
 
 

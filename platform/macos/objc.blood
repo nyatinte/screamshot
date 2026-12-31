@@ -26,6 +26,7 @@ pub extern service Mac {
     @objc("setData:forType:") fn copy(board: Ref, data: Ref, form: Ref) -> bool
     @objc("dataForType:") fn copied(board: Ref, form: Ref) -> Option<Ref>
     @objc("setString:forType:") fn copy_text(board: Ref, text: Ref, form: Ref) -> bool
+    @objc("stringForType:") fn pasted_text(board: Ref, form: Ref) -> Option<Ref>
     @objc_class("NSBitmapImageRep") fn bitmaps() -> Ref
     @objc("imageRepWithData:") fn bitmap(class: Ref, data: Ref) -> Option<Ref>
     @objc("representationUsingType:properties:") fn encoded_as(bitmap: Ref, kind: u64, how: Ref) -> Option<Ref>
@@ -183,6 +184,14 @@ fn clipboard_set_text(text: str) -> bool needs { Mac } {
         let board = Mac.board(Mac.boards())
         let _ = Mac.empty(board)
         Mac.copy_text(board, ns_string(text), ns_string(PASTEBOARD_TEXT))
+    })
+}
+
+
+fn clipboard_read_text() -> str needs { Mac } {
+    briefly(|| -> str {
+        let board = Mac.board(Mac.boards())
+        text_of(Mac.pasted_text(board, ns_string(PASTEBOARD_TEXT)))
     })
 }
 

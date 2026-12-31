@@ -27,3 +27,10 @@ test "action_help covers all toolbar actions and color swatches" {
     }
     assert action_help(99i64).1 == ""
 }
+
+test "image copy has its own message so editing text never copies the image" {
+    let image = GuiMsg.CopyImage
+    let text_or_image = GuiMsg.Copy
+    assert image == GuiMsg.CopyImage
+    assert image != text_or_image
+}

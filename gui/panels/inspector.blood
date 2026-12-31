@@ -50,7 +50,7 @@ fn inspector_visible(s: GuiState) -> bool {
         return false
     }
     match inspector_kind(s) {
-        .Some(kind) => op_accepts_color(kind) || op_accepts_width(kind) || op_accepts_font(kind) || op_accepts_strength(kind) || op_accepts_opacity(kind) || op_accepts_fill(kind),
+        .Some(kind) => screamshot.op_accepts(kind, .Width) || screamshot.op_accepts(kind, .Font) || screamshot.op_accepts(kind, .Blur) || screamshot.op_accepts(kind, .Pixelate) || op_accepts_color(kind) || op_accepts_opacity(kind) || op_accepts_fill(kind),
         .None => false,
     }
 }
@@ -72,33 +72,81 @@ fn inspector_font_value(s: GuiState) -> f32 {
 }
 
 
-fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
-    let v = clamp_f(value.to_f64(), 2.0f64, 24.0f64)
+fn param_field(p: screamshot.OpParam) -> u8 {
+    match p {
+        .Width => 1u8,
+        .Font => 4u8,
+        .Blur | .Pixelate => 3u8,
+    }
+}
+
+
+fn param_name(p: screamshot.OpParam) -> str {
+    match p {
+        .Width => "width",
+        .Font => "font",
+        .Blur => "blur",
+        .Pixelate => "pixelate",
+    }
+}
+
+
+fn strength_param(s: GuiState) -> screamshot.OpParam {
+    if inspector_kind(s) is .Some(.Pixelate) { .Pixelate } else { .Blur }
+}
+
+
+fn remember_param(mut s: GuiState, tool: Tool, p: screamshot.OpParam, value: f64) {
+    match p {
+        .Width => remember_width(mut s, tool, value),
+        .Font => remember_font(mut s, tool, value.to_u32()),
+        .Blur | .Pixelate => remember_strength(mut s, tool, value.to_u32()),
+    }
+}
+
+
+fn set_param(mut s: GuiState, p: screamshot.OpParam, value: f64) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
+    let kind = inspector_kind(s) ?? return
+    if !screamshot.op_accepts(kind, p) {
+        s.status = "選択中の注釈はこの項目の変更に対応していません。"
+        return
+    }
+    let range = screamshot.param_range(p)
+    let v = clamp_f(value, range.user_min, range.user_max)
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
-            if !op_accepts_width(s.ops[idx].kind) {
-                s.status = "選択中の注釈は太さの変更に対応していません。"
-                return
+            let before = s.ops.clone()
+            match p {
+                .Width => s.ops[idx].width = v,
+                .Font => {
+                    s.ops[idx].font_size = v
+                    if s.ops[idx].kind is .Text {
+                        screamshot.fit_text_bounds(mut s.ops[idx])
+                    }
+                },
+                .Blur => s.ops[idx].radius = v,
+                .Pixelate => s.ops[idx].block = v,
             }
-            begin_slider_undo(mut s, 1u8)
-            s.ops[idx].width = v
-            remember_width(mut s, tool_for_op_kind(s.ops[idx].kind), v)
+            remember_param(mut s, tool_for_op_kind(s.ops[idx].kind), p, v)
+            let _ = commit_ops(mut s, before, .Slider { field: param_field(p) })
             persist_tool_styles(s)
             refresh(mut s)
             s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: inspector width=${v.to_u32()} selected=1")
+            std.sys.Stdio.eprintln("screamshot[gui]: inspector param=${param_name(p)} value=${v.to_u32()} selected=1")
         },
         .None => {
-            if inspector_kind(s) is .None {
-                return
-            }
-            remember_width(mut s, s.tool, v)
+            remember_param(mut s, s.tool, p, v)
             persist_tool_styles(s)
             s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: inspector width=${v.to_u32()} selected=0")
+            std.sys.Stdio.eprintln("screamshot[gui]: inspector param=${param_name(p)} value=${v.to_u32()} selected=0")
         },
     }
+}
+
+
+fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
+    set_param(mut s, .Width, value.to_f64())
 }
 
 
@@ -131,9 +179,10 @@ fn set_inspector_opacity(mut s: GuiState, value: f32) needs { ui.WindowHost, std
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
-            begin_slider_undo(mut s, 2u8)
+            let before = s.ops.clone()
             s.ops[idx].opacity = v
             remember_opacity(mut s, tool_for_op_kind(s.ops[idx].kind), v)
+            let _ = commit_ops(mut s, before, .Slider { field: 2u8 })
             persist_tool_styles(s)
             refresh(mut s)
             s.status = ""
@@ -168,67 +217,12 @@ fn inspector_strength_value(s: GuiState) -> f32 {
 
 
 fn set_inspector_strength(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
-    let kind = inspector_kind(s) ?? return
-    if !op_accepts_strength(kind) {
-        s.status = "選択中の注釈は強さの変更に対応していません。"
-        return
-    }
-    let v = clamp_f(value.to_f64(), 2.0f64, 48.0f64)
-    match selected_index(s) {
-        .Some(idx) => {
-            if idx >= s.ops.len() { return }
-            begin_slider_undo(mut s, 3u8)
-            match kind {
-                .Blur => s.ops[idx].radius = v,
-                .Pixelate => s.ops[idx].block = v,
-                _ => (),
-            }
-            remember_strength(mut s, tool_for_op_kind(kind), v.to_u32())
-            persist_tool_styles(s)
-            refresh(mut s)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: inspector strength=${v.to_u32()} selected=1")
-        },
-        .None => {
-            remember_strength(mut s, s.tool, v.to_u32())
-            persist_tool_styles(s)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: inspector strength=${v.to_u32()} selected=0")
-        },
-    }
+    set_param(mut s, strength_param(s), value.to_f64())
 }
 
 
 fn set_inspector_font_size(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.TextRaster, screamshot.AppShell } {
-    let v = clamp_f(value.to_f64(), 12.0f64, 96.0f64)
-    match selected_index(s) {
-        .Some(idx) => {
-            if idx >= s.ops.len() { return }
-            if !op_accepts_font(s.ops[idx].kind) {
-                s.status = "選択中の注釈はサイズの変更に対応していません。"
-                return
-            }
-            begin_slider_undo(mut s, 4u8)
-            s.ops[idx].font_size = v
-            if s.ops[idx].kind is .Text {
-                screamshot.fit_text_bounds(mut s.ops[idx])
-            }
-            remember_font(mut s, tool_for_op_kind(s.ops[idx].kind), v.to_u32())
-            persist_tool_styles(s)
-            refresh(mut s)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: inspector font=${v.to_u32()} selected=1")
-        },
-        .None => {
-            if inspector_kind(s) is .None {
-                return
-            }
-            remember_font(mut s, s.tool, v.to_u32())
-            persist_tool_styles(s)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: inspector font=${v.to_u32()} selected=0")
-        },
-    }
+    set_param(mut s, .Font, value.to_f64())
 }
 
 
@@ -314,18 +308,32 @@ fn opacity_label(kind: screamshot.OpKind) -> str {
 }
 
 
+fn slider_top(slider_max: f64, current: f32) -> f32 {
+    let m = slider_max.to_f32()
+    if current > m { current } else { m }
+}
+
+
 fn inspector_sliders(s: GuiState, mut v: ui.View<GuiMsg>, kind: screamshot.OpKind) {
-    if op_accepts_width(kind) {
+    if screamshot.op_accepts(kind, .Width) {
         let value = inspector_width_value(s)
-        inspector_slider(mut v, "insp_width", "太さ", value, "${value.to_u32()} px", 2.0, 24.0, 1.0, |value| .SetInspectorWidth { value })
+        let range = screamshot.param_range(.Width)
+        inspector_slider(mut v, "insp_width", "太さ", value, "${value.to_u32()} px", range.user_min.to_f32(), slider_top(range.slider_max, value), 1.0, |value| .SetInspectorWidth { value })
     }
-    if op_accepts_strength(kind) {
+    if screamshot.op_accepts(kind, .Blur) {
         let value = inspector_strength_value(s)
-        inspector_slider(mut v, "insp_strength", "強さ", value, "${value.to_u32()} px", 2.0, 48.0, 1.0, |value| .SetInspectorStrength { value })
+        let range = screamshot.param_range(.Blur)
+        inspector_slider(mut v, "insp_strength", "強さ", value, "${value.to_u32()} px", range.user_min.to_f32(), slider_top(range.slider_max, value), 1.0, |value| .SetInspectorStrength { value })
     }
-    if op_accepts_font(kind) {
+    if screamshot.op_accepts(kind, .Pixelate) {
+        let value = inspector_strength_value(s)
+        let range = screamshot.param_range(.Pixelate)
+        inspector_slider(mut v, "insp_strength", "強さ", value, "${value.to_u32()} px", range.user_min.to_f32(), slider_top(range.slider_max, value), 1.0, |value| .SetInspectorStrength { value })
+    }
+    if screamshot.op_accepts(kind, .Font) {
         let value = inspector_font_value(s)
-        inspector_slider(mut v, "insp_font", if kind is .Ruler { "文字" } else { "サイズ" }, value, "${value.to_u32()} px", 12.0, 96.0, 2.0, |value| .SetInspectorFontSize { value })
+        let range = screamshot.param_range(.Font)
+        inspector_slider(mut v, "insp_font", if kind is .Ruler { "文字" } else { "サイズ" }, value, "${value.to_u32()} px", range.user_min.to_f32(), slider_top(range.slider_max, value), 2.0, |value| .SetInspectorFontSize { value })
     }
     if op_accepts_opacity(kind) {
         let value = inspector_opacity_value(s)

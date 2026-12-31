@@ -35,6 +35,57 @@ pub enum UndoEntry {
     }
 }
 
+@derive(Copy)
+pub struct CropRect {
+    pub x: f64 = 0.0f64
+    pub y: f64 = 0.0f64
+    pub w: f64 = 0.0f64
+    pub h: f64 = 0.0f64
+}
+
+
+pub enum Drag {
+    Idle
+    Draw
+    Move
+    Resize { index: u64, start: screamshot.AnnOp, handle: u8 }
+    Pan
+    SelectText
+    Crop { handle: u8 }
+    Pick
+}
+
+
+pub struct TextMark {
+    pub op: screamshot.AnnOp = screamshot.AnnOp {}
+    pub caret: u64 = 0u64
+    pub anchor: u64 = 0u64
+}
+
+
+pub struct TextEdit {
+    pub index: u64 = 0u64
+    pub before: Vec<screamshot.AnnOp> = []
+    pub caret: u64 = 0u64
+    pub anchor: u64 = 0u64
+    pub preedit: str = ""
+    pub preedit_caret: u64 = 0u64
+    pub marks: Vec<TextMark> = []
+    pub redo_marks: Vec<TextMark> = []
+    pub mark_field: u8 = 0u8
+    pub mark_ms: u64 = 0u64
+}
+
+
+@derive(Copy, Eq)
+pub enum UndoGroup {
+    None
+    Slider { field: u8 }
+    Text { field: u8 }
+    Nudge
+}
+
+
 pub struct GuiState {
     pub host: u64 = 0u64
     pub dev_mode: bool = false
@@ -60,10 +111,8 @@ pub struct GuiState {
     pub ops: Vec<screamshot.AnnOp> = []
     pub backdrop: screamshot.Backdrop = screamshot.Backdrop {}
     pub selected: i64 = -1i64
-    pub editing_text: bool = false
-    pub text_caret: u64 = 0u64
-    pub text_composing: str = ""
-    pub text_composing_caret: u64 = 0u64
+    pub text_edit: Option<TextEdit> = .None
+    pub preedit_cleared_ms: u64 = 0u64
     pub ime_active: bool = false
     pub canvas_x: f32 = 0.0f32
     pub canvas_y: f32 = 0.0f32
@@ -82,29 +131,23 @@ pub struct GuiState {
     pub preview_x0: u32 = 0u32
     pub preview_y0: u32 = 0u32
     pub preview_scale: f64 = 1.0f64
-    pub crop_pending: bool = false
-    pub crop_x: f64 = 0.0f64
-    pub crop_y: f64 = 0.0f64
-    pub crop_w: f64 = 0.0f64
-    pub crop_h: f64 = 0.0f64
+    pub crop: Option<CropRect> = .None
     pub cursor_x: f32 = 0.0
     pub cursor_y: f32 = 0.0
     pub cursor_inside: bool = false
     pub recent_deleted_ms: u64 = 0
     pub hotkeys_ok: bool = true
     pub window_color_draft: str = ""
-    pub slider_undo_field: u8 = 0
-    pub slider_undo_op: i64 = -1
-    pub slider_undo_depth: u64 = 0
-    pub slider_undo_ms: u64 = 0
+    pub undo_group: UndoGroup = .None
+    pub undo_group_op: i64 = -1i64
+    pub undo_group_depth: u64 = 0u64
+    pub undo_group_ms: u64 = 0u64
     pub undo_stack: Vec<UndoEntry> = []
     pub redo_stack: Vec<UndoEntry> = []
-    pub drag_kind: u8 = 0u8
-    pub drag_index: u64 = 0u64
-    pub drag_start_x: f64 = 0.0
-    pub drag_start_y: f64 = 0.0
-    pub drag_start_op: screamshot.AnnOp = screamshot.AnnOp {}
-    pub drag_undo_started: bool = false
+    pub drag: Drag = .Idle
+    pub drag_before: Vec<screamshot.AnnOp> = []
+    pub drag_start_x: f64 = 0.0f64
+    pub drag_start_y: f64 = 0.0f64
     pub drag_pan_x: f64 = 0.0f64
     pub drag_pan_y: f64 = 0.0f64
     pub history: Vec<HistEntry> = []
@@ -335,24 +378,10 @@ fn push_undo_entry(mut s: GuiState, move entry: UndoEntry) {
     s.redo_stack.clear()
 }
 
-fn begin_undo(mut s: GuiState) {
-    push_undo_entry(mut s, .Ops { ops: s.ops.clone() })
-}
-
-fn begin_drag_undo(mut s: GuiState) {
-    push_undo_capped(mut s, .Ops { ops: s.ops.clone() })
-}
-
-const SLIDER_UNDO_GAP_MS: u64 = 800
-
-fn begin_slider_undo(mut s: GuiState, field: u8) {
-    let now = now_ms()
-    let same = s.slider_undo_field == field && s.slider_undo_op == s.selected && s.slider_undo_depth == s.undo_stack.len() && s.redo_stack.is_empty()
-    if !same || s.undo_stack.is_empty() || now - s.slider_undo_ms > SLIDER_UNDO_GAP_MS {
-        begin_undo(mut s)
-    }
-    s.slider_undo_field = field
-    s.slider_undo_op = s.selected
-    s.slider_undo_depth = s.undo_stack.len()
-    s.slider_undo_ms = now
+fn reset_interaction(mut s: GuiState) {
+    s.drag = .Idle
+    s.text_edit = .None
+    s.crop = .None
+    s.preedit_cleared_ms = 0u64
+    s.undo_group = .None
 }

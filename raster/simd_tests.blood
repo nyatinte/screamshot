@@ -80,7 +80,9 @@ test "a translucent overlay is scaled by its own alpha" {
 
 test "ruler ticks far outside the image are skipped" {
     let img = clear_image(100u32, 20u32)
-    draw_dashed_ticks(mut img, AnnOp { kind: .Ruler, x: 5.0, y: 10.0, w: 1.0e20 }, 0.0, 0xff0000ffu32)
+    let m = cov_mask_new(img, 0.0, 0.0, 100.0, 20.0)
+    add_dashed_ticks(mut m, AnnOp { kind: .Ruler, x: 5.0, y: 10.0, w: 1.0e20 }, 0.0, 100.0, 20.0)
+    cov_blend(mut img, m, 0xff0000ffu32, 1.0)
     assert px_at(img, 53u64, 4u64).3 == 255u8
     assert px_at(img, 30u64, 4u64).3 == 0u8
     let (from, to) = axis_visible(500.0, 0.0, 100.0, 10.0, 1.0e20)
@@ -103,5 +105,146 @@ test "rotate 270 matches -90 and the magnifier source turns with the image" {
             },
             .Err(_) => assert false,
         }
+    }
+}
+
+fn ramp_image(w: u32, h: u32) -> image.Image {
+    let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
+            let i = (y * w.to_u64() + x) * 4u64
+            px[i] = ((x * 7u64 + y * 3u64) & 255u64).to_u8()
+            px[i + 1u64] = ((x * 5u64 + y * 11u64) & 255u64).to_u8()
+            px[i + 2u64] = ((x * 13u64 + y * 2u64) & 255u64).to_u8()
+            px[i + 3u64] = 255u8
+        }
+    }
+    image.Image { w, h, pixels: px }
+}
+
+fn assert_painted_contains(out: view image.Image, base: view image.Image, b: (f64, f64, f64, f64)) {
+    let x0 = (b.0 - 1.0f64).floor().to_i64()
+    let y0 = (b.1 - 1.0f64).floor().to_i64()
+    let x1 = (b.0 + b.2 + 1.0f64).ceil().to_i64()
+    let y1 = (b.1 + b.3 + 1.0f64).ceil().to_i64()
+    for y in 0..out.h.to_u64() {
+        for x in 0..out.w.to_u64() {
+            let i = (y * out.w.to_u64() + x) * 4u64
+            let changed = out.pixels[i] != base.pixels[i] || out.pixels[i + 1u64] != base.pixels[i + 1u64] || out.pixels[i + 2u64] != base.pixels[i + 2u64] || out.pixels[i + 3u64] != base.pixels[i + 3u64]
+            if changed {
+                let xi = x.to_i64()
+                let yi = y.to_i64()
+                assert xi >= x0 && xi <= x1 && yi >= y0 && yi <= y1
+            }
+        }
+    }
+}
+
+test "a small ellipse stroke stays visible with a centred outline" {
+    let img = clear_image(40u32, 40u32)
+    draw_ellipse_shape(mut img, AnnOp { kind: .Ellipse, x: 10.0, y: 10.0, w: 20.0, h: 20.0, color: "#ff0000", width: 12.0 }, 0.0)
+    assert px_at(img, 20u64, 4u64).3 == 255u8
+    assert px_at(img, 20u64, 1u64).3 == 0u8
+}
+
+test "freehand strokes keep uniform alpha across joints" {
+    let img = clear_image(40u32, 20u32)
+    draw_freehand(mut img, AnnOp { kind: .Freehand, points: [Pt { x: 5.0, y: 10.0 }, Pt { x: 20.0, y: 10.0 }, Pt { x: 35.0, y: 10.0 }], color: "#ff0000", width: 6.0, opacity: 0.5 }, 0.0)
+    assert px_at(img, 5u64, 10u64).3 == 128u8
+    assert px_at(img, 20u64, 10u64).3 == 128u8
+    assert px_at(img, 35u64, 10u64).3 == 128u8
+}
+
+test "a translucent rect keeps uniform alpha over fill and stroke" {
+    let img = clear_image(40u32, 30u32)
+    draw_rect_shape(mut img, AnnOp { kind: .Rect, x: 10.0, y: 10.0, w: 20.0, h: 10.0, color: "#ff0000", fill: "#ff0000", width: 6.0, opacity: 0.5 }, 0.0)
+    assert px_at(img, 20u64, 15u64).3 == 128u8
+    assert px_at(img, 10u64, 15u64).3 == 128u8
+    let flat = clear_image(40u32, 30u32)
+    draw_rect_shape(mut flat, AnnOp { kind: .Rect, x: 10.0, y: 10.0, w: 20.0, h: 4.0, color: "#ff0000", fill: "#00ff00", width: 12.0, opacity: 0.5 }, 0.0)
+    assert px_at(flat, 20u64, 12u64).3 == 128u8
+    assert px_at(flat, 10u64, 12u64).3 == 128u8
+}
+
+test "pixelate keeps its phase when the op moves by one block" {
+    let base = ramp_image(64u32, 32u32)
+    let a = base.clone()
+    draw_pixelate(mut a, AnnOp { kind: .Pixelate, x: 8.0, y: 8.0, w: 32.0, h: 16.0, block: 8.0 }, 0.0)
+    let b = base.clone()
+    draw_pixelate(mut b, AnnOp { kind: .Pixelate, x: 16.0, y: 8.0, w: 32.0, h: 16.0, block: 8.0 }, 0.0)
+    for y in 8u64..24u64 {
+        for x in 16u64..40u64 {
+            assert px_at(a, x, y) == px_at(b, x, y)
+        }
+    }
+}
+
+test "a magnifier with a negative x clips instead of shifting" {
+    let base = ramp_image(40u32, 20u32)
+    let img = base.clone()
+    draw_magnifier(mut img, AnnOp { kind: .Magnifier, x: -8.0, y: 0.0, w: 20.0, h: 20.0, src_x: -8.0, src_y: 0.0, zoom: 1.0, width: 0.0 }, 0.0)
+    assert px_at(img, 0u64, 5u64) == px_at(base, 0u64, 5u64)
+    assert px_at(img, 11u64, 5u64) == px_at(base, 11u64, 5u64)
+    assert px_at(img, 12u64, 5u64) == px_at(base, 12u64, 5u64)
+}
+
+test "blur samples beyond the region edge without feathering alpha" {
+    let w = 40u32
+    let h = 10u32
+    let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
+            let i = (y * w.to_u64() + x) * 4u64
+            let v = if x >= 20u64 { 255u8 } else { 0u8 }
+            px[i] = v
+            px[i + 1u64] = v
+            px[i + 2u64] = v
+            px[i + 3u64] = 255u8
+        }
+    }
+    let img = image.Image { w, h, pixels: px }
+    draw_blur(mut img, AnnOp { kind: .Blur, x: 20.0, y: 0.0, w: 20.0, h: 10.0, radius: 5.0 }, 0.0)
+    assert px_at(img, 20u64, 5u64).0 < 255u8
+    assert px_at(img, 20u64, 5u64).3 == 255u8
+    assert px_at(img, 35u64, 5u64).0 == 255u8
+    assert px_at(img, 19u64, 5u64).0 == 0u8
+}
+
+test "ops above the topmost spotlight stay lit and degenerate spotlights are skipped" {
+    provide { screamshot.TextRaster } {
+    let base = solid_rgba_image(60u32, 60u32, (128u8, 128u8, 128u8, 255u8))
+    let spot = AnnOp { kind: .Spotlight, x: 20.0, y: 20.0, w: 20.0, h: 20.0, color: "#000000", opacity: 0.5 }
+    let lit = AnnOp { kind: .Rect, x: 2.0, y: 2.0, w: 8.0, h: 8.0, color: "#ffffff", fill: "#ffffff", width: 0.0 }
+    let above: Vec<AnnOp> = [spot.clone(), lit.clone()]
+    let out = render_doc(Doc { ops: above }, base, new_assets())
+    assert px_at(out, 6u64, 6u64) == (255u8, 255u8, 255u8, 255u8)
+    assert px_at(out, 55u64, 55u64).0 < 100u8
+    let below: Vec<AnnOp> = [lit.clone(), spot.clone()]
+    let out2 = render_doc(Doc { ops: below }, base, new_assets())
+    assert px_at(out2, 6u64, 6u64).0 == 127u8
+    let degen: Vec<AnnOp> = [AnnOp { kind: .Spotlight, x: 10.0, y: 10.0, w: 0.0, h: 20.0, color: "#000000", opacity: 0.5 }]
+    let out3 = render_doc(Doc { ops: degen }, base, new_assets())
+    assert px_at(out3, 30u64, 30u64) == (128u8, 128u8, 128u8, 255u8)
+    }
+}
+
+test "painted_bounds covers every rendered pixel" {
+    provide { screamshot.TextRaster } {
+    let base = solid_rgba_image(140u32, 90u32, (0u8, 0u8, 0u8, 255u8))
+    let ops: Vec<AnnOp> = [
+        AnnOp { kind: .Rect, x: 10.0, y: 10.0, w: 30.0, h: 20.0, color: "#ff0000", fill: "#00ff00", width: 4.0 },
+        AnnOp { kind: .Ellipse, x: 50.0, y: 10.0, w: 30.0, h: 20.0, color: "#ff0000", fill: "#00ff00", width: 4.0 },
+        AnnOp { kind: .Arrow, x: 10.0, y: 45.0, w: 40.0, h: 12.0, color: "#ffffff", width: 4.0 },
+        AnnOp { kind: .Ruler, x: 60.0, y: 45.0, w: 40.0, h: 0.0, color: "#ffffff", width: 4.0, font_size: 12.0 },
+        AnnOp { kind: .Freehand, points: [Pt { x: 10.0, y: 75.0 }, Pt { x: 30.0, y: 70.0 }, Pt { x: 50.0, y: 78.0 }], color: "#00ffff", width: 4.0 },
+        AnnOp { kind: .Magnifier, x: 100.0, y: 55.0, w: 24.0, h: 24.0, color: "#ffffff", width: 3.0, zoom: 2.0, src_x: 100.0, src_y: 55.0 },
+        AnnOp { kind: .Text, x: 105.0, y: 20.0, text: "Hi", color: "#ffffff", font_size: 16.0 },
+    ]
+    for op in ops {
+        let single: Vec<AnnOp> = [op.clone()]
+        let out = base.clone()
+        render_ops_onto(mut out, single, base, new_assets(), 0.0)
+        assert_painted_contains(out, base, painted_bounds(op))
+    }
     }
 }

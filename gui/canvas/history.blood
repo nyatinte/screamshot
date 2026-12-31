@@ -1,5 +1,79 @@
 namespace screamshot.gui
 
+const COMMIT_GAP_MS: u64 = 800
+
+
+fn points_equal(a: view Vec<screamshot.Pt>, b: view Vec<screamshot.Pt>) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        let pa = a.get_view(i) ?? return false
+        let pb = b.get_view(i) ?? return false
+        if pa.x != pb.x || pa.y != pb.y {
+            return false
+        }
+    }
+    true
+}
+
+
+fn op_equal(a: view screamshot.AnnOp, b: view screamshot.AnnOp) -> bool {
+    a.kind == b.kind
+        && a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h
+        && a.color == b.color && a.fill == b.fill
+        && a.width == b.width && a.opacity == b.opacity
+        && a.text == b.text && a.font_size == b.font_size
+        && a.radius == b.radius && a.block == b.block && a.zoom == b.zoom
+        && a.src == b.src && a.src_x == b.src_x && a.src_y == b.src_y
+        && points_equal(a.points, b.points)
+}
+
+
+fn ops_equal(a: view Vec<screamshot.AnnOp>, b: view Vec<screamshot.AnnOp>) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        let oa = a.get_view(i) ?? return false
+        let ob = b.get_view(i) ?? return false
+        if !op_equal(oa, ob) {
+            return false
+        }
+    }
+    true
+}
+
+
+fn commit_ops(mut s: GuiState, move before: Vec<screamshot.AnnOp>, group: UndoGroup) -> bool {
+    if ops_equal(before, s.ops) {
+        return false
+    }
+    let now = now_ms()
+    let same = !(group is .None) && s.undo_group == group && s.undo_group_op == s.selected && s.undo_group_depth == s.undo_stack.len()
+    if same && now - s.undo_group_ms <= COMMIT_GAP_MS {
+        s.redo_stack.clear()
+    } else {
+        push_undo_entry(mut s, .Ops { ops: before })
+    }
+    s.undo_group = group
+    s.undo_group_op = s.selected
+    s.undo_group_depth = s.undo_stack.len()
+    s.undo_group_ms = now
+    true
+}
+
+
+fn entry_kind(e: view UndoEntry) -> str {
+    match e {
+        .Ops { .. } => "ops",
+        .Sticker { .. } => "sticker",
+        .Backdrop { .. } => "backdrop",
+        .Image { .. } => "image",
+    }
+}
+
+
 fn sync_menu_state(s: GuiState) needs { screamshot.AppShell } {
     let has_image = if s.has_base { 1i32 } else { 0i32 }
     let can_prev = if s.hist_index > 0u64 { 1i32 } else { 0i32 }
@@ -46,9 +120,7 @@ fn apply_undo_image(mut s: GuiState, snap: view screamshot.ImageSnapshot, move o
     s.sticker_width = state.sticker_width
     s.sticker_shadow = state.sticker_shadow
     s.selected = -1i64
-    s.editing_text = false
-    s.drag_kind = 0u8
-    s.crop_pending = false
+    reset_interaction(mut s)
     s.zoom = 1.0f64
     s.pan_x = 0.0f64
     s.pan_y = 0.0f64
@@ -56,22 +128,18 @@ fn apply_undo_image(mut s: GuiState, snap: view screamshot.ImageSnapshot, move o
 }
 
 
-fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
-    if cancel_drag(mut s) { return }
-    let prev = s.undo_stack.pop() catch { NotFound => return }
-    match prev {
+fn apply_entry(mut s: GuiState, move entry: UndoEntry) -> UndoEntry needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
+    match entry {
         .Ops { ops } => {
-            push_redo_capped(mut s, .Ops { ops: s.ops.clone() })
+            let inverse = .Ops { ops: s.ops.clone() }
             s.ops = ops
             s.selected = -1i64
-            s.editing_text = false
-            s.drag_kind = 0u8
+            reset_interaction(mut s)
             refresh(mut s)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=ops")
+            inverse
         },
         .Sticker { active, color, width, shadow } => {
-            push_redo_capped(mut s, sticker_undo_entry(s))
+            let inverse = sticker_undo_entry(s)
             s.sticker_active = active
             s.sticker_color = color
             s.sticker_hex_draft = s.sticker_color.clone()
@@ -79,22 +147,35 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShe
             s.sticker_shadow = shadow
             s.sticker_bar = true
             refresh(mut s)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=sticker")
+            inverse
         },
         .Backdrop { backdrop } => {
-            push_redo_capped(mut s, .Backdrop { backdrop: s.backdrop.clone() })
+            let inverse = .Backdrop { backdrop: s.backdrop.clone() }
             s.backdrop = backdrop
             refresh(mut s)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=backdrop")
+            inverse
         },
         .Image { snap, ops, backdrop, state } => {
-            push_redo_capped(mut s, image_undo_entry(s))
+            let inverse = image_undo_entry(s)
             apply_undo_image(mut s, snap, ops, backdrop, state)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=image ops=${s.ops.len()} backdrop=${if s.backdrop.enabled { "1" } else { "0" }} sticker=${if s.sticker_active { "1" } else { "0" }}")
+            inverse
         },
+    }
+}
+
+
+fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
+    if cancel_drag(mut s) { return }
+    let prev = s.undo_stack.pop() catch { NotFound => return }
+    let kind = entry_kind(prev)
+    let inverse = apply_entry(mut s, prev)
+    push_redo_capped(mut s, inverse)
+    s.undo_group = .None
+    s.status = ""
+    if kind == "image" {
+        std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=image ops=${s.ops.len()} backdrop=${if s.backdrop.enabled { "1" } else { "0" }} sticker=${if s.sticker_active { "1" } else { "0" }}")
+    } else {
+        std.sys.Stdio.eprintln("screamshot[gui]: undo ok=1 kind=${kind}")
     }
 }
 
@@ -102,42 +183,15 @@ fn undo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShe
 fn redo(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if cancel_drag(mut s) { return }
     let next = s.redo_stack.pop() catch { NotFound => return }
-    match next {
-        .Ops { ops } => {
-            push_undo_capped(mut s, .Ops { ops: s.ops.clone() })
-            s.ops = ops
-            s.selected = -1i64
-            s.editing_text = false
-            s.drag_kind = 0u8
-            refresh(mut s)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=ops")
-        },
-        .Sticker { active, color, width, shadow } => {
-            push_undo_capped(mut s, sticker_undo_entry(s))
-            s.sticker_active = active
-            s.sticker_color = color
-            s.sticker_hex_draft = s.sticker_color.clone()
-            s.sticker_width = width
-            s.sticker_shadow = shadow
-            s.sticker_bar = true
-            refresh(mut s)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=sticker")
-        },
-        .Backdrop { backdrop } => {
-            push_undo_capped(mut s, .Backdrop { backdrop: s.backdrop.clone() })
-            s.backdrop = backdrop
-            refresh(mut s)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=backdrop")
-        },
-        .Image { snap, ops, backdrop, state } => {
-            push_undo_capped(mut s, image_undo_entry(s))
-            apply_undo_image(mut s, snap, ops, backdrop, state)
-            s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=image ops=${s.ops.len()} backdrop=${if s.backdrop.enabled { "1" } else { "0" }} sticker=${if s.sticker_active { "1" } else { "0" }}")
-        },
+    let kind = entry_kind(next)
+    let inverse = apply_entry(mut s, next)
+    push_undo_capped(mut s, inverse)
+    s.undo_group = .None
+    s.status = ""
+    if kind == "image" {
+        std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=image ops=${s.ops.len()} backdrop=${if s.backdrop.enabled { "1" } else { "0" }} sticker=${if s.sticker_active { "1" } else { "0" }}")
+    } else {
+        std.sys.Stdio.eprintln("screamshot[gui]: redo ok=1 kind=${kind}")
     }
 }
 
@@ -197,9 +251,7 @@ fn restore_history(mut s: GuiState, idx: u64) needs { ui.WindowHost, screamshot.
     s.backdrop = backdrop
     s.hist_index = idx
     s.selected = -1i64
-    s.editing_text = false
-    s.drag_kind = 0u8
-    s.crop_pending = false
+    reset_interaction(mut s)
     s.undo_stack.clear()
     s.redo_stack.clear()
     s.zoom = 1.0f64
@@ -240,10 +292,7 @@ fn next_history(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, scr
 fn after_canvas_change(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     optimize_dismiss(mut s)
     s.selected = -1i64
-    s.editing_text = false
-    s.drag_kind = 0u8
-    s.drag_undo_started = false
-    s.crop_pending = false
+    reset_interaction(mut s)
     s.zoom = 1.0f64
     s.pan_x = 0.0f64
     s.pan_y = 0.0f64
@@ -262,7 +311,7 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
     let iy = y.round().to_i64()
     let iw = w.round().to_i64()
     let ih = h.round().to_i64()
-    if ix < 0i64 || iy < 0i64 || iw < 4i64 || ih < 4i64 || ix + iw > s.base.w.to_i64() || iy + ih > s.base.h.to_i64() {
+    if ix < 0i64 || iy < 0i64 || iw < 1i64 || ih < 1i64 || ix + iw > s.base.w.to_i64() || iy + ih > s.base.h.to_i64() {
         s.status = "切り抜きを無視しました: 選択範囲が画像の外です。"
         return
     }

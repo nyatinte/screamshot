@@ -170,6 +170,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             }
         },
         .Save => {
+            let _ = end_edit(mut s)
             if save_default(mut s) {
                 if s.cfg.general.close_after_export {
                     hide_to_launcher(mut s)
@@ -177,6 +178,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             }
         },
         .SaveAs => {
+            let _ = end_edit(mut s)
             if save_as(mut s) {
                 if s.cfg.general.close_after_export {
                     hide_to_launcher(mut s)
@@ -184,15 +186,34 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             }
         },
         .Copy => {
+            if !s.text_edit.is_none() {
+                let _ = copy_text_selection(s)
+            } else if copy_current(mut s) {
+                if s.cfg.general.close_after_export {
+                    hide_to_launcher(mut s)
+                }
+            }
+        },
+        .CopyImage => {
+            let _ = end_edit(mut s)
             if copy_current(mut s) {
                 if s.cfg.general.close_after_export {
                     hide_to_launcher(mut s)
                 }
             }
         },
-        .Pin => { let _ = pin_current(mut s) },
-        .Ocr => { let _ = ocr_current(mut s) },
-        .RemoveBackground => { let _ = cutout_current(mut s) },
+        .Pin => {
+            let _ = end_edit(mut s)
+            let _ = pin_current(mut s)
+        },
+        .Ocr => {
+            let _ = end_edit(mut s)
+            let _ = ocr_current(mut s)
+        },
+        .RemoveBackground => {
+            let _ = end_edit(mut s)
+            let _ = cutout_current(mut s)
+        },
         .StickerApply => sticker_apply(mut s),
         .StickerRemove => sticker_remove(mut s),
         .StickerDismiss => sticker_dismiss(mut s),
@@ -214,30 +235,58 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             s.status = "システム設定の「画面収録」を開きました。Screamshot を許可してから再起動してください。"
             std.sys.Stdio.eprintln("screamshot[gui]: permission open=1")
         },
-        .Undo => undo(mut s),
-        .Redo => redo(mut s),
+        .Undo => {
+            if !s.text_edit.is_none() {
+                if text_edit_undo(mut s) {
+                    refresh(mut s)
+                } else {
+                    let _ = end_edit(mut s)
+                    undo(mut s)
+                }
+            } else {
+                undo(mut s)
+            }
+        },
+        .Redo => {
+            if !s.text_edit.is_none() {
+                if text_edit_redo(mut s) {
+                    refresh(mut s)
+                } else {
+                    let _ = end_edit(mut s)
+                    redo(mut s)
+                }
+            } else {
+                redo(mut s)
+            }
+        },
         .Delete => delete_selected(mut s),
         .Front => bring_front(mut s),
         .Duplicate => duplicate_selected(mut s),
         .RotateCw => {
+            let _ = end_edit(mut s)
             rotate_canvas(mut s, true)
             log_transform(s, "rotate_cw")
         },
         .RotateCcw => {
+            let _ = end_edit(mut s)
             rotate_canvas(mut s, false)
             log_transform(s, "rotate_ccw")
         },
         .ResizeHalf => {
+            let _ = end_edit(mut s)
             if resize_canvas(mut s, 0.5f64) { log_transform(s, "resize_half") }
         },
         .ResizeDouble => {
+            let _ = end_edit(mut s)
             if resize_canvas(mut s, 2.0f64) { log_transform(s, "resize_double") }
         },
         .PrevCapture => {
+            let _ = end_edit(mut s)
             prev_history(mut s)
             std.sys.Stdio.eprintln("screamshot[gui]: history prev ok=1 index=${s.hist_index} count=${s.history.len()} width=${s.base.w} height=${s.base.h}")
         },
         .NextCapture => {
+            let _ = end_edit(mut s)
             next_history(mut s)
             std.sys.Stdio.eprintln("screamshot[gui]: history next ok=1 index=${s.hist_index} count=${s.history.len()} width=${s.base.w} height=${s.base.h}")
         },
@@ -391,18 +440,26 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             zoom_100(mut s)
             log_zoom(s)
         },
-        .Pointer { phase, x, y, shift, rx, ry } => pointer_event(mut s, phase, x, y, shift, rx, ry),
-        .TextInput { text } => {
-            set_text_composing(mut s, "", 0u64)
-            if s.editing_text {
+        .Pointer { phase, x, y, shift, rx, ry, clicks } => pointer_event(mut s, phase, x, y, shift, rx, ry, clicks),
+        .TextInput { text, rx, ry } => {
+            s.canvas_x = rx
+            s.canvas_y = ry
+            clear_preedit(mut s)
+            if !s.text_edit.is_none() {
                 append_char(mut s, text)
             } else if text.len() == 1u64 {
                 let changed = tool_shortcut_from_char(mut s, text.byte(0u64).to_u32())
                 if changed { log_tool(s) }
             }
         },
-        .TextComposing { text, caret } => set_text_composing(mut s, move text, caret),
-        .KeyInput { key, shift, opt, ctrl, cmd } => {
+        .TextComposing { text, caret, rx, ry } => {
+            s.canvas_x = rx
+            s.canvas_y = ry
+            set_text_composing(mut s, move text, caret)
+        },
+        .KeyInput { key, shift, opt, ctrl, cmd, rx, ry } => {
+            s.canvas_x = rx
+            s.canvas_y = ry
             let before = tool_index(s.tool)
             key_event(mut s, key, ui.Mods { cmd, shift, opt, ctrl })
             if tool_index(s.tool) != before { log_tool(s) }

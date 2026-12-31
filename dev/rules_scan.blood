@@ -226,6 +226,7 @@ fn allowed_list(module: str) -> Vec<str> {
     if module == "platform" { return "core".split(" ") }
     if module == "vision" { return "platform".split(" ") }
     if module == "raster" { return "annotate core platform".split(" ") }
+    if module == "settings" { return "annotate".split(" ") }
     if module == "tools" { return "annotate settings".split(" ") }
     if module == "gui" { return "annotate core platform raster settings tools url vision".split(" ") }
     if module == "cli" { return "annotate core platform raster vision".split(" ") }
@@ -577,7 +578,7 @@ test "module allowlist and cycle detection" {
     for m in modules {
         for t in allowed_list(m) { edges.push(ModEdge { from: m.clone(), to: t.clone() }) }
     }
-    assert edges.len() == 27u64 && allowed_list("bench").contains("gui")
+    assert edges.len() == 28u64 && allowed_list("bench").contains("gui")
     let errs: Vec<str> = Vec.new()
     check_edge_allowlist(edges, mut errs)
     detect_cycles(modules, edges, mut errs)

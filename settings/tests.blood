@@ -450,6 +450,7 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert !set_value(mut cfg, "annotation.blur_radius", "0")
     assert !set_value(mut cfg, "annotation.blur_radius", "101")
     assert set_value(mut cfg, "annotation.pixelate_block", "1")
+    assert cfg.annotation.pixelate_block == 2u32
     assert set_value(mut cfg, "annotation.pixelate_block", "200")
     assert !set_value(mut cfg, "annotation.pixelate_block", "0")
     assert !set_value(mut cfg, "annotation.pixelate_block", "201")
@@ -962,4 +963,26 @@ test "merge_changes keeps outside edits and applies only what changed" {
     assert key_eq(disk, "save.jpeg_quality", "70")
     assert key_eq(disk, "annotation.width", "8.0")
     assert key_eq(disk, "hotkeys.scroll", "")
+}
+
+
+test "annotation config bounds follow the annotate param table" {
+    let cfg = Config.default()
+    let wr = screamshot.param_range(screamshot.OpParam.Width)
+    assert set_value(mut cfg, "annotation.width", format_float(wr.user_min))
+    assert set_value(mut cfg, "annotation.width", format_float(wr.user_max))
+    assert !set_value(mut cfg, "annotation.width", format_float(wr.user_min - 0.01f64))
+    let fr = screamshot.param_range(screamshot.OpParam.Font)
+    assert set_value(mut cfg, "annotation.font_size", std.text.show(fr.user_min.to_u64()))
+    assert set_value(mut cfg, "annotation.font_size", std.text.show(fr.user_max.to_u64()))
+    assert !set_value(mut cfg, "annotation.font_size", std.text.show(fr.user_max.to_u64() + 1u64))
+    let br = screamshot.param_range(screamshot.OpParam.Blur)
+    assert set_value(mut cfg, "annotation.blur_radius", std.text.show(br.user_min.to_u64()))
+    assert set_value(mut cfg, "annotation.blur_radius", std.text.show(br.user_max.to_u64()))
+    assert !set_value(mut cfg, "annotation.blur_radius", std.text.show(br.user_min.to_u64() - 1u64))
+    let pr = screamshot.param_range(screamshot.OpParam.Pixelate)
+    assert set_value(mut cfg, "annotation.pixelate_block", "1")
+    assert cfg.annotation.pixelate_block == pr.limit_min.to_u32()
+    assert set_value(mut cfg, "annotation.pixelate_block", std.text.show(pr.user_max.to_u64()))
+    assert !set_value(mut cfg, "annotation.pixelate_block", std.text.show(pr.user_max.to_u64() + 1u64))
 }

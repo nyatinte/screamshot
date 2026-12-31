@@ -126,8 +126,7 @@ fn load_new_document(mut s: GuiState, move base: image.Image, scale: f64, name: 
     s.ops = []
     s.backdrop = backdrop_from_cfg(s.cfg)
     s.selected = -1i64
-    s.editing_text = false
-    s.drag_kind = 0u8
+    reset_interaction(mut s)
     reset_sticker(mut s)
     s.undo_stack.clear()
     s.redo_stack.clear()

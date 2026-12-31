@@ -251,10 +251,41 @@ fn parse_pt(v: Vec<f64>) -> Option<Pt> {
     .Some(Pt { x: v[0u64], y: v[1u64] })
 }
 
-fn is_box_kind(kind: OpKind) -> bool {
-    match kind {
-        .Rect | .Ellipse | .Highlight | .Spotlight | .Blur | .Pixelate | .Magnifier | .Overlay => true,
-        _ => false,
+@derive(Copy, Eq, Show)
+pub enum OpParam {
+    Width
+    Font
+    Blur
+    Pixelate
+}
+
+@derive(Copy, Eq, Show)
+pub struct ParamRange {
+    pub user_min: f64
+    pub user_max: f64
+    pub slider_max: f64
+    pub limit_min: f64
+    pub limit_max: f64
+}
+
+pub fn param_range(p: OpParam) -> ParamRange {
+    match p {
+        .Width => ParamRange { user_min: 1.0, user_max: 100.0, slider_max: 24.0, limit_min: 0.0, limit_max: 1024.0 },
+        .Font => ParamRange { user_min: 4.0, user_max: 400.0, slider_max: 96.0, limit_min: 0.0, limit_max: 4096.0 },
+        .Blur => ParamRange { user_min: 1.0, user_max: 100.0, slider_max: 48.0, limit_min: 1.0, limit_max: 256.0 },
+        .Pixelate => ParamRange { user_min: 2.0, user_max: 200.0, slider_max: 48.0, limit_min: 2.0, limit_max: 512.0 },
+    }
+}
+
+pub fn op_accepts(kind: OpKind, p: OpParam) -> bool {
+    match p {
+        .Width => match kind {
+            .Rect | .Ellipse | .Line | .Arrow | .Freehand | .Ruler => true,
+            _ => false,
+        },
+        .Font => kind is .Text || kind is .Ruler,
+        .Blur => kind is .Blur,
+        .Pixelate => kind is .Pixelate,
     }
 }
 
@@ -405,11 +436,13 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
             op.opacity = opt_f(raw.opacity, 1.0)
         },
     }
-    if op.font_size <= 0.0 || op.font_size > 4096.0 {
-        return .Err(field_error("op ${index} (${name}): size must be in (0, 4096]", "size"))
+    let fr = param_range(.Font)
+    if op.font_size <= fr.limit_min || op.font_size > fr.limit_max {
+        return .Err(field_error("op ${index} (${name}): size must be in (0, ${fr.limit_max.to_u64()}]", "size"))
     }
-    if op.width < 0.0 || op.width > 1024.0 {
-        return .Err(field_error("op ${index} (${name}): width must be in [0, 1024]", "width"))
+    let wr = param_range(.Width)
+    if op.width < wr.limit_min || op.width > wr.limit_max {
+        return .Err(field_error("op ${index} (${name}): width must be in [${wr.limit_min.to_u64()}, ${wr.limit_max.to_u64()}]", "width"))
     }
     if op.opacity < 0.0 || op.opacity > 1.0 {
         return .Err(field_error("op ${index} (${name}): opacity must be in [0, 1]", "opacity"))
@@ -425,13 +458,16 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
         }
     }
     if kind is .Blur {
-        if op.radius < 1.0 || op.radius > 256.0 {
-            return .Err(field_error("op ${index} (blur): radius must be in [1, 256]", "radius"))
+        let br = param_range(.Blur)
+        if op.radius < br.limit_min || op.radius > br.limit_max {
+            return .Err(field_error("op ${index} (blur): radius must be in [${br.limit_min.to_u64()}, ${br.limit_max.to_u64()}]", "radius"))
         }
     }
     if kind is .Pixelate {
-        if op.block < 2.0 || op.block > 512.0 {
-            return .Err(field_error("op ${index} (pixelate): block must be in [2, 512]", "block"))
+        let pr = param_range(.Pixelate)
+        if op.block < pr.limit_min { op.block = pr.limit_min }
+        if op.block > pr.limit_max {
+            return .Err(field_error("op ${index} (pixelate): block must be in [${pr.limit_min.to_u64()}, ${pr.limit_max.to_u64()}]", "block"))
         }
     }
     match validate_color(op.color, "color") {
@@ -604,34 +640,6 @@ pub fn parse_doc(json: str) -> Result<Doc, OpsError> {
 }
 
 
-pub fn bounds(op: AnnOp) -> (f64, f64, f64, f64) {
-    if op.kind is .Freehand {
-        if op.points.is_empty() {
-            return (op.x, op.y, 0.0, 0.0)
-        }
-        let minx = op.points[0u64].x
-        let maxx = minx
-        let miny = op.points[0u64].y
-        let maxy = miny
-        for p in op.points {
-            if p.x < minx { minx = p.x }
-            if p.x > maxx { maxx = p.x }
-            if p.y < miny { miny = p.y }
-            if p.y > maxy { maxy = p.y }
-        }
-        return (minx, miny, maxx - minx, maxy - miny)
-    }
-    if op.kind is .Line || op.kind is .Arrow || op.kind is .Ruler {
-        let x = op.x.min(op.x + op.w)
-        let y = op.y.min(op.y + op.h)
-        return (x, y, op.w.abs(), op.h.abs())
-    }
-    if op.kind is .Picker {
-        return (op.x, op.y, 0.0, 0.0)
-    }
-    (op.x, op.y, op.w, op.h)
-}
-
 pub fn translate(op: AnnOp, dx: f64, dy: f64) -> AnnOp {
     let out = op.clone()
     out.x += dx
@@ -799,14 +807,4 @@ fn rotate_op_ccw(op: AnnOp, frame_w: f64) -> AnnOp {
     n.w = old_h
     n.h = old_w
     n
-}
-
-pub fn resize_op(start: AnnOp, old_x: f64, old_y: f64, old_w: f64, old_h: f64, new_x: f64, new_y: f64, new_w: f64, new_h: f64) -> AnnOp {
-    let bx = bounds(start)
-    let (bx0, by0, bw, bh) = bx
-    let sx = if bw > 0.0001f64 { new_w / bw } else { 1.0f64 }
-    let sy = if bh > 0.0001f64 { new_h / bh } else { 1.0f64 }
-    let op = translate(start, -bx0, -by0)
-    let op = scale_by(op, sx, sy)
-    translate(op, new_x, new_y)
 }

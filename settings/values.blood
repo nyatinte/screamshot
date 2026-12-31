@@ -517,12 +517,13 @@ fn Config.set_annotation(mut cfg: Config, key: str, value: str) -> Option<str> {
         }
     }
     if key == "annotation.width" {
-        match float_in(value, 1.0f64, 100.0f64) {
+        let r = screamshot.param_range(screamshot.OpParam.Width)
+        match float_in(value, r.user_min, r.user_max) {
             .Some(x) => {
                 cfg.annotation.width = x
                 return .None
             },
-            .None => return .Some(float_error(1.0f64, 100.0f64, value)),
+            .None => return .Some(float_error(r.user_min, r.user_max, value)),
         }
     }
     if key == "annotation.opacity" {
@@ -535,12 +536,13 @@ fn Config.set_annotation(mut cfg: Config, key: str, value: str) -> Option<str> {
         }
     }
     if key == "annotation.font_size" {
-        match int_in(value, 4u32, 400u32) {
+        let r = screamshot.param_range(screamshot.OpParam.Font)
+        match int_in(value, r.user_min.to_u32(), r.user_max.to_u32()) {
             .Some(n) => {
                 cfg.annotation.font_size = n
                 return .None
             },
-            .None => return .Some(int_error(4u32, 400u32, value)),
+            .None => return .Some(int_error(r.user_min.to_u32(), r.user_max.to_u32(), value)),
         }
     }
     if key == "annotation.highlighter_color" {
@@ -571,21 +573,23 @@ fn Config.set_annotation(mut cfg: Config, key: str, value: str) -> Option<str> {
         }
     }
     if key == "annotation.blur_radius" {
-        match int_in(value, 1u32, 100u32) {
+        let r = screamshot.param_range(screamshot.OpParam.Blur)
+        match int_in(value, r.user_min.to_u32(), r.user_max.to_u32()) {
             .Some(n) => {
                 cfg.annotation.blur_radius = n
                 return .None
             },
-            .None => return .Some(int_error(1u32, 100u32, value)),
+            .None => return .Some(int_error(r.user_min.to_u32(), r.user_max.to_u32(), value)),
         }
     }
     if key == "annotation.pixelate_block" {
-        match int_in(value, 1u32, 200u32) {
+        let r = screamshot.param_range(screamshot.OpParam.Pixelate)
+        match int_in(value, 1u32, r.user_max.to_u32()) {
             .Some(n) => {
-                cfg.annotation.pixelate_block = n
+                cfg.annotation.pixelate_block = std.num.max(n, r.limit_min.to_u32())
                 return .None
             },
-            .None => return .Some(int_error(1u32, 200u32, value)),
+            .None => return .Some(int_error(1u32, r.user_max.to_u32(), value)),
         }
     }
     if key == "annotation.ruler_color" {

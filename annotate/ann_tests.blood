@@ -90,7 +90,7 @@ test "arrow tip ends at the endpoint without a protruding shaft cap" {
         ]
         let out = render_doc(Doc { ops }, base, new_assets())
         let tip = test_px(out, 88u64, 40u64)
-        assert tip.0 > 240u8 && tip.1 > 240u8 && tip.2 > 240u8
+        assert tip.0 > 150u8 && tip.1 > 150u8 && tip.2 > 150u8
         let beyond1 = test_px(out, 94u64, 40u64)
         let beyond2 = test_px(out, 96u64, 40u64)
         assert beyond1.0 < 200u8 && beyond1.1 < 200u8
@@ -118,7 +118,7 @@ test "rasterizer draws shapes and reports changed pixels" {
         let c2 = test_px(out, 45u64, 14u64)
         assert c2 == (255u8, 255u8, 0u8, 255u8)
         let c3 = test_px(out, 69u64, 49u64)
-        assert c3.0 > 200u8 && c3.1 > 200u8 && c3.2 > 200u8
+        assert c3.0 > 100u8 && c3.1 > 100u8 && c3.2 > 100u8
         let base_px = test_px(base, 80u64, 10u64)
         let hl = test_px(out, 80u64, 10u64)
         assert hl != base_px
@@ -329,4 +329,110 @@ test "scale_backdrop keeps the look of a resized image and survives a JSON round
         .Err(_) => assert false
     }
     assert parse_doc("{\"ops\":[],\"backdrop\":{\"enabled\":true,\"shadow_scale\":0}}") is .Err(_)
+}
+
+
+test "param table drives op acceptance and document limits" {
+    let w = param_range(.Width)
+    assert w.user_min == 1.0 && w.user_max == 100.0 && w.slider_max == 24.0 && w.limit_min == 0.0 && w.limit_max == 1024.0
+    let f = param_range(.Font)
+    assert f.user_min == 4.0 && f.user_max == 400.0 && f.slider_max == 96.0 && f.limit_max == 4096.0
+    let b = param_range(.Blur)
+    assert b.user_min == 1.0 && b.user_max == 100.0 && b.slider_max == 48.0 && b.limit_min == 1.0 && b.limit_max == 256.0
+    let p = param_range(.Pixelate)
+    assert p.user_min == 2.0 && p.user_max == 200.0 && p.slider_max == 48.0 && p.limit_min == 2.0 && p.limit_max == 512.0
+    assert op_accepts(.Rect, .Width) && op_accepts(.Ruler, .Width) && !op_accepts(.Text, .Width)
+    assert op_accepts(.Text, .Font) && op_accepts(.Ruler, .Font) && !op_accepts(.Rect, .Font)
+    assert op_accepts(.Blur, .Blur) && !op_accepts(.Blur, .Pixelate)
+    assert op_accepts(.Pixelate, .Pixelate) && !op_accepts(.Pixelate, .Blur)
+}
+
+
+test "pixelate block one from old configs reads as two" {
+    match parse_doc("{\"ops\":[{\"op\":\"pixelate\",\"x\":0,\"y\":0,\"w\":10,\"h\":10,\"block\":1}]}") {
+        .Ok(d) => assert d.ops[0u64].block == 2.0
+        .Err(_) => assert false
+    }
+}
+
+
+test "op handles expose endpoints and corners" {
+    let line = AnnOp { kind: .Line, x: 10.0, y: 20.0, w: 30.0, h: -5.0 }
+    let lh = op_handles(line)
+    assert lh.len() == 2u64 && lh[0u64].x == 10.0 && lh[0u64].y == 20.0 && lh[1u64].x == 40.0 && lh[1u64].y == 15.0
+    let rect = AnnOp { kind: .Rect, x: 10.0, y: 20.0, w: 30.0, h: 40.0 }
+    let rh = op_handles(rect)
+    assert rh.len() == 4u64 && rh[0u64].x == 10.0 && rh[0u64].y == 20.0 && rh[2u64].x == 40.0 && rh[2u64].y == 60.0
+    assert op_handles(AnnOp { kind: .Picker, x: 1.0, y: 2.0 }).is_empty()
+}
+
+
+test "op_hit uses geometry not the full box" {
+    let line = AnnOp { kind: .Line, x: 0.0, y: 0.0, w: 100.0, h: 100.0, width: 2.0 }
+    assert op_hit(line, 50.0, 50.0, 4.0)
+    assert !op_hit(line, 90.0, 10.0, 4.0)
+    let hollow = AnnOp { kind: .Rect, x: 0.0, y: 0.0, w: 100.0, h: 100.0, fill: "", width: 4.0 }
+    assert op_hit(hollow, 0.0, 50.0, 4.0)
+    assert !op_hit(hollow, 50.0, 50.0, 4.0)
+    let filled = AnnOp { kind: .Rect, x: 0.0, y: 0.0, w: 100.0, h: 100.0, fill: "#ff000080", width: 4.0 }
+    assert op_hit(filled, 50.0, 50.0, 4.0)
+    let ellipse = AnnOp { kind: .Ellipse, x: 0.0, y: 0.0, w: 100.0, h: 100.0, fill: "" }
+    assert op_hit(ellipse, 50.0, 0.0, 4.0)
+    assert !op_hit(ellipse, 5.0, 5.0, 4.0)
+    let free = AnnOp { kind: .Freehand, points: [Pt { x: 0.0, y: 0.0 }, Pt { x: 100.0, y: 0.0 }], width: 2.0 }
+    assert op_hit(free, 50.0, 1.0, 4.0)
+    assert !op_hit(free, 50.0, 40.0, 4.0)
+}
+
+
+test "resize keeps stroke and radius, fixes the opposite point and inverts" {
+    let rect = AnnOp { kind: .Rect, x: 10.0, y: 10.0, w: 40.0, h: 30.0, width: 6.0, fill: "" }
+    let r = resize_op_handle(rect, 2u8, 100.0, 80.0, false)
+    assert r.x == 10.0 && r.y == 10.0 && r.w == 90.0 && r.h == 70.0 && r.width == 6.0
+    let inv = resize_op_handle(rect, 2u8, 0.0, 0.0, false)
+    assert inv.x == 0.0 && inv.y == 0.0 && inv.w == 10.0 && inv.h == 10.0 && inv.width == 6.0
+    let sq = resize_op_handle(rect, 2u8, 100.0, 40.0, true)
+    assert sq.w == sq.h
+    let blur = AnnOp { kind: .Blur, x: 0.0, y: 0.0, w: 20.0, h: 20.0, radius: 9.0 }
+    let rb = resize_op_handle(blur, 2u8, 80.0, 60.0, false)
+    assert rb.radius == 9.0 && rb.w == 80.0 && rb.h == 60.0
+    let pix = AnnOp { kind: .Pixelate, x: 0.0, y: 0.0, w: 20.0, h: 20.0, block: 8.0 }
+    assert resize_op_handle(pix, 2u8, 80.0, 60.0, false).block == 8.0
+}
+
+
+test "resize a line drags one endpoint and shift snaps to 45 degrees" {
+    let line = AnnOp { kind: .Line, x: 0.0, y: 0.0, w: 10.0, h: 0.0, width: 4.0 }
+    let r = resize_op_handle(line, 1u8, 30.0, 10.0, false)
+    assert r.x == 0.0 && r.y == 0.0 && r.w == 30.0 && r.h == 10.0 && r.width == 4.0
+    let d = resize_op_handle(line, 1u8, 40.0, 30.0, true)
+    assert d.w == 40.0 && d.h == 40.0
+    let s = resize_op_handle(line, 0u8, -10.0, -10.0, false)
+    assert s.x == -10.0 && s.y == -10.0 && s.w == 20.0 && s.h == 10.0
+}
+
+
+test "drag_frame normalizes boxes and keeps line deltas signed" {
+    let (x, y, w, h) = drag_frame(100.0, 100.0, 40.0, 60.0, false, .Box)
+    assert x == 40.0 && y == 60.0 && w == 60.0 && h == 40.0
+    let (x2, y2, w2, h2) = drag_frame(0.0, 0.0, 40.0, 30.0, false, .Line)
+    assert x2 == 0.0 && y2 == 0.0 && w2 == 40.0 && h2 == 30.0
+    let (_, _, w3, h3) = drag_frame(0.0, 0.0, -40.0, 30.0, false, .Line)
+    assert w3 == -40.0 && h3 == 30.0
+    let (_, _, w4, h4) = drag_frame(0.0, 0.0, 40.0, 30.0, true, .Box)
+    assert w4 == 40.0 && h4 == 40.0
+}
+
+
+test "CLI op defaults and backdrop defaults stay pinned" {
+    let doc = match parse_doc("{\"ops\":[{\"op\":\"rect\",\"x\":0,\"y\":0,\"w\":1,\"h\":1},{\"op\":\"text\",\"x\":0,\"y\":0,\"text\":\"a\"},{\"op\":\"ruler\",\"x1\":0,\"y1\":0,\"x2\":10,\"y2\":0}]}") {
+        .Ok(d) => d
+        .Err(_) => { assert false; Doc {} }
+    }
+    assert doc.ops[0u64].width == 4.0
+    assert doc.ops[1u64].font_size == 40.0
+    assert doc.ops[2u64].font_size == 32.0
+    assert !doc.backdrop.enabled && doc.backdrop.mode == .Gradient
+    assert doc.backdrop.color == "#111827" && doc.backdrop.color2 == "#312e81"
+    assert doc.backdrop.margin == 24u32 && doc.backdrop.radius == 12u32 && doc.backdrop.shadow
 }

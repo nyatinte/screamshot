@@ -37,8 +37,10 @@ PNG には撮影した画面の倍率を書き込みます（Retina なら 144 d
 
 `op` には `ops` のほかに次の2つを書けます。
 
-- `backdrop`: `enabled` `mode`（`solid` / `gradient`）`color` `color2` `margin` `radius` `shadow`
+- `backdrop`: `enabled`（`false`）`mode`（`gradient`）`color`（`#111827`）`color2`（`#312e81`）`margin`（`24`）`radius`（`12`）`shadow`（`true`）
 - `canvas`: `crop`（`[x,y,w,h]`）→ `rotate`（0 / 90 / -90 / 270）→ `resize`（`[w,h]`）の順に、注釈より先に適用します。
+
+`width` `size` `radius` `block` の範囲は GUI と設定ファイルで同じ表を使います（width 1–100、size 4–400、blur の radius 1–100、pixelate の block 2–200）。
 
 ## 設定ファイル
 
@@ -79,7 +81,7 @@ PNG には撮影した画面の倍率を書き込みます（Retina なら 144 d
 | `annotation.highlighter_opacity` | `0.4` | 0–1 |
 | `annotation.spotlight_opacity` | `0.55` | 0–1 |
 | `annotation.blur_radius` | `12` | 1–100 |
-| `annotation.pixelate_block` | `12` | 1–200 |
+| `annotation.pixelate_block` | `12` | 2–200 |
 | `annotation.ruler_color` | `#ff3b30` | `#rrggbb` |
 | `annotation.backdrop_enabled` | `false` | 新しい画像に背景を付ける |
 | `annotation.backdrop_color` | `#ffffff` | 左上の色 |

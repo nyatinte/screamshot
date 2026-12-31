@@ -65,6 +65,14 @@ test "an opaque backdrop keeps JPEG and the setting is never rewritten" {
     assert s.cfg.save.format == "jpeg"
 }
 
+test "a semi-transparent backdrop is transparent even over an opaque base" {
+    let s = guard_state(255u8, "jpeg")
+    s.backdrop.enabled = true
+    s.backdrop.color = "#00000080"
+    assert doc_has_transparency(s)
+    assert save_format(s) is .Png
+}
+
 test "saving twice in one second does not reuse a file name" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/out.d") catch { std.sys.IoError => assert false }

@@ -58,65 +58,267 @@ fn step_caret(text: str, caret: u64, right: bool, unit: ui.CaretUnit) -> u64 {
 }
 
 
-fn shown_edit(s: GuiState) -> Option<(screamshot.AnnOp, u64)> needs { screamshot.TextRaster } {
-    if !s.editing_text || s.text_composing.is_empty() {
-        return .None
-    }
-    let op = match selected_op(s) {
-        .Some(op) => if op.kind is .Text { op } else { return .None },
-        .None => return .None,
-    }
-    let c = clamp_caret(op.text, s.text_caret)
-    let cc = clamp_caret(s.text_composing, s.text_composing_caret)
-    let adj = op.clone()
-    adj.text = "${op.text[0u64..c]}${s.text_composing[0u64..cc]}${op.text[c..]}"
-    screamshot.fit_text_bounds(mut adj)
-    .Some((adj, c + cc))
+fn selection_span(text: str, anchor: u64, caret: u64) -> (u64, u64) {
+    let a = clamp_caret(text, anchor)
+    let c = clamp_caret(text, caret)
+    if a <= c { (a, c) } else { (c, a) }
 }
 
 
-pub fn set_text_composing(mut s: GuiState, move text: str, caret: u64) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
-    if s.text_composing == text && s.text_composing_caret == caret {
-        return
+fn shown_edit(s: GuiState) -> Option<(screamshot.AnnOp, u64)> needs { screamshot.TextRaster } {
+    let (idx, caret, anchor, preedit, preedit_caret) = match s.text_edit {
+        .Some(te) => (te.index, te.caret, te.anchor, te.preedit.clone(), te.preedit_caret),
+        .None => return .None,
     }
-    s.text_composing = text
-    s.text_composing_caret = caret
+    if preedit.is_empty() {
+        return .None
+    }
+    let op = match s.ops.get_view(idx).cloned() {
+        .Some(o) => if o.kind is .Text { o } else { return .None },
+        .None => return .None,
+    }
+    let (lo, hi) = selection_span(op.text, anchor, caret)
+    let adj = op.clone()
+    adj.text = "${op.text[0u64..lo]}${preedit}${op.text[hi..]}"
+    screamshot.fit_text_bounds(mut adj)
+    .Some((adj, lo + preedit_caret))
+}
+
+
+pub fn selection_rects(op: screamshot.AnnOp, anchor: u64, caret: u64) -> Vec<screamshot.PreviewRect> needs { screamshot.TextRaster } {
+    let rects: Vec<screamshot.PreviewRect> = []
+    let text = op.text
+    let (lo, hi) = selection_span(text, anchor, caret)
+    if hi <= lo {
+        return rects
+    }
+    let pad_x = text_pad_x(op)
+    let pad_y = text_pad_y(op)
+    let line_h = op.font_size * 1.25f64
+    let pos = 0u64
+    let line = 0u64
+    while pos <= text.len() {
+        let le = pos
+        while le < text.len() && text.byte(le) != 10u8 {
+            le += 1u64
+        }
+        let line_end = if le < text.len() { le + 1u64 } else { le }
+        if hi > pos && lo < line_end {
+            let a = std.num.min(std.num.max(lo, pos), le)
+            let b = std.num.min(std.num.max(hi, pos), le)
+            let x0 = screamshot.measure_text(text[pos..a], op.font_size).0
+            let x1 = screamshot.measure_text(text[pos..b], op.font_size).0
+            let crosses = hi > le
+            let extra = if crosses { op.font_size * 0.35f64 } else { 0.0f64 }
+            if x1 > x0 || crosses {
+                rects.push(screamshot.PreviewRect {
+                    x: op.x + pad_x + x0
+                    y: op.y + pad_y + line_h * line.to_f64()
+                    w: x1 - x0 + extra
+                    h: line_h
+                })
+            }
+        }
+        if le >= text.len() {
+            break
+        }
+        pos = le + 1u64
+        line += 1u64
+    }
+    rects
+}
+
+
+fn text_edit_index(s: GuiState) -> Option<u64> {
+    match s.text_edit {
+        .Some(te) => if te.index < s.ops.len() && s.ops[te.index].kind is .Text { .Some(te.index) } else { .None },
+        .None => .None,
+    }
+}
+
+
+fn begin_edit(mut s: GuiState, idx: u64, caret: u64, anchor: u64, move before: Vec<screamshot.AnnOp>) needs { ui.WindowHost, screamshot.TextRaster } {
+    s.selected = idx.to_i64()
+    s.text_edit = .Some(TextEdit {
+        index: idx
+        before
+        caret
+        anchor
+        preedit: ""
+        preedit_caret: 0u64
+        marks: []
+        redo_marks: []
+        mark_field: 0u8
+        mark_ms: 0u64
+    })
+    s.preedit_cleared_ms = 0u64
     refresh_overlay(mut s)
 }
 
 
-pub fn sync_ime_cursor(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster } {
-    if !s.editing_text {
-        s.text_composing = ""
-        s.text_composing_caret = 0u64
-        if s.ime_active {
-            let _ = ui.WindowHost.set_ime_cursor(s.host, [ui.ImeCursor.inactive()])
-            s.ime_active = false
+fn end_edit(mut s: GuiState) -> bool {
+    let te = std.mem.take(mut s.text_edit) ?? return false
+    s.preedit_cleared_ms = 0u64
+    if te.index < s.ops.len() && s.ops[te.index].kind is .Text && s.ops[te.index].text.is_empty() {
+        let _ = s.ops.remove(te.index) catch { std.NotFound => screamshot.AnnOp {} }
+        s.selected = -1i64
+    }
+    commit_ops(mut s, te.before, .None)
+    true
+}
+
+
+fn set_caret(mut s: GuiState, next: u64, extend: bool) {
+    let te = std.mem.take(mut s.text_edit) ?? return
+    if te.index < s.ops.len() {
+        let c = clamp_caret(s.ops[te.index].text, next)
+        te.caret = c
+        if !extend {
+            te.anchor = c
         }
+    }
+    s.text_edit = .Some(te)
+}
+
+
+const MARK_GAP_MS: u64 = 800
+
+
+fn push_text_mark(mut s: GuiState, field: u8) {
+    let te = std.mem.take(mut s.text_edit) ?? return
+    if te.index < s.ops.len() {
+        let now = now_ms()
+        let same = field != 0u8 && te.mark_field == field && now - te.mark_ms <= MARK_GAP_MS
+        if !same {
+            te.marks.push(TextMark { op: s.ops[te.index].clone(), caret: te.caret, anchor: te.anchor })
+        }
+        te.mark_field = field
+        te.mark_ms = now
+        te.redo_marks.clear()
+    }
+    s.text_edit = .Some(te)
+}
+
+
+fn text_edit_undo(mut s: GuiState) -> bool needs { screamshot.TextRaster } {
+    let te = std.mem.take(mut s.text_edit) ?? return false
+    let mark = te.marks.pop() catch {
+        std.NotFound => {
+            s.text_edit = .Some(te)
+            return false
+        },
+    }
+    if te.index < s.ops.len() {
+        te.redo_marks.push(TextMark { op: s.ops[te.index].clone(), caret: te.caret, anchor: te.anchor })
+        s.ops[te.index] = mark.op
+        screamshot.fit_text_bounds(mut s.ops[te.index])
+        te.caret = mark.caret
+        te.anchor = mark.anchor
+    }
+    s.text_edit = .Some(te)
+    true
+}
+
+
+fn text_edit_redo(mut s: GuiState) -> bool needs { screamshot.TextRaster } {
+    let te = std.mem.take(mut s.text_edit) ?? return false
+    let mark = te.redo_marks.pop() catch {
+        std.NotFound => {
+            s.text_edit = .Some(te)
+            return false
+        },
+    }
+    if te.index < s.ops.len() {
+        te.marks.push(TextMark { op: s.ops[te.index].clone(), caret: te.caret, anchor: te.anchor })
+        s.ops[te.index] = mark.op
+        screamshot.fit_text_bounds(mut s.ops[te.index])
+        te.caret = mark.caret
+        te.anchor = mark.anchor
+    }
+    s.text_edit = .Some(te)
+    true
+}
+
+
+fn apply_cut(mut s: GuiState, copied: bool, lo: u64, hi: u64) -> bool needs { screamshot.TextRaster } {
+    if !copied {
+        return false
+    }
+    let idx = match text_edit_index(s) {
+        .Some(i) => i,
+        .None => return false,
+    }
+    let len = s.ops[idx].text.len()
+    if hi <= lo || hi > len {
+        return false
+    }
+    push_text_mark(mut s, 6u8)
+    let text = s.ops[idx].text.clone()
+    s.ops[idx].text = remove_span(text, lo, hi)
+    screamshot.fit_text_bounds(mut s.ops[idx])
+    set_caret(mut s, lo, false)
+    true
+}
+
+
+fn ime_offsets(committed: screamshot.AnnOp, lo: u64, preedit: str, preedit_caret: u64) -> (u32, u32) {
+    let base = ui.edit_utf16(committed.text, 0u64, committed.text.len(), lo)
+    let comp = ui.edit_utf16(preedit, 0u64, preedit.len(), preedit_caret)
+    (base, base + comp)
+}
+
+
+const PREEDIT_ESCAPE_MS: u64 = 20
+
+
+fn escape_after_preedit_clear(s: GuiState, now: u64) -> bool {
+    s.preedit_cleared_ms != 0u64 && now - s.preedit_cleared_ms <= PREEDIT_ESCAPE_MS
+}
+
+
+pub fn set_text_composing(mut s: GuiState, move text: str, caret: u64) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
+    let te = std.mem.take(mut s.text_edit) ?? return
+    if te.preedit == text && te.preedit_caret == caret {
+        s.text_edit = .Some(te)
         return
     }
-    let shown = shown_edit(s)
-    let (op, caret) = match shown {
-        .Some((adj, caret)) => (adj, caret),
-        .None => match selected_op(s) {
-            .Some(op) => if op.kind is .Text { (op, s.text_caret) } else { return deactivate_ime(mut s) },
-            .None => return deactivate_ime(mut s),
+    if !te.preedit.is_empty() && text.is_empty() {
+        s.preedit_cleared_ms = now_ms()
+    }
+    te.preedit = text
+    te.preedit_caret = caret
+    s.text_edit = .Some(te)
+    refresh_overlay(mut s)
+}
+
+
+pub fn sync_ime_cursor(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell } {
+    let (idx, caret, anchor, preedit, preedit_caret) = match s.text_edit {
+        .Some(te) => (te.index, te.caret, te.anchor, te.preedit.clone(), te.preedit_caret),
+        .None => {
+            deactivate_ime(mut s)
+            return
         },
+    }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Text) {
+        deactivate_ime(mut s)
+        return
     }
     if s.preview_scale <= 0.0f64 {
         return
     }
-    let (cx, cy, ch) = text_caret_point(op, caret)
+    let committed = s.ops[idx].clone()
+    let (lo, _) = selection_span(committed.text, anchor, caret)
+    let (op, point_caret) = match shown_edit(s) {
+        .Some((adj, c)) => (adj, c),
+        .None => (committed.clone(), caret),
+    }
+    let (cx, cy, ch) = text_caret_point(op, point_caret)
     let vx = s.canvas_x + ((s.margin.to_f64() + cx - s.preview_x0.to_f64()) * s.preview_scale).to_f32()
     let vy = s.canvas_y + ((s.margin.to_f64() + cy - s.preview_y0.to_f64()) * s.preview_scale).to_f32()
     let line_h = if s.preview_scale > 0.0f64 { (ch * s.preview_scale).to_f32() } else { 16.0f32 }
-    let base_u16 = ui.edit_utf16(op.text, 0u64, op.text.len(), s.text_caret)
-    let comp_u16 = if s.text_composing.is_empty() {
-        0u32
-    } else {
-        ui.edit_utf16(s.text_composing, 0u64, s.text_composing.len(), s.text_composing_caret)
-    }
-    let cursor = ui.ImeCursor.at(ui.Rect.new(vx, vy, 1.5f32, line_h.max(8.0f32)), base_u16, base_u16 + comp_u16)
+    let (base_u16, end_u16) = ime_offsets(committed, lo, preedit, preedit_caret)
+    let cursor = ui.ImeCursor.at(ui.Rect.new(vx, vy, 1.5f32, line_h.max(8.0f32)), base_u16, end_u16)
     let _ = ui.WindowHost.set_ime_cursor(s.host, [cursor])
     s.ime_active = true
 }
@@ -293,17 +495,222 @@ test "caret steps respect lines, words and grapheme clusters" {
 test "the editing view folds composing text into the op bounds" {
     provide { screamshot.TextRaster } {
     let s = GuiState {
-        editing_text: true
-        selected: 0i64
+        text_edit: .Some(TextEdit { index: 0u64, caret: 3u64, anchor: 3u64, preedit: "にほん", preedit_caret: 6u64 })
         ops: [screamshot.AnnOp { kind: .Text, x: 10.0, y: 20.0, font_size: 40.0, color: "#ffffff", text: "あいう" }]
-        text_caret: 3u64
-        text_composing: "にほん"
-        text_composing_caret: 6u64
     }
     let (op, caret) = shown_edit(s) ?? { assert false; return }
-    assert op.text == "あにほいう" && caret == 9u64
+    assert op.text == "あにほんいう" && caret == 9u64
     assert op.w > 0.0f64 && op.h > 0.0f64
-    let st = GuiState { editing_text: true, selected: 0i64, ops: s.ops.clone() }
+    let st = GuiState { text_edit: .Some(TextEdit { index: 0u64 }), ops: s.ops.clone() }
     assert shown_edit(st) is .None
     }
+}
+
+
+test "composing replaces a selected range in the editing view" {
+    provide { screamshot.TextRaster } {
+    let s = GuiState {
+        text_edit: .Some(TextEdit { index: 0u64, caret: 6u64, anchor: 0u64, preedit: "に", preedit_caret: 3u64 })
+        ops: [screamshot.AnnOp { kind: .Text, x: 10.0, y: 20.0, font_size: 40.0, color: "#ffffff", text: "あいう" }]
+    }
+    let (op, caret) = shown_edit(s) ?? { assert false; return }
+    assert op.text == "にう" && caret == 3u64
+    }
+}
+
+
+test "the full preedit is inserted even when its caret is mid-string" {
+    provide { screamshot.TextRaster } {
+    let s = GuiState {
+        text_edit: .Some(TextEdit { index: 0u64, caret: 6u64, anchor: 0u64, preedit: "にほん", preedit_caret: 3u64 })
+        ops: [screamshot.AnnOp { kind: .Text, x: 10.0, y: 20.0, font_size: 40.0, color: "#ffffff", text: "あいう" }]
+    }
+    let (op, caret) = shown_edit(s) ?? { assert false; return }
+    assert op.text == "にほんう" && caret == 3u64
+    }
+}
+
+
+test "set caret collapses the anchor even when the caret does not move" {
+    let s = GuiState {
+        text_edit: .Some(TextEdit { index: 0u64, caret: 3u64, anchor: 0u64 })
+        ops: [screamshot.AnnOp { kind: .Text, text: "あいう" }]
+    }
+    set_caret(mut s, 3u64, false)
+    match s.text_edit {
+        .Some(te) => assert te.caret == 3u64 && te.anchor == 3u64,
+        .None => assert false,
+    }
+    let s2 = GuiState {
+        text_edit: .Some(TextEdit { index: 0u64, caret: 3u64, anchor: 0u64 })
+        ops: [screamshot.AnnOp { kind: .Text, text: "あいう" }]
+    }
+    set_caret(mut s2, 6u64, true)
+    match s2.text_edit {
+        .Some(te) => assert te.caret == 6u64 && te.anchor == 0u64,
+        .None => assert false,
+    }
+}
+
+
+test "a no-op edit commits nothing" {
+    let op = screamshot.AnnOp { kind: .Text, text: "あいう" }
+    let s = GuiState {
+        text_edit: .Some(TextEdit { index: 0u64, caret: 3u64, anchor: 3u64, before: [op.clone()] })
+        ops: [op.clone()]
+    }
+    assert end_edit(mut s)
+    assert s.ops.len() == 1u64
+    assert s.undo_stack.len() == 0u64
+}
+
+
+test "ending a new empty edit removes the op without an undo entry" {
+    let s = GuiState {
+        text_edit: .Some(TextEdit { index: 0u64, before: [] })
+        ops: [screamshot.AnnOp { kind: .Text, text: "" }]
+    }
+    assert end_edit(mut s)
+    assert s.ops.len() == 0u64
+    assert s.selected == -1i64
+    assert s.undo_stack.len() == 0u64
+}
+
+
+test "emptying an existing text op removes it and restores it on undo" {
+    let before = screamshot.AnnOp { kind: .Text, text: "あいう" }
+    let s = GuiState {
+        text_edit: .Some(TextEdit { index: 0u64, before: [before] })
+        ops: [screamshot.AnnOp { kind: .Text, text: "" }]
+    }
+    assert end_edit(mut s)
+    assert s.ops.len() == 0u64
+    assert s.undo_stack.len() == 1u64
+    let top = s.undo_stack.pop() ?? { assert false; return }
+    match top {
+        .Ops { ops } => assert ops.len() == 1u64 && ops[0u64].text == "あいう",
+        _ => assert false,
+    }
+}
+
+
+test "text marks undo and redo the edit in place" {
+    provide { screamshot.TextRaster } {
+    let s = GuiState {
+        text_edit: .Some(TextEdit { index: 0u64, caret: 3u64, anchor: 3u64 })
+        ops: [screamshot.AnnOp { kind: .Text, text: "あ" }]
+    }
+    push_text_mark(mut s, 5u8)
+    s.ops[0u64].text = "あい"
+    set_caret(mut s, 6u64, false)
+    assert text_edit_undo(mut s)
+    assert s.ops[0u64].text == "あ"
+    match s.text_edit {
+        .Some(te) => assert te.caret == 3u64,
+        .None => assert false,
+    }
+    assert text_edit_redo(mut s)
+    assert s.ops[0u64].text == "あい"
+    }
+}
+
+
+test "cut keeps the text when the clipboard write fails" {
+    provide { screamshot.TextRaster } {
+    let s = GuiState {
+        text_edit: .Some(TextEdit { index: 0u64, caret: 0u64, anchor: 9u64 })
+        ops: [screamshot.AnnOp { kind: .Text, text: "あいう" }]
+    }
+    assert !apply_cut(mut s, false, 0u64, 9u64)
+    assert s.ops[0u64].text == "あいう"
+    assert apply_cut(mut s, true, 0u64, 9u64)
+    assert s.ops[0u64].text == ""
+    }
+}
+
+
+test "escape is swallowed only just after the preedit clears" {
+    let cleared = GuiState { preedit_cleared_ms: 1000u64 }
+    assert escape_after_preedit_clear(cleared, 1015u64)
+    assert !escape_after_preedit_clear(cleared, 1030u64)
+    let untouched = GuiState {}
+    assert !escape_after_preedit_clear(untouched, 1015u64)
+}
+
+
+test "IME offsets count the committed text before the selection" {
+    let op = screamshot.AnnOp { kind: .Text, text: "あいう" }
+    assert ime_offsets(op, 3u64, "にほん", 6u64) == (1u32, 3u32)
+    assert ime_offsets(op, 0u64, "にほん", 3u64) == (0u32, 1u32)
+    assert ime_offsets(op, 9u64, "", 0u64) == (3u32, 3u32)
+}
+
+test "selection spans clamp and normalize anchors" {
+    assert selection_span("あいう", 0u64, 6u64) == (0u64, 6u64)
+    assert selection_span("あいう", 6u64, 0u64) == (0u64, 6u64)
+    assert selection_span("あいう", 3u64, 3u64) == (3u64, 3u64)
+    assert selection_span("あいう", 99u64, 1u64) == (0u64, 9u64)
+}
+
+test "selection rectangles cover each selected line" {
+    provide { screamshot.TextRaster } {
+    let op = screamshot.AnnOp { kind: .Text, x: 10.0, y: 20.0, font_size: 40.0, color: "#ffffff", text: "あい\nうえ" }
+    assert selection_rects(op, 0u64, 0u64).len() == 0u64
+    let one = selection_rects(op, 0u64, 6u64)
+    assert one.len() == 1u64 && one[0u64].w > 0.0f64 && one[0u64].h == 50.0f64
+    let both = selection_rects(op, 0u64, op.text.len())
+    assert both.len() == 2u64
+    assert both[1u64].y == one[0u64].y + 50.0f64
+    }
+}
+
+test "vertical caret movement keeps the column across lines" {
+    provide { screamshot.TextRaster } {
+    let op = screamshot.AnnOp { kind: .Text, font_size: 40.0, text: "あいう\nあいう" }
+    let second_line_start = 10u64
+    assert text_caret_vertical(op, 3u64, false) == second_line_start + 3u64
+    assert text_caret_vertical(op, 3u64, true) == 0u64
+    assert text_caret_vertical(op, second_line_start + 3u64, true) == 3u64
+    assert text_caret_vertical(op, op.text.len(), false) == op.text.len()
+    }
+}
+
+fn caret_at_x(text: str, line_start: u64, line_end: u64, x: f64, font_size: f64) -> u64 needs { screamshot.TextRaster } {
+    let best = line_start
+    let best_d = 1.0e30f64
+    let b = line_start
+    while b <= line_end {
+        let w = screamshot.measure_text(text[line_start..b], font_size).0
+        let d = (w - x).abs()
+        if d < best_d {
+            best_d = d
+            best = b
+        }
+        if b == line_end {
+            break
+        }
+        b = next_char_boundary(text, b)
+    }
+    best
+}
+
+
+pub fn text_caret_vertical(op: screamshot.AnnOp, caret: u64, up: bool) -> u64 needs { screamshot.TextRaster } {
+    let text = op.text
+    let c = clamp_caret(text, caret)
+    let (line_start, line_end) = line_span(text, c)
+    let x = screamshot.measure_text(text[line_start..c], op.font_size).0
+    if up {
+        if line_start == 0u64 {
+            return 0u64
+        }
+        let (ps, pe) = line_span(text, line_start - 1u64)
+        return caret_at_x(text, ps, pe, x, op.font_size)
+    }
+    if line_end >= text.len() {
+        return text.len()
+    }
+    let next_start = line_end + 1u64
+    let (ns, ne) = line_span(text, next_start)
+    caret_at_x(text, ns, ne, x, op.font_size)
 }

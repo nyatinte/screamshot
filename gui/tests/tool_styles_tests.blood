@@ -248,7 +248,7 @@ test "a spotlight dims with its own color, black until changed" {
     assert current_color_hex(st) == "#973eb5"
     remember_color(mut st, .Spotlight, "#0a84ff")
     st.tool = .Spotlight
-    assert default_op_for(tool_style(st), .Spotlight, 0.0, 0.0).color == "#0a84ff"
+    assert (new_op(tool_style(st), .Spotlight, 0.0, 0.0) ?? screamshot.AnnOp {}).color == "#0a84ff"
 }
 
 

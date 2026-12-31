@@ -40,17 +40,18 @@ test "tool registry: all 14 tools have unique indices, shortcuts, hints and colo
     assert tool_color_slot(.Highlight) is .Highlighter
     assert tool_color_slot(.Ruler) is .Ruler
     assert tool_color_slot(.Rect) is .Annotation
-    assert default_op_for(ToolStyle {}, .Rect, 0.0, 0.0).kind is .Rect
-    assert default_op_for(ToolStyle {}, .Ellipse, 0.0, 0.0).kind is .Ellipse
-    assert default_op_for(ToolStyle {}, .Line, 0.0, 0.0).kind is .Line
-    assert default_op_for(ToolStyle {}, .Arrow, 0.0, 0.0).kind is .Arrow
-    assert default_op_for(ToolStyle {}, .Text, 0.0, 0.0).kind is .Text
-    assert default_op_for(ToolStyle {}, .Highlight, 0.0, 0.0).kind is .Highlight
-    assert default_op_for(ToolStyle {}, .Freehand, 0.0, 0.0).kind is .Freehand
-    assert default_op_for(ToolStyle {}, .Spotlight, 0.0, 0.0).kind is .Spotlight
-    assert default_op_for(ToolStyle {}, .Blur, 0.0, 0.0).kind is .Blur
-    assert default_op_for(ToolStyle {}, .Pixelate, 0.0, 0.0).kind is .Pixelate
-    assert default_op_for(ToolStyle {}, .Ruler, 0.0, 0.0).kind is .Ruler
-    assert default_op_for(ToolStyle {}, .Select, 0.0, 0.0).kind is .Rect
-    assert default_op_for(ToolStyle {}, .Crop, 0.0, 0.0).kind is .Rect
+    assert (new_op(ToolStyle {}, .Rect, 0.0, 0.0) ?? screamshot.AnnOp { kind: .Picker }).kind is .Rect
+    assert (new_op(ToolStyle {}, .Ellipse, 0.0, 0.0) ?? screamshot.AnnOp { kind: .Picker }).kind is .Ellipse
+    assert (new_op(ToolStyle {}, .Line, 0.0, 0.0) ?? screamshot.AnnOp { kind: .Picker }).kind is .Line
+    assert (new_op(ToolStyle {}, .Arrow, 0.0, 0.0) ?? screamshot.AnnOp { kind: .Picker }).kind is .Arrow
+    assert (new_op(ToolStyle {}, .Text, 0.0, 0.0) ?? screamshot.AnnOp { kind: .Picker }).kind is .Text
+    assert (new_op(ToolStyle {}, .Highlight, 0.0, 0.0) ?? screamshot.AnnOp { kind: .Picker }).kind is .Highlight
+    assert (new_op(ToolStyle {}, .Freehand, 0.0, 0.0) ?? screamshot.AnnOp { kind: .Picker }).kind is .Freehand
+    assert (new_op(ToolStyle {}, .Spotlight, 0.0, 0.0) ?? screamshot.AnnOp { kind: .Picker }).kind is .Spotlight
+    assert (new_op(ToolStyle {}, .Blur, 0.0, 0.0) ?? screamshot.AnnOp { kind: .Picker }).kind is .Blur
+    assert (new_op(ToolStyle {}, .Pixelate, 0.0, 0.0) ?? screamshot.AnnOp { kind: .Picker }).kind is .Pixelate
+    assert (new_op(ToolStyle {}, .Ruler, 0.0, 0.0) ?? screamshot.AnnOp { kind: .Picker }).kind is .Ruler
+    assert new_op(ToolStyle {}, .Select, 0.0, 0.0) is .None
+    assert new_op(ToolStyle {}, .Picker, 0.0, 0.0) is .None
+    assert new_op(ToolStyle {}, .Crop, 0.0, 0.0) is .None
 }

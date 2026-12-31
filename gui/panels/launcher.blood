@@ -192,9 +192,7 @@ fn hide_to_launcher(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.s
     s.redo_stack.clear()
     reset_sticker(mut s)
     s.selected = -1i64
-    s.editing_text = false
-    s.drag_kind = 0u8
-    s.crop_pending = false
+    reset_interaction(mut s)
     refresh(mut s)
     set_main_visible(false)
     screamshot.AppShell.resize_window(720u32, 560u32)

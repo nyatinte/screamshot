@@ -29,11 +29,11 @@ test "property applicability rejects no-op kinds" {
 }
 
 test "text label defaults to filled red with white text and transparent option" {
-    let label = text_default_op(ToolStyle { text_label: true }, 10.0, 20.0)
+    let label = new_op(ToolStyle { text_label: true }, .Text, 10.0, 20.0) ?? screamshot.AnnOp {}
     assert label.kind is .Text
     assert label.fill == "#ff3b30"
     assert label.color == "#ffffff"
-    let plain = text_default_op(ToolStyle { text_label: false }, 10.0, 20.0)
+    let plain = new_op(ToolStyle { text_label: false }, .Text, 10.0, 20.0) ?? screamshot.AnnOp {}
     assert plain.fill.is_empty()
     assert plain.color == "#ff3b30"
     assert current_color_hex(GuiState { ops: [screamshot.AnnOp { kind: .Text, fill: "#ff3b30", color: "#ffffff" }], selected: 0 }) == "#ff3b30"
@@ -106,28 +106,63 @@ fn undo_image() -> UndoEntry {
     .Image { snap: screamshot.snapshot_empty(), ops: [], backdrop: screamshot.Backdrop {}, state: ImageUndoState {} }
 }
 
-test "a drag keeps redo until it is committed, other edits clear it" {
-    let s = GuiState { redo_stack: [undo_ops(1.0)] }
-    begin_drag_undo(mut s)
-    assert s.undo_stack.len() == 1u64 && s.redo_stack.len() == 1u64
-    begin_undo(mut s)
-    assert s.undo_stack.len() == 2u64 && s.redo_stack.is_empty()
+test "commit_ops records one undo per change and none for a no-op" {
+    let s = GuiState { ops: [screamshot.AnnOp { kind: .Rect, width: 4.0 }] }
+    assert !commit_ops(mut s, s.ops.clone(), .None)
+    assert s.undo_stack.is_empty()
+    let before = s.ops.clone()
+    s.ops[0u64].width = 8.0
+    assert commit_ops(mut s, before, .None)
+    assert s.undo_stack.len() == 1u64 && s.redo_stack.is_empty()
 }
 
-test "one slider drag is one undo step" {
-    let s = GuiState { selected: 0i64, ops: [screamshot.AnnOp { kind: .Rect }] }
-    for _ in 0..20 {
-        begin_slider_undo(mut s, 1u8)
-    }
+test "the nudge group coalesces repeated steps into one undo" {
+    let s = GuiState { selected: 0i64, ops: [screamshot.AnnOp { kind: .Rect, x: 0.0, y: 0.0, w: 10.0, h: 10.0 }] }
+    let b1 = s.ops.clone()
+    s.ops[0u64].x = 1.0
+    assert commit_ops(mut s, b1, .Nudge)
+    let b2 = s.ops.clone()
+    s.ops[0u64].x = 2.0
+    assert commit_ops(mut s, b2, .Nudge)
     assert s.undo_stack.len() == 1u64
-    begin_slider_undo(mut s, 2u8)
-    assert s.undo_stack.len() == 2u64
-    begin_undo(mut s)
-    begin_slider_undo(mut s, 2u8)
-    assert s.undo_stack.len() == 4u64
-    s.slider_undo_ms = now_ms() - SLIDER_UNDO_GAP_MS - 1u64
-    begin_slider_undo(mut s, 2u8)
-    assert s.undo_stack.len() == 5u64
+}
+
+test "nudge keeps the painted bounds inside the image" {
+    let s = GuiState {
+        has_base: true
+        base: image.Image { w: 100u32, h: 100u32, pixels: [] }
+        ops: [screamshot.AnnOp { kind: .Rect, x: 90.0, y: 90.0, w: 20.0, h: 20.0, width: 4.0 }]
+    }
+    let (dx, dy) = clamp_nudge(s, 0u64, 1000.0, 1000.0)
+    let moved = screamshot.translate(s.ops[0u64], dx, dy)
+    let (px, py, pw, ph) = screamshot.painted_bounds(moved)
+    assert px < 100.0f64 && px + pw > 0.0f64
+    assert py < 100.0f64 && py + ph > 0.0f64
+}
+
+test "reset_interaction clears drag, text edit, crop and undo group" {
+    let s = GuiState {
+        drag: .Move
+        text_edit: .Some(TextEdit { index: 0u64 })
+        crop: .Some(CropRect { x: 1.0, y: 2.0, w: 3.0, h: 4.0 })
+        undo_group: .Nudge
+    }
+    reset_interaction(mut s)
+    assert s.drag is .Idle
+    assert s.text_edit.is_none() && s.crop.is_none()
+    assert s.undo_group is .None
+}
+
+test "set_selection clamps both ends to the text" {
+    let s = GuiState {
+        text_edit: .Some(TextEdit { index: 0u64 })
+        ops: [screamshot.AnnOp { kind: .Text, text: "あいう" }]
+    }
+    set_selection(mut s, 0u64, 99u64)
+    match s.text_edit {
+        .Some(te) => assert te.anchor == 0u64 && te.caret == 9u64,
+        .None => assert false,
+    }
 }
 
 test "dropping the oldest image snapshot also drops the edits that need it" {
@@ -141,4 +176,26 @@ test "dropping the oldest image snapshot also drops the edits that need it" {
     trim_image_stack(mut stack)
     assert stack.len() == 8u64 + 1u64
     assert stack[0u64] is .Image
+}
+
+test "hit_test uses the true geometry instead of the bounding box" {
+    let s = GuiState {
+        preview_scale: 1.0f64
+        ops: [screamshot.AnnOp { kind: .Line, x: 0.0, y: 0.0, w: 100.0, h: 0.0, width: 4.0 }]
+    }
+    assert hit_test(s, 50.0, 0.0) == 0i64
+    assert hit_test(s, 50.0, 40.0) == -1i64
+}
+
+test "handle hit-testing claims only the corner handles" {
+    let s = GuiState {
+        preview_scale: 1.0f64
+        selected: 0i64
+        ops: [screamshot.AnnOp { kind: .Rect, x: 0.0, y: 0.0, w: 40.0, h: 40.0, width: 4.0 }]
+    }
+    match handle_at(s, 40.0, 40.0) {
+        .Some(h) => assert h == 2u8,
+        .None => assert false,
+    }
+    assert handle_at(s, 20.0, 20.0) is .None
 }

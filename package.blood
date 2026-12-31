@@ -12,7 +12,7 @@ Package {
         symbols: ["scream_*", "objc_autoreleasePoolPush", "objc_autoreleasePoolPop", "memcpy",
             "NSString", "stringWithUTF8String:", "alloc", "init",
             "NSData", "dataWithBytes:length:", "bytes", "length",
-            "NSPasteboard", "generalPasteboard", "clearContents", "setData:forType:", "dataForType:", "setString:forType:",
+            "NSPasteboard", "generalPasteboard", "clearContents", "setData:forType:", "dataForType:", "setString:forType:", "stringForType:",
             "NSBitmapImageRep", "imageRepWithData:", "representationUsingType:properties:",
             "NSMutableDictionary", "dictionary",
             "NSSound", "soundNamed:", "play", "stop", "unlink",

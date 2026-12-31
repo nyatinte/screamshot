@@ -1,28 +1,219 @@
 namespace screamshot
 
+struct CovMask {
+    x0: i64
+    y0: i64
+    w: i64
+    h: i64
+    cov: Vec<u8>
+}
+
+fn cov_mask_new(img: view image.Image, x0: f64, y0: f64, x1: f64, y1: f64) -> CovMask {
+    let cwf = img.w.to_f64()
+    let chf = img.h.to_f64()
+    let ix0 = x0.max(0.0f64).min(cwf).floor().to_i64()
+    let iy0 = y0.max(0.0f64).min(chf).floor().to_i64()
+    let ix1 = x1.max(0.0f64).min(cwf).ceil().to_i64()
+    let iy1 = y1.max(0.0f64).min(chf).ceil().to_i64()
+    let w = if ix1 > ix0 { ix1 - ix0 } else { 0i64 }
+    let h = if iy1 > iy0 { iy1 - iy0 } else { 0i64 }
+    CovMask { x0: ix0, y0: iy0, w, h, cov: Vec.zeroed_u8((w * h).to_u64()) }
+}
+
+fn cov_raise(mut m: CovMask, x: i64, y: i64, cov: u32) {
+    let idx = (y - m.y0).to_u64() * m.w.to_u64() + (x - m.x0).to_u64()
+    if cov > m.cov[idx].to_u32() {
+        m.cov[idx] = cov.to_u8()
+    }
+}
+
+fn cov_add_segment(mut m: CovMask, sx: f64, sy: f64, ex: f64, ey: f64, width: f64) {
+    if width <= 0.0f64 || m.w <= 0i64 || m.h <= 0i64 {
+        return
+    }
+    let vx = ex - sx
+    let vy = ey - sy
+    let len2 = vx * vx + vy * vy
+    let halfw = width * 0.5f64
+    let outer_r = halfw + 0.5f64
+    let outer_r2 = outer_r * outer_r
+    let inner_r = if halfw > 0.5f64 { halfw - 0.5f64 } else { 0.0f64 }
+    let inner_r2 = inner_r * inner_r
+    let pad = outer_r + 1.0f64
+    let bx0 = clamp_i((sx.min(ex) - pad).floor().to_i64(), m.x0, m.x0 + m.w)
+    let bx1 = clamp_i((sx.max(ex) + pad).ceil().to_i64(), m.x0, m.x0 + m.w)
+    let y0 = clamp_i((sy.min(ey) - pad).floor().to_i64(), m.y0, m.y0 + m.h)
+    let y1 = clamp_i((sy.max(ey) + pad).ceil().to_i64(), m.y0, m.y0 + m.h)
+    if bx1 <= bx0 || y1 <= y0 {
+        return
+    }
+    let inv_len2 = if len2 > 0.000001f64 { 1.0f64 / len2 } else { 0.0f64 }
+    let len = len2.sqrt()
+    let abs_vy = vy.abs()
+    let use_slab = abs_vy > 0.001f64
+    let x_half_band = if use_slab { outer_r * (len / abs_vy) + 1.5f64 } else { 0.0f64 }
+    let inv_vy = if use_slab { 1.0f64 / vy } else { 0.0f64 }
+    for y in y0..y1 {
+        let py = y.to_f64() + 0.5f64
+        let rx0 = bx0
+        let rx1 = bx1
+        if use_slab {
+            let ty = clamp01((py - sy) * inv_vy)
+            let cx = sx + ty * vx
+            let s_min = (cx - x_half_band).floor().to_i64()
+            let s_max = (cx + x_half_band).ceil().to_i64()
+            if s_min > rx0 { rx0 = s_min }
+            if s_max < rx1 { rx1 = s_max }
+        }
+        if rx1 > rx0 {
+            let dy = py - sy
+            let x = rx0
+            let dx = (x.to_f64() + 0.5f64) - sx
+            let dot = dx * vx + dy * vy
+            while x < rx1 {
+                let t = if inv_len2 > 0.0f64 { clamp01(dot * inv_len2) } else { 0.0f64 }
+                let qx = dx - t * vx
+                let qy = dy - t * vy
+                let d2 = qx * qx + qy * qy
+                if d2 < outer_r2 {
+                    let cov = if d2 <= inner_r2 {
+                        255u32
+                    } else {
+                        let c = ((outer_r - d2.sqrt()) * 255.0f64).round()
+                        if c <= 0.0f64 { 0u32 } else if c >= 255.0f64 { 255u32 } else { c.to_u32() }
+                    }
+                    if cov > 0u32 {
+                        cov_raise(mut m, x, y, cov)
+                    }
+                }
+                x += 1i64
+                dx += 1.0f64
+                dot += vx
+            }
+        }
+    }
+}
+
+fn cov_add_triangle(mut m: CovMask, ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) {
+    let area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+    if area.abs() < 0.0001f64 {
+        return
+    }
+    let inv_area = 1.0f64 / area
+    let minx = clamp_i(ax.min(bx).min(cx).floor().to_i64() - 1i64, m.x0, m.x0 + m.w)
+    let maxx = clamp_i(ax.max(bx).max(cx).ceil().to_i64() + 1i64, m.x0, m.x0 + m.w)
+    let miny = clamp_i(ay.min(by).min(cy).floor().to_i64() - 1i64, m.y0, m.y0 + m.h)
+    let maxy = clamp_i(ay.max(by).max(cy).ceil().to_i64() + 1i64, m.y0, m.y0 + m.h)
+    if maxx <= minx || maxy <= miny {
+        return
+    }
+    let e0x = (bx - ax) * inv_area
+    let e0y = -(by - ay) * inv_area
+    let e1x = (cx - bx) * inv_area
+    let e1y = -(cy - by) * inv_area
+    let e2x = (ax - cx) * inv_area
+    let e2y = -(ay - cy) * inv_area
+    let l0 = ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt()
+    let l1 = ((cx - bx) * (cx - bx) + (cy - by) * (cy - by)).sqrt()
+    let l2 = ((ax - cx) * (ax - cx) + (ay - cy) * (ay - cy)).sqrt()
+    let k0 = if l0 > 0.0001f64 { area.abs() / l0 } else { 0.0f64 }
+    let k1 = if l1 > 0.0001f64 { area.abs() / l1 } else { 0.0f64 }
+    let k2 = if l2 > 0.0001f64 { area.abs() / l2 } else { 0.0f64 }
+    for y in miny..maxy {
+        let py = y.to_f64() + 0.5f64
+        let px0 = minx.to_f64() + 0.5f64
+        let w0 = e0x * (py - ay) + e0y * (px0 - ax)
+        let w1 = e1x * (py - by) + e1y * (px0 - bx)
+        let w2 = e2x * (py - cy) + e2y * (px0 - cx)
+        for x in minx..maxx {
+            let d = (w0 * k0).min(w1 * k1).min(w2 * k2) + 0.5f64
+            if d > 0.0f64 {
+                let cov = if d >= 1.0f64 { 255u32 } else { (d * 255.0f64).round().to_u32() }
+                if cov > 0u32 {
+                    cov_raise(mut m, x, y, cov)
+                }
+            }
+            w0 += e0y
+            w1 += e1y
+            w2 += e2y
+        }
+    }
+}
+
+fn cov_blend(mut img: image.Image, m: view CovMask, rgba: u32, opacity: f64) {
+    if m.w <= 0i64 || m.h <= 0i64 {
+        return
+    }
+    let base_a = effective_alpha(rgba, opacity)
+    if base_a == 0u32 {
+        return
+    }
+    let (r, g, b, _) = color_channels(rgba)
+    let ru = r.to_u32()
+    let gu = g.to_u32()
+    let bu = b.to_u32()
+    let stride = img.w.to_u64() * 4u64
+    let dst: [u8] = img.pixels.view_of_mut()
+    let mw = m.w.to_u64()
+    for yy in 0..m.h {
+        let row = (m.y0 + yy).to_u64() * stride + m.x0.to_u64() * 4u64
+        let mrow = yy.to_u64() * mw
+        for xx in 0..m.w {
+            let cov = m.cov[mrow + xx.to_u64()].to_u32()
+            if cov == 0u32 {
+                continue
+            }
+            let sa = (base_a * cov + 127u32) / 255u32
+            if sa > 0u32 {
+                blend_px_unchecked(mut dst, row + xx.to_u64() * 4u64, ru, gu, bu, sa)
+            }
+        }
+    }
+}
+
 fn draw_rect_shape(mut img: image.Image, op: AnnOp, margin: f64) {
     let ax = margin + op.x
     let ay = margin + op.y
     let ax1 = ax + op.w
     let ay1 = ay + op.h
-    if !op.fill.is_empty() {
-        if parse_color(op.fill) is .Some(fc) {
-            fill_box(mut img, ax, ay, ax1, ay1, fc, op.opacity)
-        }
-    }
-    if op.width <= 0.0 {
+    if ax1 <= ax || ay1 <= ay {
         return
     }
-    if parse_color(op.color) is .Some(col) {
-        let w = op.width
-        let half = w * 0.5f64
-        fill_box(mut img, ax - half, ay - half, ax1 + half, ay + half, col, op.opacity)
-        fill_box(mut img, ax - half, ay1 - half, ax1 + half, ay1 + half, col, op.opacity)
-        fill_box(mut img, ax - half, ay + half, ax + half, ay1 - half, col, op.opacity)
-        fill_box(mut img, ax1 - half, ay + half, ax1 + half, ay1 - half, col, op.opacity)
+    let stroke = parse_color(op.color)
+    let fill = if op.fill.is_empty() { Option<u32>.None } else { parse_color(op.fill) }
+    if op.width <= 0.0f64 {
+        if fill is .Some(fc) {
+            fill_box(mut img, ax, ay, ax1, ay1, fc, op.opacity)
+        }
+        return
+    }
+    let half = op.width * 0.5f64
+    let ox0 = ax - half
+    let oy0 = ay - half
+    let ox1 = ax1 + half
+    let oy1 = ay1 + half
+    let ix0 = ax + half
+    let iy0 = ay + half
+    let ix1 = ax1 - half
+    let iy1 = ay1 - half
+    if ix0 >= ix1 || iy0 >= iy1 {
+        if stroke is .Some(col) {
+            fill_box(mut img, ox0, oy0, ox1, oy1, col, op.opacity)
+        } else if fill is .Some(fc) {
+            fill_box(mut img, ax, ay, ax1, ay1, fc, op.opacity)
+        }
+        return
+    }
+    if fill is .Some(fc) {
+        fill_box(mut img, ix0, iy0, ix1, iy1, fc, op.opacity)
+    }
+    if stroke is .Some(col) {
+        fill_box(mut img, ox0, oy0, ox1, iy0, col, op.opacity)
+        fill_box(mut img, ox0, iy1, ox1, oy1, col, op.opacity)
+        fill_box(mut img, ox0, iy0, ix0, iy1, col, op.opacity)
+        fill_box(mut img, ix1, iy0, ox1, iy1, col, op.opacity)
     }
 }
-
 
 @overflow(wrap)
 fn draw_ellipse_shape(mut img: image.Image, op: AnnOp, margin: f64) {
@@ -34,16 +225,19 @@ fn draw_ellipse_shape(mut img: image.Image, op: AnnOp, margin: f64) {
         return
     }
     let halfw = op.width * 0.5f64
-    let fill_rgba: Option<u32> = if !op.fill.is_empty() { parse_color(op.fill) } else { Option<u32>.None }
-    let stroke_rgba = parse_color(op.color)
-    let ia = a - halfw
-    let ib = b - halfw
-    let can_stroke = halfw > 0.0f64 && ia > 0.0f64 && ib > 0.0f64 && stroke_rgba is .Some
-    let stroke_col = stroke_rgba ?? 0u32
+    let stroke = parse_color(op.color)
+    let fill = if op.fill.is_empty() { Option<u32>.None } else { parse_color(op.fill) }
+    let has_stroke = op.width > 0.0f64 && stroke is .Some
+    let oa = a + halfw
+    let ob = b + halfw
+    let ia = (a - halfw).max(0.0f64)
+    let ib = (b - halfw).max(0.0f64)
+    let has_inner = has_stroke && ia > 0.0f64 && ib > 0.0f64
+    let stroke_col = stroke ?? 0u32
     let (sr, sg, sb, _) = color_channels(stroke_col)
-    let s_sa = if can_stroke { effective_alpha(stroke_col, op.opacity) } else { 0u32 }
-    let has_fill = fill_rgba is .Some
-    let fill_col = fill_rgba ?? 0u32
+    let s_sa = if has_stroke { effective_alpha(stroke_col, op.opacity) } else { 0u32 }
+    let has_fill = fill is .Some
+    let fill_col = fill ?? 0u32
     let (fr, fg, fb, _) = color_channels(fill_col)
     let f_sa = if has_fill { effective_alpha(fill_col, op.opacity) } else { 0u32 }
     if s_sa == 0u32 && f_sa == 0u32 {
@@ -51,26 +245,26 @@ fn draw_ellipse_shape(mut img: image.Image, op: AnnOp, margin: f64) {
     }
     let cw = img.w.to_i64()
     let ch = img.h.to_i64()
-    let y0 = clamp_i((cy - b - 1.0f64).floor().to_i64(), 0i64, ch)
-    let y1 = clamp_i((cy + b + 1.0f64).ceil().to_i64(), 0i64, ch)
+    let y0 = clamp_i((cy - ob - 1.0f64).floor().to_i64(), 0i64, ch)
+    let y1 = clamp_i((cy + ob + 1.0f64).ceil().to_i64(), 0i64, ch)
     if y1 <= y0 {
         return
     }
-    let inv_b = 1.0f64 / b
-    let inv_ib = if can_stroke { 1.0f64 / ib } else { 0.0f64 }
+    let inv_ob = 1.0f64 / ob
+    let inv_ib = if has_inner { 1.0f64 / ib } else { 0.0f64 }
     let stride = img.w.to_u64() * 4u64
     let dst: [u8] = img.pixels.view_of_mut()
     for y in y0..y1 {
         let py = y.to_f64() + 0.5f64
-        let ny = (py - cy) * inv_b
+        let ny = (py - cy) * inv_ob
         let orem = 1.0f64 - ny * ny
         if orem >= 0.0f64 {
-            let odx = orem.sqrt() * a
+            let odx = orem.sqrt() * oa
             let ox0 = clamp_i((cx - odx - 0.5f64).ceil().to_i64(), 0i64, cw)
             let ox1 = clamp_i((cx + odx - 0.5f64).floor().to_i64() + 1i64, 0i64, cw)
             if ox1 > ox0 {
                 let row = y.to_u64() * stride
-                if can_stroke {
+                if has_inner {
                     let iny = (py - cy) * inv_ib
                     let irem = 1.0f64 - iny * iny
                     if irem >= 0.0f64 {
@@ -91,6 +285,10 @@ fn draw_ellipse_shape(mut img: image.Image, op: AnnOp, margin: f64) {
                     } else if s_sa > 0u32 {
                         fill_span_blend(mut dst, row + ox0.to_u64() * 4u64, (ox1 - ox0).to_u64(), sr, sg, sb, s_sa)
                     }
+                } else if has_stroke {
+                    if s_sa > 0u32 {
+                        fill_span_blend(mut dst, row + ox0.to_u64() * 4u64, (ox1 - ox0).to_u64(), sr, sg, sb, s_sa)
+                    }
                 } else if f_sa > 0u32 {
                     fill_span_blend(mut dst, row + ox0.to_u64() * 4u64, (ox1 - ox0).to_u64(), fr, fg, fb, f_sa)
                 }
@@ -99,152 +297,7 @@ fn draw_ellipse_shape(mut img: image.Image, op: AnnOp, margin: f64) {
     }
 }
 
-
-@overflow(wrap)
-fn stroke_segment(mut img: image.Image, sx: f64, sy: f64, ex: f64, ey: f64, rgba: u32, width: f64, opacity: f64) {
-    if width <= 0.0 || opacity <= 0.0 {
-        return
-    }
-    let base_a = (rgba & 0xffu32).to_f64() * opacity
-    if base_a <= 0.0f64 {
-        return
-    }
-    let full_sa = if base_a.round() >= 255.0f64 { 255u32 } else { base_a.round().to_u32() }
-    if full_sa == 0u32 {
-        return
-    }
-    let (r, g, b, _) = color_channels(rgba)
-    let ru = r.to_u32()
-    let gu = g.to_u32()
-    let bu = b.to_u32()
-    let vx = ex - sx
-    let vy = ey - sy
-    let len2 = vx * vx + vy * vy
-    let halfw = width * 0.5f64
-    let outer_r = halfw + 0.5f64
-    let outer_r2 = outer_r * outer_r
-    let inner_r = if halfw > 0.5f64 { halfw - 0.5f64 } else { 0.0f64 }
-    let inner_r2 = inner_r * inner_r
-    let pad = outer_r + 1.0f64
-    let cw = img.w.to_i64()
-    let ch = img.h.to_i64()
-    let bx0 = clamp_i((sx.min(ex) - pad).floor().to_i64(), 0i64, cw)
-    let bx1 = clamp_i((sx.max(ex) + pad).ceil().to_i64(), 0i64, cw)
-    let y0 = clamp_i((sy.min(ey) - pad).floor().to_i64(), 0i64, ch)
-    let y1 = clamp_i((sy.max(ey) + pad).ceil().to_i64(), 0i64, ch)
-    if bx1 <= bx0 || y1 <= y0 {
-        return
-    }
-    let inv_len2 = if len2 > 0.000001f64 { 1.0f64 / len2 } else { 0.0f64 }
-    let len = len2.sqrt()
-    let abs_vy = vy.abs()
-    let use_slab = abs_vy > 0.001f64
-    let x_half_band = if use_slab { outer_r * (len / abs_vy) + 1.5f64 } else { 0.0f64 }
-    let inv_vy = if use_slab { 1.0f64 / vy } else { 0.0f64 }
-    let stride = img.w.to_u64() * 4u64
-    let dst: [u8] = img.pixels.view_of_mut()
-    for y in y0..y1 {
-        let py = y.to_f64() + 0.5f64
-        let rx0 = bx0
-        let rx1 = bx1
-        if use_slab {
-            let ty = clamp01((py - sy) * inv_vy)
-            let cx = sx + ty * vx
-            let s_min = (cx - x_half_band).floor().to_i64()
-            let s_max = (cx + x_half_band).ceil().to_i64()
-            if s_min > rx0 { rx0 = s_min }
-            if s_max < rx1 { rx1 = s_max }
-        }
-        if rx1 > rx0 {
-            let row = y.to_u64() * stride
-            let dy = py - sy
-            let x = rx0
-            let dx = (x.to_f64() + 0.5f64) - sx
-            let dot = dx * vx + dy * vy
-            while x < rx1 {
-                let t = if inv_len2 > 0.0f64 { clamp01(dot * inv_len2) } else { 0.0f64 }
-                let qx = dx - t * vx
-                let qy = dy - t * vy
-                let d2 = qx * qx + qy * qy
-                if d2 < outer_r2 {
-                    if d2 <= inner_r2 {
-                        blend_px_unchecked(mut dst, row + x.to_u64() * 4u64, ru, gu, bu, full_sa)
-                    } else {
-                        let cov = outer_r - d2.sqrt()
-                        let a_f = (base_a * cov).round()
-                        if a_f > 0.0f64 {
-                            let sa = if a_f >= 255.0f64 { 255u32 } else { a_f.to_u32() }
-                            if sa > 0u32 {
-                                blend_px_unchecked(mut dst, row + x.to_u64() * 4u64, ru, gu, bu, sa)
-                            }
-                        }
-                    }
-                }
-                x += 1i64
-                dx += 1.0f64
-                dot += vx
-            }
-        }
-    }
-}
-
-
-@overflow(wrap)
-fn draw_triangle(mut img: image.Image, ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, rgba: u32, opacity: f64) {
-    let sa = effective_alpha(rgba, opacity)
-    if sa == 0u32 {
-        return
-    }
-    let area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
-    if area.abs() < 0.0001f64 {
-        return
-    }
-    let inv_area = 1.0f64 / area
-    let cw = img.w.to_i64()
-    let ch = img.h.to_i64()
-    let minx = clamp_i(ax.min(bx).min(cx).floor().to_i64() - 1i64, 0i64, cw)
-    let maxx = clamp_i(ax.max(bx).max(cx).ceil().to_i64() + 1i64, 0i64, cw)
-    let miny = clamp_i(ay.min(by).min(cy).floor().to_i64() - 1i64, 0i64, ch)
-    let maxy = clamp_i(ay.max(by).max(cy).ceil().to_i64() + 1i64, 0i64, ch)
-    if maxx <= minx || maxy <= miny {
-        return
-    }
-    let (r, g, b, _) = color_channels(rgba)
-    let e0x = (bx - ax) * inv_area
-    let e0y = -(by - ay) * inv_area
-    let e1x = (cx - bx) * inv_area
-    let e1y = -(cy - by) * inv_area
-    let e2x = (ax - cx) * inv_area
-    let e2y = -(ay - cy) * inv_area
-    let stride = img.w.to_u64() * 4u64
-    let dst: [u8] = img.pixels.view_of_mut()
-    for y in miny..maxy {
-        let py = y.to_f64() + 0.5f64
-        let px0 = minx.to_f64() + 0.5f64
-        let w0 = e0x * (py - ay) + e0y * (px0 - ax)
-        let w1 = e1x * (py - by) + e1y * (px0 - bx)
-        let w2 = e2x * (py - cy) + e2y * (px0 - cx)
-        let first = -1i64
-        let last = -1i64
-        for x in minx..maxx {
-            if w0 >= 0.0f64 && w1 >= 0.0f64 && w2 >= 0.0f64 {
-                if first < 0i64 { first = x }
-                last = x + 1i64
-            } else if first >= 0i64 {
-                break
-            }
-            w0 += e0y
-            w1 += e1y
-            w2 += e2y
-        }
-        if first >= 0i64 && last > first {
-            fill_span_blend(mut dst, y.to_u64() * stride + first.to_u64() * 4u64, (last - first).to_u64(), r, g, b, sa)
-        }
-    }
-}
-
-
-fn draw_arrow_head(mut img: image.Image, sx: f64, sy: f64, ex: f64, ey: f64, rgba: u32, width: f64, opacity: f64) {
+fn cov_add_arrow_head(mut m: CovMask, sx: f64, sy: f64, ex: f64, ey: f64, width: f64) {
     let vx = ex - sx
     let vy = ey - sy
     let len = (vx * vx + vy * vy).sqrt()
@@ -261,37 +314,43 @@ fn draw_arrow_head(mut img: image.Image, sx: f64, sy: f64, ex: f64, ey: f64, rgb
     let ly = by + ux * half
     let rx = bx + uy * half
     let ry = by - ux * half
-    draw_triangle(mut img, ex, ey, lx, ly, rx, ry, rgba, opacity)
+    cov_add_triangle(mut m, ex, ey, lx, ly, rx, ry)
 }
 
-
 fn draw_line_shape(mut img: image.Image, op: AnnOp, margin: f64, is_arrow: bool) {
+    if op.width <= 0.0f64 {
+        return
+    }
     let col = parse_color(op.color) ?? return
     let sx = margin + op.x
     let sy = margin + op.y
     let ex = margin + op.x + op.w
     let ey = margin + op.y + op.h
-    if !is_arrow {
-        stroke_segment(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
-        return
-    }
     let vx = ex - sx
     let vy = ey - sy
     let len = (vx * vx + vy * vy).sqrt()
-    if len < 0.001f64 {
-        stroke_segment(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
+    let pad = op.width + 1.0f64
+    let head = (op.width * 4.0f64).max(14.0f64).min(len)
+    if is_arrow {
+        pad = head + op.width + 2.0f64
+    }
+    let m = cov_mask_new(img, sx.min(ex) - pad, sy.min(ey) - pad, sx.max(ex) + pad, sy.max(ey) + pad)
+    if !is_arrow {
+        cov_add_segment(mut m, sx, sy, ex, ey, op.width)
+        cov_blend(mut img, m, col, op.opacity)
         return
     }
-    let ux = vx / len
-    let uy = vy / len
-    let head = (op.width * 4.0f64).max(14.0f64).min(len)
     let trim = (head * 0.82f64).max(op.width * 0.5f64 + 1.0f64).min(len)
-    if len - trim > op.width * 0.5f64 + 1.0f64 {
-        stroke_segment(mut img, sx, sy, ex - ux * trim, ey - uy * trim, col, op.width, op.opacity)
+    if len >= 0.001f64 && len - trim > op.width * 0.5f64 + 1.0f64 {
+        let ux = vx / len
+        let uy = vy / len
+        cov_add_segment(mut m, sx, sy, ex - ux * trim, ey - uy * trim, op.width)
+    } else {
+        cov_add_segment(mut m, sx, sy, ex, ey, op.width)
     }
-    draw_arrow_head(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
+    cov_add_arrow_head(mut m, sx, sy, ex, ey, op.width)
+    cov_blend(mut img, m, col, op.opacity)
 }
-
 
 fn axis_visible(start: f64, dir: f64, size: f64, reach: f64, len: f64) -> (f64, f64) {
     if dir.abs() < 0.000001f64 {
@@ -302,8 +361,7 @@ fn axis_visible(start: f64, dir: f64, size: f64, reach: f64, len: f64) -> (f64, 
     (a.min(b).max(0.0f64), a.max(b).min(len))
 }
 
-
-fn draw_dashed_ticks(mut img: image.Image, op: AnnOp, margin: f64, rgba: u32) {
+fn add_dashed_ticks(mut m: CovMask, op: AnnOp, margin: f64, iw: f64, ih: f64) {
     let sx = margin + op.x
     let sy = margin + op.y
     let ex = margin + op.x + op.w
@@ -321,21 +379,20 @@ fn draw_dashed_ticks(mut img: image.Image, op: AnnOp, margin: f64, rgba: u32) {
     let tick = 9.0f64.max(op.width * 2.5f64)
     let step = 40.0f64.max(op.font_size * 1.2f64)
     let reach = tick + op.width + 2.0f64
-    let (x_from, x_to) = axis_visible(sx, ux, img.w.to_f64(), reach, len)
-    let (y_from, y_to) = axis_visible(sy, uy, img.h.to_f64(), reach, len)
+    let (x_from, x_to) = axis_visible(sx, ux, iw, reach, len)
+    let (y_from, y_to) = axis_visible(sy, uy, ih, reach, len)
     let i = (x_from.max(y_from) / step).ceil()
     let last = (x_to.min(y_to) / step).floor()
     while i <= last {
         let t = step * i
         let px = sx + ux * t
         let py = sy + uy * t
-        stroke_segment(mut img, px - nx * tick, py - ny * tick, px + nx * tick, py + ny * tick, rgba, (op.width * 0.6f64).max(1.5f64), op.opacity)
+        cov_add_segment(mut m, px - nx * tick, py - ny * tick, px + nx * tick, py + ny * tick, (op.width * 0.6f64).max(1.5f64))
         i += 1.0f64
     }
-    stroke_segment(mut img, sx - nx * tick, sy - ny * tick, sx + nx * tick, sy + ny * tick, rgba, (op.width * 0.8f64).max(1.5f64), op.opacity)
-    stroke_segment(mut img, ex - nx * tick, ey - ny * tick, ex + nx * tick, ey + ny * tick, rgba, (op.width * 0.8f64).max(1.5f64), op.opacity)
+    cov_add_segment(mut m, sx - nx * tick, sy - ny * tick, sx + nx * tick, sy + ny * tick, (op.width * 0.8f64).max(1.5f64))
+    cov_add_segment(mut m, ex - nx * tick, ey - ny * tick, ex + nx * tick, ey + ny * tick, (op.width * 0.8f64).max(1.5f64))
 }
-
 
 @overflow(wrap)
 fn blit_text_bitmap(mut img: image.Image, tb: view TextBitmap, ax: i64, ay: i64) {
@@ -404,15 +461,19 @@ fn draw_text_op(mut img: image.Image, op: AnnOp, margin: f64) needs { TextRaster
 
 
 fn draw_freehand(mut img: image.Image, op: AnnOp, margin: f64) {
-    if op.points.len() < 2u64 {
+    if op.points.len() < 2u64 || op.width <= 0.0f64 {
         return
     }
     let col = parse_color(op.color) ?? return
+    let (bx, by, bw, bh) = bounds(op)
+    let pad = op.width + 1.0f64
+    let m = cov_mask_new(img, margin + bx - pad, margin + by - pad, margin + bx + bw + pad, margin + by + bh + pad)
     for i in 1..op.points.len() {
         let a = op.points[i - 1u64]
         let b = op.points[i]
-        stroke_segment(mut img, margin + a.x, margin + a.y, margin + b.x, margin + b.y, col, op.width, op.opacity)
+        cov_add_segment(mut m, margin + a.x, margin + a.y, margin + b.x, margin + b.y, op.width)
     }
+    cov_blend(mut img, m, col, op.opacity)
 }
 
 
@@ -422,8 +483,14 @@ fn draw_ruler(mut img: image.Image, op: AnnOp, margin: f64) needs { TextRaster }
     let sy = margin + op.y
     let ex = margin + op.x + op.w
     let ey = margin + op.y + op.h
-    stroke_segment(mut img, sx, sy, ex, ey, col, op.width, op.opacity)
-    draw_dashed_ticks(mut img, op, margin, col)
+    let tick = 9.0f64.max(op.width * 2.5f64)
+    let pad = tick + op.width + 2.0f64
+    let m = cov_mask_new(img, sx.min(ex) - pad, sy.min(ey) - pad, sx.max(ex) + pad, sy.max(ey) + pad)
+    if op.width > 0.0f64 {
+        cov_add_segment(mut m, sx, sy, ex, ey, op.width)
+    }
+    add_dashed_ticks(mut m, op, margin, img.w.to_f64(), img.h.to_f64())
+    cov_blend(mut img, m, col, op.opacity)
     let len = (op.w * op.w + op.h * op.h).sqrt()
     let label = "${len.round().to_u64()}px"
     let (r, g, b, _) = color_channels(col)

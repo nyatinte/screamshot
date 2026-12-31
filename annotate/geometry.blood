@@ -1,0 +1,245 @@
+namespace screamshot
+
+pub fn is_line_kind(kind: OpKind) -> bool {
+    kind is .Line || kind is .Arrow || kind is .Ruler
+}
+
+pub fn is_box_kind(kind: OpKind) -> bool {
+    match kind {
+        .Rect | .Ellipse | .Highlight | .Spotlight | .Blur | .Pixelate | .Magnifier | .Overlay => true,
+        _ => false,
+    }
+}
+
+pub fn bounds(op: AnnOp) -> (f64, f64, f64, f64) {
+    if op.kind is .Freehand {
+        if op.points.is_empty() {
+            return (op.x, op.y, 0.0, 0.0)
+        }
+        let minx = op.points[0u64].x
+        let maxx = minx
+        let miny = op.points[0u64].y
+        let maxy = miny
+        for p in op.points {
+            if p.x < minx { minx = p.x }
+            if p.x > maxx { maxx = p.x }
+            if p.y < miny { miny = p.y }
+            if p.y > maxy { maxy = p.y }
+        }
+        return (minx, miny, maxx - minx, maxy - miny)
+    }
+    if is_line_kind(op.kind) {
+        let x = op.x.min(op.x + op.w)
+        let y = op.y.min(op.y + op.h)
+        return (x, y, op.w.abs(), op.h.abs())
+    }
+    if op.kind is .Picker {
+        return (op.x, op.y, 0.0, 0.0)
+    }
+    (op.x, op.y, op.w, op.h)
+}
+
+pub fn op_handles(op: AnnOp) -> Vec<Pt> {
+    let out: Vec<Pt> = []
+    if is_line_kind(op.kind) {
+        out.push(Pt { x: op.x, y: op.y })
+        out.push(Pt { x: op.x + op.w, y: op.y + op.h })
+        return out
+    }
+    if op.kind is .Picker {
+        return out
+    }
+    let (x, y, w, h) = bounds(op)
+    out.push(Pt { x, y })
+    out.push(Pt { x: x + w, y })
+    out.push(Pt { x: x + w, y: y + h })
+    out.push(Pt { x, y: y + h })
+    out
+}
+
+fn dist_point_segment(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let dx = bx - ax
+    let dy = by - ay
+    let len2 = dx * dx + dy * dy
+    let t = if len2 <= 0.0001f64 { 0.0f64 } else { (((px - ax) * dx + (py - ay) * dy) / len2).max(0.0f64).min(1.0f64) }
+    let cx = ax + t * dx
+    let cy = ay + t * dy
+    ((px - cx) * (px - cx) + (py - cy) * (py - cy)).sqrt()
+}
+
+fn rect_edge_distance(x0: f64, y0: f64, x1: f64, y1: f64, x: f64, y: f64) -> f64 {
+    if x >= x0 && x <= x1 && y >= y0 && y <= y1 {
+        return (x - x0).min(x1 - x).min(y - y0).min(y1 - y)
+    }
+    let dx = (x0 - x).max(x - x1).max(0.0f64)
+    let dy = (y0 - y).max(y - y1).max(0.0f64)
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn ellipse_edge_distance(x: f64, y: f64, cx: f64, cy: f64, a: f64, b: f64) -> f64 {
+    if a <= 0.0001f64 || b <= 0.0001f64 {
+        return ((x - cx) * (x - cx) + (y - cy) * (y - cy)).sqrt()
+    }
+    let nx = (x - cx) / a
+    let ny = (y - cy) / b
+    let r = (nx * nx + ny * ny).sqrt()
+    (r - 1.0f64).abs() * (a + b) * 0.5f64
+}
+
+fn inside_box(op: AnnOp, x: f64, y: f64, slop: f64) -> bool {
+    let (bx, by, bw, bh) = bounds(op)
+    x >= bx - slop && x <= bx + bw + slop && y >= by - slop && y <= by + bh + slop
+}
+
+fn freehand_hit(op: AnnOp, x: f64, y: f64, slop: f64) -> bool {
+    let reach = slop + op.width * 0.5f64
+    if op.points.is_empty() {
+        return false
+    }
+    if op.points.len() == 1u64 {
+        let p = op.points[0u64]
+        return ((x - p.x) * (x - p.x) + (y - p.y) * (y - p.y)).sqrt() <= reach
+    }
+    for i in 0..op.points.len() - 1u64 {
+        let a = op.points[i]
+        let b = op.points[i + 1u64]
+        if dist_point_segment(x, y, a.x, a.y, b.x, b.y) <= reach {
+            return true
+        }
+    }
+    false
+}
+
+pub fn op_hit(op: AnnOp, x: f64, y: f64, slop: f64) -> bool {
+    let kind = op.kind
+    if kind is .Picker {
+        return (x - op.x).abs() <= slop && (y - op.y).abs() <= slop
+    }
+    if is_line_kind(kind) {
+        return dist_point_segment(x, y, op.x, op.y, op.x + op.w, op.y + op.h) <= slop + op.width * 0.5f64
+    }
+    if kind is .Freehand {
+        return freehand_hit(op, x, y, slop)
+    }
+    if kind is .Rect || kind is .Ellipse {
+        if op.fill.is_empty() {
+            let (bx, by, bw, bh) = bounds(op)
+            if kind is .Rect {
+                return rect_edge_distance(bx, by, bx + bw, by + bh, x, y) <= slop
+            }
+            return ellipse_edge_distance(x, y, bx + bw * 0.5f64, by + bh * 0.5f64, bw * 0.5f64, bh * 0.5f64) <= slop
+        }
+    }
+    inside_box(op, x, y, slop)
+}
+
+fn snap45(fx: f64, fy: f64, px: f64, py: f64) -> (f64, f64) {
+    let dx = px - fx
+    let dy = py - fy
+    let adx = dx.abs()
+    let ady = dy.abs()
+    if adx > ady * 2.414f64 {
+        return (px, fy)
+    }
+    if ady > adx * 2.414f64 {
+        return (fx, py)
+    }
+    let m = adx.max(ady)
+    (fx + if dx < 0.0f64 { -m } else { m }, fy + if dy < 0.0f64 { -m } else { m })
+}
+
+fn square_corner(fx: f64, fy: f64, px: f64, py: f64) -> (f64, f64) {
+    let dx = px - fx
+    let dy = py - fy
+    let m = dx.abs().max(dy.abs())
+    (fx + if dx < 0.0f64 { -m } else { m }, fy + if dy < 0.0f64 { -m } else { m })
+}
+
+@derive(Copy, Eq, Show)
+pub enum ConstrainKind {
+    None
+    Box
+    Line
+}
+
+pub fn drag_frame(start_x: f64, start_y: f64, x: f64, y: f64, shift: bool, kind: ConstrainKind) -> (f64, f64, f64, f64) {
+    if kind is .Line {
+        let (ex, ey) = if shift { snap45(start_x, start_y, x, y) } else { (x, y) }
+        return (start_x, start_y, ex - start_x, ey - start_y)
+    }
+    let (ex, ey) = if shift && kind is .Box { square_corner(start_x, start_y, x, y) } else { (x, y) }
+    let x0 = start_x.min(ex)
+    let y0 = start_y.min(ey)
+    (x0, y0, (ex - start_x).abs(), (ey - start_y).abs())
+}
+
+fn resize_line(start: AnnOp, handle: u8, x: f64, y: f64, constrain: bool) -> AnnOp {
+    let op = start.clone()
+    let ex = start.x + start.w
+    let ey = start.y + start.h
+    if handle == 0u8 {
+        let (nx, ny) = if constrain { snap45(ex, ey, x, y) } else { (x, y) }
+        op.x = nx
+        op.y = ny
+        op.w = ex - nx
+        op.h = ey - ny
+        return op
+    }
+    let (nx, ny) = if constrain { snap45(start.x, start.y, x, y) } else { (x, y) }
+    op.w = nx - start.x
+    op.h = ny - start.y
+    op
+}
+
+fn resize_text(start: AnnOp, anchor: Pt, px: f64, py: f64, bw: f64, bh: f64) -> AnnOp {
+    let op = start.clone()
+    let ow = bw.max(0.0001f64)
+    let oh = bh.max(0.0001f64)
+    let s = (((px - anchor.x).abs() / ow) + ((py - anchor.y).abs() / oh)) * 0.5f64
+    let w = ow * s
+    let h = oh * s
+    op.x = if px < anchor.x { anchor.x - w } else { anchor.x }
+    op.y = if py < anchor.y { anchor.y - h } else { anchor.y }
+    op.w = w
+    op.h = h
+    op.font_size = start.font_size * s
+    op
+}
+
+fn resize_freehand(start: AnnOp, anchor: Pt, px: f64, py: f64, bw: f64, bh: f64) -> AnnOp {
+    let op = start.clone()
+    let sx = if bw > 0.0001f64 { (px - anchor.x).abs() / bw } else { 1.0f64 }
+    let sy = if bh > 0.0001f64 { (py - anchor.y).abs() / bh } else { 1.0f64 }
+    for p in mut op.points {
+        p.x = anchor.x + (p.x - anchor.x) * sx
+        p.y = anchor.y + (p.y - anchor.y) * sy
+    }
+    op
+}
+
+pub fn resize_op_handle(start: AnnOp, handle: u8, x: f64, y: f64, constrain: bool) -> AnnOp {
+    if is_line_kind(start.kind) {
+        return resize_line(start, handle, x, y, constrain)
+    }
+    let op = start.clone()
+    let (bx, by, bw, bh) = bounds(start)
+    let corners: [Pt; 4] = [
+        Pt { x: bx, y: by },
+        Pt { x: bx + bw, y: by },
+        Pt { x: bx + bw, y: by + bh },
+        Pt { x: bx, y: by + bh },
+    ]
+    let anchor = corners[((handle % 4u8) + 2u8) % 4u8]
+    let (px, py) = if constrain { square_corner(anchor.x, anchor.y, x, y) } else { (x, y) }
+    if start.kind is .Text {
+        return resize_text(start, anchor, px, py, bw, bh)
+    }
+    if start.kind is .Freehand {
+        return resize_freehand(start, anchor, px, py, bw, bh)
+    }
+    op.x = anchor.x.min(px)
+    op.y = anchor.y.min(py)
+    op.w = (px - anchor.x).abs()
+    op.h = (py - anchor.y).abs()
+    op
+}

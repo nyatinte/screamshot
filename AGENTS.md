@@ -52,7 +52,7 @@ blood build --release -o /tmp/screamshot-dev-bin devtool_main.blood
 
 - OS に触るコードは `platform/` だけに置く。GUI と CLI は `Desktop`、`Capture`、`CaptureSession`、`AppShell`、`TextRaster`、`ScreamshotVision` のサービスだけを使う。Blood から直接呼べる API は `platform/macos/objc.blood` に、コールバックや状態を持つものは `native/*.m` に書く。
 - 注釈はベクタのまま持ち、書き出すときに描く。元の画像は `set_base_image` で差し替える。直接代入すると `RenderCache` が古い画像を使い続ける。
-- 編集操作は変更の前に Undo を積む。注釈は `begin_undo`、切り抜き・回転・リサイズ・透明化は `image_undo_entry` を使う。何も変わらない操作では積まない。
+- 編集操作の Undo は `commit_ops(before, group)` で積む。切り抜き・回転・リサイズ・透明化は `image_undo_entry`、テキスト編集は `end_edit`、操作のリセットは `reset_interaction` を使う。何も変わらない操作では積まない。
 - 透過のある画像を JPEG で保存しない。その画像だけ PNG で保存し、設定の `save.format` は変えない。
 - CLI は設定ファイルを読まない。同じリクエストには同じ結果を返す。
 - 画面を見れば分かる結果や使い方を UI に書かない。`s.status` には、失敗の理由や保存先のように画面では分からないことだけを出す。

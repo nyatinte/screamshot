@@ -33,7 +33,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.row("file_dock", ui.Box { w: .Hug, gap: 1.0, align: .Center, style: dock_st }) { mut v =>
                 action_icon_btn(mut v, "save", "保存", "square.and.arrow.down", .Save, 2u8, has_base)
                 action_icon_btn(mut v, "saveas", "名前を付けて保存", "square.and.arrow.down.on.square", .SaveAs, 3u8, has_base)
-                action_icon_btn(mut v, "copy", "クリップボードにコピー", "doc.on.doc", .Copy, 4u8, has_base)
+                action_icon_btn(mut v, "copy", "クリップボードにコピー", "doc.on.doc", .CopyImage, 4u8, has_base)
                 action_icon_btn(mut v, "pin", "ピン留め", "pin", .Pin, 5u8, has_base)
                 action_icon_btn(mut v, "ocr", "OCR / QR 読み取り", "text.viewfinder", .Ocr, 6u8, has_base)
                 action_icon_btn(mut v, "undo", "元に戻す", "arrow.uturn.backward", .Undo, 8u8, can_undo)
@@ -96,23 +96,30 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                     let rx = ev.rect.x
                     let ry = ev.rect.y
                     let mods = ev.mods
+                    let editing = !s.text_edit.is_none()
                     match move ev.kind {
-                        .Down => .Send(.Pointer { phase: 0u8, x, y, shift: mods.shift, rx, ry }),
-                        .Move => .Send(.Pointer { phase: 1u8, x, y, shift: mods.shift, rx, ry }),
-                        .Up => .Send(.Pointer { phase: 2u8, x, y, shift: mods.shift, rx, ry }),
-                        .Cancel => .Send(.Pointer { phase: 3u8, x: 0.0, y: 0.0, shift: false, rx, ry }),
-                        .Text { text } => .Send(.TextInput { text: move text }),
-                        .Composing { text, caret } => .Send(.TextComposing { text: move text, caret }),
+                        .Down { clicks, .. } => .Send(.Pointer { phase: 0u8, x, y, shift: mods.shift, rx, ry, clicks }),
+                        .Move => .Send(.Pointer { phase: 1u8, x, y, shift: mods.shift, rx, ry, clicks: 0u32 }),
+                        .Up => .Send(.Pointer { phase: 2u8, x, y, shift: mods.shift, rx, ry, clicks: 0u32 }),
+                        .Cancel => .Send(.Pointer { phase: 3u8, x: 0.0, y: 0.0, shift: false, rx, ry, clicks: 0u32 }),
+                        .Text { text } => .Send(.TextInput { text: move text, rx, ry }),
+                        .Composing { text, caret } => .Send(.TextComposing { text: move text, caret, rx, ry }),
                         .Key { key, .. } => {
-                            let edits = key is .Backspace || key is .Delete || key is .Left || key is .Right
-                            if (mods.cmd || mods.ctrl) && !edits {
+                            let edits = key is .Backspace || key is .Delete || key is .Left || key is .Right || key is .Up || key is .Down
+                            let chord = match key {
+                                .Char { ch } => ch == 'a' || ch == 'c' || ch == 'x' || ch == 'v',
+                                _ => false,
+                            }
+                            if !editing && (mods.cmd || mods.ctrl) {
+                                .Pass
+                            } else if (mods.cmd || mods.ctrl) && !edits && !chord {
                                 .Pass
                             } else {
-                                .Send(.KeyInput { key: move key, shift: mods.shift, opt: mods.opt, ctrl: mods.ctrl, cmd: mods.cmd })
+                                .Send(.KeyInput { key: move key, shift: mods.shift, opt: mods.opt, ctrl: mods.ctrl, cmd: mods.cmd, rx, ry })
                             }
                         },
                         .Wheel { dx, dy, .. } => .Send(.Wheel { dx, dy, zoom: mods.cmd, x, y }),
-                        .Leave => .Send(.Pointer { phase: 4u8, x: 0.0, y: 0.0, shift: false, rx, ry }),
+                        .Leave => .Send(.Pointer { phase: 4u8, x: 0.0, y: 0.0, shift: false, rx, ry, clicks: 0u32 }),
                         _ => .Pass,
                     }
                 })

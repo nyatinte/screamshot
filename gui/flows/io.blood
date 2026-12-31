@@ -46,8 +46,8 @@ fn backdrop_is_opaque(bd: screamshot.Backdrop) -> bool {
 
 
 fn doc_has_transparency(s: GuiState) -> bool {
-    if s.backdrop.enabled && backdrop_is_opaque(s.backdrop) {
-        return false
+    if s.backdrop.enabled {
+        return !backdrop_is_opaque(s.backdrop)
     }
     s.sticker_active || screamshot.has_transparency(s.base)
 }
