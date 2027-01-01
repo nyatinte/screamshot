@@ -4,11 +4,17 @@ pub struct Assets {
     pub overlays: Map<str, image.Image> = Map.new<str, image.Image>()
 }
 
+@derive(Copy, Eq)
+pub struct Margins {
+    pub left: u32 = 0u32
+    pub top: u32 = 0u32
+    pub right: u32 = 0u32
+    pub bottom: u32 = 0u32
+}
 
 pub fn new_assets() -> Assets {
     Assets { overlays: Map.new<str, image.Image>() }
 }
-
 
 pub fn add_overlay(mut assets: Assets, src: str, move img: image.Image) {
     assets.overlays.insert(src.clone(), move img)
@@ -298,9 +304,9 @@ fn text_painted(op: AnnOp) -> (f64, f64, f64, f64) {
     }
     let pad_x = if op.fill.is_empty() { 0.0f64 } else { TEXT_BG_PAD_X }
     let pad_y = if op.fill.is_empty() { 0.0f64 } else { TEXT_BG_PAD_Y }
-    let est_w = max_len.to_f64() * op.font_size + pad_x * 2.0f64
-    let est_h = lines.len().to_f64() * op.font_size * 1.5f64 + pad_y * 2.0f64
-    union_box((bx, by, bw, bh), (op.x - pad_x, op.y - pad_y, est_w, est_h))
+    let est_w = max_len.to_f64() * op.font_size
+    let est_h = lines.len().to_f64() * op.font_size * 1.5f64
+    union_box((bx, by, bw, bh), (op.x + pad_x, op.y + pad_y, est_w, est_h))
 }
 
 
@@ -310,8 +316,20 @@ pub fn painted_bounds(op: AnnOp) -> (f64, f64, f64, f64) {
         .Arrow => union_box(pad_box(bx, by, bw, bh, op.width * 0.5f64), arrow_head_box(op)),
         .Ruler => ruler_painted(op),
         .Text => text_painted(op),
-        .Rect | .Ellipse | .Line | .Freehand | .Magnifier => pad_box(bx, by, bw, bh, op.width * 0.5f64),
-        .Highlight | .Spotlight | .Blur | .Pixelate | .Overlay | .Picker => (bx, by, bw, bh),
+        .Rect | .Ellipse | .Line | .Freehand => pad_box(bx, by, bw, bh, op.width * 0.5f64),
+        .Magnifier => {
+            let rx = bx.round()
+            let ry = by.round()
+            let rw = bw.round()
+            let rh = bh.round()
+            if rw <= 0.0f64 || rh <= 0.0f64 {
+                (rx, ry, rw, rh)
+            } else {
+                pad_box(rx, ry, rw, rh, op.width * 0.5f64)
+            }
+        },
+        .Overlay => (bx.round(), by.round(), bw.round(), bh.round()),
+        .Highlight | .Spotlight | .Blur | .Pixelate | .Picker => (bx, by, bw, bh),
     }
 }
 
@@ -334,7 +352,7 @@ pub fn smooth_freehand(points: Vec<Pt>) -> Vec<Pt> {
 
 
 @overflow(wrap)
-fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32, opaque_base: bool) {
+fn fill_background(mut out: image.Image, bd: Backdrop, m: Margins, opaque_base: bool) {
     let c1 = parse_color(bd.color) ?? 0x111827ffu32
     let c2 = parse_color(bd.color2) ?? c1
     let (r1, g1, b1, a1) = color_channels(c1)
@@ -344,12 +362,16 @@ fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32, opaque_base:
     if w == 0u64 || h == 0u64 {
         return
     }
-    let m = margin.to_u64()
+    let ml = m.left.to_u64()
+    let mt = m.top.to_u64()
+    let mr = m.right.to_u64()
+    let mb = m.bottom.to_u64()
     let r = bd.radius.to_u64()
-    let skip_y0 = m + r + 1u64
-    let skip_y1 = if h > m + r + 1u64 { h - m - r - 1u64 } else { 0u64 }
-    let can_skip = opaque_base && m > 0u64 && w > m * 2u64 && skip_y1 > skip_y0
-    let right_x = w - m
+    let skip_y0 = mt + r + 1u64
+    let skip_y1 = if h > mb + r + 1u64 { h - mb - r - 1u64 } else { 0u64 }
+    let has_margin = ml > 0u64 || mr > 0u64 || mt > 0u64 || mb > 0u64
+    let can_skip = opaque_base && has_margin && w > ml + mr && h > mt + mb && skip_y1 > skip_y0
+    let right_x = if w > mr { w - mr } else { 0u64 }
     let gradient = bd.mode is .Gradient
     let aa = if gradient { a2 } else { a1 }
     let dst: [u8] = out.pixels.view_of_mut()
@@ -363,8 +385,8 @@ fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32, opaque_base:
         fill_span_opaque(mut dst, 0u64, w * skip_y0, packed)
         for y in skip_y0..skip_y1 {
             let row = y * stride
-            fill_span_opaque(mut dst, row, m, packed)
-            fill_span_opaque(mut dst, row + right_x * 4u64, m, packed)
+            fill_span_opaque(mut dst, row, ml, packed)
+            fill_span_opaque(mut dst, row + right_x * 4u64, mr, packed)
         }
         fill_span_opaque(mut dst, skip_y1 * stride, w * (h - skip_y1), packed)
         return
@@ -384,7 +406,7 @@ fn fill_background(mut out: image.Image, bd: Backdrop, margin: u32, opaque_base:
             (from[2u64] * 4294967296.0f64 + delta[2u64] * t).to_i64() + 2147483648i64,
         ]
         if can_skip && y >= skip_y0 && y < skip_y1 {
-            fill_gradient_span(mut dst, y * stride, 0u64, m, row, step, aa)
+            fill_gradient_span(mut dst, y * stride, 0u64, ml, row, step, aa)
             fill_gradient_span(mut dst, y * stride, right_x, w, row, step, aa)
         } else {
             fill_gradient_span(mut dst, y * stride, 0u64, w, row, step, aa)
@@ -469,14 +491,20 @@ fn soft_shadow(mut out: image.Image, x0: f64, y0: f64, x1: f64, y1: f64, radius:
 
 
 @overflow(wrap)
-fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, margin: u32, opaque_base: bool) {
+fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, m: Margins, opaque_base: bool) {
     let bw = base.w.to_i64()
     let bh = base.h.to_i64()
-    let ox = margin.to_i64()
-    let oy = margin.to_i64()
+    let ox = m.left.to_i64()
+    let oy = m.top.to_i64()
+    let src: [u8] = base.pixels.view_of()
+    let b_stride = base.w.to_u64() * 4u64
+    let o_stride = out.w.to_u64() * 4u64
     if !bd.enabled {
-        let src: [u8] = base.pixels.view_of()
-        std.Vec.copy_from_slice(mut out.pixels, 0u64, src, 0u64, src.len())
+        for y in 0..bh {
+            let s_off = y.to_u64() * b_stride
+            let d_off = (oy.to_u64() + y.to_u64()) * o_stride + ox.to_u64() * 4u64
+            std.Vec.copy_from_slice(mut out.pixels, d_off, src, s_off, b_stride)
+        }
         return
     }
     let radius = bd.radius.to_i64().to_f64()
@@ -485,11 +513,8 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
     let ex1 = ex0 + bw.to_f64()
     let ey1 = ey0 + bh.to_f64()
     if bd.shadow {
-        soft_shadow(mut out, ex0, ey0, ex1, ey1, radius, margin.to_f64(), bd.shadow_scale)
+        soft_shadow(mut out, ex0, ey0, ex1, ey1, radius, bd.margin.to_f64(), bd.shadow_scale)
     }
-    let src: [u8] = base.pixels.view_of()
-    let b_stride = base.w.to_u64() * 4u64
-    let o_stride = out.w.to_u64() * 4u64
     let oxu = ox.to_u64()
     let oyu = oy.to_u64()
     for y in 0..bh {
@@ -526,29 +551,32 @@ fn composite_base(mut out: image.Image, base: view image.Image, bd: Backdrop, ma
 }
 
 
-pub fn render_stage_base_into(base: view image.Image, bd: Backdrop, mut out_pixels: Vec<u8>) -> (u32, u32) {
-    let margin: u32 = if bd.enabled { bd.margin } else { 0u32 }
-    let out_w = base.w + margin * 2u32
-    let out_h = base.h + margin * 2u32
+pub fn render_stage_base_into(base: view image.Image, bd: Backdrop, m: Margins, mut out_pixels: Vec<u8>) -> (u32, u32) {
+    let out_w = base.w + m.left + m.right
+    let out_h = base.h + m.top + m.bottom
     let need = out_w.to_u64() * out_h.to_u64() * 4u64
     if out_pixels.len() != need {
         out_pixels = Vec.zeroed_u8(need)
     }
     if !bd.enabled {
         let src: [u8] = base.pixels.view_of()
-        std.Vec.copy_from_slice(mut out_pixels, 0u64, src, 0u64, need)
+        let src_stride = base.w.to_u64() * 4u64
+        let dst_stride = out_w.to_u64() * 4u64
+        for y in 0..base.h.to_u64() {
+            std.Vec.copy_from_slice(mut out_pixels, (m.top.to_u64() + y) * dst_stride + m.left.to_u64() * 4u64, src, y * src_stride, src_stride)
+        }
         return (out_w, out_h)
     }
     let opaque_base = !has_transparency(base)
     let tmp = image.Image { w: out_w, h: out_h, pixels: move out_pixels }
-    fill_background(mut tmp, bd, margin, opaque_base)
-    composite_base(mut tmp, base, bd, margin, opaque_base)
+    fill_background(mut tmp, bd, m, opaque_base)
+    composite_base(mut tmp, base, bd, m, opaque_base)
     out_pixels = move tmp.pixels
     (out_w, out_h)
 }
 
 
-pub fn render_ops_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view image.Image, assets: view Assets, margin: f64) needs { TextRaster } {
+pub fn render_ops_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view image.Image, assets: view Assets, margin: f64, clip: ClipRect) needs { TextRaster } {
     let top = topmost_spotlight(ops)
     let i = 0u64
     for op in ops {
@@ -561,6 +589,8 @@ pub fn render_ops_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view
                 },
                 .None => (),
             }
+        } else if op.clipped {
+            draw_op_clipped(mut canvas, op, base, assets, margin, clip)
         } else {
             draw_op(mut canvas, op, base, assets, margin)
         }
@@ -569,7 +599,7 @@ pub fn render_ops_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view
 }
 
 
-pub fn render_ops_shapes_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view image.Image, assets: view Assets, margin: f64) {
+pub fn render_ops_shapes_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, base: view image.Image, assets: view Assets, margin: f64, clip: ClipRect) {
     let top = topmost_spotlight(ops)
     let i = 0u64
     for op in ops {
@@ -582,12 +612,15 @@ pub fn render_ops_shapes_onto(mut canvas: image.Image, ops: view Vec<AnnOp>, bas
                 },
                 .None => (),
             }
+        } else if op.clipped {
+            draw_op_shapes_clipped(mut canvas, op, base, assets, margin, clip)
         } else {
             draw_op_shapes(mut canvas, op, base, assets, margin)
         }
         i += 1u64
     }
 }
+
 
 
 fn topmost_spotlight(ops: view Vec<AnnOp>) -> Option<u64> {
@@ -610,15 +643,18 @@ pub fn render_doc(doc: view Doc, base: view image.Image, assets: view Assets) ->
     let out_h = base.h + margin * 2u32
     if !bd.enabled {
         let out = image.Image { w: base.w, h: base.h, pixels: base.pixels.clone() }
-        render_ops_onto(mut out, doc.ops, base, assets, 0.0f64)
+        let clip = ClipRect { x: 0u32, y: 0u32, w: base.w, h: base.h, radius: 0u32 }
+        render_ops_onto(mut out, doc.ops, base, assets, 0.0f64, clip)
         return out
     }
     let opaque_base = !has_transparency(base)
     let buf = Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64)
     let out = image.Image { w: out_w, h: out_h, pixels: move buf }
-    fill_background(mut out, bd, margin, opaque_base)
-    composite_base(mut out, base, bd, margin, opaque_base)
-    render_ops_onto(mut out, doc.ops, base, assets, margin.to_f64())
+    let m = Margins { left: margin, top: margin, right: margin, bottom: margin }
+    fill_background(mut out, bd, m, opaque_base)
+    composite_base(mut out, base, bd, m, opaque_base)
+    let clip = ClipRect { x: margin, y: margin, w: base.w, h: base.h, radius: bd.radius }
+    render_ops_onto(mut out, doc.ops, base, assets, margin.to_f64(), clip)
     out
 }
 
@@ -630,15 +666,18 @@ pub fn render_doc_shapes(doc: view Doc, base: view image.Image, assets: view Ass
     let out_h = base.h + margin * 2u32
     if !bd.enabled {
         let out = image.Image { w: base.w, h: base.h, pixels: base.pixels.clone() }
-        render_ops_shapes_onto(mut out, doc.ops, base, assets, 0.0f64)
+        let clip = ClipRect { x: 0u32, y: 0u32, w: base.w, h: base.h, radius: 0u32 }
+        render_ops_shapes_onto(mut out, doc.ops, base, assets, 0.0f64, clip)
         return out
     }
     let opaque_base = !has_transparency(base)
     let buf = Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64)
     let out = image.Image { w: out_w, h: out_h, pixels: move buf }
-    fill_background(mut out, bd, margin, opaque_base)
-    composite_base(mut out, base, bd, margin, opaque_base)
-    render_ops_shapes_onto(mut out, doc.ops, base, assets, margin.to_f64())
+    let m = Margins { left: margin, top: margin, right: margin, bottom: margin }
+    fill_background(mut out, bd, m, opaque_base)
+    composite_base(mut out, base, bd, m, opaque_base)
+    let clip = ClipRect { x: margin, y: margin, w: base.w, h: base.h, radius: bd.radius }
+    render_ops_shapes_onto(mut out, doc.ops, base, assets, margin.to_f64(), clip)
     out
 }
 
@@ -823,18 +862,31 @@ pub fn fit_text_bounds(mut op: AnnOp) needs { TextRaster } {
 }
 
 
-pub fn draw_crop_overlay(mut img: image.Image, margin: u32, x: f64, y: f64, w: f64, h: f64) {
-    draw_crop_overlay_offset(mut img, margin.to_f64(), 0.0f64, 0.0f64, x, y, w, h)
+pub const HANDLE_HALF_PX: f64 = 6.0f64
+
+
+pub fn edge_inset(c: f64, half: f64, extent: f64) -> f64 {
+    if c < half && c >= -half {
+        half
+    } else if c > extent - half && c <= extent + half {
+        extent - half
+    } else {
+        c
+    }
 }
 
 
-pub fn draw_crop_overlay_offset(mut img: image.Image, margin: f64, ox: f64, oy: f64, x: f64, y: f64, w: f64, h: f64) {
+pub fn draw_crop_overlay_offset(mut img: image.Image, margin_x: f64, margin_y: f64, ox: f64, oy: f64, x: f64, y: f64, w: f64, h: f64, scale: f64) {
+    if scale <= 0.0f64 {
+        return
+    }
+    let k = 1.0f64 / scale
     let iw = img.w.to_f64()
     let ih = img.h.to_f64()
-    let x0 = (margin + x - ox).min(iw).max(0.0f64)
-    let y0 = (margin + y - oy).min(ih).max(0.0f64)
-    let x1 = (margin + x + w - ox).min(iw).max(0.0f64)
-    let y1 = (margin + y + h - oy).min(ih).max(0.0f64)
+    let x0 = (margin_x + x - ox).min(iw).max(0.0f64)
+    let y0 = (margin_y + y - oy).min(ih).max(0.0f64)
+    let x1 = (margin_x + x + w - ox).min(iw).max(0.0f64)
+    let y1 = (margin_y + y + h - oy).min(ih).max(0.0f64)
     if x1 - x0 < 1.0f64 || y1 - y0 < 1.0f64 {
         return
     }
@@ -844,55 +896,64 @@ pub fn draw_crop_overlay_offset(mut img: image.Image, margin: f64, ox: f64, oy: 
     fill_box(mut img, 0.0, y0, x0, y1, dim, 0.45f64)
     fill_box(mut img, x1, y0, iw, y1, dim, 0.45f64)
     let col = 0x38bdf8ffu32
-    let t = 2.0f64
+    let t = 1.5f64 * k
     fill_box(mut img, x0, y0, x1, y0 + t, col, 1.0f64)
     fill_box(mut img, x0, y1 - t, x1, y1, col, 1.0f64)
     fill_box(mut img, x0, y0, x0 + t, y1, col, 1.0f64)
     fill_box(mut img, x1 - t, y0, x1, y1, col, 1.0f64)
-    let hs = 5.0f64
+    let outer = HANDLE_HALF_PX * k
+    let inner = 4.5f64 * k
     let corners: [(f64, f64); 4] = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)]
     for c in corners {
-        fill_box(mut img, c.0 - hs - 1.0, c.1 - hs - 1.0, c.0 + hs + 1.0, c.1 + hs + 1.0, col, 1.0f64)
-        fill_box(mut img, c.0 - hs, c.1 - hs, c.0 + hs, c.1 + hs, 0xffffffffu32, 1.0f64)
+        let cx = edge_inset(c.0, outer, iw)
+        let cy = edge_inset(c.1, outer, ih)
+        fill_box(mut img, cx - outer, cy - outer, cx + outer, cy + outer, col, 1.0f64)
+        fill_box(mut img, cx - inner, cy - inner, cx + inner, cy + inner, 0xffffffffu32, 1.0f64)
     }
 }
 
 
-pub fn draw_selection_overlay(mut img: image.Image, margin: u32, op: AnnOp) {
-    draw_selection_overlay_offset(mut img, margin.to_f64(), 0.0f64, 0.0f64, op)
-}
-
-
-pub fn draw_selection_overlay_offset(mut img: image.Image, margin: f64, ox: f64, oy: f64, op: AnnOp) {
+pub fn draw_selection_overlay_offset(mut img: image.Image, margin_x: f64, margin_y: f64, ox: f64, oy: f64, op: AnnOp, scale: f64) {
+    if scale <= 0.0f64 {
+        return
+    }
+    let k = 1.0f64 / scale
     if op.kind is .Text && op.text.is_empty() && !op.fill.is_empty() {
         let b = bounds(op)
         let bg = parse_color(op.fill) ?? 0xff3b30ffu32
-        let bx = margin + b.0 - ox
-        let by = margin + b.1 - oy
+        let bx = margin_x + b.0 - ox
+        let by = margin_y + b.1 - oy
         fill_rounded_box(mut img, bx, by, bx + b.2, by + b.3, bg, op.opacity, TEXT_BG_RADIUS)
-        if b.2 > TEXT_BG_PAD_X * 2.0f64 + 2.0f64 && b.3 > TEXT_BG_PAD_Y * 2.0f64 + 2.0f64 {
-            let cy0 = by + TEXT_BG_PAD_Y + 2.0f64
-            let cy1 = by + b.3 - TEXT_BG_PAD_Y - 2.0f64
-            fill_box(mut img, bx + TEXT_BG_PAD_X + 1.0f64, cy0, bx + TEXT_BG_PAD_X + 2.5f64, cy1, 0xffffffffu32, 1.0f64)
+        if b.2 > TEXT_BG_PAD_X * 2.0f64 + 2.0f64 * k && b.3 > TEXT_BG_PAD_Y * 2.0f64 + 2.0f64 * k {
+            let cy0 = by + TEXT_BG_PAD_Y + 2.0f64 * k
+            let cy1 = by + b.3 - TEXT_BG_PAD_Y - 2.0f64 * k
+            fill_box(mut img, bx + TEXT_BG_PAD_X + 1.0f64 * k, cy0, bx + TEXT_BG_PAD_X + 2.5f64 * k, cy1, 0xffffffffu32, 1.0f64)
         }
     }
+    let iw = img.w.to_f64()
+    let ih = img.h.to_f64()
     let b = painted_bounds(op)
-    let x = margin + b.0 - ox
-    let y = margin + b.1 - oy
+    let x = margin_x + b.0 - ox
+    let y = margin_y + b.1 - oy
     let w = b.2
     let h = b.3
-    let e = 3.0f64
-    let t = 2.0f64
+    let e = 3.0f64 * k
+    let t = 1.5f64 * k
     let col = 0x38bdf8ffu32
-    fill_box(mut img, x - e, y - e, x + w + e, y - e + t, col, 1.0f64)
-    fill_box(mut img, x - e, y + h + e - t, x + w + e, y + h + e, col, 1.0f64)
-    fill_box(mut img, x - e, y - e, x - e + t, y + h + e, col, 1.0f64)
-    fill_box(mut img, x + w + e - t, y - e, x + w + e, y + h + e, col, 1.0f64)
-    let hs = 4.0f64
+    let xl = edge_inset(x, e, iw)
+    let xr = edge_inset(x + w, e, iw)
+    let yt = edge_inset(y, e, ih)
+    let yb = edge_inset(y + h, e, ih)
+    fill_box(mut img, xl - e, yt - e, xr + e, yt - e + t, col, 1.0f64)
+    fill_box(mut img, xl - e, yb + e - t, xr + e, yb + e, col, 1.0f64)
+    fill_box(mut img, xl - e, yt - e, xl - e + t, yb + e, col, 1.0f64)
+    fill_box(mut img, xr + e - t, yt - e, xr + e, yb + e, col, 1.0f64)
+    let outer = HANDLE_HALF_PX * k
+    let inner = 4.5f64 * k
     for hp in op_handles(op) {
-        let cx = margin + hp.x - ox
-        let cy = margin + hp.y - oy
-        fill_box(mut img, cx - hs - 1.0, cy - hs - 1.0, cx + hs + 1.0, cy + hs + 1.0, col, 1.0f64)
-        fill_box(mut img, cx - hs, cy - hs, cx + hs, cy + hs, 0xffffffffu32, 1.0f64)
+        let cx = edge_inset(margin_x + hp.x - ox, outer, iw)
+        let cy = edge_inset(margin_y + hp.y - oy, outer, ih)
+        fill_box(mut img, cx - outer, cy - outer, cx + outer, cy + outer, col, 1.0f64)
+        fill_box(mut img, cx - inner, cy - inner, cx + inner, cy + inner, 0xffffffffu32, 1.0f64)
     }
 }

@@ -1,5 +1,45 @@
 namespace screamshot.gui
 
+const INSPECTOR_INSET: f32 = 24.0f32
+const INSPECTOR_WIDTH: f32 = 240.0f32
+const INSPECTOR_TOP: f32 = 258.0f32
+const INSPECTOR_HANDLE_PAD: f32 = 6.0f32
+
+@derive(Copy, Eq)
+pub enum InspectorSide {
+    Right
+    Left
+}
+
+
+pub fn inspector_side(op_x: f32, op_w: f32, win_w: f32) -> InspectorSide {
+    let right_x = win_w - INSPECTOR_INSET - INSPECTOR_WIDTH
+    let hits_right = op_x < right_x + INSPECTOR_WIDTH && op_x + op_w > right_x
+    let hits_left = op_x < INSPECTOR_INSET + INSPECTOR_WIDTH && op_x + op_w > INSPECTOR_INSET
+    if hits_right && !hits_left { .Left } else { .Right }
+}
+
+
+fn inspector_side_live(s: GuiState, win_w: f32, canvas_x: f32) -> InspectorSide {
+    let op = if !(s.drag is .Idle) && s.selected >= 0i64 && s.selected.to_u64() < s.drag_before.len() {
+        s.drag_before[s.selected.to_u64()].clone()
+    } else {
+        match selected_op(s) {
+            .Some(found) => found,
+            .None => return .Right,
+        }
+    }
+    let scale = s.preview_scale.to_f32()
+    if scale <= 0.0f32 {
+        return .Right
+    }
+    let (bx, _, bw, _) = screamshot.painted_bounds(op)
+    let x = canvas_x + ((s.margin_x.to_f64() + bx - s.preview_x0.to_f64()) * s.preview_scale).to_f32()
+    let w = bw.to_f32() * scale
+    inspector_side(x - INSPECTOR_HANDLE_PAD, w + INSPECTOR_HANDLE_PAD * 2.0f32, win_w)
+}
+
+
 fn tool_op_kind(t: Tool) -> Option<screamshot.OpKind> {
     match t {
         .Rect => .Some(.Rect),
@@ -40,6 +80,7 @@ fn inspector_title(kind: screamshot.OpKind) -> str {
         .Pixelate => "モザイク",
         .Ruler => "定規",
         .Picker => "スポイト",
+        .Overlay => "画像",
         _ => "編集",
     }
 }
@@ -147,6 +188,44 @@ fn set_param(mut s: GuiState, p: screamshot.OpParam, value: f64) needs { ui.Wind
 
 fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
     set_param(mut s, .Width, value.to_f64())
+}
+
+
+fn overlay_aspect_reset_visible(s: GuiState) -> bool {
+    let idx = match selected_index(s) {
+        .Some(i) => i,
+        .None => return false,
+    }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Overlay) || s.ops[idx].src.is_empty() {
+        return false
+    }
+    let op = s.ops[idx].clone()
+    match s.render_cache.assets.overlays.lookup(op.src) {
+        .Some(ov) => screamshot.aspect_ratio_differs(op.w, op.h, ov.w, ov.h),
+        .None => false,
+    }
+}
+
+
+fn reset_selected_aspect(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
+    let idx = match selected_index(s) {
+        .Some(i) => i,
+        .None => return,
+    }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Overlay) || s.ops[idx].src.is_empty() {
+        return
+    }
+    let op = s.ops[idx].clone()
+    let (aw, ah) = match s.render_cache.assets.overlays.lookup(op.src) {
+        .Some(ov) => (ov.w, ov.h),
+        .None => return,
+    }
+    let before = s.ops.clone()
+    s.ops[idx] = screamshot.reset_overlay_aspect(op, aw, ah)
+    let _ = commit_ops(mut s, before, .None)
+    refresh(mut s)
+    s.status = ""
+    std.sys.Stdio.eprintln("screamshot[gui]: reset_aspect ok=1 width=${s.ops[idx].w.round().to_u64()} height=${s.ops[idx].h.round().to_u64()}")
 }
 
 
@@ -371,25 +450,37 @@ fn annotation_inspector_panel(s: GuiState, mut v: ui.View<GuiMsg>, kind: screams
             v.spacer("insp_head_gap", .Fill, .Fill)
             v.text("insp_scope", if s.selected >= 0i64 { "選択中の注釈" } else { "次に描く注釈" }, hint_st)
         }
-        sample_grid(s, mut v, kind)
-        if kind is .Text || op_accepts_fill(kind) {
-            let labels = if kind is .Text { ["文字だけ", "背景つき"] } else { ["枠だけ", "塗りつぶす"] }
-            ui.kit.segments(mut v, "insp_fill", labels, if fill_active(s) { 1u64 } else { 0u64 }, 212.0, .Dark, |index| .SetFill { on: index == 1u64 })
-        }
-        if op_accepts_color(kind) {
-            v.col("insp_color", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
-                v.text("insp_color_label", if kind is .Spotlight { "周りの色" } else { "色" }, hint_st)
-                inspector_colors(s, mut v)
+        let overlay = kind is .Overlay
+        if !overlay {
+            sample_grid(s, mut v, kind)
+            if kind is .Text || op_accepts_fill(kind) {
+                let labels = if kind is .Text { ["文字だけ", "背景つき"] } else { ["枠だけ", "塗りつぶす"] }
+                ui.kit.segments(mut v, "insp_fill", labels, if fill_active(s) { 1u64 } else { 0u64 }, 212.0, .Dark, |index| .SetFill { on: index == 1u64 })
+            }
+            if op_accepts_color(kind) {
+                v.col("insp_color", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+                    v.text("insp_color_label", if kind is .Spotlight { "周りの色" } else { "色" }, hint_st)
+                    inspector_colors(s, mut v)
+                }
+            }
+            v.row("insp_more_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                pill_btn(mut v, "insp_more", if s.insp_more { "細かい調整を閉じる" } else { "細かく調整…" }, false, .InspectorMore)
+                v.spacer("insp_more_gap", .Fill, .Fill)
+                if !s.insp_more && sample_choice(s, kind) == SAMPLE_COUNT {
+                    v.text("insp_custom_value", sample_value_text(s, kind), value_st)
+                }
             }
         }
-        v.row("insp_more_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-            pill_btn(mut v, "insp_more", if s.insp_more { "細かい調整を閉じる" } else { "細かく調整…" }, false, .InspectorMore)
-            v.spacer("insp_more_gap", .Fill, .Fill)
-            if !s.insp_more && sample_choice(s, kind) == SAMPLE_COUNT {
-                v.text("insp_custom_value", sample_value_text(s, kind), value_st)
+        if overlay && s.selected >= 0i64 {
+            v.col("insp_aspect", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+                ui.kit.segments(mut v, "insp_aspect_seg", ["縦横比を保つ", "自由に変形"], if s.keep_aspect { 0u64 } else { 1u64 }, 212.0, .Dark, |index| .SetKeepAspect { on: index == 0u64 })
+                v.text_box("insp_aspect_hint", "⇧ を押しながらドラッグすると一時的に切り替わります", .Fixed { pt: 212.0 }, .Hug, hint_st)
+                if overlay_aspect_reset_visible(s) {
+                    pill_btn(mut v, "insp_reset_aspect", "元の比率に戻す", true, .ResetAspect)
+                }
             }
         }
-        if s.insp_more {
+        if overlay || s.insp_more {
             inspector_sliders(s, mut v, kind)
         }
         if s.selected >= 0i64 {
@@ -410,12 +501,18 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         return
     }
     let kind = inspector_kind(s) ?? screamshot.OpKind.Rect
-    let top = 258.0f32
+    let win_w = v.width()
+    let canvas_x = (win_w - s.view_w) * 0.5f32
+    let side = inspector_side_live(s, win_w, canvas_x)
     let layer_st = v.style(ui.Style { overlay: true, blocks_input: false })
     v.col("inspector_layer", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
-        v.spacer("insp_top", .Fill, .Fixed { pt: top })
+        v.spacer("insp_top", .Fill, .Fixed { pt: INSPECTOR_TOP })
         v.row("insp_row", ui.Box { w: .Fill, h: .Hug }) { mut v =>
-            v.spacer("insp_left", .Fill, .Fill)
+            if side is .Left {
+                v.spacer("insp_left", .Fixed { pt: INSPECTOR_INSET }, .Fill)
+            } else {
+                v.spacer("insp_left", .Fill, .Fill)
+            }
             v.row("inspector_stack", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Start }) { mut v =>
                 if show_sticker {
                     sticker_panel(s, mut v)
@@ -424,7 +521,11 @@ fn inspector_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
                     annotation_inspector_panel(s, mut v, kind)
                 }
             }
-            v.spacer("insp_right", .Fixed { pt: 24.0 }, .Fill)
+            if side is .Left {
+                v.spacer("insp_right", .Fill, .Fill)
+            } else {
+                v.spacer("insp_right", .Fixed { pt: INSPECTOR_INSET }, .Fill)
+            }
         }
         v.spacer("insp_bottom", .Fill, .Fill)
     }

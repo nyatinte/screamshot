@@ -1,6 +1,6 @@
 namespace screamshot.gui
 
-const HANDLE_HIT_PX: f64 = 9.0f64
+const HANDLE_HIT_PX: f64 = 12.0f64
 const BODY_HIT_PX: f64 = 6.0f64
 const CROP_NEW: u8 = 8u8
 
@@ -14,7 +14,7 @@ fn to_output(s: GuiState, x: f32, y: f32) -> (f64, f64) {
 
 
 fn to_base(s: GuiState, ox: f64, oy: f64) -> (f64, f64) {
-    (ox - s.margin.to_f64(), oy - s.margin.to_f64())
+    (ox - s.margin_x.to_f64(), oy - s.margin_y.to_f64())
 }
 
 
@@ -47,11 +47,12 @@ fn handle_at(s: GuiState, ox: f64, oy: f64) -> Option<u8> {
         .None => return .None,
     }
     let r = handle_radius(s)
-    let margin = s.margin.to_f64()
+    let margin_x = s.margin_x.to_f64()
+    let margin_y = s.margin_y.to_f64()
     let i = 0u64
     for hp in screamshot.op_handles(s.ops[idx]) {
-        let hx = margin + hp.x
-        let hy = margin + hp.y
+        let hx = margin_x + hp.x
+        let hy = margin_y + hp.y
         if (ox - hx).abs() <= r && (oy - hy).abs() <= r {
             return .Some(i.to_u8())
         }
@@ -349,6 +350,7 @@ fn duplicate_selected(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShel
     }
     let before = s.ops.clone()
     let op = screamshot.translate(s.ops[idx].clone(), 16.0f64, 16.0f64)
+    op.clipped = false
     s.ops.push(op)
     s.selected = s.ops.len().to_i64() - 1i64
     let _ = commit_ops(mut s, before, .None)
@@ -480,19 +482,25 @@ fn crop_resize(c: CropRect, handle: u8, px: f64, py: f64) -> CropRect {
 }
 
 
-fn clamp_crop(c: CropRect, iw: f64, ih: f64) -> CropRect {
-    let x0 = std.num.clamp(c.x, 0.0f64, (iw - 1.0f64).max(0.0f64))
-    let y0 = std.num.clamp(c.y, 0.0f64, (ih - 1.0f64).max(0.0f64))
-    let x1 = std.num.clamp(c.x + c.w, x0 + 1.0f64, iw)
-    let y1 = std.num.clamp(c.y + c.h, y0 + 1.0f64, ih)
-    CropRect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+fn crop_area(s: GuiState) -> (f64, f64, f64, f64) {
+    let reach = canvas_reach_of(s)
+    (-reach.left.to_f64(), -reach.top.to_f64(), s.base.w.to_f64() + reach.right.to_f64(), s.base.h.to_f64() + reach.bottom.to_f64())
+}
+
+
+fn clamp_crop(c: CropRect, x0: f64, y0: f64, x1: f64, y1: f64) -> CropRect {
+    let nx0 = std.num.clamp(c.x, x0, (x1 - 1.0f64).max(x0))
+    let ny0 = std.num.clamp(c.y, y0, (y1 - 1.0f64).max(y0))
+    let nx1 = std.num.clamp(c.x + c.w, nx0 + 1.0f64, x1)
+    let ny1 = std.num.clamp(c.y + c.h, ny0 + 1.0f64, y1)
+    CropRect { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 }
 }
 
 
 fn crop_handle_at(s: GuiState, c: CropRect, ox: f64, oy: f64) -> Option<u8> {
     let r = handle_radius(s)
-    let x0 = s.margin.to_f64() + c.x
-    let y0 = s.margin.to_f64() + c.y
+    let x0 = s.margin_x.to_f64() + c.x
+    let y0 = s.margin_y.to_f64() + c.y
     let x1 = x0 + c.w
     let y1 = y0 + c.h
     let corners: [(f64, f64); 4] = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
@@ -529,7 +537,8 @@ fn crop_move(mut s: GuiState, handle: u8, bx: f64, by: f64) needs { ui.WindowHos
     } else {
         crop_resize(CropRect { x: cx, y: cy, w: cw, h: ch }, handle, bx, by)
     }
-    let clamped = clamp_crop(rect, s.base.w.to_f64(), s.base.h.to_f64())
+    let (ax0, ay0, ax1, ay1) = crop_area(s)
+    let clamped = clamp_crop(rect, ax0, ay0, ax1, ay1)
     let msg = "切り抜き: ${clamped.w.round().to_u64()} × ${clamped.h.round().to_u64()} px · Enter で確定"
     s.crop = .Some(clamped)
     refresh_overlay(mut s)
@@ -545,10 +554,11 @@ fn move_crop(mut s: GuiState, key: ui.KeyIn, big: bool) needs { ui.WindowHost, s
     let step = if big { 10.0f64 } else { 1.0f64 }
     let dx = if key is .Left { -step } else if key is .Right { step } else { 0.0f64 }
     let dy = if key is .Up { -step } else if key is .Down { step } else { 0.0f64 }
-    let max_x = (s.base.w.to_f64() - cw).max(0.0f64)
-    let max_y = (s.base.h.to_f64() - ch).max(0.0f64)
-    let nx = (cx + dx).max(0.0f64).min(max_x)
-    let ny = (cy + dy).max(0.0f64).min(max_y)
+    let (ax0, ay0, ax1, ay1) = crop_area(s)
+    let max_x = (ax1 - cw).max(ax0)
+    let max_y = (ay1 - ch).max(ay0)
+    let nx = (cx + dx).max(ax0).min(max_x)
+    let ny = (cy + dy).max(ay0).min(max_y)
     s.crop = .Some(CropRect { x: nx, y: ny, w: cw, h: ch })
     refresh(mut s)
     s.status = "切り抜き: ${cw.round().to_u64()} × ${ch.round().to_u64()} px · Enter で確定"
@@ -636,12 +646,20 @@ fn finish_draw(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, scre
 }
 
 
+fn unclip_if_changed(mut s: GuiState, idx: u64, before: view Vec<screamshot.AnnOp>) {
+    if idx < s.ops.len() && s.ops[idx].clipped && !ops_equal(before, s.ops) {
+        s.ops[idx].clipped = false
+    }
+}
+
+
 fn finish_move(mut s: GuiState, bx: f64, by: f64) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio } {
     let idx = match selected_index(s) {
         .Some(i) => i,
         .None => return,
     }
     let before = std.mem.take(mut s.drag_before)
+    unclip_if_changed(mut s, idx, before)
     let committed = commit_ops(mut s, before, .None)
     s.status = ""
     if !committed && s.tool is .Text && idx < s.ops.len() && s.ops[idx].kind is .Text {
@@ -656,6 +674,10 @@ fn finish_move(mut s: GuiState, bx: f64, by: f64) needs { ui.WindowHost, screams
 
 fn finish_resize(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     let before = std.mem.take(mut s.drag_before)
+    match selected_index(s) {
+        .Some(idx) => unclip_if_changed(mut s, idx, before),
+        .None => (),
+    }
     let _ = commit_ops(mut s, before, .None)
     refresh(mut s)
     s.status = ""
@@ -860,7 +882,8 @@ fn pointer_move(mut s: GuiState, bx: f64, by: f64, ox: f64, oy: f64, shift: bool
         .Move => move_move(mut s, bx, by),
         .Resize { index, start, handle } => {
             if index < s.ops.len() {
-                s.ops[index] = screamshot.resize_op_handle(start, handle, bx, by, shift)
+                let keep = if start.kind is .Overlay { s.keep_aspect != shift } else { shift }
+                s.ops[index] = screamshot.resize_op_handle(start, handle, bx, by, keep)
                 if s.ops[index].kind is .Text {
                     screamshot.fit_text_bounds(mut s.ops[index])
                 }
@@ -879,7 +902,7 @@ fn pointer_move(mut s: GuiState, bx: f64, by: f64, ox: f64, oy: f64, shift: bool
 
 
 fn pointer_up(mut s: GuiState, bx: f64, by: f64, ox: f64, oy: f64) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.Desktop } {
-    match s.drag {
+    match std.mem.replace(mut s.drag, .Idle) {
         .Draw => finish_draw(mut s),
         .Move => finish_move(mut s, bx, by),
         .Resize { .. } => finish_resize(mut s),
@@ -889,10 +912,8 @@ fn pointer_up(mut s: GuiState, bx: f64, by: f64, ox: f64, oy: f64) needs { ui.Wi
         },
         .Pick => finish_pick(mut s, ox, oy),
         .Crop { .. } => finish_crop(mut s),
-        .SelectText => (),
-        .Idle => (),
+        .SelectText | .Idle => (),
     }
-    s.drag = .Idle
 }
 
 

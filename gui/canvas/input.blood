@@ -132,6 +132,9 @@ fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, scre
     let (ndx, ndy) = clamp_nudge(s, idx, dx, dy)
     let before = s.ops.clone()
     s.ops[idx] = screamshot.translate(s.ops[idx].clone(), ndx, ndy)
+    if s.ops[idx].clipped && !op_equal(before[idx], s.ops[idx]) {
+        s.ops[idx].clipped = false
+    }
     let _ = commit_ops(mut s, before, .Nudge)
     refresh(mut s)
     s.status = ""
@@ -140,7 +143,7 @@ fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, scre
 
 fn op_accepts_color(kind: screamshot.OpKind) -> bool {
     match kind {
-        .Blur | .Pixelate => false,
+        .Blur | .Pixelate | .Overlay => false,
         _ => true,
     }
 }
@@ -439,6 +442,7 @@ fn add_shortcuts(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.key(.Char { ch: 's' }, ui.Mods { cmd: true }, .Save)
     v.key(.Char { ch: 's' }, ui.Mods { cmd: true, shift: true }, .SaveAs)
     v.key(.Char { ch: 'c' }, ui.Mods { cmd: true }, .Copy)
+    v.key(.Char { ch: 'v' }, ui.Mods { cmd: true }, .PasteImage)
     v.key(.Char { ch: 'z' }, ui.Mods { cmd: true }, .Undo)
     v.key(.Char { ch: 'z' }, ui.Mods { cmd: true, shift: true }, .Redo)
     v.key(.Char { ch: 'o' }, ui.Mods { cmd: true }, .Open)

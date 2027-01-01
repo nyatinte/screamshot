@@ -20,9 +20,9 @@ fn ensure_flat_ready(mut s: GuiState) -> bool needs { screamshot.TextRaster } {
             if idx < ops.len() {
                 ops[idx] = adj
             }
-            screamshot.render_cache_ensure_flat(mut s.render_cache, s.base, s.base_gen, ops, s.backdrop, st)
+            screamshot.render_cache_ensure_flat(mut s.render_cache, s.base, s.base_gen, ops, s.backdrop, st, !(s.drag is .Idle))
         },
-        .None => screamshot.render_cache_ensure_flat(mut s.render_cache, s.base, s.base_gen, s.ops, s.backdrop, st),
+        .None => screamshot.render_cache_ensure_flat(mut s.render_cache, s.base, s.base_gen, s.ops, s.backdrop, st, !(s.drag is .Idle)),
     }
     s.render_cache.flat_valid
 }
@@ -61,11 +61,13 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster
     let old = s.preview_id
     let out_w = s.render_cache.flat_out_w
     let out_h = s.render_cache.flat_out_h
-    let margin = s.render_cache.flat_margin
-    let vm = screamshot.compute_view(out_w, out_h, s.zoom, s.pan_x, s.pan_y)
+    let margin_x = s.render_cache.margins.left
+    let margin_y = s.render_cache.margins.top
+    let vm = screamshot.view_after_resize(s.out_w, s.out_h, s.zoom, s.pan_x, s.pan_y, s.margin_x, s.margin_y, out_w, out_h, margin_x, margin_y)
     s.out_w = out_w
     s.out_h = out_h
-    s.margin = margin
+    s.margin_x = margin_x
+    s.margin_y = margin_y
     let caret_x = 0.0f64
     let caret_y = 0.0f64
     let caret_h = 0.0f64

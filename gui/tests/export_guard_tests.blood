@@ -85,3 +85,34 @@ test "saving twice in one second does not reuse a file name" {
         assert unused_path("/out.d/noext") == "/out.d/noext-2"
     }
 }
+
+
+test "an expanded canvas without a backdrop saves as PNG even when JPEG is configured" {
+    let base = image.Image { w: 8u32, h: 8u32, pixels: Vec.zeroed_u8(8u64 * 8u64 * 4u64) }
+    for i in 0..8u64 * 8u64 {
+        base.pixels[i * 4u64 + 3u64] = 255u8
+    }
+    let cfg = screamshot.settings.Config.default()
+    cfg.save.format = "jpeg"
+    let growing: Vec<screamshot.AnnOp> = [
+        screamshot.AnnOp { kind: .Rect, x: 6.0, y: 0.0, w: 8.0, h: 8.0 },
+        screamshot.AnnOp { kind: .Ellipse, x: 6.0, y: 0.0, w: 8.0, h: 8.0 },
+        screamshot.AnnOp { kind: .Line, x: 4.0, y: 4.0, w: 8.0, h: 0.0 },
+        screamshot.AnnOp { kind: .Arrow, x: 4.0, y: 4.0, w: 8.0, h: 0.0 },
+        screamshot.AnnOp { kind: .Text, x: 6.0, y: 0.0, w: 8.0, h: 8.0, text: "a" },
+        screamshot.AnnOp { kind: .Freehand, points: [screamshot.Pt { x: 4.0, y: 4.0 }, screamshot.Pt { x: 12.0, y: 4.0 }] },
+        screamshot.AnnOp { kind: .Magnifier, x: 6.0, y: 0.0, w: 8.0, h: 8.0 },
+        screamshot.AnnOp { kind: .Overlay, x: 6.0, y: 0.0, w: 8.0, h: 8.0, src: "paste:0000000000000000" },
+    ]
+    for op in growing {
+        let ops: Vec<screamshot.AnnOp> = [op.clone()]
+        let s = GuiState { base: base.clone(), cfg: cfg.clone(), ops }
+        assert doc_has_transparency(s)
+        assert save_format(s) is .Png
+        assert s.cfg.save.format == "jpeg"
+    }
+    let inside: Vec<screamshot.AnnOp> = [screamshot.AnnOp { kind: .Overlay, x: 0.0, y: 0.0, w: 1.0, h: 1.0, src: "paste:0000000000000000" }]
+    let opaque = GuiState { base: guard_image(255u8), cfg: cfg.clone(), ops: inside }
+    assert !doc_has_transparency(opaque)
+    assert save_format(opaque) is .Jpeg
+}

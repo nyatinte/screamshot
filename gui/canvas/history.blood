@@ -26,6 +26,7 @@ fn op_equal(a: view screamshot.AnnOp, b: view screamshot.AnnOp) -> bool {
         && a.text == b.text && a.font_size == b.font_size
         && a.radius == b.radius && a.block == b.block && a.zoom == b.zoom
         && a.src == b.src && a.src_x == b.src_x && a.src_y == b.src_y
+        && a.clipped == b.clipped
         && points_equal(a.points, b.points)
 }
 
@@ -311,19 +312,56 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
     let iy = y.round().to_i64()
     let iw = w.round().to_i64()
     let ih = h.round().to_i64()
-    if ix < 0i64 || iy < 0i64 || iw < 1i64 || ih < 1i64 || ix + iw > s.base.w.to_i64() || iy + ih > s.base.h.to_i64() {
+    let reach = canvas_reach_of(s)
+    let ax0 = -reach.left.to_i64()
+    let ay0 = -reach.top.to_i64()
+    let ax1 = s.base.w.to_i64() + reach.right.to_i64()
+    let ay1 = s.base.h.to_i64() + reach.bottom.to_i64()
+    if ix < ax0 || iy < ay0 || iw < 1i64 || ih < 1i64 || ix + iw > ax1 || iy + ih > ay1 {
         s.status = "切り抜きを無視しました: 選択範囲が画像の外です。"
         return
     }
     let undo_entry = image_undo_entry(s)
-    let cropped = screamshot.crop_image(s.base, ix.to_u32(), iy.to_u32(), iw.to_u32(), ih.to_u32())
-    let ops2 = screamshot.translate_ops(s.ops, -ix.to_f64(), -iy.to_f64())
+    let cropped = screamshot.crop_base_extend(s.base, ix, iy, iw.to_u32(), ih.to_u32())
+    let ops2: Vec<screamshot.AnnOp> = []
+    let cx0 = ix.to_f64()
+    let cy0 = iy.to_f64()
+    let cx1 = (ix + iw).to_f64()
+    let cy1 = (iy + ih).to_f64()
+    for op in s.ops {
+        let (bx, by, bw, bh) = screamshot.bounds(op)
+        let outside = bx < cx0 || by < cy0 || bx + bw > cx1 || by + bh > cy1
+        let moved = screamshot.translate(op, -cx0, -cy0)
+        if screamshot.grows_canvas(op.kind) && outside {
+            moved.clipped = true
+        }
+        ops2.push(moved)
+    }
     set_base_image(mut s, move cropped)
     s.ops = ops2
     after_canvas_change(mut s)
     push_undo_entry(mut s, undo_entry)
     s.tool = .Select
     s.status = ""
+}
+
+
+fn rotate_overlay_assets(mut assets: screamshot.Assets, mut ops: Vec<screamshot.AnnOp>, clockwise: bool) {
+    for op in mut ops {
+        if op.kind is .Overlay && !op.src.is_empty() {
+            let rotated: Option<image.Image> = match assets.overlays.lookup(op.src) {
+                .Some(ov) => .Some(if clockwise { screamshot.rotate_image_cw(ov) } else { screamshot.rotate_image_ccw(ov) }),
+                .None => .None,
+            }
+            match rotated {
+                .Some(img) => {
+                    let key = screamshot.add_overlay_image(mut assets, move img)
+                    op.src = key
+                },
+                .None => (),
+            }
+        }
+    }
 }
 
 
@@ -334,12 +372,14 @@ fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, scream
         let old_h = s.base.h.to_f64()
         let img = screamshot.rotate_image_cw(s.base)
         let ops2 = screamshot.rotate_ops_cw(s.ops, old_h)
+        rotate_overlay_assets(mut s.render_cache.assets, mut ops2, true)
         set_base_image(mut s, move img)
         s.ops = ops2
     } else {
         let old_w = s.base.w.to_f64()
         let img = screamshot.rotate_image_ccw(s.base)
         let ops2 = screamshot.rotate_ops_ccw(s.ops, old_w)
+        rotate_overlay_assets(mut s.render_cache.assets, mut ops2, false)
         set_base_image(mut s, move img)
         s.ops = ops2
     }
@@ -347,9 +387,6 @@ fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, scream
     push_undo_entry(mut s, undo_entry)
     s.status = ""
 }
-
-
-const CANVAS_MAX_SIDE: f64 = 16384.0
 
 
 fn scale_canvas_styles(mut s: GuiState, factor: f64) {
@@ -366,7 +403,8 @@ fn resize_canvas(mut s: GuiState, factor: f64) -> bool needs { ui.WindowHost, sc
     let oh = s.base.h.to_f64()
     let nw = (ow * factor).round().max(8.0f64)
     let nh = (oh * factor).round().max(8.0f64)
-    if nw > CANVAS_MAX_SIDE || nh > CANVAS_MAX_SIDE {
+    let max_side = screamshot.CANVAS_MAX_SIDE.to_f64()
+    if nw > max_side || nh > max_side {
         s.status = "画像が大きすぎるため、これ以上拡大できません。"
         return false
     }

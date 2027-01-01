@@ -1,0 +1,42 @@
+namespace screamshot
+
+pub const OVERLAY_SRC_PREFIX: str = "paste:"
+pub const OVERLAY_SRC_LEN: u64 = 22u64
+const OVERLAY_HEX_LEN: u64 = 16u64
+
+pub fn overlay_content_key(img: view image.Image) -> str {
+    let seed = (img.w.to_u64() << 32u64) | img.h.to_u64()
+    let h = std.hash.xxh64(img.pixels.view_of(), seed ^ 0x9e3779b97f4a7c15u64)
+    let digits = "0123456789abcdef"
+    let out = std.bytes.Bytes.with_capacity(OVERLAY_SRC_LEN)
+    out.push_str(OVERLAY_SRC_PREFIX)
+    let i = 0u64
+    while i < OVERLAY_HEX_LEN {
+        let shift = (15u64 - i) * 4u64
+        out.push_byte(std.text.byte(digits, (h >> shift) & 0xfu64))
+        i += 1u64
+    }
+    std.bytes.Bytes.into_str(move out) ?? "paste:0000000000000000"
+}
+
+pub fn overlay_key_hex(src: str) -> Option<str> {
+    if !src.starts_with(OVERLAY_SRC_PREFIX) || src.len() != OVERLAY_SRC_LEN {
+        return .None
+    }
+    let b = std.bytes.of_str(src)
+    for i in 6..22u64 {
+        let c = b[i]
+        if !((c >= 48u8 && c <= 57u8) || (c >= 97u8 && c <= 102u8)) {
+            return .None
+        }
+    }
+    .Some(src[6u64..22u64].clone())
+}
+
+pub fn add_overlay_image(mut assets: Assets, move img: image.Image) -> str {
+    let key = overlay_content_key(img)
+    if !assets.overlays.contains(key) {
+        assets.overlays.insert(key.clone(), move img)
+    }
+    key
+}

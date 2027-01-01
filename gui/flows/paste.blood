@@ -1,0 +1,181 @@
+namespace screamshot.gui
+
+const PASTE_CASCADE_STEP: f64 = 24.0f64
+
+
+@derive(Copy)
+pub enum ClipboardImageError {
+    Missing
+    DecodeFailed
+}
+
+
+fn clipboard_error_text(e: ClipboardImageError, action: str) -> str {
+    match e {
+        .Missing => "${action}に失敗しました: PNG/TIFF 画像がありません。",
+        .DecodeFailed => "${action}に失敗しました: 画像をデコードできません。",
+    }
+}
+
+
+fn clipboard_image_bytes() -> Vec<u8> needs { std.sys.Fs, std.sys.Env, screamshot.Desktop } {
+    match std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") {
+        .Some(path) => std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] },
+        .None => screamshot.Desktop.clipboard_image(),
+    }
+}
+
+
+fn read_clipboard_image() -> Result<(image.Image, f64), ClipboardImageError> needs { std.sys.Fs, std.sys.Env, screamshot.Desktop } {
+    let bytes = clipboard_image_bytes()
+    if bytes.is_empty() {
+        return .Err(.Missing)
+    }
+    let img = match screamshot.decode_image(bytes) {
+        .Ok(decoded) => decoded,
+        .Err(_) => return .Err(ClipboardImageError.DecodeFailed),
+    }
+    .Ok((img, screamshot.png_scale(bytes)))
+}
+
+
+fn overlay_at(existing: view Vec<screamshot.AnnOp>, x: f64, y: f64) -> bool {
+    for op in existing {
+        if op.kind is .Overlay && op.x == x && op.y == y {
+            return true
+        }
+    }
+    false
+}
+
+
+pub fn paste_placement(
+    base_w: f64,
+    base_h: f64,
+    img_w: u32,
+    img_h: u32,
+    cursor: Option<(f64, f64)>,
+    visible: (f64, f64, f64, f64),
+    existing: view Vec<screamshot.AnnOp>,
+) -> (f64, f64, f64, f64) {
+    let iw = img_w.to_f64().max(1.0f64)
+    let ih = img_h.to_f64().max(1.0f64)
+    let max_w = (base_w * 0.5f64).max(1.0f64)
+    let max_h = (base_h * 0.5f64).max(1.0f64)
+    let scale = (max_w / iw).min(max_h / ih).min(1.0f64)
+    let w = (iw * scale).max(1.0f64).min(base_w.max(1.0f64))
+    let h = (ih * scale).max(1.0f64).min(base_h.max(1.0f64))
+    let (cx, cy) = match cursor {
+        .Some((x, y)) => (x, y),
+        .None => if visible.2 > 0.0f64 && visible.3 > 0.0f64 {
+            (visible.0 + visible.2 * 0.5f64, visible.1 + visible.3 * 0.5f64)
+        } else {
+            (base_w * 0.5f64, base_h * 0.5f64)
+        },
+    }
+    let max_x = (base_w - w).max(0.0f64)
+    let max_y = (base_h - h).max(0.0f64)
+    let x = (cx - w * 0.5f64).max(0.0f64).min(max_x)
+    let y = (cy - h * 0.5f64).max(0.0f64).min(max_y)
+    while overlay_at(existing, x, y) {
+        let nx = (x + PASTE_CASCADE_STEP).min(max_x)
+        let ny = (y + PASTE_CASCADE_STEP).min(max_y)
+        if nx == x && ny == y {
+            break
+        }
+        x = nx
+        y = ny
+    }
+    (x, y, w, h)
+}
+
+
+fn visible_base_rect(s: GuiState) -> (f64, f64, f64, f64) {
+    let bw = s.base.w.to_f64()
+    let bh = s.base.h.to_f64()
+    if s.preview_scale <= 0.0f64 {
+        return (0.0f64, 0.0f64, bw, bh)
+    }
+    let mx = s.margin_x.to_f64()
+    let my = s.margin_y.to_f64()
+    let x0 = (s.preview_x0.to_f64() - mx).max(0.0f64).min(bw)
+    let y0 = (s.preview_y0.to_f64() - my).max(0.0f64).min(bh)
+    let x1 = (s.preview_x0.to_f64() + s.view_w.to_f64() / s.preview_scale - mx).max(0.0f64).min(bw)
+    let y1 = (s.preview_y0.to_f64() + s.view_h.to_f64() / s.preview_scale - my).max(0.0f64).min(bh)
+    (x0, y0, (x1 - x0).max(0.0f64), (y1 - y0).max(0.0f64))
+}
+
+
+fn paste_cursor(s: GuiState) -> Option<(f64, f64)> {
+    if !s.cursor_inside {
+        return .None
+    }
+    let (ox, oy) = to_output(s, s.cursor_x, s.cursor_y)
+    let (bx, by) = to_base(s, ox, oy)
+    .Some((bx, by))
+}
+
+
+fn apply_pasted_image(mut s: GuiState, move img: image.Image) -> (f64, f64, f64, f64) {
+    let _ = end_edit(mut s)
+    reset_interaction(mut s)
+    let visible = visible_base_rect(s)
+    let cursor = paste_cursor(s)
+    let (x, y, w, h) = paste_placement(s.base.w.to_f64(), s.base.h.to_f64(), img.w, img.h, cursor, visible, s.ops)
+    let key = screamshot.add_overlay_image(mut s.render_cache.assets, move img)
+    let before = s.ops.clone()
+    s.ops.push(screamshot.AnnOp { kind: .Overlay, x, y, w, h, src: key, opacity: 1.0f64 })
+    s.selected = s.ops.len().to_i64() - 1i64
+    s.tool = .Select
+    let _ = commit_ops(mut s, before, .None)
+    (x, y, w, h)
+}
+
+
+fn paste_image(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Fs, std.sys.Env, std.sys.Stdio, screamshot.Desktop } {
+    if !s.has_base {
+        return
+    }
+    let (img, _) = match read_clipboard_image() {
+        .Ok(v) => v,
+        .Err(e) => {
+            s.status = clipboard_error_text(e, "貼り付け")
+            std.sys.Stdio.eprintln("screamshot[gui]: paste_image ok=0")
+            return
+        },
+    }
+    let (x, y, w, h) = apply_pasted_image(mut s, move img)
+    refresh(mut s)
+    s.status = ""
+    std.sys.Stdio.eprintln("screamshot[gui]: paste_image ok=1 x=${x.round().to_i64()} y=${y.round().to_i64()} width=${w.round().to_u64()} height=${h.round().to_u64()}")
+}
+
+
+fn asset_referenced(s: GuiState, key: str) -> bool {
+    for op in s.ops {
+        if op.kind is .Overlay && op.src == key {
+            return true
+        }
+    }
+    for entry in s.history {
+        for op in entry.ops {
+            if op.kind is .Overlay && op.src == key {
+                return true
+            }
+        }
+    }
+    false
+}
+
+
+fn prune_assets(mut s: GuiState) {
+    let drop: Vec<str> = []
+    for key in s.render_cache.assets.overlays.keys_view() {
+        if !asset_referenced(s, key) {
+            drop.push(key.clone())
+        }
+    }
+    for key in drop {
+        let _ = s.render_cache.assets.overlays.remove(key)
+    }
+}

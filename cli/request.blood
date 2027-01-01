@@ -976,3 +976,11 @@ test "sticker request defaults use the shared sticker constants" {
         .Err(_) => assert false,
     }
 }
+
+test "the CLI rejects the internal clipped op field" {
+    let base = "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/a.png\"},\"op\":{\"kind\":\"annotate\",\"ops\":[{\"op\":\"arrow\",\"x1\":1,\"y1\":2,\"x2\":3,\"y2\":4,\"clipped\":true}]},\"output\":{\"path\":\"/tmp/b.png\"}}"
+    match parse_request(std.bytes.of_str(base)) {
+        .Err(e) => assert e.field == "op.ops[0].clipped" && e.message.contains("unknown annotation field"),
+        .Ok(_) => assert false,
+    }
+}

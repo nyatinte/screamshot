@@ -113,6 +113,35 @@ priv fn view_to_output(vm: ViewMetrics, vx: f64, vy: f64) -> (f64, f64) {
 }
 
 
+pub fn view_after_resize(
+    old_w: u32,
+    old_h: u32,
+    old_zoom: f64,
+    old_pan_x: f64,
+    old_pan_y: f64,
+    old_margin_x: u32,
+    old_margin_y: u32,
+    new_w: u32,
+    new_h: u32,
+    new_margin_x: u32,
+    new_margin_y: u32,
+) -> ViewMetrics {
+    let same = old_w == new_w && old_h == new_h && old_margin_x == new_margin_x && old_margin_y == new_margin_y
+    if old_w == 0u32 || old_h == 0u32 || same {
+        return compute_view(new_w, new_h, old_zoom, old_pan_x, old_pan_y)
+    }
+    let old_vm = compute_view(old_w, old_h, old_zoom, old_pan_x, old_pan_y)
+    let fit = fit_scale(new_w, new_h)
+    if (old_zoom - 1.0f64).abs() < 0.000001f64 || old_vm.scale <= 0.0f64 || fit <= 0.0f64 {
+        return compute_view(new_w, new_h, 1.0f64, 0.0f64, 0.0f64)
+    }
+    let base_cx = old_vm.crop_x.to_f64() + old_vm.view_w / (2.0f64 * old_vm.scale) - old_margin_x.to_f64()
+    let base_cy = old_vm.crop_y.to_f64() + old_vm.view_h / (2.0f64 * old_vm.scale) - old_margin_y.to_f64()
+    let z = clamp_zoom(old_vm.scale / fit, fit)
+    let (px, py) = pan_for_center(new_w, new_h, z, new_margin_x.to_f64() + base_cx, new_margin_y.to_f64() + base_cy)
+    compute_view(new_w, new_h, z, px, py)
+}
+
 test "viewport fit and zoom geometry" {
     let vm = compute_view(3420u32, 2214u32, 1.0f64, 0.0f64, 0.0f64)
     assert (vm.fit - 590.0f64 / 2214.0f64).abs() < 0.000001f64
@@ -206,4 +235,18 @@ test "viewport zero-size images are empty" {
     assert x2 == 0.0f64 && y2 == 0.0f64
     let (px, py) = pan_for_center(0u32, 100u32, 2.0f64, 10.0f64, 10.0f64)
     assert px == 0.0f64 && py == 0.0f64
+}
+
+test "canvas resize keeps fit or the scale and base center" {
+    let fitted = view_after_resize(400u32, 200u32, 1.0f64, 0.0f64, 0.0f64, 0u32, 0u32, 400u32, 300u32, 0u32, 0u32)
+    assert (fitted.scale - fit_scale(400u32, 300u32)).abs() < 0.000001f64
+    assert fitted.pan_x == 0.0f64 && fitted.pan_y == 0.0f64
+    let old = compute_view(400u32, 200u32, 2.0f64, 30.0f64, 20.0f64)
+    let (bx, by) = view_to_output(old, old.view_w / 2.0f64, old.view_h / 2.0f64)
+    let moved = view_after_resize(400u32, 200u32, 2.0f64, 30.0f64, 20.0f64, 0u32, 0u32, 500u32, 200u32, 0u32, 0u32)
+    assert (moved.scale - old.scale).abs() < 0.000001f64
+    let (nx, ny) = view_to_output(moved, moved.view_w / 2.0f64, moved.view_h / 2.0f64)
+    assert (nx - bx).abs() < 1.0f64 && (ny - by).abs() < 1.0f64
+    let same = view_after_resize(400u32, 200u32, 2.0f64, 30.0f64, 20.0f64, 0u32, 0u32, 400u32, 200u32, 0u32, 0u32)
+    assert same.crop_x == old.crop_x && same.scale == old.scale && same.pan_x == old.pan_x
 }

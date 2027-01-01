@@ -95,11 +95,12 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     let cfg_saved = cfg.clone()
     let state = GuiState { cfg_saved, host, dev_mode: dev, test_mode: test_mode, cfg, cfg_path, status }
     let history_dir = prepare_recent_dir(dev) ?? ""
-    let loaded_history = if !history_dir.is_empty() { load_history(history_dir) } else { [] }
+    let (loaded_history, loaded_assets) = if !history_dir.is_empty() { load_history(history_dir) } else { (Vec.new<HistEntry>(), screamshot.new_assets()) }
     if !loaded_history.is_empty() {
         state.history = loaded_history
         state.hist_index = state.history.len() - 1u64
     }
+    state.render_cache.assets = loaded_assets
     state.history_dir = history_dir
     state.tool_styles = load_tool_styles(dev, state.cfg.annotation.clone())
     let login_ok = sync_launch_at_login(state)

@@ -452,6 +452,49 @@ fn draw_magnifier(mut img: image.Image, op: AnnOp, margin: f64) {
 }
 
 
+struct AxisSpan {
+    pub first: i64 = 0i64
+    pub weights: Vec<u32> = []
+}
+
+fn axis_span(local: i64, src: i64, dst: i64) -> AxisSpan {
+    let weights: Vec<u32> = []
+    if src == dst {
+        let first = clamp_i(local, 0i64, src - 1i64)
+        weights.push(65536u32)
+        return AxisSpan { first, weights }
+    }
+    if src > dst {
+        let x0n = local * src
+        let x1n = x0n + src
+        let first = x0n / dst
+        let end0 = (x1n + dst - 1i64) / dst
+        let end = if end0 > src { src } else { end0 }
+        let sum = 0u32
+        for ix in first..end {
+            let lo = if ix * dst > x0n { ix * dst } else { x0n }
+            let hi = if (ix + 1i64) * dst < x1n { (ix + 1i64) * dst } else { x1n }
+            let w = (((hi - lo) * 65536i64) / src).to_u32()
+            weights.push(w)
+            sum += w
+        }
+        let last = weights.len() - 1u64
+        weights[last] = (weights[last].to_i64() + (65536u32 - sum).to_i64()).to_u32()
+        return AxisSpan { first, weights }
+    }
+    let max_fp = (src - 1i64) * 65536i64
+    let fp = clamp_i(((2i64 * local + 1i64) * src - dst) * 32768i64 / dst, 0i64, max_fp)
+    let first = fp >> 16i64
+    let frac = (fp & 0xffffi64).to_u32()
+    if frac > 0u32 && first + 1i64 < src {
+        weights.push(65536u32 - frac)
+        weights.push(frac)
+    } else {
+        weights.push(65536u32)
+    }
+    AxisSpan { first, weights }
+}
+
 @overflow(wrap)
 fn draw_overlay_image(mut img: image.Image, op: AnnOp, ov: view image.Image, margin: f64) {
     let src_w = ov.w
@@ -479,28 +522,78 @@ fn draw_overlay_image(mut img: image.Image, op: AnnOp, ov: view image.Image, mar
     let dst: [u8] = img.pixels.view_of_mut()
     let s_stride = src_w.to_u64() * 4u64
     let d_stride = img.w.to_u64() * 4u64
-    let step_x = src_w.to_f64() / dw.to_f64()
-    let step_y = src_h.to_f64() / dh.to_f64()
-    let max_sx = src_w.to_i64() - 1i64
-    let max_sy = src_h.to_i64() - 1i64
     let op_scale = (clamp01(op.opacity) * 256.0f64).round().to_u32()
+    let sw = src_w.to_i64()
+    let sh = src_h.to_i64()
+    if sw == dw && sh == dh {
+        let max_sx = sw - 1i64
+        let max_sy = sh - 1i64
+        for y in 0..vh {
+            let local_y = (dy0 + y) - top
+            let syc = clamp_i(local_y, 0i64, max_sy)
+            let srow = syc.to_u64() * s_stride
+            let drow = (dy0 + y).to_u64() * d_stride + dx0.to_u64() * 4u64
+            for x in 0..vw {
+                let local_x = (dx0 + x) - left
+                let sxc = clamp_i(local_x, 0i64, max_sx)
+                let si = srow + sxc.to_u64() * 4u64
+                let sa = ((src[si + 3u64].to_u32() * op_scale + 128u32) >> 8u32)
+                if sa > 0u32 {
+                    blend_px_unchecked(mut dst, drow + x.to_u64() * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa)
+                }
+            }
+        }
+        return
+    }
+    let xspans: Vec<AxisSpan> = []
+    for x in 0..vw {
+        let local_x = (dx0 + x) - left
+        xspans.push(axis_span(local_x, sw, dw))
+    }
+    let yspans: Vec<AxisSpan> = []
     for y in 0..vh {
         let local_y = (dy0 + y) - top
-        let syc = clamp_i((local_y.to_f64() * step_y).floor().to_i64(), 0i64, max_sy)
-        let srow = syc.to_u64() * s_stride
+        yspans.push(axis_span(local_y, sh, dh))
+    }
+    let total_w = 65536i64 * 65536i64
+    for y in 0..vh {
+        let ys = yspans[y.to_u64()]
         let drow = (dy0 + y).to_u64() * d_stride + dx0.to_u64() * 4u64
         for x in 0..vw {
-            let local_x = (dx0 + x) - left
-            let sxc = clamp_i((local_x.to_f64() * step_x).floor().to_i64(), 0i64, max_sx)
-            let si = srow + sxc.to_u64() * 4u64
-            let sa = ((src[si + 3u64].to_u32() * op_scale + 128u32) >> 8u32)
-            if sa > 0u32 {
-                blend_px_unchecked(mut dst, drow + x.to_u64() * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa)
+            let xs = xspans[x.to_u64()]
+            let sum_r: i64 = 0
+            let sum_g: i64 = 0
+            let sum_b: i64 = 0
+            let sum_a: i64 = 0
+            for j in 0..ys.weights.len() {
+                let wy = ys.weights[j].to_i64()
+                let srow = (ys.first + j.to_i64()).to_u64() * s_stride
+                for i in 0..xs.weights.len() {
+                    let wx = xs.weights[i].to_i64()
+                    let si = srow + (xs.first + i.to_i64()).to_u64() * 4u64
+                    let a = src[si + 3u64].to_i64()
+                    if a > 0i64 {
+                        let w = wx * wy
+                        sum_r += src[si].to_i64() * a * w
+                        sum_g += src[si + 1u64].to_i64() * a * w
+                        sum_b += src[si + 2u64].to_i64() * a * w
+                        sum_a += a * w
+                    }
+                }
+            }
+            if sum_a > 0i64 {
+                let out_a = ((sum_a + total_w / 2i64) / total_w).to_u32()
+                let r = ((sum_r + sum_a / 2i64) / sum_a).to_u32()
+                let g = ((sum_g + sum_a / 2i64) / sum_a).to_u32()
+                let b = ((sum_b + sum_a / 2i64) / sum_a).to_u32()
+                let sa = ((out_a * op_scale + 128u32) >> 8u32)
+                if sa > 0u32 {
+                    blend_px_unchecked(mut dst, drow + x.to_u64() * 4u64, r, g, b, sa)
+                }
             }
         }
     }
 }
-
 
 fn draw_overlay(mut img: image.Image, op: AnnOp, base: view image.Image, assets: view Assets, margin: f64) {
     if op.src.is_empty() {

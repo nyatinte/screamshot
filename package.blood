@@ -11,7 +11,7 @@ Package {
     ffi: Ffi {
         symbols: ["scream_*", "objc_autoreleasePoolPush", "objc_autoreleasePoolPop", "memcpy",
             "NSString", "stringWithUTF8String:", "alloc", "init",
-            "NSData", "dataWithBytes:length:", "bytes", "length",
+            "NSData", "dataWithBytes:length:", "dataWithContentsOfFile:options:error:", "bytes", "length",
             "NSPasteboard", "generalPasteboard", "clearContents", "setData:forType:", "dataForType:", "setString:forType:", "stringForType:",
             "NSBitmapImageRep", "imageRepWithData:", "representationUsingType:properties:",
             "NSMutableDictionary", "dictionary",
@@ -20,6 +20,7 @@ Package {
             "NSOpenPanel", "openPanel", "setCanChooseFiles:", "setCanChooseDirectories:", "setAllowsMultipleSelection:",
             "NSSavePanel", "savePanel", "setCanCreateDirectories:", "setNameFieldStringValue:",
             "setAllowedContentTypes:", "runModal", "URL", "path",
+            "NSURL", "URLWithString:", "filePathURL",
             "UTType", "typeWithFilenameExtension:", "NSMutableArray", "array", "addObject:", "containsObject:",
             "dataUsingEncoding:",
             "NSArray", "count", "objectAtIndex:",

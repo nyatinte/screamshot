@@ -118,11 +118,11 @@ pub fn bench_render_cache_pan_zoom_10x(mut b: std.perf.Bencher) -> u64 {
     let bd = Backdrop { enabled: true, mode: .Gradient, color: "#111827", color2: "#312e81", margin: 32u32, radius: 16u32, shadow: true }
     let st = StickerSpec {}
     let cache = RenderCache {}
-    render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st)
+    render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st, false)
     let acc: u64 = 0u64
     while b.step() {
         for i in 0..10u64 {
-            render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st)
+            render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st, false)
             let zoom = 2.0f64 + (i.to_f64() * 0.1f64)
             let vm = compute_view(cache.flat_out_w, cache.flat_out_h, zoom, (i * 25u64).to_f64(), (i * 15u64).to_f64())
             let ov = PreviewOverlay { selected: .Some(ops[0u64].clone()) }

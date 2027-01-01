@@ -288,23 +288,15 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, screamshot.Desktop, s
 
 
 fn load_clipboard_image(mut s: GuiState) -> bool needs { std.sys.Fs, ui.WindowHost, screamshot.Desktop, std.sys.Stdio, std.sys.Env, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
-    let bytes = match std.sys.Env.var_non_empty("SCREAMSHOT_TEST_CLIPBOARD") {
-        .Some(path) => std.sys.Fs.read(path) catch { std.sys.IoError { .. } => [] },
-        .None => screamshot.Desktop.clipboard_image(),
-    }
-    if bytes.is_empty() {
-        s.status = "クリップボードからの読み込みに失敗しました: PNG/TIFF 画像がありません。"
-        std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=0")
-        return false
-    }
-    let img = screamshot.decode_image(bytes) catch {
-        _ => {
-            s.status = "クリップボードからの読み込みに失敗しました: 画像をデコードできません。"
+    let (img, scale) = match read_clipboard_image() {
+        .Ok(v) => v,
+        .Err(e) => {
+            s.status = clipboard_error_text(e, "クリップボードからの読み込み")
             std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=0")
             return false
         },
     }
-    load_new_document(mut s, img, screamshot.png_scale(bytes), "クリップボード画像", "クリップボード")
+    load_new_document(mut s, img, scale, "クリップボード画像", "クリップボード")
     s.tool = .Select
     s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: load_clipboard ok=1 width=${s.base.w} height=${s.base.h}")

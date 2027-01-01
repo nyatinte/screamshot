@@ -191,17 +191,25 @@ fn resize_line(start: AnnOp, handle: u8, x: f64, y: f64, constrain: bool) -> Ann
     op
 }
 
-fn resize_text(start: AnnOp, anchor: Pt, px: f64, py: f64, bw: f64, bh: f64) -> AnnOp {
+fn resize_proportional(start: AnnOp, anchor: Pt, px: f64, py: f64, bw: f64, bh: f64) -> AnnOp {
     let op = start.clone()
     let ow = bw.max(0.0001f64)
     let oh = bh.max(0.0001f64)
-    let s = (((px - anchor.x).abs() / ow) + ((py - anchor.y).abs() / oh)) * 0.5f64
+    let raw = (((px - anchor.x).abs() / ow) + ((py - anchor.y).abs() / oh)) * 0.5f64
+    let min_s = (1.0f64 / ow).max(1.0f64 / oh)
+    let s = raw.max(min_s)
     let w = ow * s
     let h = oh * s
     op.x = if px < anchor.x { anchor.x - w } else { anchor.x }
     op.y = if py < anchor.y { anchor.y - h } else { anchor.y }
     op.w = w
     op.h = h
+    op
+}
+
+fn resize_text(start: AnnOp, anchor: Pt, px: f64, py: f64, bw: f64, bh: f64) -> AnnOp {
+    let op = resize_proportional(start, anchor, px, py, bw, bh)
+    let s = if bw > 0.0001f64 { op.w / bw } else { 1.0f64 }
     op.font_size = start.font_size * s
     op
 }
@@ -217,9 +225,9 @@ fn resize_freehand(start: AnnOp, anchor: Pt, px: f64, py: f64, bw: f64, bh: f64)
     op
 }
 
-pub fn resize_op_handle(start: AnnOp, handle: u8, x: f64, y: f64, constrain: bool) -> AnnOp {
+pub fn resize_op_handle(start: AnnOp, handle: u8, x: f64, y: f64, keep_aspect: bool) -> AnnOp {
     if is_line_kind(start.kind) {
-        return resize_line(start, handle, x, y, constrain)
+        return resize_line(start, handle, x, y, keep_aspect)
     }
     let op = start.clone()
     let (bx, by, bw, bh) = bounds(start)
@@ -230,7 +238,19 @@ pub fn resize_op_handle(start: AnnOp, handle: u8, x: f64, y: f64, constrain: boo
         Pt { x: bx, y: by + bh },
     ]
     let anchor = corners[((handle % 4u8) + 2u8) % 4u8]
-    let (px, py) = if constrain { square_corner(anchor.x, anchor.y, x, y) } else { (x, y) }
+    if start.kind is .Overlay {
+        if keep_aspect {
+            return resize_proportional(start, anchor, x, y, bw, bh)
+        }
+        let w = (x - anchor.x).abs().max(1.0f64)
+        let h = (y - anchor.y).abs().max(1.0f64)
+        op.x = if x < anchor.x { anchor.x - w } else { anchor.x }
+        op.y = if y < anchor.y { anchor.y - h } else { anchor.y }
+        op.w = w
+        op.h = h
+        return op
+    }
+    let (px, py) = if keep_aspect { square_corner(anchor.x, anchor.y, x, y) } else { (x, y) }
     if start.kind is .Text {
         return resize_text(start, anchor, px, py, bw, bh)
     }
@@ -242,4 +262,33 @@ pub fn resize_op_handle(start: AnnOp, handle: u8, x: f64, y: f64, constrain: boo
     op.w = (px - anchor.x).abs()
     op.h = (py - anchor.y).abs()
     op
+}
+
+
+pub fn aspect_ratio_differs(w: f64, h: f64, asset_w: u32, asset_h: u32) -> bool {
+    if w <= 0.0f64 || h <= 0.0f64 || asset_w == 0u32 || asset_h == 0u32 {
+        return false
+    }
+    let target = asset_w.to_f64() / asset_h.to_f64()
+    let actual = w / h
+    ((actual - target).abs() / target) > 0.01f64
+}
+
+
+pub fn reset_overlay_aspect(op: AnnOp, asset_w: u32, asset_h: u32) -> AnnOp {
+    let out = op.clone()
+    if op.w <= 0.0f64 || op.h <= 0.0f64 || asset_w == 0u32 || asset_h == 0u32 {
+        return out
+    }
+    let ratio = asset_w.to_f64() / asset_h.to_f64()
+    let area = op.w * op.h
+    let nw = (area * ratio).sqrt()
+    let nh = (area / ratio).sqrt()
+    let cx = op.x + op.w * 0.5f64
+    let cy = op.y + op.h * 0.5f64
+    out.x = cx - nw * 0.5f64
+    out.y = cy - nh * 0.5f64
+    out.w = nw
+    out.h = nh
+    out
 }

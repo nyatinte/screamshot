@@ -172,6 +172,7 @@ fn backdrop_bar(s: GuiState, mut v: ui.View<GuiMsg>) {
     let th = dark_palette()
     let label_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), color: .Some(th.dim) })
     let on = bg_active(s)
+    let expanded = canvas_expanded(s)
     let current = if on { backdrop_preset_index(s.backdrop) } else { BACKDROP_CUSTOM }
     v.row("stylebar", ui.Box { w: .Fill, gap: 2.0, align: .Center, h: .Fixed { pt: 30.0 } }) { mut v =>
         v.text("bg_label", "背景", label_st)
@@ -184,10 +185,12 @@ fn backdrop_bar(s: GuiState, mut v: ui.View<GuiMsg>) {
             }
             backdrop_swatch(mut v, i, i == current)
         }
-        if on {
+        if on || expanded {
             v.spacer("bg_gap_margin", .Fixed { pt: 12.0 }, .Fill)
             v.text("bg_margin_label", "余白", label_st)
             ui.kit.segments(mut v, "bg_margin", ["32", "64", "128", "256"], backdrop_step_index(s.backdrop.margin, backdrop_margin_step), 172.0, .Dark, |index| .BackdropMargin { index })
+        }
+        if on {
             v.spacer("bg_gap_radius", .Fixed { pt: 12.0 }, .Fill)
             v.text("bg_radius_label", "角丸", label_st)
             ui.kit.segments(mut v, "bg_radius", ["0", "16", "32", "64"], backdrop_step_index(s.backdrop.radius, backdrop_radius_step), 132.0, .Dark, |index| .BackdropRadius { index })

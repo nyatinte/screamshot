@@ -17,6 +17,7 @@ pub enum GuiMsg {
     RemoveBackground
     CycleFormat
     LoadClipboard
+    PasteImage
     Noop
     Open
     RequestPermission
@@ -66,6 +67,8 @@ pub enum GuiMsg {
     WidthDown
     WidthUp
     SetFill { on: bool }
+    SetKeepAspect { on: bool }
+    ResetAspect
     InspectorMore
     OpacityDown
     OpacityUp

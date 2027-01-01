@@ -5,6 +5,7 @@ pub const HISTORY_LIMIT: u64 = 8u64
 const HISTORY_VERSION: u32 = 3u32
 const HISTORY_VERSION_V2: u32 = 2u32
 const HISTORY_VERSION_LEGACY: u32 = 1u32
+const OVERLAY_FILE_PREFIX: str = "overlay-"
 
 
 @derive(std.Json)
@@ -82,7 +83,64 @@ fn decode_snapshot(bytes: [u8]) -> Option<screamshot.ImageSnapshot> {
 }
 
 
-pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.sys.Fs } {
+fn write_overlay_file(dir: str, src: str, hex: str, assets: view screamshot.Assets) -> bool needs { std.sys.Fs } {
+    let path = std.path.join(dir, "${OVERLAY_FILE_PREFIX}${hex}.png")
+    let exists = std.sys.Fs.exists(path) catch { std.sys.IoError => return false }
+    if exists {
+        return true
+    }
+    let img = match assets.overlays.lookup(src) {
+        .Some(found) => found,
+        .None => return true,
+    }
+    let bytes = match screamshot.encode_png_quick(img, 1.0f64) {
+        .Ok(encoded) => encoded,
+        .Err(_) => return true,
+    }
+    std.sys.Fs.write_atomic(path, bytes) catch { std.sys.IoError => return false }
+    true
+}
+
+
+fn remove_stale_overlay_files(dir: str, referenced: view Vec<str>) -> bool needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(dir) catch { std.sys.IoError => return true }
+    for e in entries {
+        if e.kind is .File && e.name.starts_with(OVERLAY_FILE_PREFIX) && e.name.ends_with(".png") {
+            let name = e.name.clone()
+            let hex = name[8u64..name.len() - 4u64].clone()
+            let src = "${screamshot.OVERLAY_SRC_PREFIX}${hex}"
+            if !referenced.contains(src) {
+                std.sys.Fs.remove(std.path.join(dir, name)) catch { std.sys.IoError => return false }
+            }
+        }
+    }
+    true
+}
+
+
+fn restore_overlay_assets(dir: str, ops: view Vec<screamshot.AnnOp>, mut assets: screamshot.Assets) needs { std.sys.Fs } {
+    for op in ops {
+        if op.kind is .Overlay {
+            let hex = match screamshot.overlay_key_hex(op.src) {
+                .Some(found) => found,
+                .None => continue,
+            }
+            if assets.overlays.contains(op.src) {
+                continue
+            }
+            let path = std.path.join(dir, "${OVERLAY_FILE_PREFIX}${hex}.png")
+            let bytes = std.sys.Fs.read(path) catch { std.sys.IoError => continue }
+            let img = match screamshot.decode_image(bytes) {
+                .Ok(decoded) => decoded,
+                .Err(_) => continue,
+            }
+            assets.overlays.insert(op.src.clone(), move img)
+        }
+    }
+}
+
+
+pub fn save_history(dir: str, history: view Vec<HistEntry>, assets: view screamshot.Assets) -> bool needs { std.sys.Fs } {
     if dir.is_empty() {
         return false
     }
@@ -90,10 +148,23 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
     let total = history.len()
     let start = if total > HISTORY_LIMIT { total - HISTORY_LIMIT } else { 0u64 }
     let entries: Vec<StoredEntry> = []
+    let referenced: Vec<str> = []
     let slot = 0u64
     for i in start..total {
         let e = history[i]
         if !screamshot.snapshot_is_empty(e.snap) {
+            for op in e.ops {
+                if op.kind is .Overlay {
+                    if screamshot.overlay_key_hex(op.src) is .Some(hex) {
+                        if !referenced.contains(op.src) {
+                            if !write_overlay_file(dir, op.src, hex, assets) {
+                                return false
+                            }
+                            referenced.push(op.src.clone())
+                        }
+                    }
+                }
+            }
             let snap_path = std.path.join(dir, "snapshot-${slot}.bin")
             let bytes = encode_snapshot(e.snap)
             std.sys.Fs.write_atomic(snap_path, bytes) catch { std.sys.IoError => return false }
@@ -113,21 +184,22 @@ pub fn save_history(dir: str, history: view Vec<HistEntry>) -> bool needs { std.
             std.sys.Fs.remove(stale_path) catch { std.sys.IoError => return false }
         }
     }
-    true
+    remove_stale_overlay_files(dir, referenced)
 }
 
 
-pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
+pub fn load_history(dir: str) -> (Vec<HistEntry>, screamshot.Assets) needs { std.sys.Fs } {
     let out: Vec<HistEntry> = []
+    let assets = screamshot.new_assets()
     if dir.is_empty() {
-        return out
+        return (out, assets)
     }
     let manifest_path = std.path.join(dir, "manifest.json")
-    let raw = std.sys.Fs.read(manifest_path) catch { std.sys.IoError => return out }
-    let text = std.text.from_utf8(raw) catch { std.Malformed => return out }
-    let manifest = std.json.decode<StoredManifest>(text) catch { std.json.Bad => return out }
+    let raw = std.sys.Fs.read(manifest_path) catch { std.sys.IoError => return (out, assets) }
+    let text = std.text.from_utf8(raw) catch { std.Malformed => return (out, assets) }
+    let manifest = std.json.decode<StoredManifest>(text) catch { std.json.Bad => return (out, assets) }
     if manifest.version != HISTORY_VERSION && manifest.version != HISTORY_VERSION_V2 && manifest.version != HISTORY_VERSION_LEGACY {
-        return out
+        return (out, assets)
     }
     let total = manifest.entries.len()
     let start = if total > HISTORY_LIMIT { total - HISTORY_LIMIT } else { 0u64 }
@@ -152,6 +224,7 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
             .Ok(d) => d,
             .Err(_) => continue,
         }
+        restore_overlay_assets(dir, doc.ops, mut assets)
         let kind = if !se.kind.is_empty() { se.kind.clone() } else { recent_kind_for(se.name) }
         if kind == "背景を透明化" && !out.is_empty() {
             let last = out.len() - 1u64
@@ -185,7 +258,7 @@ pub fn load_history(dir: str) -> Vec<HistEntry> needs { std.sys.Fs } {
             })
         }
     }
-    out
+    (out, assets)
 }
 
 
@@ -193,7 +266,7 @@ pub fn persist_history(s: GuiState) -> bool needs { std.sys.Fs } {
     if s.history_dir.is_empty() {
         return false
     }
-    save_history(s.history_dir, s.history)
+    save_history(s.history_dir, s.history, s.render_cache.assets)
 }
 
 
@@ -239,8 +312,8 @@ test "recent history round-trips images, ops and backdrop" {
         entries.push(test_entry("最初の撮影", 200u8, true))
         entries.push(test_entry("二番目", 100u8, false))
         entries.push(test_entry("最後の撮影", 50u8, true))
-        assert save_history(root, entries)
-        let loaded = load_history(root)
+        assert save_history(root, entries, screamshot.new_assets())
+        let loaded = load_history(root).0
         assert loaded.len() == 3u64
         assert loaded[0u64].name == "最初の撮影" && loaded[1u64].name == "二番目" && loaded[2u64].name == "最後の撮影"
         assert loaded[2u64].w == 24u32 && loaded[2u64].h == 16u32 && loaded[2u64].scale == 2.0f64
@@ -262,13 +335,13 @@ test "recent history skips missing and corrupt entries and rejects a corrupt man
         entries.push(test_entry("壊れた画像", 210u8, false))
         entries.push(test_entry("消えた画像", 180u8, false))
         entries.push(test_entry("残る画像", 90u8, true))
-        assert save_history(root, entries)
+        assert save_history(root, entries, screamshot.new_assets())
         std.sys.Fs.write_atomic(std.path.join(root, "snapshot-0.bin"), std.bytes.of_str("garbage")) catch { std.sys.IoError => assert false }
         std.sys.Fs.remove(std.path.join(root, "snapshot-1.bin")) catch { std.sys.IoError => assert false }
-        let loaded = load_history(root)
+        let loaded = load_history(root).0
         assert loaded.len() == 1u64 && loaded[0u64].name == "残る画像" && loaded[0u64].ops.len() == 2u64
         std.sys.Fs.write_atomic(std.path.join(root, "manifest.json"), std.bytes.of_str("{not json")) catch { std.sys.IoError => assert false }
-        let none = load_history(root)
+        let none = load_history(root).0
         assert none.is_empty()
     }
 }
@@ -281,8 +354,8 @@ test "recent history keeps only the newest 8 entries" {
         for i in 0..9u64 {
             entries.push(test_entry("e${i}", (i * 20u64 + 10u64).to_u8(), false))
         }
-        assert save_history(root, entries)
-        let loaded = load_history(root)
+        assert save_history(root, entries, screamshot.new_assets())
+        let loaded = load_history(root).0
         assert loaded.len() == 8u64
         assert loaded[0u64].name == "e1" && loaded[7u64].name == "e8"
     }
@@ -312,7 +385,7 @@ test "recent history accepts version 1 manifests" {
         let entries: Vec<HistEntry> = []
         let entry = test_entry("旧形式", 140u8, true)
         entries.push(entry)
-        assert save_history(root, entries)
+        assert save_history(root, entries, screamshot.new_assets())
         let legacy_entries: Vec<LegacyStoredEntry> = []
         legacy_entries.push(LegacyStoredEntry {
             name: "旧形式",
@@ -323,7 +396,7 @@ test "recent history accepts version 1 manifests" {
         })
         let manifest = LegacyStoredManifest { version: 1u32, entries: legacy_entries }
         std.sys.Fs.write_atomic(std.path.join(root, "manifest.json"), std.bytes.of_str(std.json.encode(manifest))) catch { std.sys.IoError => assert false }
-        let loaded = load_history(root)
+        let loaded = load_history(root).0
         assert loaded.len() == 1u64
         assert loaded[0u64].name == "旧形式" && loaded[0u64].ops.len() == 2u64
     }
@@ -362,8 +435,8 @@ test "recent history persists kind and creation time and derives them for old ma
         captured.kind = "ウィンドウ"
         captured.created_at_ms = 1_700_000_000_123u64
         entries.push(captured)
-        assert save_history(root, entries)
-        let loaded = load_history(root)
+        assert save_history(root, entries, screamshot.new_assets())
+        let loaded = load_history(root).0
         assert loaded.len() == 3u64
         assert loaded[0u64].kind == "クリップボード" && loaded[0u64].created_at_ms == 1_700_000_000_000u64
         assert loaded[1u64].kind == "画像を開く" && loaded[1u64].created_at_ms == 0u64
@@ -379,7 +452,7 @@ test "recent history persists kind and creation time and derives them for old ma
         })
         let manifest = LegacyV2StoredManifest { version: 2u32, entries: v2_entries }
         std.sys.Fs.write_atomic(std.path.join(root, "manifest.json"), std.bytes.of_str(std.json.encode(manifest))) catch { std.sys.IoError => assert false }
-        let old = load_history(root)
+        let old = load_history(root).0
         assert old.len() == 1u64
         assert old[0u64].name == "フルスクリーン撮影"
         assert old[0u64].kind == "フルスクリーン"
@@ -400,8 +473,8 @@ test "legacy cutout history entry merges into its source capture" {
         cut.kind = "背景を透明化"
         cut.created_at_ms = 1_700_000_000_500u64
         entries.push(cut)
-        assert save_history(root, entries)
-        let loaded = load_history(root)
+        assert save_history(root, entries, screamshot.new_assets())
+        let loaded = load_history(root).0
         assert loaded.len() == 1u64
         assert loaded[0u64].kind == "範囲" && loaded[0u64].name == "範囲撮影"
         assert loaded[0u64].created_at_ms == 1_700_000_000_000u64
@@ -418,10 +491,10 @@ test "recent history deletes stale snapshot files on delete, trim and clear" {
         for i in 0..8u64 {
             entries.push(test_entry("e${i}", (i * 20u64 + 30u64).to_u8(), false))
         }
-        assert save_history(root, entries)
+        assert save_history(root, entries, screamshot.new_assets())
         let deleted_bytes = encode_snapshot(entries[7u64].snap)
         let remaining = entries.slice(0u64, 7u64)
-        assert save_history(root, remaining)
+        assert save_history(root, remaining, screamshot.new_assets())
         let manifest_raw = std.sys.Fs.read(std.path.join(root, "manifest.json")) catch { std.sys.IoError => Vec.zeroed_u8(0u64) }
         let manifest_text = std.text.from_utf8(manifest_raw) catch { std.Malformed => { assert false; "" } }
         let manifest = std.json.decode<StoredManifest>(manifest_text) catch { std.json.Bad => StoredManifest {} }
@@ -440,7 +513,7 @@ test "recent history deletes stale snapshot files on delete, trim and clear" {
             let r = if q == 3u64 { 91u8 } else { (q * 17u64 + 40u64).to_u8() }
             with_mid.push(test_entry("m${q}", r, false))
         }
-        assert save_history(root, with_mid)
+        assert save_history(root, with_mid, screamshot.new_assets())
         let mid_bytes = encode_snapshot(test_entry("m3", 91u8, false).snap)
         let mid_removed: Vec<HistEntry> = []
         for q2 in 0..8u64 {
@@ -448,7 +521,7 @@ test "recent history deletes stale snapshot files on delete, trim and clear" {
                 mid_removed.push(test_entry("m${q2}", (q2 * 17u64 + 40u64).to_u8(), false))
             }
         }
-        assert save_history(root, mid_removed)
+        assert save_history(root, mid_removed, screamshot.new_assets())
         for s in 0..8u64 {
             let path = std.path.join(root, "snapshot-${s}.bin")
             let ex = std.sys.Fs.exists(path) catch { std.sys.IoError => false }
@@ -461,10 +534,10 @@ test "recent history deletes stale snapshot files on delete, trim and clear" {
         for j in 0..9u64 {
             nine.push(test_entry("n${j}", (j * 20u64 + 10u64).to_u8(), false))
         }
-        assert save_history(root, nine)
+        assert save_history(root, nine, screamshot.new_assets())
         let oldest_bytes = encode_snapshot(nine[0u64].snap)
         let newest_bytes = encode_snapshot(nine[8u64].snap)
-        let got = load_history(root)
+        let got = load_history(root).0
         assert got.len() == 8u64
         assert got[0u64].name == "n1" && got[7u64].name == "n8"
         let raw0 = std.sys.Fs.read(std.path.join(root, "snapshot-0.bin")) catch { std.sys.IoError => Vec.zeroed_u8(0u64) }
@@ -473,8 +546,8 @@ test "recent history deletes stale snapshot files on delete, trim and clear" {
         let raw7 = std.sys.Fs.read(std.path.join(root, "snapshot-7.bin")) catch { std.sys.IoError => Vec.zeroed_u8(0u64) }
         assert raw7 == newest_bytes
         let empty: Vec<HistEntry> = []
-        assert save_history(root, empty)
-        let after = load_history(root)
+        assert save_history(root, empty, screamshot.new_assets())
+        let after = load_history(root).0
         assert after.is_empty()
         for m in 0..8u64 {
             let ex = std.sys.Fs.exists(std.path.join(root, "snapshot-${m}.bin")) catch { std.sys.IoError => false }
@@ -488,4 +561,51 @@ test "history saved without a display scale still loads at 1x" {
     let old = "{\"version\":3,\"entries\":[{\"name\":\"a\",\"w\":24,\"h\":16,\"slot\":0,\"doc\":\"\",\"kind\":\"\",\"created_at_ms\":5}]}"
     let manifest = std.json.decode<StoredManifest>(old) catch { std.json.Bad => StoredManifest {} }
     assert manifest.entries.len() == 1u64 && manifest.entries[0u64].scale == 1.0f64
+}
+
+test "recent history round-trips pasted overlays and keeps entries when an overlay file is missing" {
+    provide { std.sys.MemFs } {
+        let root = "/recent-test-overlay"
+        let assets = screamshot.new_assets()
+        let key = screamshot.add_overlay_image(mut assets, test_image(8u32, 8u32, 200u8))
+        let entry = test_entry("貼り付け", 150u8, false)
+        entry.ops.push(screamshot.AnnOp { kind: .Overlay, x: 2.0, y: 3.0, w: 8.0, h: 8.0, src: key.clone() })
+        let entries: Vec<HistEntry> = [entry]
+        assert save_history(root, entries, assets)
+        let hex = key[6u64..22u64].clone()
+        let overlay_path = std.path.join(root, "overlay-${hex}.png")
+        assert std.sys.Fs.exists(overlay_path) catch { std.sys.IoError => false }
+        let (loaded, loaded_assets) = load_history(root)
+        assert loaded.len() == 1u64 && loaded[0u64].ops.len() == 1u64
+        let img = loaded_assets.overlays.lookup(key) ?? return
+        assert img.w == 8u32 && img.h == 8u32 && img.pixels[0u64] == 200u8
+        std.sys.Fs.remove(overlay_path) catch { std.sys.IoError => assert false }
+        let (kept, empty_assets) = load_history(root)
+        assert kept.len() == 1u64 && kept[0u64].ops.len() == 1u64
+        assert !empty_assets.overlays.contains(key)
+    }
+}
+
+test "recent history writes only paste keys and removes unreferenced overlay files" {
+    provide { std.sys.MemFs } {
+        let root = "/recent-test-overlay-cleanup"
+        let assets = screamshot.new_assets()
+        let key = screamshot.add_overlay_image(mut assets, test_image(8u32, 8u32, 210u8))
+        let entry = test_entry("貼り付け", 120u8, false)
+        entry.ops.push(screamshot.AnnOp { kind: .Overlay, x: 2.0, y: 3.0, w: 8.0, h: 8.0, src: key.clone() })
+        entry.ops.push(screamshot.AnnOp { kind: .Overlay, x: 12.0, y: 3.0, w: 8.0, h: 8.0, src: "../overlay-0000000000000000.png" })
+        let entries: Vec<HistEntry> = [entry]
+        assert save_history(root, entries, assets)
+        let hex = key[6u64..22u64].clone()
+        let overlay_path = std.path.join(root, "overlay-${hex}.png")
+        assert std.sys.Fs.exists(overlay_path) catch { std.sys.IoError => false }
+        let bogus = std.path.join(root, "overlay-0000000000000000.png")
+        assert !(std.sys.Fs.exists(bogus) catch { std.sys.IoError => true })
+        let (loaded, loaded_assets) = load_history(root)
+        assert loaded.len() == 1u64 && loaded[0u64].ops.len() == 2u64
+        assert loaded_assets.overlays.contains(key) && loaded_assets.overlays.len() == 1u64
+        let empty: Vec<HistEntry> = []
+        assert save_history(root, empty, assets)
+        assert !(std.sys.Fs.exists(overlay_path) catch { std.sys.IoError => true })
+    }
 }

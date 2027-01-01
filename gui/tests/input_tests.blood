@@ -199,3 +199,437 @@ test "handle hit-testing claims only the corner handles" {
     }
     assert handle_at(s, 20.0, 20.0) is .None
 }
+
+test "paste placement fits, caps at half the base, clamps and cascades" {
+    let existing: Vec<screamshot.AnnOp> = []
+    let (x, y, w, h) = paste_placement(400.0, 200.0, 100u32, 50u32, .None, (0.0, 0.0, 400.0, 200.0), existing)
+    assert w == 100.0 && h == 50.0 && x == 150.0 && y == 75.0
+    let (_, _, w2, h2) = paste_placement(400.0, 200.0, 1000u32, 500u32, .None, (0.0, 0.0, 400.0, 200.0), existing)
+    assert w2 == 200.0 && h2 == 100.0
+    let (_, _, w3, h3) = paste_placement(400.0, 200.0, 1000u32, 100u32, .None, (0.0, 0.0, 400.0, 200.0), existing)
+    assert w3 == 200.0 && h3 == 20.0
+    let (x4, y4, _, _) = paste_placement(400.0, 200.0, 100u32, 50u32, .Some((0.0, 0.0)), (0.0, 0.0, 400.0, 200.0), existing)
+    assert x4 == 0.0 && y4 == 0.0
+    let (x5, y5, _, _) = paste_placement(400.0, 200.0, 100u32, 50u32, .Some((399.0, 199.0)), (0.0, 0.0, 400.0, 200.0), existing)
+    assert x5 == 300.0 && y5 == 150.0
+    let (x6, y6, _, _) = paste_placement(400.0, 200.0, 100u32, 50u32, .None, (100.0, 50.0, 100.0, 50.0), existing)
+    assert x6 == 100.0 && y6 == 50.0
+    let taken: Vec<screamshot.AnnOp> = [
+        screamshot.AnnOp { kind: .Overlay, x: 100.0, y: 50.0, w: 100.0, h: 50.0, src: "paste:0000000000000000" },
+    ]
+    let (x7, y7, _, _) = paste_placement(400.0, 200.0, 100u32, 50u32, .None, (100.0, 50.0, 100.0, 50.0), taken)
+    assert x7 == 124.0 && y7 == 74.0
+    let corner: Vec<screamshot.AnnOp> = [
+        screamshot.AnnOp { kind: .Overlay, x: 300.0, y: 150.0, w: 100.0, h: 50.0, src: "paste:0000000000000000" },
+    ]
+    let (x8, y8, _, _) = paste_placement(400.0, 200.0, 100u32, 50u32, .Some((399.0, 199.0)), (0.0, 0.0, 400.0, 200.0), corner)
+    assert x8 == 300.0 && y8 == 150.0
+}
+
+test "pasting an image adds one undo entry and selects the overlay" {
+    let px = Vec.zeroed_u8(100u64 * 80u64 * 4u64)
+    for i in 0..100u64 * 80u64 {
+        px[i * 4u64 + 3u64] = 255u8
+    }
+    let base = image.Image { w: 100u32, h: 80u32, pixels: px }
+    let s = GuiState {
+        has_base: true
+        base
+        base_gen: 1u64
+        view_w: 100.0f32
+        view_h: 80.0f32
+        preview_scale: 1.0f64
+    }
+    let pixels = Vec.zeroed_u8(10u64 * 10u64 * 4u64)
+    let img = image.Image { w: 10u32, h: 10u32, pixels }
+    let copy = image.Image { w: 10u32, h: 10u32, pixels: Vec.zeroed_u8(100u64) }
+    let (x, y, w, h) = apply_pasted_image(mut s, move img)
+    assert x == 45.0 && y == 35.0 && w == 10.0 && h == 10.0
+    assert s.ops.len() == 1u64 && s.undo_stack.len() == 1u64
+    assert s.selected == 0i64 && s.tool is .Select
+    assert s.ops[0u64].kind is .Overlay && s.ops[0u64].src.starts_with("paste:") && s.ops[0u64].src.len() == 22u64
+    assert s.render_cache.assets.overlays.contains(s.ops[0u64].src)
+    let _ = apply_pasted_image(mut s, move copy)
+    assert s.ops.len() == 2u64 && s.undo_stack.len() == 2u64
+    assert s.ops[1u64].x == 69.0 && s.ops[1u64].y == 59.0
+}
+
+
+fn expand_test_base(w: u32, h: u32) -> image.Image {
+    let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    for i in 0..w.to_u64() * h.to_u64() {
+        px[i * 4u64] = 100u8
+        px[i * 4u64 + 1u64] = 100u8
+        px[i * 4u64 + 2u64] = 100u8
+        px[i * 4u64 + 3u64] = 255u8
+    }
+    image.Image { w, h, pixels: px }
+}
+
+
+fn expand_test_asset(w: u32, h: u32) -> image.Image {
+    let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    for i in 0..w.to_u64() * h.to_u64() {
+        px[i * 4u64 + 1u64] = 255u8
+        px[i * 4u64 + 3u64] = 255u8
+    }
+    image.Image { w, h, pixels: px }
+}
+
+
+fn expand_test_state(ops: Vec<screamshot.AnnOp>) -> GuiState {
+    let assets = screamshot.new_assets()
+    let _ = screamshot.add_overlay_image(mut assets, expand_test_asset(8u32, 8u32))
+    GuiState {
+        has_base: true
+        base: expand_test_base(8u32, 8u32)
+        base_gen: 1u64
+        ops: ops.clone()
+        selected: 0i64
+        tool: .Select
+        render_cache: screamshot.RenderCache { assets: assets.clone() }
+    }
+}
+
+
+test "to_base subtracts separate x and y margins" {
+    let s = GuiState { preview_scale: 2.0f64, preview_x0: 3u32, preview_y0: 5u32, margin_x: 10u32, margin_y: 4u32 }
+    let (ox, oy) = to_output(s, 20.0f32, 10.0f32)
+    assert ox == 13.0f64 && oy == 10.0f64
+    let (bx, by) = to_base(s, ox, oy)
+    assert bx == 3.0f64 && by == 6.0f64
+}
+
+
+test "overhang is frozen during a drag and recomputed on release" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let key = screamshot.overlay_content_key(expand_test_asset(8u32, 8u32))
+        let s = expand_test_state([screamshot.AnnOp { kind: .Overlay, x: 0.0, y: 0.0, w: 8.0, h: 8.0, src: key }])
+        refresh(mut s)
+        assert s.out_w == 8u32
+        s.ops[0u64].x = 8.0
+        s.drag = .Move
+        refresh(mut s)
+        assert s.out_w == 8u32
+        s.drag = .Idle
+        refresh(mut s)
+        assert s.out_w == 16u32 + s.backdrop.margin && s.render_cache.flat_out_w == s.out_w
+        s.drag = .Move
+        s.ops[0u64].x = 0.0
+        refresh(mut s)
+        assert s.out_w == 16u32 + s.backdrop.margin
+        s.drag = .Idle
+        refresh(mut s)
+        assert s.out_w == 8u32
+    }
+}
+
+
+test "undo restores an expanded canvas" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let key = screamshot.overlay_content_key(expand_test_asset(8u32, 8u32))
+        let s = expand_test_state([screamshot.AnnOp { kind: .Overlay, x: 8.0, y: 0.0, w: 8.0, h: 8.0, src: key }])
+        refresh(mut s)
+        assert s.out_w == 16u32 + s.backdrop.margin
+        let before = s.ops.clone()
+        s.ops[0u64].x = 0.0
+        let _ = commit_ops(mut s, before, .None)
+        refresh(mut s)
+        assert s.out_w == 8u32
+        undo(mut s)
+        assert s.ops[0u64].x == 8.0
+        assert s.out_w == 16u32 + s.backdrop.margin
+    }
+}
+
+
+test "crop marks growing ops that cross the edge as clipped and stops regrowth" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let key = screamshot.overlay_content_key(expand_test_asset(8u32, 8u32))
+        let s = expand_test_state([
+            screamshot.AnnOp { kind: .Overlay, x: 6.0, y: 0.0, w: 8.0, h: 8.0, src: key },
+            screamshot.AnnOp { kind: .Arrow, x: 4.0, y: 6.0, w: 12.0, h: 0.0, color: "#ff0000", width: 2.0 },
+        ])
+        refresh(mut s)
+        assert s.out_w > 8u32
+        crop_canvas(mut s, 0.0, 0.0, 8.0, 8.0)
+        assert s.base.w == 8u32 && s.base.h == 8u32
+        assert s.ops.len() == 2u64
+        assert s.ops[0u64].clipped && s.ops[1u64].clipped
+        assert s.render_cache.flat_out_w == 8u32 && s.render_cache.flat_out_h == 8u32
+        undo(mut s)
+        assert s.base.w == 8u32 && s.base.h == 8u32
+        assert !s.ops[0u64].clipped && !s.ops[1u64].clipped
+        assert s.ops[0u64].x == 6.0 && s.ops[1u64].x == 4.0
+        assert s.render_cache.flat_out_w > 8u32
+    }
+}
+
+
+test "moving a clipped op clears the flag, regrows the canvas and undoes in one step" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let key = screamshot.overlay_content_key(expand_test_asset(8u32, 8u32))
+        let s = expand_test_state([screamshot.AnnOp { kind: .Overlay, x: 6.0, y: 0.0, w: 8.0, h: 8.0, src: key, clipped: true }])
+        refresh(mut s)
+        assert s.render_cache.flat_out_w == 8u32
+        s.selected = 0i64
+        s.drag_before = s.ops.clone()
+        s.ops[0u64] = screamshot.translate(s.ops[0u64], 1.0f64, 0.0f64)
+        finish_move(mut s, 7.0, 0.0)
+        assert !s.ops[0u64].clipped && s.ops[0u64].x == 7.0
+        assert s.render_cache.flat_out_w == 15u32 + s.backdrop.margin
+        undo(mut s)
+        assert s.ops[0u64].clipped && s.ops[0u64].x == 6.0
+        assert s.render_cache.flat_out_w == 8u32
+    }
+}
+
+
+test "a no-op move or resize keeps clipped and pushes no undo" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let key = screamshot.overlay_content_key(expand_test_asset(8u32, 8u32))
+        let s = expand_test_state([screamshot.AnnOp { kind: .Overlay, x: 6.0, y: 0.0, w: 8.0, h: 8.0, src: key, clipped: true }])
+        s.selected = 0i64
+        s.drag_before = s.ops.clone()
+        finish_move(mut s, 6.0, 0.0)
+        assert s.ops[0u64].clipped && s.undo_stack.is_empty()
+        s.drag_before = s.ops.clone()
+        finish_resize(mut s)
+        assert s.ops[0u64].clipped && s.undo_stack.is_empty()
+    }
+}
+
+
+test "duplicating a clipped op starts unclipped" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let key = screamshot.overlay_content_key(expand_test_asset(8u32, 8u32))
+        let s = expand_test_state([screamshot.AnnOp { kind: .Overlay, x: 6.0, y: 0.0, w: 8.0, h: 8.0, src: key, clipped: true }])
+        s.selected = 0i64
+        duplicate_selected(mut s)
+        assert s.ops.len() == 2u64 && !s.ops[1u64].clipped
+    }
+}
+
+
+test "crop can select the overhang area and extends the base with transparency" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let key = screamshot.overlay_content_key(expand_test_asset(8u32, 8u32))
+        let s = expand_test_state([screamshot.AnnOp { kind: .Overlay, x: 8.0, y: 0.0, w: 8.0, h: 8.0, src: key }])
+        refresh(mut s)
+        crop_canvas(mut s, 8.0, 0.0, 8.0, 8.0)
+        assert s.base.w == 8u32 && s.base.h == 8u32
+        assert s.base.pixels[3u64] == 0u8
+        assert s.ops.len() == 1u64 && s.ops[0u64].x == 0.0 && s.ops[0u64].w == 8.0
+        assert !s.ops[0u64].clipped
+        assert s.render_cache.flat_out_w == 8u32 && s.render_cache.flat_out_h == 8u32
+    }
+}
+
+
+test "selection handles keep a constant screen size at any scale" {
+    let s = screamshot.AnnOp { kind: .Rect, x: 100.0, y: 100.0, w: 800.0, h: 40.0, width: 4.0 }
+    for scale in [1.0f64, 0.25f64] {
+        let px = Vec.zeroed_u8(1000u64 * 300u64 * 4u64)
+        let img = image.Image { w: 1000u32, h: 300u32, pixels: px }
+        screamshot.draw_selection_overlay_offset(mut img, 0.0, 0.0, 0.0, 0.0, s, scale)
+        let row = 100u64
+        let count = 0u64
+        for x in 0..200u64 {
+            if img.pixels[(row * 1000u64 + x) * 4u64 + 3u64] != 0u8 {
+                count += 1u64
+            }
+        }
+        let expected = (12.0f64 / scale).round().to_u64()
+        assert count == expected
+    }
+}
+
+
+fn blank_overlay(w: u32, h: u32) -> image.Image {
+    image.Image { w, h, pixels: Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64) }
+}
+
+
+fn overlay_alpha_at(img: view image.Image, x: u32, y: u32) -> u8 {
+    img.pixels[(y.to_u64() * img.w.to_u64() + x.to_u64()) * 4u64 + 3u64]
+}
+
+
+test "selection and crop handles at each canvas edge are drawn whole" {
+    let op = screamshot.AnnOp { kind: .Rect, x: 0.0, y: 0.0, w: 100.0, h: 100.0, width: 4.0 }
+    let img = blank_overlay(100u32, 100u32)
+    screamshot.draw_selection_overlay_offset(mut img, 0.0, 0.0, 0.0, 0.0, op, 1.0f64)
+    assert overlay_alpha_at(img, 0u32, 0u32) != 0u8
+    assert overlay_alpha_at(img, 11u32, 11u32) != 0u8
+    assert overlay_alpha_at(img, 88u32, 88u32) != 0u8
+    assert overlay_alpha_at(img, 99u32, 99u32) != 0u8
+    let crop = blank_overlay(100u32, 100u32)
+    screamshot.draw_crop_overlay_offset(mut crop, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0, 100.0, 1.0f64)
+    assert overlay_alpha_at(crop, 0u32, 0u32) != 0u8
+    assert overlay_alpha_at(crop, 11u32, 11u32) != 0u8
+    assert overlay_alpha_at(crop, 88u32, 88u32) != 0u8
+    assert overlay_alpha_at(crop, 99u32, 99u32) != 0u8
+}
+
+
+test "a handle far outside the visible canvas stays undrawn" {
+    let op = screamshot.AnnOp { kind: .Rect, x: 200.0, y: 200.0, w: 20.0, h: 20.0, width: 4.0 }
+    let img = blank_overlay(100u32, 100u32)
+    screamshot.draw_selection_overlay_offset(mut img, 0.0, 0.0, 0.0, 0.0, op, 1.0f64)
+    for i in 0..100u64 * 100u64 {
+        assert img.pixels[i * 4u64 + 3u64] == 0u8
+    }
+}
+
+
+test "edge handle hit test follows the drawn inward shift" {
+    let s = GuiState {
+        preview_scale: 1.0f64
+        view_w: 100.0f32
+        view_h: 100.0f32
+        selected: 0i64
+        ops: [screamshot.AnnOp { kind: .Rect, x: 0.0, y: 0.0, w: 100.0, h: 100.0, width: 4.0 }]
+    }
+    match handle_at(s, 12.0, 12.0) {
+        .Some(h) => assert h == 0u8,
+        .None => assert false,
+    }
+    match handle_at(s, 0.0, 0.0) {
+        .Some(h) => assert h == 0u8,
+        .None => assert false,
+    }
+    match handle_at(s, 88.0, 88.0) {
+        .Some(h) => assert h == 2u8,
+        .None => assert false,
+    }
+}
+
+
+test "inspector panel moves left only when the op overlaps the right and not the left" {
+    assert inspector_side(400.0f32, 100.0f32, 1400.0f32) is .Right
+    assert inspector_side(1200.0f32, 100.0f32, 1400.0f32) is .Left
+    assert inspector_side(100.0f32, 1200.0f32, 1400.0f32) is .Right
+    assert inspector_side(50.0f32, 100.0f32, 1400.0f32) is .Right
+}
+
+
+test "inspector panel side uses the op before the drag while dragging" {
+    let right_op = screamshot.AnnOp { kind: .Rect, x: 1200.0, y: 300.0, w: 100.0, h: 100.0, width: 4.0 }
+    let dragged = screamshot.AnnOp { kind: .Rect, x: 50.0, y: 300.0, w: 100.0, h: 100.0, width: 4.0 }
+    let dragging = GuiState {
+        preview_scale: 1.0f64
+        view_w: 100.0f32
+        view_h: 100.0f32
+        selected: 0i64
+        ops: [dragged.clone()]
+        drag: .Move
+        drag_before: [right_op.clone()]
+    }
+    assert inspector_side_live(dragging, 1400.0f32, 0.0f32) is .Left
+    let idle = GuiState {
+        preview_scale: 1.0f64
+        view_w: 100.0f32
+        view_h: 100.0f32
+        selected: 0i64
+        ops: [dragged]
+    }
+    assert inspector_side_live(idle, 1400.0f32, 0.0f32) is .Right
+    let idle_right = GuiState {
+        preview_scale: 1.0f64
+        view_w: 100.0f32
+        view_h: 100.0f32
+        selected: 0i64
+        ops: [right_op]
+    }
+    assert inspector_side_live(idle_right, 1400.0f32, 0.0f32) is .Left
+}
+
+
+fn aspect_test_state(assets: screamshot.Assets, op: screamshot.AnnOp) -> GuiState {
+    GuiState {
+        has_base: true
+        base: expand_test_base(100u32, 100u32)
+        base_gen: 1u64
+        ops: [op.clone()]
+        selected: 0i64
+        render_cache: screamshot.RenderCache { assets: assets.clone() }
+    }
+}
+
+
+test "aspect reset visibility ignores rounding after paste, proportional resize, rotate and half resize" {
+    let assets = screamshot.new_assets()
+    let key = screamshot.add_overlay_image(mut assets, blank_overlay(40u32, 20u32))
+    let pasted = aspect_test_state(assets, screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 10.0, w: 40.0, h: 20.0, src: key.clone() })
+    assert !overlay_aspect_reset_visible(pasted)
+    let proportional = aspect_test_state(assets, screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 10.0, w: 80.0, h: 40.0, src: key.clone() })
+    assert !overlay_aspect_reset_visible(proportional)
+    let half = aspect_test_state(assets, screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 10.0, w: 20.0, h: 10.0, src: key.clone() })
+    assert !overlay_aspect_reset_visible(half)
+    let small_key = screamshot.add_overlay_image(mut assets, blank_overlay(3u32, 2u32))
+    let small_half = aspect_test_state(assets, screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 10.0, w: 1.5, h: 1.0, src: small_key })
+    assert !overlay_aspect_reset_visible(small_half)
+    let rotated_key = screamshot.add_overlay_image(mut assets, blank_overlay(20u32, 40u32))
+    let rotated = aspect_test_state(assets, screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 10.0, w: 20.0, h: 40.0, src: rotated_key })
+    assert !overlay_aspect_reset_visible(rotated)
+    let distorted = aspect_test_state(assets, screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 10.0, w: 40.0, h: 40.0, src: key.clone() })
+    assert overlay_aspect_reset_visible(distorted)
+    let missing = aspect_test_state(assets, screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 10.0, w: 40.0, h: 40.0, src: "paste:0000000000000000" })
+    assert !overlay_aspect_reset_visible(missing)
+    let rect = aspect_test_state(assets, screamshot.AnnOp { kind: .Rect, x: 10.0, y: 10.0, w: 40.0, h: 40.0 })
+    assert !overlay_aspect_reset_visible(rect)
+}
+
+
+test "resetting an overlay aspect restores the asset ratio with one undo entry" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let assets = screamshot.new_assets()
+        let key = screamshot.add_overlay_image(mut assets, blank_overlay(40u32, 20u32))
+        let s = aspect_test_state(assets, screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 20.0, w: 40.0, h: 40.0, src: key.clone() })
+        let before_area = s.ops[0u64].w * s.ops[0u64].h
+        reset_selected_aspect(mut s)
+        assert s.undo_stack.len() == 1u64
+        assert (s.ops[0u64].w / s.ops[0u64].h - 2.0f64).abs() < 0.0001f64
+        assert (s.ops[0u64].w * s.ops[0u64].h - before_area).abs() < 0.001f64
+        assert (s.ops[0u64].x + s.ops[0u64].w * 0.5f64 - 30.0f64).abs() < 0.0001f64
+        assert (s.ops[0u64].y + s.ops[0u64].h * 0.5f64 - 40.0f64).abs() < 0.0001f64
+        undo(mut s)
+        assert s.ops[0u64].w == 40.0 && s.ops[0u64].h == 40.0
+    }
+}
+
+
+test "hit testing and handles work in the expanded area" {
+    let s = GuiState {
+        preview_scale: 1.0f64
+        margin_x: 10u32
+        margin_y: 10u32
+        view_w: 100.0f32
+        view_h: 100.0f32
+        selected: 0i64
+        ops: [screamshot.AnnOp { kind: .Overlay, x: -4.0, y: -2.0, w: 8.0, h: 8.0 }]
+    }
+    assert hit_test(s, -3.0, -1.0) == 0i64
+    match handle_at(s, 6.0, 8.0) {
+        .Some(h) => assert h == 0u8,
+        .None => assert false,
+    }
+}
+
+
+test "drawing and moving past the base edge is not clamped" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let s = expand_test_state([screamshot.AnnOp { kind: .Rect, x: 0.0, y: 0.0, w: 2.0, h: 2.0, width: 2.0 }])
+        s.selected = 0i64
+        s.drag_start_x = 4.0
+        s.drag_start_y = 4.0
+        draw_move(mut s, 12.0, 4.0, false)
+        assert s.ops[0u64].x == 4.0 && s.ops[0u64].w == 8.0
+        s.drag_start_x = 0.0
+        let original = screamshot.AnnOp { kind: .Rect, x: 0.0, y: 0.0, w: 8.0, h: 8.0, width: 2.0 }
+        s.drag_before = [original.clone()]
+        s.ops[0u64] = original
+        move_move(mut s, -2.0, 0.0)
+        assert s.ops[0u64].x == -2.0
+    }
+}

@@ -74,6 +74,7 @@ pub struct AnnOp {
     pub src: str = ""
     pub src_x: f64 = 0.0
     pub src_y: f64 = 0.0
+    pub clipped: bool = false
 }
 
 pub struct Doc {
@@ -113,6 +114,8 @@ struct RawOp {
     src: Option<str> = .None
     src_x: Option<f64> = .None
     src_y: Option<f64> = .None
+    @std.Json(omit_empty)
+    clipped: Option<bool> = .None
 }
 
 @derive(std.Json)
@@ -436,6 +439,10 @@ fn parse_op(raw: RawOp, index: u64) -> Result<AnnOp, OpsError> {
             op.opacity = opt_f(raw.opacity, 1.0)
         },
     }
+    op.clipped = match raw.clipped {
+        .Some(v) => v
+        .None => false
+    }
     let fr = param_range(.Font)
     if op.font_size <= fr.limit_min || op.font_size > fr.limit_max {
         return .Err(field_error("op ${index} (${name}): size must be in (0, ${fr.limit_max.to_u64()}]", "size"))
@@ -595,6 +602,9 @@ pub fn encode_doc(ops: view Vec<AnnOp>, backdrop: view Backdrop) -> str {
         ro.src = .Some(op.src.clone())
         ro.src_x = .Some(op.src_x)
         ro.src_y = .Some(op.src_y)
+        if op.clipped {
+            ro.clipped = .Some(true)
+        }
         raw_ops.push(ro)
     }
     let rb = RawBackdrop {}

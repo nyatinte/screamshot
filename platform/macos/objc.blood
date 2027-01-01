@@ -17,6 +17,7 @@ pub extern service Mac {
     @objc("init") fn init(o: Ref) -> Ref
     @objc_class("NSData") fn datas() -> Ref
     @objc("dataWithBytes:length:") fn data(class: Ref, @ptr bytes: [u8], size: u64) -> Ref
+    @objc("dataWithContentsOfFile:options:error:") fn data_from_file(class: Ref, path: Ref, options: u64, error: u64) -> Option<Ref>
     @objc("bytes") fn bytes(data: Ref) -> u64
     @objc("length") fn length(data: Ref) -> u64
     fn take(@ptr mut out: [u8], from: u64, size: u64) -> u64 = "memcpy";
@@ -50,6 +51,9 @@ pub extern service Mac {
     @objc("runModal") fn run_modal(panel: Ref) -> i64
     @objc("URL") fn url(panel: Ref) -> Option<Ref>
     @objc("path") fn path(url: Ref) -> Option<Ref>
+    @objc_class("NSURL") fn urls() -> Ref
+    @objc("URLWithString:") fn url_with_string(class: Ref, text: Ref) -> Option<Ref>
+    @objc("filePathURL") fn file_path_url(url: Ref) -> Option<Ref>
     @objc_class("NSSavePanel") fn save_panels() -> Ref
     @objc("savePanel") fn save_panel(class: Ref) -> Ref
     @objc("setCanCreateDirectories:") fn set_can_create_dirs(panel: Ref, flag: bool)
@@ -97,9 +101,11 @@ pub extern service Mac {
 
 priv const PASTEBOARD_PNG: str = "public.png"
 priv const PASTEBOARD_TIFF: str = "public.tiff"
+priv const PASTEBOARD_FILE_URL: str = "public.file-url"
 priv const PASTEBOARD_TEXT: str = "public.utf8-plain-text"
 priv const PNG_TYPE: u64 = 4u64
 priv const BIGGEST: u64 = 64u64 * 1024u64 * 1024u64
+priv const FILE_BIGGEST: u64 = 100u64 * 1024u64 * 1024u64
 
 
 fn briefly<R>(f: () -> R from { f }) -> R needs { Mac } {
@@ -143,6 +149,58 @@ fn bytes_of(data: Ref, most: u64) -> Vec<u8> needs { Mac } {
 }
 
 
+fn file_url_path(url_text: str) -> Option<str> needs { Mac } {
+    if url_text.is_empty() {
+        return .None
+    }
+    let link = Mac.url_with_string(Mac.urls(), ns_string(url_text)) ?? return .None
+    let real = Mac.file_path_url(link) ?? return .None
+    let p = Mac.path(real) ?? return .None
+    let out = text_of(.Some(p))
+    if out.is_empty() { .None } else { .Some(out) }
+}
+
+
+fn is_png(bytes: [u8]) -> bool {
+    bytes.len() >= 8u64 && bytes[0u64] == 137u8 && bytes[1u64] == 80u8 && bytes[2u64] == 78u8 && bytes[3u64] == 71u8 && bytes[4u64] == 13u8 && bytes[5u64] == 10u8 && bytes[6u64] == 26u8 && bytes[7u64] == 10u8
+}
+
+
+fn png_from_image_bytes(bytes: [u8]) -> Vec<u8> needs { Mac } {
+    if bytes.is_empty() {
+        return []
+    }
+    let data = data_of(bytes)
+    if Mac.bitmap(Mac.bitmaps(), data) is .Some(rep) {
+        if is_png(bytes) {
+            return bytes.to_vec()
+        }
+        if Mac.encoded_as(rep, PNG_TYPE, Mac.map(Mac.maps())) is .Some(png) {
+            let out = bytes_of(png, BIGGEST)
+            if !out.is_empty() {
+                return out
+            }
+        }
+    }
+    []
+}
+
+
+fn png_from_file(path: str) -> Option<Vec<u8>> needs { Mac } {
+    let data = Mac.data_from_file(Mac.datas(), ns_string(path), 1u64, 0u64) ?? return .None
+    let size = Mac.length(data)
+    if size == 0u64 || size > FILE_BIGGEST {
+        return .None
+    }
+    let bytes = bytes_of(data, FILE_BIGGEST)
+    if bytes.is_empty() {
+        return .None
+    }
+    let png = png_from_image_bytes(bytes)
+    if png.is_empty() { .None } else { .Some(png) }
+}
+
+
 fn clipboard_set_png(png: [u8]) -> bool needs { Mac } {
     if png.is_empty() {
         return false
@@ -158,6 +216,14 @@ fn clipboard_set_png(png: [u8]) -> bool needs { Mac } {
 fn clipboard_read_png() -> Vec<u8> needs { Mac } {
     briefly(|| -> Vec<u8> {
         let board = Mac.board(Mac.boards())
+        if Mac.pasted_text(board, ns_string(PASTEBOARD_FILE_URL)) is .Some(url_ref) {
+            let url_text = text_of(.Some(url_ref))
+            if file_url_path(url_text) is .Some(path) {
+                if png_from_file(path) is .Some(png) {
+                    return png
+                }
+            }
+        }
         if Mac.copied(board, ns_string(PASTEBOARD_PNG)) is .Some(data) {
             let out = bytes_of(data, BIGGEST)
             if !out.is_empty() {
@@ -525,5 +591,37 @@ test "cfstring_text keeps Japanese text" {
         assert cfstring_text(.Some(ns_string("システム設定"))) == "システム設定"
         assert cfstring_text(.Some(ns_string("Finder"))) == "Finder"
         assert cfstring_text(.None) == ""
+    }
+}
+
+test "file url resolves to a path" {
+    provide { Mac } {
+        let pool = Mac.pool()
+        defer Mac.drain(pool)
+        match file_url_path("file:///tmp/a%20b.png") {
+            .Some(p) => assert p == "/tmp/a b.png",
+            .None => assert false,
+        }
+        match file_url_path("file:///tmp/plain.png") {
+            .Some(p) => assert p == "/tmp/plain.png",
+            .None => assert false,
+        }
+        assert file_url_path("https://example.com/a.png").is_none()
+        assert file_url_path("").is_none()
+    }
+}
+
+test "png bytes are validated and kept as png" {
+    provide { Mac } {
+        let pool = Mac.pool()
+        defer Mac.drain(pool)
+        let png: [u8] = [137u8, 80u8, 78u8, 71u8, 13u8, 10u8, 26u8, 10u8, 0u8, 0u8, 0u8, 13u8, 73u8, 72u8, 68u8, 82u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 1u8, 8u8, 6u8, 0u8, 0u8, 0u8, 31u8, 21u8, 196u8, 137u8, 0u8, 0u8, 0u8, 13u8, 73u8, 68u8, 65u8, 84u8, 120u8, 156u8, 99u8, 248u8, 207u8, 192u8, 240u8, 31u8, 0u8, 5u8, 0u8, 1u8, 255u8, 137u8, 153u8, 61u8, 29u8, 0u8, 0u8, 0u8, 0u8, 73u8, 69u8, 78u8, 68u8, 174u8, 66u8, 96u8, 130u8]
+        let out = png_from_image_bytes(png)
+        assert out.len() == png.len()
+        for i in 0..png.len() {
+            assert out[i] == png[i]
+        }
+        assert png_from_image_bytes([1u8, 2u8, 3u8]).is_empty()
+        assert png_from_file("/tmp/screamshot-missing-file-for-test.png").is_none()
     }
 }

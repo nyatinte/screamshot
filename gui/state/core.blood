@@ -124,7 +124,9 @@ pub struct GuiState {
     pub view_h: f32 = 0.0
     pub out_w: u32 = 0u32
     pub out_h: u32 = 0u32
-    pub margin: u32 = 0u32
+    pub margin_x: u32 = 0u32
+    pub margin_y: u32 = 0u32
+    pub keep_aspect: bool = true
     pub zoom: f64 = 1.0f64
     pub pan_x: f64 = 0.0f64
     pub pan_y: f64 = 0.0f64
@@ -336,6 +338,19 @@ fn selected_index(s: GuiState) -> Option<u64> {
         return .None
     }
     .Some(idx)
+}
+
+
+fn canvas_reach_of(s: GuiState) -> screamshot.Reach {
+    if !(s.drag is .Idle) {
+        return s.render_cache.reach
+    }
+    screamshot.canvas_reach(s.ops, s.base.w, s.base.h)
+}
+
+
+fn canvas_expanded(s: GuiState) -> bool {
+    canvas_reach_of(s) != screamshot.Reach {}
 }
 
 

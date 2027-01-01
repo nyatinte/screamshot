@@ -436,3 +436,54 @@ test "CLI op defaults and backdrop defaults stay pinned" {
     assert doc.backdrop.color == "#111827" && doc.backdrop.color2 == "#312e81"
     assert doc.backdrop.margin == 24u32 && doc.backdrop.radius == 12u32 && doc.backdrop.shadow
 }
+
+test "overlay resize keeps aspect when asked and frees it otherwise from two corners" {
+    let overlay = AnnOp { kind: .Overlay, x: 10.0, y: 20.0, w: 100.0, h: 50.0, src: "paste:0000000000000000" }
+    let br = resize_op_handle(overlay, 2u8, 210.0, 120.0, true)
+    assert br.x == 10.0 && br.y == 20.0 && br.w == 200.0 && br.h == 100.0
+    let br_free = resize_op_handle(overlay, 2u8, 60.0, 120.0, false)
+    assert br_free.x == 10.0 && br_free.y == 20.0 && br_free.w == 50.0 && br_free.h == 100.0
+    let tl = resize_op_handle(overlay, 0u8, 60.0, 45.0, true)
+    assert tl.x == 60.0 && tl.y == 45.0 && tl.w == 50.0 && tl.h == 25.0
+    assert tl.x + tl.w == 110.0 && tl.y + tl.h == 70.0
+    let tl_free = resize_op_handle(overlay, 0u8, 80.0, 10.0, false)
+    assert tl_free.x == 80.0 && tl_free.y == 10.0 && tl_free.w == 30.0 && tl_free.h == 60.0
+    assert tl_free.x + tl_free.w == 110.0 && tl_free.y + tl_free.h == 70.0
+    let collapsed = resize_op_handle(overlay, 2u8, 10.0, 20.0, true)
+    assert collapsed.w >= 1.0 && collapsed.h >= 1.0
+    let collapsed_free = resize_op_handle(overlay, 2u8, 10.0, 20.0, false)
+    assert collapsed_free.w >= 1.0 && collapsed_free.h >= 1.0
+}
+
+test "clipped survives encode_doc and parse_doc only when true" {
+    let plain: Vec<AnnOp> = [AnnOp { kind: .Arrow, x: 0.0, y: 0.0, w: 10.0, h: 0.0 }]
+    let plain_json = encode_doc(plain, Backdrop {})
+    assert !plain_json.contains("clipped")
+    match parse_doc(plain_json) {
+        .Ok(doc) => assert doc.ops.len() == 1u64 && !doc.ops[0u64].clipped,
+        .Err(_) => assert false,
+    }
+    let clipped: Vec<AnnOp> = [AnnOp { kind: .Arrow, x: 0.0, y: 0.0, w: 10.0, h: 0.0, clipped: true }]
+    let clipped_json = encode_doc(clipped, Backdrop {})
+    assert clipped_json.contains("\"clipped\":true")
+    match parse_doc(clipped_json) {
+        .Ok(doc) => assert doc.ops.len() == 1u64 && doc.ops[0u64].clipped,
+        .Err(_) => assert false,
+    }
+}
+
+test "reset_overlay_aspect keeps center and area and restores the asset ratio" {
+    let op = AnnOp { kind: .Overlay, x: 10.0, y: 20.0, w: 100.0, h: 25.0, src: "paste:0000000000000000" }
+    let fitted = reset_overlay_aspect(op, 40u32, 20u32)
+    assert (fitted.w / fitted.h - 2.0f64).abs() < 0.0001f64
+    assert (fitted.w * fitted.h - 2500.0f64).abs() < 0.001f64
+    assert (fitted.x + fitted.w * 0.5f64 - 60.0f64).abs() < 0.0001f64
+    assert (fitted.y + fitted.h * 0.5f64 - 32.5f64).abs() < 0.0001f64
+    assert aspect_ratio_differs(100.0, 25.0, 40u32, 20u32)
+    assert !aspect_ratio_differs(40.0, 20.0, 40u32, 20u32)
+    assert !aspect_ratio_differs(80.0, 40.0, 40u32, 20u32)
+    assert !aspect_ratio_differs(100.5, 50.0, 40u32, 20u32)
+    assert aspect_ratio_differs(104.0, 50.0, 40u32, 20u32)
+    let unchanged = reset_overlay_aspect(op, 0u32, 20u32)
+    assert unchanged.w == 100.0 && unchanged.h == 25.0
+}

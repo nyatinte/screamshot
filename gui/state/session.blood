@@ -132,6 +132,7 @@ fn load_new_document(mut s: GuiState, move base: image.Image, scale: f64, name: 
     s.redo_stack.clear()
     after_canvas_change(mut s)
     push_history(mut s, name.clone(), kind.clone())
+    prune_assets(mut s)
 }
 
 

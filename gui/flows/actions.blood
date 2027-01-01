@@ -226,6 +226,17 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
         .ColorPicked => apply_picked_color(mut s),
         .CycleFormat => cycle_save_format(mut s),
         .LoadClipboard => open_editor_for_clipboard(mut s),
+        .PasteImage => {
+            if s.screen != 0u8 {
+                ()
+            } else if !s.text_edit.is_none() {
+                paste_text_selection(mut s)
+            } else if !s.has_base {
+                open_editor_for_clipboard(mut s)
+            } else {
+                paste_image(mut s)
+            }
+        },
         .Noop => (),
         .Open => {
             let _ = do_open(mut s)
@@ -397,6 +408,8 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
                 log_style(s)
             }
         },
+        .SetKeepAspect { on } => s.keep_aspect = on,
+        .ResetAspect => reset_selected_aspect(mut s),
         .InspectorMore => s.insp_more = !s.insp_more,
         .OpacityDown => {
             mutate_selected_or_default(mut s, 2u8, false, 0.0f64)

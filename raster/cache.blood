@@ -38,6 +38,7 @@ pub struct PreviewOverlay {
 }
 
 pub struct RenderCache {
+    pub assets: Assets = Assets {}
     pub sticker_valid: bool = false
     pub sticker_base_gen: u64 = 0u64
     pub sticker_active: bool = false
@@ -46,6 +47,8 @@ pub struct RenderCache {
     pub sticker_shadow: bool = false
     pub sticker_pad: u32 = 0u32
     pub sticker_img: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    pub reach: Reach = Reach {}
+    pub margins: Margins = Margins {}
 
     pub stage1_valid: bool = false
     pub stage1_base_gen: u64 = 0u64
@@ -54,6 +57,7 @@ pub struct RenderCache {
     pub stage1_sticker_width: u32 = 0u32
     pub stage1_sticker_shadow: bool = false
     pub stage1_backdrop: Backdrop = Backdrop {}
+    pub stage1_margins: Margins = Margins {}
     pub stage1_img: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
 
     pub flat_valid: bool = false
@@ -67,7 +71,6 @@ pub struct RenderCache {
     pub flat_backdrop: Backdrop = Backdrop {}
     pub flat_has_alpha: bool = false
     pub flat_corners_only: bool = false
-    pub flat_margin: u32 = 0u32
     pub flat_out_w: u32 = 0u32
     pub flat_out_h: u32 = 0u32
     pub flat_img: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
@@ -127,24 +130,24 @@ priv fn sticker_key_matches(c: view RenderCache, base_gen: u64, st: view Sticker
     c.sticker_color == st.color && c.sticker_width == st.width && c.sticker_shadow == st.shadow
 }
 
-priv fn stage1_key_matches(c: view RenderCache, base_gen: u64, st: view StickerSpec, bd: view Backdrop) -> bool {
+priv fn stage1_key_matches(c: view RenderCache, base_gen: u64, st: view StickerSpec, bd: view Backdrop, m: Margins) -> bool {
     if !c.stage1_valid || c.stage1_base_gen != base_gen || c.stage1_sticker_active != st.active {
         return false
     }
     if st.active && (c.stage1_sticker_color != st.color || c.stage1_sticker_width != st.width || c.stage1_sticker_shadow != st.shadow) {
         return false
     }
-    backdrop_eq(c.stage1_backdrop, bd)
+    c.stage1_margins == m && backdrop_eq(c.stage1_backdrop, bd)
 }
 
-priv fn flat_key_matches(c: view RenderCache, base_gen: u64, ops_fp: u64, st: view StickerSpec, bd: view Backdrop) -> bool {
+priv fn flat_key_matches(c: view RenderCache, base_gen: u64, ops_fp: u64, st: view StickerSpec, bd: view Backdrop, m: Margins) -> bool {
     if !c.flat_valid || c.flat_base_gen != base_gen || c.flat_ops_gen != ops_fp || c.flat_sticker_active != st.active {
         return false
     }
     if st.active && (c.flat_sticker_color != st.color || c.flat_sticker_width != st.width || c.flat_sticker_shadow != st.shadow) {
         return false
     }
-    backdrop_eq(c.flat_backdrop, bd)
+    c.margins == m && backdrop_eq(c.flat_backdrop, bd)
 }
 
 priv fn ensure_stage0(mut c: RenderCache, base: view image.Image, base_gen: u64, st: view StickerSpec) {
@@ -169,21 +172,28 @@ priv fn ensure_stage0(mut c: RenderCache, base: view image.Image, base_gen: u64,
     c.flat_valid = false
 }
 
-priv fn ensure_stage1(mut c: RenderCache, base: view image.Image, base_gen: u64, st: view StickerSpec, bd: view Backdrop) {
+priv fn ensure_stage1(mut c: RenderCache, base: view image.Image, base_gen: u64, st: view StickerSpec, bd: view Backdrop, m: Margins) {
     if !bd.enabled {
         c.stage1_valid = false
         c.stage1_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
         return
     }
-    if stage1_key_matches(c, base_gen, st, bd) {
+    if stage1_key_matches(c, base_gen, st, bd, m) {
         return
     }
     let buf = move c.stage1_img.pixels
     let bd_owned = backdrop_copy(bd)
+    let pad = c.sticker_pad
+    let sm = Margins {
+        left: m.left - pad,
+        top: m.top - pad,
+        right: m.right - pad,
+        bottom: m.bottom - pad,
+    }
     let (ow, oh) = if st.active {
-        render_stage_base_into(c.sticker_img, bd_owned, mut buf)
+        render_stage_base_into(c.sticker_img, bd_owned, sm, mut buf)
     } else {
-        render_stage_base_into(base, bd_owned, mut buf)
+        render_stage_base_into(base, bd_owned, sm, mut buf)
     }
     c.stage1_img = image.Image { w: ow, h: oh, pixels: move buf }
     c.stage1_valid = true
@@ -193,33 +203,48 @@ priv fn ensure_stage1(mut c: RenderCache, base: view image.Image, base_gen: u64,
     c.stage1_sticker_width = st.width
     c.stage1_sticker_shadow = st.shadow
     c.stage1_backdrop = backdrop_copy(bd)
+    c.stage1_margins = m
     c.flat_valid = false
 }
 
-priv fn prepare_flat_target(mut c: RenderCache, base: view image.Image, active: bool, bd: view Backdrop) -> (u32, u32) {
-    let (sw, sh, src_len) = if bd.enabled {
-        (c.stage1_img.w, c.stage1_img.h, c.stage1_img.pixels.len())
-    } else if active {
-        (c.sticker_img.w, c.sticker_img.h, c.sticker_img.pixels.len())
-    } else {
-        (base.w, base.h, base.pixels.len())
+priv fn copy_image_into(mut dst: Vec<u8>, src: view image.Image, xoff: u32, yoff: u32, dst_w: u32, dst_h: u32) {
+    if src.w == 0u32 || src.h == 0u32 {
+        return
     }
-    if c.flat_img.pixels.len() != src_len {
-        c.flat_img.pixels = Vec.zeroed_u8(src_len)
+    let s: [u8] = src.pixels.view_of()
+    let src_stride = src.w.to_u64() * 4u64
+    if xoff == 0u32 && yoff == 0u32 && src.w == dst_w && src.h == dst_h {
+        let need = dst_w.to_u64() * dst_h.to_u64() * 4u64
+        if need > 0u64 {
+            std.Vec.copy_from_slice(mut dst, 0u64, s, 0u64, need)
+        }
+        return
     }
-    if bd.enabled {
-        std.Vec.copy_from_slice(mut c.flat_img.pixels, 0u64, c.stage1_img.pixels, 0u64, src_len)
-    } else if active {
-        std.Vec.copy_from_slice(mut c.flat_img.pixels, 0u64, c.sticker_img.pixels, 0u64, src_len)
-    } else {
-        std.Vec.copy_from_slice(mut c.flat_img.pixels, 0u64, base.pixels, 0u64, src_len)
+    let dst_stride = dst_w.to_u64() * 4u64
+    for y in 0..src.h.to_u64() {
+        let d_off = (yoff.to_u64() + y) * dst_stride + xoff.to_u64() * 4u64
+        std.Vec.copy_from_slice(mut dst, d_off, s, y * src_stride, src_stride)
     }
-    c.flat_img.w = sw
-    c.flat_img.h = sh
-    (sw, sh)
 }
 
-priv fn stamp_flat_meta(mut c: RenderCache, base_gen: u64, ops_fp: u64, st: view StickerSpec, bd: view Backdrop, margin: u32, ow: u32, oh: u32, uses_base: bool, has_alpha: bool, corners_only: bool) {
+priv fn prepare_flat_target(mut c: RenderCache, base: view image.Image, active: bool, bd: view Backdrop, m: Margins) -> (u32, u32) {
+    let out_w = base.w + m.left + m.right
+    let out_h = base.h + m.top + m.bottom
+    let need = out_w.to_u64() * out_h.to_u64() * 4u64
+    let pad = if active { c.sticker_pad } else { 0u32 }
+    let (xoff, yoff) = if bd.enabled { (0u32, 0u32) } else { (m.left - pad, m.top - pad) }
+    let covered = bd.enabled || m == Margins { left: pad, top: pad, right: pad, bottom: pad }
+    if !covered || c.flat_img.pixels.len() != need {
+        c.flat_img.pixels = Vec.zeroed_u8(need)
+    }
+    let src: view image.Image = if bd.enabled { c.stage1_img } else if active { c.sticker_img } else { base }
+    copy_image_into(mut c.flat_img.pixels, src, xoff, yoff, out_w, out_h)
+    c.flat_img.w = out_w
+    c.flat_img.h = out_h
+    (out_w, out_h)
+}
+
+priv fn stamp_flat_meta(mut c: RenderCache, base_gen: u64, ops_fp: u64, st: view StickerSpec, bd: view Backdrop, m: Margins, ow: u32, oh: u32, uses_base: bool, has_alpha: bool, corners_only: bool) {
     c.flat_valid = true
     c.flat_uses_base = uses_base
     c.flat_base_gen = base_gen
@@ -229,7 +254,7 @@ priv fn stamp_flat_meta(mut c: RenderCache, base_gen: u64, ops_fp: u64, st: view
     c.flat_sticker_width = st.width
     c.flat_sticker_shadow = st.shadow
     c.flat_backdrop = backdrop_copy(bd)
-    c.flat_margin = margin
+    c.margins = m
     c.flat_out_w = ow
     c.flat_out_h = oh
     c.flat_has_alpha = has_alpha
@@ -270,6 +295,7 @@ priv fn ops_fingerprint(ops: view Vec<AnnOp>) -> u64 {
     let h = mix_u64(0xcbf29ce484222325u64, ops.len())
     for op in ops {
         h = mix_u64(h, op_kind_tag(op.kind))
+        h = mix_u64(h, if op.clipped { 1u64 } else { 0u64 })
         h = mix_u64(h, std.f64.to_bits(op.x))
         h = mix_u64(h, std.f64.to_bits(op.y))
         h = mix_u64(h, std.f64.to_bits(op.w))
@@ -311,12 +337,61 @@ pub fn render_cache_ensure_flat(
     ops: view Vec<AnnOp>,
     bd: view Backdrop,
     st: view StickerSpec,
+    hold_layout: bool,
 ) needs { TextRaster } {
     if !ops_need_text_service(ops) {
-        render_cache_ensure_flat_shapes(mut c, base, base_gen, ops, bd, st)
+        render_cache_ensure_flat_shapes(mut c, base, base_gen, ops, bd, st, hold_layout)
         return
     }
-    render_cache_ensure_flat_with(mut c, base, base_gen, ops, bd, st)
+    render_cache_ensure_flat_with(mut c, base, base_gen, ops, bd, st, hold_layout)
+}
+
+priv fn resolve_margins(mut c: RenderCache, base: view image.Image, ops: view Vec<AnnOp>, bd: view Backdrop, hold_layout: bool) -> Margins {
+    if !hold_layout {
+        c.reach = canvas_reach(ops, base.w, base.h)
+    }
+    canvas_margins(c.reach, base.w, base.h, c.sticker_pad, bd)
+}
+
+priv fn flat_prepare(
+    mut c: RenderCache,
+    base: view image.Image,
+    base_gen: u64,
+    ops: view Vec<AnnOp>,
+    bd: view Backdrop,
+    st: view StickerSpec,
+    hold_layout: bool,
+) -> Option<(Vec<AnnOp>, ClipRect, u64, u32, u32)> {
+    let ops_fp = ops_fingerprint(ops)
+    ensure_stage0(mut c, base, base_gen, st)
+    let margins = resolve_margins(mut c, base, ops, bd, hold_layout)
+    if flat_key_matches(c, base_gen, ops_fp, st, bd, margins) {
+        return .None
+    }
+    c.margins = margins
+    let bare = margins == Margins {}
+    if bare && !st.active && !bd.enabled && ops.is_empty() {
+        c.stage1_valid = false
+        c.stage1_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
+        c.flat_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
+        let alpha = has_transparency(base)
+        let corners_only = alpha && transparent_only_in_corners(base)
+        stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margins, base.w, base.h, true, alpha, corners_only)
+        return .None
+    }
+    ensure_stage1(mut c, base, base_gen, st, bd, margins)
+    let (ow, oh) = prepare_flat_target(mut c, base, st.active, bd, margins)
+    let radius = if bd.enabled && !st.active { bd.radius } else { 0u32 }
+    let clip = ClipRect { x: margins.left, y: margins.top, w: base.w, h: base.h, radius }
+    let shifted = translate_ops(ops, margins.left.to_f64(), margins.top.to_f64())
+    .Some((shifted, clip, ops_fp, ow, oh))
+}
+
+priv fn flat_finish(mut c: RenderCache, base_gen: u64, ops_fp: u64, st: view StickerSpec, bd: view Backdrop, ow: u32, oh: u32) {
+    let alpha = has_transparency(c.flat_img)
+    let corners_only = alpha && transparent_only_in_corners(c.flat_img)
+    let m = c.margins
+    stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, m, ow, oh, false, alpha, corners_only)
 }
 
 pub fn render_cache_ensure_flat_shapes(
@@ -326,37 +401,17 @@ pub fn render_cache_ensure_flat_shapes(
     ops: view Vec<AnnOp>,
     bd: view Backdrop,
     st: view StickerSpec,
+    hold_layout: bool,
 ) {
-    let ops_fp = ops_fingerprint(ops)
-    if flat_key_matches(c, base_gen, ops_fp, st, bd) {
-        return
+    match flat_prepare(mut c, base, base_gen, ops, bd, st, hold_layout) {
+        .None => (),
+        .Some((shifted, clip, ops_fp, ow, oh)) => {
+            if !shifted.is_empty() {
+                render_ops_shapes_onto(mut c.flat_img, shifted, base, c.assets, 0.0f64, clip)
+            }
+            flat_finish(mut c, base_gen, ops_fp, st, bd, ow, oh)
+        },
     }
-    ensure_stage0(mut c, base, base_gen, st)
-    if !st.active && !bd.enabled && ops.is_empty() {
-        c.stage1_valid = false
-        c.stage1_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
-        c.flat_img = image.Image { w: 0u32, h: 0u32, pixels: [] }
-        let alpha = has_transparency(base)
-        let corners_only = alpha && transparent_only_in_corners(base)
-        stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, 0u32, base.w, base.h, true, alpha, corners_only)
-        return
-    }
-    ensure_stage1(mut c, base, base_gen, st, bd)
-    let (ow, oh) = prepare_flat_target(mut c, base, st.active, bd)
-    let bd_margin = if bd.enabled { bd.margin } else { 0u32 }
-    let margin = bd_margin + c.sticker_pad
-    if !ops.is_empty() {
-        let assets = Assets {}
-        if st.active {
-            let shifted = translate_ops(ops, c.sticker_pad.to_f64(), c.sticker_pad.to_f64())
-            render_ops_shapes_onto(mut c.flat_img, shifted, c.sticker_img, assets, bd_margin.to_f64())
-        } else {
-            render_ops_shapes_onto(mut c.flat_img, ops, base, assets, bd_margin.to_f64())
-        }
-    }
-    let alpha = has_transparency(c.flat_img)
-    let corners_only = alpha && transparent_only_in_corners(c.flat_img)
-    stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margin, ow, oh, false, alpha, corners_only)
 }
 
 priv fn render_cache_ensure_flat_with(
@@ -366,28 +421,17 @@ priv fn render_cache_ensure_flat_with(
     ops: view Vec<AnnOp>,
     bd: view Backdrop,
     st: view StickerSpec,
+    hold_layout: bool,
 ) needs { TextRaster } {
-    let ops_fp = ops_fingerprint(ops)
-    if flat_key_matches(c, base_gen, ops_fp, st, bd) {
-        return
+    match flat_prepare(mut c, base, base_gen, ops, bd, st, hold_layout) {
+        .None => (),
+        .Some((shifted, clip, ops_fp, ow, oh)) => {
+            if !shifted.is_empty() {
+                render_ops_onto(mut c.flat_img, shifted, base, c.assets, 0.0f64, clip)
+            }
+            flat_finish(mut c, base_gen, ops_fp, st, bd, ow, oh)
+        },
     }
-    ensure_stage0(mut c, base, base_gen, st)
-    ensure_stage1(mut c, base, base_gen, st, bd)
-    let (ow, oh) = prepare_flat_target(mut c, base, st.active, bd)
-    let bd_margin = if bd.enabled { bd.margin } else { 0u32 }
-    let margin = bd_margin + c.sticker_pad
-    if !ops.is_empty() {
-        let assets = Assets {}
-        if st.active {
-            let shifted = translate_ops(ops, c.sticker_pad.to_f64(), c.sticker_pad.to_f64())
-            render_ops_onto(mut c.flat_img, shifted, c.sticker_img, assets, bd_margin.to_f64())
-        } else {
-            render_ops_onto(mut c.flat_img, ops, base, assets, bd_margin.to_f64())
-        }
-    }
-    let alpha = has_transparency(c.flat_img)
-    let corners_only = alpha && transparent_only_in_corners(c.flat_img)
-    stamp_flat_meta(mut c, base_gen, ops_fp, st, bd, margin, ow, oh, false, alpha, corners_only)
 }
 
 @derive(Copy, Eq)
@@ -439,40 +483,41 @@ pub fn render_cache_build_preview(
             let backing = if c.flat_corners_only { Backing { light: ov.plain_rgb, dark: ov.plain_rgb } } else { CHECKER }
             composite_over_backing(mut tmp, backing, tile, vm.crop_x, vm.crop_y)
         }
-        let margin_f = c.flat_margin.to_f64()
+        let margin_x_f = c.margins.left.to_f64()
+        let margin_y_f = c.margins.top.to_f64()
         let ox = vm.crop_x.to_f64()
         let oy = vm.crop_y.to_f64()
         for r in ov.sel_rects {
-            fill_box(mut tmp, margin_f + r.x - ox, margin_f + r.y - oy, margin_f + r.x + r.w - ox, margin_f + r.y + r.h - oy, 0x3b82f6ffu32, 0.35f64)
+            fill_box(mut tmp, margin_x_f + r.x - ox, margin_y_f + r.y - oy, margin_x_f + r.x + r.w - ox, margin_y_f + r.y + r.h - oy, 0x3b82f6ffu32, 0.35f64)
         }
         match ov.selected {
-            .Some(op) => draw_selection_overlay_offset(mut tmp, margin_f, ox, oy, op),
+            .Some(op) => draw_selection_overlay_offset(mut tmp, margin_x_f, margin_y_f, ox, oy, op, vm.scale),
             .None => (),
         }
         if ov.crop_active {
-            draw_crop_overlay_offset(mut tmp, margin_f, ox, oy, ov.crop_x, ov.crop_y, ov.crop_w, ov.crop_h)
+            draw_crop_overlay_offset(mut tmp, margin_x_f, margin_y_f, ox, oy, ov.crop_x, ov.crop_y, ov.crop_w, ov.crop_h, vm.scale)
         }
         if ov.editing_text {
             if ov.caret_h > 0.0f64 {
-                let cx = margin_f + ov.caret_x - ox
-                let cy = margin_f + ov.caret_y - oy
+                let cx = margin_x_f + ov.caret_x - ox
+                let cy = margin_y_f + ov.caret_y - oy
                 fill_box(mut tmp, cx - 2.0, cy - 1.0, cx + 2.0, cy + ov.caret_h + 1.0, 0x08080aff, 0.85f64)
                 fill_box(mut tmp, cx - 0.75, cy, cx + 1.75, cy + ov.caret_h, 0xffffffffu32, 1.0f64)
             }
             if ov.ul_x1 > ov.ul_x0 {
                 let col = parse_color(ov.composing_color) ?? 0xffffffffu32
-                fill_box(mut tmp, margin_f + ov.ul_x0 - ox, margin_f + ov.ul_y - oy, margin_f + ov.ul_x1 - ox, margin_f + ov.ul_y + 1.5 - oy, col, 0.9f64)
+                fill_box(mut tmp, margin_x_f + ov.ul_x0 - ox, margin_y_f + ov.ul_y - oy, margin_x_f + ov.ul_x1 - ox, margin_y_f + ov.ul_y + 1.5 - oy, col, 0.9f64)
             }
         }
         if ov.picker_active && vm.scale > 0.0f64 {
-            let bx = vm.crop_x.to_f64() + ov.cursor_x / vm.scale - margin_f
-            let by = vm.crop_y.to_f64() + ov.cursor_y / vm.scale - margin_f
+            let bx = vm.crop_x.to_f64() + ov.cursor_x / vm.scale - margin_x_f
+            let by = vm.crop_y.to_f64() + ov.cursor_y / vm.scale - margin_y_f
             let vx = ov.cursor_x / vm.scale
             let vy = ov.cursor_y / vm.scale
             if c.flat_uses_base {
                 draw_picker_loupe(mut tmp, base, bx, by, vx, vy)
             } else {
-                draw_picker_loupe(mut tmp, c.flat_img, bx + margin_f, by + margin_f, vx, vy)
+                draw_picker_loupe(mut tmp, c.flat_img, bx + margin_x_f, by + margin_y_f, vx, vy)
             }
         }
         c.preview_buf = move tmp.pixels
@@ -505,7 +550,7 @@ test "RenderCache reuses Stage 2 across viewport pan/zoom and isolates overlays"
     let ops: Vec<AnnOp> = [AnnOp { kind: .Rect, x: 20.0, y: 20.0, w: 40.0, h: 30.0, color: "#ff0000", width: 4.0 }]
     let cache = RenderCache {}
     let st = StickerSpec {}
-    render_cache_ensure_flat(mut cache, base, 1u64, ops, bd, st)
+    render_cache_ensure_flat(mut cache, base, 1u64, ops, bd, st, false)
     assert cache.flat_valid
     assert !cache.flat_uses_base
     assert cache.flat_out_w == w + 32u32
@@ -545,7 +590,7 @@ test "the preview draws the IME underline while editing" {
     let ops: Vec<AnnOp> = [AnnOp { kind: .Rect, x: 20.0, y: 20.0, w: 40.0, h: 30.0, color: "#ff0000", width: 4.0 }]
     let cache = RenderCache {}
     let st = StickerSpec {}
-    render_cache_ensure_flat(mut cache, base, 1u64, ops, bd, st)
+    render_cache_ensure_flat(mut cache, base, 1u64, ops, bd, st, false)
     let vm = compute_view(cache.flat_out_w, cache.flat_out_h, 2.0f64, 10.0f64, 10.0f64)
     let plain = PreviewOverlay { editing_text: true, caret_x: 30.0, caret_y: 30.0, caret_h: 24.0 }
     let (src1, pw1, ph1) = render_cache_build_preview(mut cache, base, vm, plain)
@@ -564,5 +609,42 @@ test "the preview draws the IME underline while editing" {
     let (src2, _, _) = render_cache_build_preview(mut cache, base, vm, underline)
     assert src2 == .Preview
     assert cache.preview_buf != before
+    }
+}
+
+test "RenderCache draws a pasted asset through shapes and text paths and keeps assets on clear" {
+    provide { screamshot.TextRaster } {
+    let bw = 40u32
+    let bh = 40u32
+    let base_px = Vec.zeroed_u8(bw.to_u64() * bh.to_u64() * 4u64)
+    for i in 0..bw.to_u64() * bh.to_u64() {
+        base_px[i * 4u64] = 40u8
+        base_px[i * 4u64 + 1u64] = 40u8
+        base_px[i * 4u64 + 2u64] = 40u8
+        base_px[i * 4u64 + 3u64] = 255u8
+    }
+    let base = image.Image { w: bw, h: bh, pixels: move base_px }
+    let ov_px = Vec.zeroed_u8(8u64 * 8u64 * 4u64)
+    for i in 0..8u64 * 8u64 {
+        ov_px[i * 4u64 + 1u64] = 255u8
+        ov_px[i * 4u64 + 3u64] = 255u8
+    }
+    let cache = RenderCache {}
+    let key = screamshot.add_overlay_image(mut cache.assets, image.Image { w: 8u32, h: 8u32, pixels: move ov_px })
+    let op = AnnOp { kind: .Overlay, x: 5.0, y: 5.0, w: 8.0, h: 8.0, src: key.clone() }
+    let ops: Vec<AnnOp> = [op.clone()]
+    let bd = Backdrop {}
+    let st = StickerSpec {}
+    render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st, false)
+    let at = (6u64 * bw.to_u64() + 6u64) * 4u64
+    assert cache.flat_img.pixels[at] == 0u8 && cache.flat_img.pixels[at + 1u64] == 255u8 && cache.flat_img.pixels[at + 2u64] == 0u8
+    let ops2: Vec<AnnOp> = [
+        op,
+        AnnOp { kind: .Text, x: 25.0, y: 25.0, text: "A", color: "#ffffff", font_size: 10.0 },
+    ]
+    render_cache_ensure_flat(mut cache, base, 1u64, ops2, bd, st, false)
+    assert cache.flat_img.pixels[at] == 0u8 && cache.flat_img.pixels[at + 1u64] == 255u8 && cache.flat_img.pixels[at + 2u64] == 0u8
+    render_cache_clear(mut cache)
+    assert cache.assets.overlays.contains(key)
     }
 }
