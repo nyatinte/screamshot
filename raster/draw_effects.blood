@@ -483,7 +483,8 @@ fn axis_span(local: i64, src: i64, dst: i64) -> AxisSpan {
         return AxisSpan { first, weights }
     }
     let max_fp = (src - 1i64) * 65536i64
-    let fp = clamp_i(((2i64 * local + 1i64) * src - dst) * 32768i64 / dst, 0i64, max_fp)
+    let center = (local.to_f64() + 0.5f64) * src.to_f64() / dst.to_f64() - 0.5f64
+    let fp = (center * 65536.0f64).max(0.0f64).min(max_fp.to_f64()).floor().to_i64()
     let first = fp >> 16i64
     let frac = (fp & 0xffffi64).to_u32()
     if frac > 0u32 && first + 1i64 < src {
@@ -652,16 +653,20 @@ fn draw_decorated_overlay(mut img: image.Image, op: AnnOp, stick: view image.Ima
     let placed = op.clone()
     placed.x = op.x - pad.to_f64()
     placed.y = op.y - pad.to_f64()
-    placed.w = stick.w.to_f64()
-    placed.h = stick.h.to_f64()
+    placed.w = op.w.round() + pad.to_f64() * 2.0f64
+    placed.h = op.h.round() + pad.to_f64() * 2.0f64
     draw_overlay_image(mut img, placed, stick, margin)
 }
 
-fn draw_overlay_look(mut img: image.Image, op: AnnOp, ov: view image.Image, assets: view Assets, margin: f64) {
-    match assets.decorated.lookup(overlay_look_key(op)) {
+fn draw_overlay_look(mut img: image.Image, op: AnnOp, assets: view Assets, margin: f64) {
+    let key = overlay_look_key(op)
+    match assets.decorated.get_view(key) {
         .Some(stick) => draw_decorated_overlay(mut img, op, stick, margin),
-        .None => match decorate_overlay(ov, op) {
-            .Some(stick) => draw_decorated_overlay(mut img, op, stick, margin),
+        .None => match assets.overlays.get_view(op.src) {
+            .Some(ov) => match decorate_overlay(ov, op) {
+                .Some(stick) => draw_decorated_overlay(mut img, op, stick, margin),
+                .None => (),
+            },
             .None => (),
         },
     }
@@ -672,14 +677,12 @@ fn draw_overlay(mut img: image.Image, op: AnnOp, base: view image.Image, assets:
         draw_overlay_image(mut img, op, base, margin)
         return
     }
-    match assets.overlays.lookup(op.src) {
-        .Some(ov) => {
-            if overlay_has_look(op) {
-                draw_overlay_look(mut img, op, ov, assets, margin)
-            } else {
-                draw_overlay_image(mut img, op, ov, margin)
-            }
-        },
+    if overlay_has_look(op) {
+        draw_overlay_look(mut img, op, assets, margin)
+        return
+    }
+    match assets.overlays.get_view(op.src) {
+        .Some(ov) => draw_overlay_image(mut img, op, ov, margin),
         .None => (),
     }
 }

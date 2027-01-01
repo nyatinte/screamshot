@@ -89,7 +89,7 @@ fn write_overlay_file(dir: str, src: str, hex: str, assets: view screamshot.Asse
     if exists {
         return true
     }
-    let img = match assets.overlays.lookup(src) {
+    let img = match assets.overlays.get_view(src) {
         .Some(found) => found,
         .None => return true,
     }
@@ -577,7 +577,7 @@ test "recent history round-trips pasted overlays and keeps entries when an overl
         assert std.sys.Fs.exists(overlay_path) catch { std.sys.IoError => false }
         let (loaded, loaded_assets) = load_history(root)
         assert loaded.len() == 1u64 && loaded[0u64].ops.len() == 1u64
-        let img = loaded_assets.overlays.lookup(key) ?? return
+        let img = loaded_assets.overlays.get_view(key) ?? return
         assert img.w == 8u32 && img.h == 8u32 && img.pixels[0u64] == 200u8
         std.sys.Fs.remove(overlay_path) catch { std.sys.IoError => assert false }
         let (kept, empty_assets) = load_history(root)

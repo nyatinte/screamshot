@@ -311,14 +311,16 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
     if !s.has_base { return }
     let ix = x.round().to_i64()
     let iy = y.round().to_i64()
-    let iw = w.round().to_i64()
-    let ih = h.round().to_i64()
+    let ix1 = (x + w).round().to_i64()
+    let iy1 = (y + h).round().to_i64()
+    let iw = ix1 - ix
+    let ih = iy1 - iy
     let reach = canvas_reach_of(s)
     let ax0 = -reach.left.to_i64()
     let ay0 = -reach.top.to_i64()
     let ax1 = s.base.w.to_i64() + reach.right.to_i64()
     let ay1 = s.base.h.to_i64() + reach.bottom.to_i64()
-    if ix < ax0 || iy < ay0 || iw < 1i64 || ih < 1i64 || ix + iw > ax1 || iy + ih > ay1 {
+    if ix < ax0 || iy < ay0 || iw < 1i64 || ih < 1i64 || ix1 > ax1 || iy1 > ay1 {
         s.status = "切り抜きを無視しました: 選択範囲が画像の外です。"
         return
     }
@@ -350,7 +352,7 @@ fn crop_canvas(mut s: GuiState, x: f64, y: f64, w: f64, h: f64) needs { ui.Windo
 fn rotate_overlay_assets(mut assets: screamshot.Assets, mut ops: Vec<screamshot.AnnOp>, clockwise: bool) {
     for op in mut ops {
         if op.kind is .Overlay && !op.src.is_empty() {
-            let rotated: Option<image.Image> = match assets.overlays.lookup(op.src) {
+            let rotated: Option<image.Image> = match assets.overlays.get_view(op.src) {
                 .Some(ov) => .Some(if clockwise { screamshot.rotate_image_cw(ov) } else { screamshot.rotate_image_ccw(ov) }),
                 .None => .None,
             }
@@ -386,6 +388,7 @@ fn rotate_canvas(mut s: GuiState, clockwise: bool) needs { ui.WindowHost, scream
     }
     after_canvas_change(mut s)
     push_undo_entry(mut s, undo_entry)
+    prune_assets(mut s)
     s.status = ""
 }
 

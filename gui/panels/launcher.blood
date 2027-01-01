@@ -188,8 +188,11 @@ fn hide_to_launcher(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.s
     s.base = image.Image { w: 0u32, h: 0u32, pixels: [] }
     s.base_gen += 1u64
     screamshot.render_cache_clear(mut s.render_cache)
+    s.render_cache.assets.decorated = Map.new<str, image.Image>()
+    s.ops = []
     s.undo_stack.clear()
     s.redo_stack.clear()
+    prune_assets(mut s)
     reset_sticker(mut s)
     s.selected = -1i64
     reset_interaction(mut s)
@@ -241,6 +244,7 @@ fn recent_delete(mut s: GuiState, index: u64) needs { ui.WindowHost, std.sys.Std
     s.hist_index = recent_index_after_delete(s.hist_index, index, s.history.len())
     s.launcher_clear_confirm = false
     let saved = persist_history(s)
+    prune_assets(mut s)
     refresh_launcher_thumbs(mut s)
     sync_menu_state(s)
     s.status = ""
@@ -275,6 +279,7 @@ fn recent_clear_confirm(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, s
     s.launcher_clear_confirm = false
     clear_launcher_thumbs(mut s)
     let saved = persist_history(s)
+    prune_assets(mut s)
     sync_menu_state(s)
     s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: launcher clear ok=1 count=0 saved=${if saved { "1" } else { "0" }}")

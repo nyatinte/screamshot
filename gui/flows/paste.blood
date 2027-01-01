@@ -150,23 +150,47 @@ fn paste_image(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, scre
         },
     }
     let (x, y, w, h) = apply_pasted_image(mut s, move img)
+    prune_assets(mut s)
     refresh(mut s)
     s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: paste_image ok=1 x=${x.round().to_i64()} y=${y.round().to_i64()} width=${w.round().to_u64()} height=${h.round().to_u64()}")
 }
 
 
-fn asset_referenced(s: GuiState, key: str) -> bool {
-    for op in s.ops {
+fn ops_reference_asset(ops: view Vec<screamshot.AnnOp>, key: str) -> bool {
+    for op in ops {
         if op.kind is .Overlay && op.src == key {
             return true
         }
     }
+    false
+}
+
+fn entry_references_asset(entry: view UndoEntry, key: str) -> bool {
+    match entry {
+        .Ops { ops } => ops_reference_asset(ops, key),
+        .Image { ops, .. } => ops_reference_asset(ops, key),
+        _ => false,
+    }
+}
+
+fn asset_referenced(s: GuiState, key: str) -> bool {
+    if ops_reference_asset(s.ops, key) {
+        return true
+    }
     for entry in s.history {
-        for op in entry.ops {
-            if op.kind is .Overlay && op.src == key {
-                return true
-            }
+        if ops_reference_asset(entry.ops, key) {
+            return true
+        }
+    }
+    for entry in s.undo_stack {
+        if entry_references_asset(entry, key) {
+            return true
+        }
+    }
+    for entry in s.redo_stack {
+        if entry_references_asset(entry, key) {
+            return true
         }
     }
     false

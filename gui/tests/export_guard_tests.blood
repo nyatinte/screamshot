@@ -116,3 +116,18 @@ test "an expanded canvas without a backdrop saves as PNG even when JPEG is confi
     assert !doc_has_transparency(opaque)
     assert save_format(opaque) is .Jpeg
 }
+
+test "a long capture that cannot grow keeps JPEG even with an overhanging op" {
+    let h = screamshot.CANVAS_MAX_SIDE + 100u32
+    let px = Vec.zeroed_u8(8u64 * h.to_u64() * 4u64)
+    for i in 0..8u64 * h.to_u64() {
+        px[i * 4u64 + 3u64] = 255u8
+    }
+    let base = image.Image { w: 8u32, h, pixels: px }
+    let cfg = screamshot.settings.Config.default()
+    cfg.save.format = "jpeg"
+    let ops: Vec<screamshot.AnnOp> = [screamshot.AnnOp { kind: .Rect, x: 0.0, y: h.to_f64() - 1.0f64, w: 4.0, h: 4.0, width: 2.0 }]
+    let s = GuiState { base, cfg, ops }
+    assert !doc_has_transparency(s)
+    assert save_format(s) is .Jpeg
+}

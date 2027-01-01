@@ -127,17 +127,46 @@ test "the nudge group coalesces repeated steps into one undo" {
     assert s.undo_stack.len() == 1u64
 }
 
-test "nudge keeps the painted bounds inside the image" {
+test "nudge keeps the painted bounds inside the image for non-growing kinds" {
     let s = GuiState {
         has_base: true
         base: image.Image { w: 100u32, h: 100u32, pixels: [] }
-        ops: [screamshot.AnnOp { kind: .Rect, x: 90.0, y: 90.0, w: 20.0, h: 20.0, width: 4.0 }]
+        ops: [screamshot.AnnOp { kind: .Highlight, x: 90.0, y: 90.0, w: 20.0, h: 20.0 }]
     }
     let (dx, dy) = clamp_nudge(s, 0u64, 1000.0, 1000.0)
     let moved = screamshot.translate(s.ops[0u64], dx, dy)
     let (px, py, pw, ph) = screamshot.painted_bounds(moved)
     assert px < 100.0f64 && px + pw > 0.0f64
     assert py < 100.0f64 && py + ph > 0.0f64
+}
+
+test "growing kinds nudge freely outside the base while effects stay clamped" {
+    let outside = GuiState {
+        has_base: true
+        base: image.Image { w: 100u32, h: 100u32, pixels: [] }
+        ops: [screamshot.AnnOp { kind: .Overlay, x: 150.0, y: -30.0, w: 10.0, h: 10.0 }]
+    }
+    let (dx, dy) = clamp_nudge(outside, 0u64, 1.0, -1.0)
+    assert dx == 1.0 && dy == -1.0
+    let effect = GuiState {
+        has_base: true
+        base: image.Image { w: 100u32, h: 100u32, pixels: [] }
+        ops: [screamshot.AnnOp { kind: .Highlight, x: 150.0, y: 0.0, w: 10.0, h: 10.0 }]
+    }
+    assert clamp_nudge(effect, 0u64, 1.0, 0.0).0 == 0.0
+    assert clamp_nudge(effect, 0u64, -1.0, 0.0).0 < 0.0
+}
+
+test "nudge on a one pixel image does not trap or reverse direction" {
+    let s = GuiState {
+        has_base: true
+        base: image.Image { w: 1u32, h: 1u32, pixels: [] }
+        ops: [screamshot.AnnOp { kind: .Picker, x: 0.0, y: 0.0 }]
+    }
+    let (dx, dy) = clamp_nudge(s, 0u64, 1.0, 1.0)
+    assert dx == 0.0 && dy == 0.0
+    let (lx, ly) = clamp_nudge(s, 0u64, -1.0, -1.0)
+    assert lx == 0.0 && ly == 0.0
 }
 
 test "reset_interaction clears drag, text edit, crop and undo group" {
@@ -674,4 +703,82 @@ test "the next pasted image inherits the chosen look" {
     s.overlay_look_width = 0.0
     apply_pasted_image(mut s, blank_overlay(40u32, 20u32))
     assert s.ops.len() == 3u64 && s.ops[2u64].outline == 0.0 && s.ops[2u64].shadow
+}
+
+test "toggling shadow keeps a custom outline width" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let assets = screamshot.new_assets()
+        let key = screamshot.add_overlay_image(mut assets, blank_overlay(40u32, 20u32))
+        let s = GuiState {
+            has_base: true
+            base: expand_test_base(100u32, 100u32)
+            base_gen: 1u64
+            ops: [screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 10.0, w: 40.0, h: 20.0, src: key, outline: 15.0 }]
+            selected: 0i64
+            render_cache: screamshot.RenderCache { assets }
+        }
+        set_overlay_look(mut s, true, true)
+        assert s.ops[0u64].outline == 15.0 && s.ops[0u64].shadow
+        set_overlay_look(mut s, true, false)
+        assert s.ops[0u64].outline == 15.0 && !s.ops[0u64].shadow
+        set_overlay_look(mut s, false, false)
+        assert s.ops[0u64].outline == 0.0
+    }
+}
+
+test "changing look, outline or ratio clears clipped only when the op changes" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let assets = screamshot.new_assets()
+        let key = screamshot.add_overlay_image(mut assets, blank_overlay(40u32, 20u32))
+        let s = GuiState {
+            has_base: true
+            base: expand_test_base(100u32, 100u32)
+            base_gen: 1u64
+            ops: [screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 10.0, w: 40.0, h: 20.0, src: key.clone(), clipped: true }]
+            selected: 0i64
+            render_cache: screamshot.RenderCache { assets: assets.clone() }
+        }
+        set_overlay_look(mut s, true, false)
+        assert !s.ops[0u64].clipped
+        s.ops[0u64].clipped = true
+        set_inspector_outline(mut s, 8.0f32)
+        assert !s.ops[0u64].clipped
+        let ratio_state = GuiState {
+            has_base: true
+            base: expand_test_base(100u32, 100u32)
+            base_gen: 1u64
+            ops: [screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 10.0, w: 40.0, h: 40.0, src: key, clipped: true }]
+            selected: 0i64
+            render_cache: screamshot.RenderCache { assets }
+        }
+        reset_selected_aspect(mut ratio_state)
+        assert !ratio_state.ops[0u64].clipped
+        assert ratio_state.ops[0u64].w > 40.0f64 && ratio_state.ops[0u64].h < 40.0f64
+    }
+}
+
+test "crop rounds the two edges so a half-pixel border crop is accepted" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let s = GuiState {
+            has_base: true
+            base: expand_test_base(100u32, 100u32)
+            base_gen: 1u64
+            render_cache: screamshot.RenderCache { assets: screamshot.new_assets() }
+        }
+        crop_canvas(mut s, 0.5, 0.5, 99.5, 99.5)
+        assert s.status == ""
+        assert s.base.w == 99u32 && s.base.h == 99u32
+    }
+}
+
+test "crop area on a long capture stays within the base" {
+    let h = screamshot.CANVAS_MAX_SIDE + 100u32
+    let s = GuiState {
+        has_base: true
+        base: expand_test_base(8u32, h)
+        ops: [screamshot.AnnOp { kind: .Rect, x: 0.0, y: h.to_f64() - 1.0f64, w: 4.0, h: 4.0, width: 2.0 }]
+    }
+    let (ax0, ay0, ax1, ay1) = crop_area(s)
+    assert ax0 == 0.0f64 && ay0 == 0.0f64
+    assert ax1 == 8.0f64 && ay1 == h.to_f64()
 }

@@ -323,3 +323,13 @@ test "painted_bounds covers every rendered pixel" {
     }
 }
 
+
+test "overlay sampling handles extreme finite rectangles without overflowing" {
+    let ov = solid_rgba_image(4u32, 4u32, (10u8, 20u8, 30u8, 255u8))
+    let img = clear_image(100u32, 100u32)
+    draw_overlay_image(mut img, AnnOp { kind: .Overlay, x: 0.0, y: 0.0, w: 1.0e15, h: 1.0e15, opacity: 1.0 }, ov, 0.0)
+    assert px_at(img, 0u64, 0u64) == (10u8, 20u8, 30u8, 255u8)
+    let img2 = clear_image(100u32, 100u32)
+    draw_overlay_image(mut img2, AnnOp { kind: .Overlay, x: -1.0e10, y: -1.0e10, w: 2.0e10, h: 2.0e10, opacity: 1.0 }, ov, 0.0)
+    assert px_at(img2, 50u64, 50u64) == (10u8, 20u8, 30u8, 255u8)
+}

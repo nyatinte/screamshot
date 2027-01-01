@@ -370,7 +370,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Scr
 
 
 fn cutout_overlay_result(s: view GuiState, op: view screamshot.AnnOp) -> Result<(u32, u32, screamshot.SubjectCutout), screamshot.CutoutError> needs { screamshot.ScreamshotVision } {
-    let asset = match s.render_cache.assets.overlays.lookup(op.src) {
+    let asset = match s.render_cache.assets.overlays.get_view(op.src) {
         .Some(a) => a,
         .None => return .Err(.ImageDecode),
     }
@@ -406,7 +406,9 @@ fn cutout_overlay(mut s: GuiState, idx: u64) -> bool needs { std.sys.Stdio, scre
     s.ops[idx].w = nw
     s.ops[idx].h = nh
     s.ops[idx].src = key
+    unclip_if_changed(mut s, idx, before)
     let _ = commit_ops(mut s, before, .None)
+    prune_assets(mut s)
     refresh(mut s)
     s.status = if jpeg_would_lose_alpha(s) { ALPHA_GUARD_NOTE } else { "" }
     std.sys.Stdio.eprintln("screamshot[gui]: cutout_overlay ok=1 width=${cw} height=${ch}")

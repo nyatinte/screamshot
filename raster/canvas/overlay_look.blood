@@ -3,7 +3,9 @@ namespace screamshot
 pub const OVERLAY_OUTLINE_RATIO: f64 = 0.03f64
 pub const OVERLAY_OUTLINE_MIN: f64 = 4.0f64
 pub const OVERLAY_SHADOW_RATIO: f64 = 0.05f64
+pub const OVERLAY_SHADOW_MAX: u32 = 64u32
 pub const OVERLAY_LOOK_CACHE_MAX: u64 = 8u64
+const OVERLAY_LOOK_PIXEL_BUDGET: u64 = 16_000_000u64
 
 pub fn overlay_default_outline(w: f64, h: f64) -> f64 {
     let shorter = w.min(h).max(0.0f64)
@@ -29,6 +31,8 @@ fn overlay_shadow_size(w: f64, h: f64) -> u32 {
     let derived = (shorter * OVERLAY_SHADOW_RATIO).round()
     if derived < STICKER_SHADOW_SIZE.to_f64() {
         STICKER_SHADOW_SIZE
+    } else if derived > OVERLAY_SHADOW_MAX.to_f64() {
+        OVERLAY_SHADOW_MAX
     } else {
         derived.to_u32()
     }
@@ -65,14 +69,31 @@ fn overlay_look_key(op: AnnOp) -> str {
     "${op.src}|${dw}|${dh}|${opts.width}|${opts.shadow_size}|${if opts.shadow { "1" } else { "0" }}"
 }
 
+fn overlay_scaled_options(opts: StickerOptions, factor: f64) -> StickerOptions {
+    StickerOptions {
+        color: opts.color.clone(),
+        width: if opts.width > 0u32 { (opts.width.to_f64() * factor).round().max(1.0f64).min(STICKER_MAX_WIDTH.to_f64()).to_u32() } else { 0u32 },
+        shadow: opts.shadow,
+        shadow_size: if opts.shadow { (opts.shadow_size.to_f64() * factor).round().max(1.0f64).min(OVERLAY_SHADOW_MAX.to_f64()).to_u32() } else { opts.shadow_size },
+    }
+}
+
+fn overlay_decorate_factor(w: f64, h: f64, pad: u32) -> f64 {
+    let area = (w + pad.to_f64() * 2.0f64) * (h + pad.to_f64() * 2.0f64)
+    (OVERLAY_LOOK_PIXEL_BUDGET.to_f64() / area).sqrt().min(1.0f64)
+}
+
 pub fn decorate_overlay(ov: view image.Image, op: AnnOp) -> Option<image.Image> {
     let dw = op.w.round().to_i64()
     let dh = op.h.round().to_i64()
     if dw <= 0i64 || dh <= 0i64 {
         return .None
     }
-    let scaled = scale_overlay_image(ov, dw.to_u32(), dh.to_u32())
-    .Some(apply_sticker(scaled, overlay_sticker_options(op)))
+    let opts = overlay_sticker_options(op)
+    let factor = overlay_decorate_factor(dw.to_f64(), dh.to_f64(), sticker_padding(opts))
+    let sw = (dw.to_f64() * factor).round().max(1.0f64).to_u32()
+    let sh = (dh.to_f64() * factor).round().max(1.0f64).to_u32()
+    .Some(apply_sticker(scale_overlay_image(ov, sw, sh), overlay_scaled_options(opts, factor)))
 }
 
 fn overlay_look_put(mut assets: Assets, key: str, move img: image.Image) {
@@ -83,7 +104,7 @@ fn overlay_look_put(mut assets: Assets, key: str, move img: image.Image) {
             break
         }
         if !oldest.is_empty() {
-            let _ = assets.decorated.remove(oldest)
+            let _ = assets.decorated.shift_remove(oldest)
         }
     }
     assets.decorated.insert(key.clone(), move img)
@@ -98,7 +119,7 @@ pub fn prepare_overlay_looks(mut assets: Assets, ops: view Vec<AnnOp>) {
         if assets.decorated.contains(key) {
             continue
         }
-        let computed: Option<image.Image> = match assets.overlays.lookup(op.src) {
+        let computed: Option<image.Image> = match assets.overlays.get_view(op.src) {
             .Some(ov) => decorate_overlay(ov, op),
             .None => .None,
         }
@@ -141,4 +162,49 @@ test "overlay cutout bounds keep the subject where it was on a scaled or stretch
     assert (w - op.w * 50.0 / 100.0).abs() < 0.0001f64
     let (ux, uy, uw, uh) = overlay_cutout_bounds(op, 0u32, 50u32, 1u32, 1u32, 2u32, 2u32)
     assert ux == 10.0 && uy == 20.0 && uw == 200.0 && uh == 100.0
+}
+
+fn overlay_look_test_image(w: u32, h: u32) -> image.Image {
+    let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    for i in 0..w.to_u64() * h.to_u64() {
+        px[i * 4u64] = 255u8
+        px[i * 4u64 + 3u64] = 255u8
+    }
+    image.Image { w, h, pixels: px }
+}
+
+test "overlay shadow size caps at 64 and decoration stays within the pixel budget" {
+    let op = AnnOp { kind: .Overlay, x: 0.0, y: 0.0, w: 5000.0, h: 4000.0, outline: 4.0, shadow: true }
+    let opts = overlay_sticker_options(op)
+    assert opts.shadow_size == OVERLAY_SHADOW_MAX
+    assert OVERLAY_SHADOW_MAX == 64u32
+    let ov = overlay_look_test_image(4u32, 4u32)
+    let decorated = decorate_overlay(ov, op) ?? return
+    assert decorated.w > 0u32 && decorated.h > 0u32
+    assert decorated.w.to_u64() * decorated.h.to_u64() <= OVERLAY_LOOK_PIXEL_BUDGET * 101u64 / 100u64
+}
+
+test "decorated look survives downscaling and a cache hit does not need the raw asset" {
+    let assets = new_assets()
+    let key = add_overlay_image(mut assets, overlay_look_test_image(4u32, 4u32))
+    let op = AnnOp { kind: .Overlay, x: 50.0, y: 0.0, w: 5000.0, h: 4000.0, src: key.clone(), outline: 4.0 }
+    let ops: Vec<AnnOp> = [op]
+    prepare_overlay_looks(mut assets, ops)
+    let _ = assets.overlays.remove(key)
+    let base = image.Image { w: 1u32, h: 1u32, pixels: Vec.zeroed_u8(4u64) }
+    let canvas = image.Image { w: 100u32, h: 100u32, pixels: Vec.zeroed_u8(100u64 * 100u64 * 4u64) }
+    render_ops_shapes_onto(mut canvas, ops, base, assets, 0.0f64, ClipRect { x: 0u32, y: 0u32, w: 100u32, h: 100u32, radius: 0u32 })
+    let o = (50u64 * 100u64 + 48u64) * 4u64
+    assert canvas.pixels[o + 3u64] == 255u8
+    assert canvas.pixels[o] > 200u8 && canvas.pixels[o + 1u64] > 200u8 && canvas.pixels[o + 2u64] > 200u8
+}
+
+test "overlay look cache evicts the oldest entry first" {
+    let assets = new_assets()
+    for i in 0..9u64 {
+        overlay_look_put(mut assets, "k${i}", overlay_look_test_image(1u32, 1u32))
+    }
+    assert !assets.decorated.contains("k0") && assets.decorated.contains("k1")
+    overlay_look_put(mut assets, "k9", overlay_look_test_image(1u32, 1u32))
+    assert !assets.decorated.contains("k1") && assets.decorated.contains("k2") && assets.decorated.contains("k9")
 }

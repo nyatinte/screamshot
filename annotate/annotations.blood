@@ -29,6 +29,7 @@ pub enum BackdropMode {
 }
 
 const BACKDROP_MAX_PX: u32 = 1024u32
+pub const CANVAS_MAX_SIDE: u32 = 16384u32
 
 @derive(Eq)
 pub struct Backdrop {
@@ -571,7 +572,7 @@ fn parse_canvas(raw: Option<RawCanvas>) -> Result<CanvasSpec, OpsError> {
                 if dim.len() != 2u64 { return .Err(field_error("canvas.resize must be [w, h]", "canvas.resize")) }
                 let w = dim[0u64]
                 let h = dim[1u64]
-                if w < 1.0 || h < 1.0 || w > 16384.0 || h > 16384.0 {
+                if w < 1.0 || h < 1.0 || w > CANVAS_MAX_SIDE.to_f64() || h > CANVAS_MAX_SIDE.to_f64() {
                     return .Err(field_error("canvas.resize dimensions must be in [1, 16384]", "canvas.resize"))
                 }
                 cs.resize = .Some((w.to_u32(), h.to_u32()))
@@ -713,6 +714,11 @@ pub fn scale_by(op: AnnOp, sx: f64, sy: f64) -> AnnOp {
     }
     if out.kind is .Pixelate {
         out.block *= s
+    }
+    if out.kind is .Overlay {
+        let (cw, ch) = cap_overlay_dims(out.w, out.h)
+        out.w = cw
+        out.h = ch
     }
     out.width *= s
     out.outline = (out.outline * s).max(0.0f64).min(STICKER_MAX_WIDTH.to_f64())

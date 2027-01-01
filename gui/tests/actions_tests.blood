@@ -53,12 +53,70 @@ test "rotating the canvas rotates pasted overlay pixels and undo restores them" 
         assert s.base.w == 1u32 && s.base.h == 2u32
         let new_key = s.ops[0u64].src.clone()
         assert new_key != old_key && new_key.starts_with("paste:") && new_key.len() == 22u64
-        let rotated = s.render_cache.assets.overlays.lookup(new_key) ?? return
+        let rotated = s.render_cache.assets.overlays.get_view(new_key) ?? return
         assert rotated.w == 1u32 && rotated.h == 2u32
         assert rotated.pixels[0u64] == 0u8 && rotated.pixels[1u64] == 255u8 && rotated.pixels[4u64] == 255u8 && rotated.pixels[5u64] == 255u8
         undo(mut s)
         assert s.base.w == 2u32 && s.base.h == 1u32
         assert s.ops[0u64].src == old_key
         assert s.render_cache.assets.overlays.contains(old_key)
+    }
+}
+
+fn prune_test_asset() -> image.Image {
+    image.Image { w: 2u32, h: 2u32, pixels: Vec.zeroed_u8(16u64) }
+}
+
+test "prune_assets keeps assets referenced by undo and redo stacks" {
+    let assets = screamshot.new_assets()
+    let current = screamshot.add_overlay_image(mut assets, prune_test_asset())
+    let undo_key = screamshot.overlay_content_key(prune_test_asset())
+    let redo_key = screamshot.overlay_content_key(image.Image { w: 3u32, h: 2u32, pixels: Vec.zeroed_u8(24u64) })
+    screamshot.add_overlay(mut assets, undo_key, prune_test_asset())
+    screamshot.add_overlay(mut assets, redo_key, prune_test_asset())
+    let stale_key = screamshot.overlay_content_key(image.Image { w: 4u32, h: 2u32, pixels: Vec.zeroed_u8(32u64) })
+    screamshot.add_overlay(mut assets, stale_key, prune_test_asset())
+    let s = GuiState {
+        ops: [screamshot.AnnOp { kind: .Overlay, x: 0.0, y: 0.0, w: 2.0, h: 2.0, src: current.clone() }]
+        undo_stack: [UndoEntry.Ops { ops: [screamshot.AnnOp { kind: .Overlay, x: 0.0, y: 0.0, w: 2.0, h: 2.0, src: undo_key.clone() }] }]
+        redo_stack: [UndoEntry.Image { snap: screamshot.snapshot_empty(), ops: [screamshot.AnnOp { kind: .Overlay, x: 0.0, y: 0.0, w: 2.0, h: 2.0, src: redo_key.clone() }], backdrop: screamshot.Backdrop {}, state: ImageUndoState {} }]
+        render_cache: screamshot.RenderCache { assets }
+    }
+    prune_assets(mut s)
+    assert s.render_cache.assets.overlays.contains(current)
+    assert s.render_cache.assets.overlays.contains(undo_key)
+    assert s.render_cache.assets.overlays.contains(redo_key)
+    assert !s.render_cache.assets.overlays.contains(stale_key)
+}
+
+test "hiding the editor to the launcher drops decorated bitmaps but keeps history assets" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null, std.sys.MemFs } {
+        let assets = screamshot.new_assets()
+        let key = screamshot.add_overlay_image(mut assets, prune_test_asset())
+        screamshot.add_overlay(mut assets, "decorated", prune_test_asset())
+        assets.decorated.insert("${key}|1|1|1|1|0", prune_test_asset())
+        let base = image.Image { w: 2u32, h: 1u32, pixels: Vec.zeroed_u8(8u64) }
+        let entry = HistEntry {
+            name: "a"
+            w: 2u32
+            h: 1u32
+            base_gen: 1u64
+            snap: screamshot.snapshot_encode(base)
+            ops: [screamshot.AnnOp { kind: .Overlay, x: 0.0, y: 0.0, w: 2.0, h: 1.0, src: key.clone() }]
+            backdrop: screamshot.Backdrop {}
+        }
+        let s = GuiState {
+            has_base: true
+            base
+            base_gen: 1u64
+            ops: [screamshot.AnnOp { kind: .Overlay, x: 0.0, y: 0.0, w: 2.0, h: 1.0, src: key.clone() }]
+            history: [entry]
+            hist_index: 0u64
+            render_cache: screamshot.RenderCache { assets }
+        }
+        hide_to_launcher(mut s)
+        assert s.screen == 2u8
+        assert s.render_cache.assets.decorated.is_empty()
+        assert s.render_cache.assets.overlays.contains(key)
     }
 }

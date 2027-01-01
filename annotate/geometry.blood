@@ -225,6 +225,15 @@ fn resize_freehand(start: AnnOp, anchor: Pt, px: f64, py: f64, bw: f64, bh: f64)
     op
 }
 
+fn cap_overlay_dims(w: f64, h: f64) -> (f64, f64) {
+    let max = CANVAS_MAX_SIDE.to_f64()
+    if w <= max && h <= max {
+        return (w, h)
+    }
+    let factor = max / w.max(h)
+    ((w * factor).max(1.0f64), (h * factor).max(1.0f64))
+}
+
 pub fn resize_op_handle(start: AnnOp, handle: u8, x: f64, y: f64, keep_aspect: bool) -> AnnOp {
     if is_line_kind(start.kind) {
         return resize_line(start, handle, x, y, keep_aspect)
@@ -240,10 +249,19 @@ pub fn resize_op_handle(start: AnnOp, handle: u8, x: f64, y: f64, keep_aspect: b
     let anchor = corners[((handle % 4u8) + 2u8) % 4u8]
     if start.kind is .Overlay {
         if keep_aspect {
-            return resize_proportional(start, anchor, x, y, bw, bh)
+            let fitted = resize_proportional(start, anchor, x, y, bw, bh)
+            let (w, h) = cap_overlay_dims(fitted.w, fitted.h)
+            if w != fitted.w || h != fitted.h {
+                fitted.w = w
+                fitted.h = h
+                fitted.x = if x < anchor.x { anchor.x - w } else { anchor.x }
+                fitted.y = if y < anchor.y { anchor.y - h } else { anchor.y }
+            }
+            return fitted
         }
-        let w = (x - anchor.x).abs().max(1.0f64)
-        let h = (y - anchor.y).abs().max(1.0f64)
+        let max = CANVAS_MAX_SIDE.to_f64()
+        let w = (x - anchor.x).abs().max(1.0f64).min(max)
+        let h = (y - anchor.y).abs().max(1.0f64).min(max)
         op.x = if x < anchor.x { anchor.x - w } else { anchor.x }
         op.y = if y < anchor.y { anchor.y - h } else { anchor.y }
         op.w = w

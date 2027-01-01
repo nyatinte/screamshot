@@ -109,8 +109,20 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, mods: ui.Mods) needs { ui.WindowHos
 }
 
 
+fn clamp_nudge_axis(d: f64, lo: f64, hi: f64) -> f64 {
+    if lo > hi {
+        return 0.0f64
+    }
+    let c = std.num.clamp(d, lo, hi)
+    if (d > 0.0f64 && c < 0.0f64) || (d < 0.0f64 && c > 0.0f64) {
+        0.0f64
+    } else {
+        c
+    }
+}
+
 fn clamp_nudge(s: GuiState, idx: u64, dx: f64, dy: f64) -> (f64, f64) {
-    if !s.has_base {
+    if !s.has_base || screamshot.grows_canvas(s.ops[idx].kind) {
         return (dx, dy)
     }
     let (x, y, w, h) = screamshot.painted_bounds(s.ops[idx])
@@ -120,7 +132,7 @@ fn clamp_nudge(s: GuiState, idx: u64, dx: f64, dy: f64) -> (f64, f64) {
     let max_dx = iw - x - 1.0f64
     let min_dy = -(y + h) + 1.0f64
     let max_dy = ih - y - 1.0f64
-    (std.num.clamp(dx, min_dx, max_dx), std.num.clamp(dy, min_dy, max_dy))
+    (clamp_nudge_axis(dx, min_dx, max_dx), clamp_nudge_axis(dy, min_dy, max_dy))
 }
 
 
@@ -132,9 +144,7 @@ fn nudge_selected(mut s: GuiState, dx: f64, dy: f64) needs { ui.WindowHost, scre
     let (ndx, ndy) = clamp_nudge(s, idx, dx, dy)
     let before = s.ops.clone()
     s.ops[idx] = screamshot.translate(s.ops[idx].clone(), ndx, ndy)
-    if s.ops[idx].clipped && !op_equal(before[idx], s.ops[idx]) {
-        s.ops[idx].clipped = false
-    }
+    unclip_if_changed(mut s, idx, before)
     let _ = commit_ops(mut s, before, .Nudge)
     refresh(mut s)
     s.status = ""

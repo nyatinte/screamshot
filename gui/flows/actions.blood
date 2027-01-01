@@ -238,7 +238,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
         .CycleFormat => cycle_save_format(mut s),
         .LoadClipboard => open_editor_for_clipboard(mut s),
         .PasteImage => {
-            if s.screen != 0u8 {
+            if s.screen == 1u8 {
                 ()
             } else if !s.text_edit.is_none() {
                 paste_text_selection(mut s)

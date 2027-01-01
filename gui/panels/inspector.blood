@@ -200,7 +200,7 @@ fn overlay_aspect_reset_visible(s: GuiState) -> bool {
         return false
     }
     let op = s.ops[idx].clone()
-    match s.render_cache.assets.overlays.lookup(op.src) {
+    match s.render_cache.assets.overlays.get_view(op.src) {
         .Some(ov) => screamshot.aspect_ratio_differs(op.w, op.h, ov.w, ov.h),
         .None => false,
     }
@@ -216,12 +216,13 @@ fn reset_selected_aspect(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, 
         return
     }
     let op = s.ops[idx].clone()
-    let (aw, ah) = match s.render_cache.assets.overlays.lookup(op.src) {
+    let (aw, ah) = match s.render_cache.assets.overlays.get_view(op.src) {
         .Some(ov) => (ov.w, ov.h),
         .None => return,
     }
     let before = s.ops.clone()
     s.ops[idx] = screamshot.reset_overlay_aspect(op, aw, ah)
+    unclip_if_changed(mut s, idx, before)
     let _ = commit_ops(mut s, before, .None)
     refresh(mut s)
     s.status = ""
@@ -245,10 +246,13 @@ priv fn set_overlay_look(mut s: GuiState, outline: bool, shadow: bool) needs { u
     let before = s.ops.clone()
     s.ops[idx].shadow = shadow
     if outline {
-        s.ops[idx].outline = if s.overlay_look_width > 0.0f64 { s.overlay_look_width } else { screamshot.overlay_default_outline(s.ops[idx].w, s.ops[idx].h) }
+        if !(s.ops[idx].outline > 0.0f64) {
+            s.ops[idx].outline = if s.overlay_look_width > 0.0f64 { s.overlay_look_width } else { screamshot.overlay_default_outline(s.ops[idx].w, s.ops[idx].h) }
+        }
     } else {
         s.ops[idx].outline = 0.0f64
     }
+    unclip_if_changed(mut s, idx, before)
     let _ = commit_ops(mut s, before, .None)
     refresh(mut s)
     s.status = ""
@@ -269,6 +273,7 @@ fn set_inspector_outline(mut s: GuiState, value: f32) needs { ui.WindowHost, std
     s.ops[idx].outline = v
     s.overlay_look_outline = true
     s.overlay_look_width = v
+    unclip_if_changed(mut s, idx, before)
     let _ = commit_ops(mut s, before, .Slider { field: 5u8 })
     refresh(mut s)
     s.status = ""
@@ -522,9 +527,10 @@ fn annotation_inspector_panel(s: GuiState, mut v: ui.View<GuiMsg>, kind: screams
             match selected_index(s) {
                 .Some(idx) => {
                     look_grid(s, mut v)
-                    if screamshot.overlay_outline_px(s.ops[idx].outline) > 0u32 {
-                        let value = s.ops[idx].outline.to_f32()
-                        inspector_slider(mut v, "insp_outline", "太さ", value, "${value.round().to_u32()} px", 1.0f32, slider_top(screamshot.STICKER_MAX_WIDTH.to_f64(), value), 1.0f32, |value| .SetInspectorOutline { value })
+                    let outline_px = screamshot.overlay_outline_px(s.ops[idx].outline)
+                    if outline_px > 0u32 {
+                        let value = outline_px.to_f32()
+                        inspector_slider(mut v, "insp_outline", "太さ", value, "${outline_px} px", 1.0f32, slider_top(screamshot.STICKER_MAX_WIDTH.to_f64(), value), 1.0f32, |value| .SetInspectorOutline { value })
                     }
                     v.row("insp_cutout_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
                         pill_btn(mut v, "insp_cutout_btn", "背景を切り抜く", true, .RemoveBackground)

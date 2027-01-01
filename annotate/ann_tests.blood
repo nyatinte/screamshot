@@ -508,3 +508,18 @@ test "outline and shadow survive encode_doc and parse_doc only when non-default"
     let moved = translate(look[0u64].clone(), 3.0, 4.0)
     assert moved.outline == 6.5 && moved.shadow
 }
+
+test "overlay resize and scale cap sides at CANVAS_MAX_SIDE" {
+    let overlay = AnnOp { kind: .Overlay, x: 10.0, y: 20.0, w: 100.0, h: 50.0, src: "paste:0000000000000000" }
+    let max = CANVAS_MAX_SIDE.to_f64()
+    let locked = resize_op_handle(overlay, 2u8, 100000.0, 100000.0, true)
+    assert locked.w == max && locked.h == max * 0.5f64
+    assert locked.x == 10.0 && locked.y == 20.0
+    let free = resize_op_handle(overlay, 2u8, 100000.0, 70.0, false)
+    assert free.w == max && free.h == 50.0
+    let ops: Vec<AnnOp> = [overlay.clone()]
+    let scaled = scale_ops(ops, 1000.0, 1000.0)
+    assert scaled[0u64].w == max && scaled[0u64].h == max * 0.5f64
+    let stretched = scale_ops(ops, 2000.0, 1000.0)
+    assert stretched[0u64].w == max && stretched[0u64].h == max * 0.25f64
+}

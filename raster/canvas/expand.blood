@@ -1,7 +1,5 @@
 namespace screamshot
 
-pub const CANVAS_MAX_SIDE: u32 = 16384u32
-
 @derive(Copy, Eq)
 pub struct Reach {
     pub left: u32 = 0u32
@@ -18,7 +16,23 @@ pub fn grows_canvas(kind: OpKind) -> bool {
 }
 
 fn ceil_pos(v: f64) -> u32 {
-    if v <= 0.0f64 { 0u32 } else { v.ceil().to_u32() }
+    if !(v > 0.0f64) {
+        0u32
+    } else if v >= CANVAS_MAX_SIDE.to_f64() {
+        CANVAS_MAX_SIDE
+    } else {
+        v.ceil().to_u32()
+    }
+}
+
+fn cap_pair(near: u32, far: u32, budget: u32) -> (u32, u32) {
+    let first = std.num.min(near, budget)
+    let second = std.num.min(far, budget - first)
+    (first, second)
+}
+
+fn growth_budget(base: u32) -> u32 {
+    if base >= CANVAS_MAX_SIDE { 0u32 } else { CANVAS_MAX_SIDE - base }
 }
 
 pub fn canvas_reach(ops: view Vec<AnnOp>, base_w: u32, base_h: u32) -> Reach {
@@ -51,19 +65,21 @@ pub fn canvas_reach(ops: view Vec<AnnOp>, base_w: u32, base_h: u32) -> Reach {
             if a > bottom { bottom = a }
         }
     }
-    Reach { left, top, right, bottom }
+    let (cl, cr) = cap_pair(left, right, growth_budget(base_w))
+    let (ct, cb) = cap_pair(top, bottom, growth_budget(base_h))
+    Reach { left: cl, top: ct, right: cr, bottom: cb }
 }
 
 fn margin_side(reach: u32, pad: u32, bd: view Backdrop) -> u32 {
-    let content = std.num.max(reach, pad)
-    if bd.enabled || reach > 0u32 { content + bd.margin } else { content }
+    let content = std.num.max(reach, pad).to_u64()
+    let total = if bd.enabled || reach > 0u32 { content + bd.margin.to_u64() } else { content }
+    std.num.min(total, std.u32.MAX.to_u64()).to_u32()
 }
 
 fn cap_growth(near: u32, far: u32, base: u32, frame: u32) -> (u32, u32) {
     let used = base.to_u64() + frame.to_u64() * 2u64
     let budget = if used < CANVAS_MAX_SIDE.to_u64() { (CANVAS_MAX_SIDE.to_u64() - used).to_u32() } else { 0u32 }
-    let first = std.num.min(near - frame, budget)
-    let second = std.num.min(far - frame, budget - first)
+    let (first, second) = cap_pair(near - frame, far - frame, budget)
     (frame + first, frame + second)
 }
 
@@ -626,4 +642,18 @@ test "overlay look canvas growth includes the shadow padding" {
     let plain = RenderCache { assets }
     render_cache_ensure_flat_shapes(mut plain, base, 1u64, plain_ops, Backdrop { margin: 0u32 }, StickerSpec {}, false)
     assert cache.flat_out_w > plain.flat_out_w && cache.flat_out_h > plain.flat_out_h
+}
+
+test "canvas reach and margins stay safe for extreme finite op rectangles" {
+    let ops: Vec<AnnOp> = [AnnOp { kind: .Overlay, x: 1.0e308, y: -1.0e308, w: 1.0e308, h: 1.0e308 }]
+    let r = canvas_reach(ops, 100u32, 100u32)
+    assert r.left <= CANVAS_MAX_SIDE && r.top <= CANVAS_MAX_SIDE
+    assert r.right <= CANVAS_MAX_SIDE && r.bottom <= CANVAS_MAX_SIDE
+    assert r.left.to_u64() + r.right.to_u64() + 100u64 <= CANVAS_MAX_SIDE.to_u64()
+    let m = canvas_margins(r, 100u32, 100u32, 0u32, Backdrop {})
+    assert m.left.to_u64() + m.right.to_u64() + 100u64 <= CANVAS_MAX_SIDE.to_u64()
+    let bd = Backdrop { enabled: true, margin: 1024u32 }
+    let mb = canvas_margins(r, 100u32, 100u32, 0u32, bd)
+    assert mb.left >= 1024u32 && mb.top >= 1024u32
+    assert mb.left.to_u64() + mb.right.to_u64() + 100u64 <= CANVAS_MAX_SIDE.to_u64()
 }
