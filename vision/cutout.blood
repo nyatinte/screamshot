@@ -142,7 +142,7 @@ fn cutout_error(code: i64) -> CutoutError {
     .VisionFailed
 }
 
-fn decode_cutout_buffer(out: [u8], size: u64, fill_holes: bool) -> Result<SubjectCutout, CutoutError> {
+fn decode_cutout_buffer(out: [u8], size: u64, fill_holes: bool, bg: BorderBgModel) -> Result<SubjectCutout, CutoutError> {
     if size < 16u64 {
         return .Err(.VisionFailed)
     }
@@ -161,7 +161,7 @@ fn decode_cutout_buffer(out: [u8], size: u64, fill_holes: bool) -> Result<Subjec
     std.Vec.copy_from_slice(mut pixels, 0u64, out, 16u64, payload)
     let img = image.Image { w, h, pixels }
     let filled = if fill_holes {
-        fill_enclosed_holes(mut img)
+        fill_enclosed_holes_smart(mut img, bg)
     } else {
         let i = 0u64
         while i < img.pixels.len() {
@@ -174,6 +174,7 @@ fn decode_cutout_buffer(out: [u8], size: u64, fill_holes: bool) -> Result<Subjec
         }
         0u32
     }
+    decontaminate_cutout_edges(mut img)
     .Ok(SubjectCutout { image: img, x: px, y: py, filled })
 }
 
@@ -198,7 +199,7 @@ pub fn subject_cutout(bytes: [u8], fill_holes: bool) -> Result<SubjectCutout, Cu
     if written.to_u64() != size {
         return .Err(.VisionFailed)
     }
-    decode_cutout_buffer(out, size, fill_holes)
+    decode_cutout_buffer(out, size, fill_holes, BorderBgModel {})
 }
 
 pub fn subject_cutout_rgba(img: view image.Image, fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { ScreamshotVision } {
@@ -211,11 +212,49 @@ pub fn subject_cutout_rgba(img: view image.Image, fill_holes: bool) -> Result<Su
     let out = Vec.zeroed_u8(max_bytes)
     let written = ScreamshotVision.subject_cutout_rgba(img.pixels, w, h, mut out)
     if written < 0i64 {
-        return .Err(cutout_error(written))
+        let err = cutout_error(written)
+        if err == .NoSubject {
+            let total = w.to_u64() * h.to_u64()
+            let iter_mask = Vec.zeroed_u8(total)
+            let iter_rc = ScreamshotVision.auto_iterseg_mask_rgba(img.pixels, w, h, mut iter_mask)
+            if iter_rc == total.to_i64() {
+                match apply_cutout_mask(img, iter_mask, fill_holes) {
+                    .Ok(cut) => return .Ok(cut),
+                    .Err(_) => (),
+                }
+            }
+            match border_plane_auto_mask(img) {
+                .Ok(mask) => return apply_cutout_mask(img, mask, fill_holes),
+                .Err(_) => return .Err(.NoSubject),
+            }
+        }
+        return .Err(err)
     }
     let size = written.to_u64()
     if size > max_bytes {
         return .Err(.VisionFailed)
     }
-    decode_cutout_buffer(out, size, fill_holes)
+    let bg = estimate_border_bg(img)
+    decode_cutout_buffer(out, size, fill_holes, bg)
+}
+
+pub fn box_cutout_rgba(img: view image.Image, x: f64, y: f64, w_box: f64, h_box: f64, fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { ScreamshotVision } {
+    let w = img.w
+    let h = img.h
+    if w == 0u32 || h == 0u32 || w_box < 4.0f64 || h_box < 4.0f64 {
+        return .Err(.Invalid)
+    }
+    let total = w.to_u64() * h.to_u64()
+    let mask = Vec.zeroed_u8(total)
+    let written = ScreamshotVision.box_cutout_mask_rgba(img.pixels, w, h, x, y, x + w_box, y + h_box, mut mask)
+    if written == total.to_i64() {
+        return apply_cutout_mask(img, mask, fill_holes)
+    }
+    if written == -5i64 {
+        match box_local_fallback_mask(img, x, y, x + w_box, y + h_box) {
+            .Ok(fb) => return apply_cutout_mask(img, fb, fill_holes),
+            .Err(e) => return .Err(e),
+        }
+    }
+    .Err(cutout_error(written))
 }

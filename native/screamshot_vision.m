@@ -490,3 +490,28 @@ int64_t scream_subject_cutout_rgba(const uint8_t *pixels, size_t pixels_len, uin
         return rc;
     }
 }
+
+extern int64_t scream_iterseg_box_mask_rgba(
+    const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h,
+    double bx0, double by0, double bx1, double by1,
+    uint8_t *out_alpha, size_t out_len);
+extern int64_t scream_iterseg_auto_mask_rgba(
+    const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h,
+    uint8_t *out_alpha, size_t out_len);
+
+int64_t scream_box_cutout_mask_rgba(
+    const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h,
+    double bx0, double by0, double bx1, double by1,
+    uint8_t *out_alpha, size_t out_len) {
+    @autoreleasepool {
+        return scream_iterseg_box_mask_rgba(pixels, pixels_len, w, h, bx0, by0, bx1, by1, out_alpha, out_len);
+    }
+}
+
+int64_t scream_auto_iterseg_mask_rgba(
+    const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h,
+    uint8_t *out_alpha, size_t out_len) {
+    @autoreleasepool {
+        return scream_iterseg_auto_mask_rgba(pixels, pixels_len, w, h, out_alpha, out_len);
+    }
+}

@@ -36,6 +36,7 @@ else
 fi
 rm -rf "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
+scripts/lib/build-swift.sh
 "$BLOOD" build --release -o "$OUT/Contents/MacOS/screamshot"
 if [ ! -s "$ICON" ]; then
   echo "build-app: missing $ICON (the .app needs its icon)" >&2

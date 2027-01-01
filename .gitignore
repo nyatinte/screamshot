@@ -8,6 +8,7 @@
 *.obj
 /screamshot
 /dist/
+native/build/
 .DS_Store
 .mutator/
 scripts/__pycache__/

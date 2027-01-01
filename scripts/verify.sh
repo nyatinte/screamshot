@@ -7,6 +7,7 @@ FAST=0
 for a in "$@"; do [ "$a" = "--fast" ] && FAST=1; done
 BLOOD=${BLOOD:-blood}
 export PATH="$HOME/.local/blood:$HOME/.blood/bin:$PATH"
+scripts/lib/build-swift.sh
 "$BLOOD" check
 "$BLOOD" lint
 "$BLOOD" build --release -o "$BIN"

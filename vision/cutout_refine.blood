@@ -1,0 +1,756 @@
+namespace screamshot
+
+@derive(Copy)
+pub struct BorderBgModel {
+    pub valid: bool = false
+    pub r: u8 = 0u8
+    pub g: u8 = 0u8
+    pub b: u8 = 0u8
+    pub spread: f64 = 255.0f64
+}
+
+struct ColorPlane {
+    valid: bool = false
+    r0: f64 = 0.0f64
+    rx: f64 = 0.0f64
+    ry: f64 = 0.0f64
+    g0: f64 = 0.0f64
+    gx: f64 = 0.0f64
+    gy: f64 = 0.0f64
+    b0: f64 = 0.0f64
+    bx: f64 = 0.0f64
+    by: f64 = 0.0f64
+    residual: f64 = 255.0f64
+}
+
+fn clamp_u8_f64(v: f64) -> u8 {
+    if v <= 0.0f64 { return 0u8 }
+    if v >= 255.0f64 { return 255u8 }
+    (v + 0.5f64).to_u8()
+}
+
+fn rgb_l1(r1: u8, g1: u8, b1: u8, r2: u8, g2: u8, b2: u8) -> i32 {
+    let dr = r1.to_i32() - r2.to_i32()
+    let dg = g1.to_i32() - g2.to_i32()
+    let db = b1.to_i32() - b2.to_i32()
+    (if dr < 0i32 { -dr } else { dr })
+        + (if dg < 0i32 { -dg } else { dg })
+        + (if db < 0i32 { -db } else { db })
+}
+
+@overflow(wrap)
+pub fn estimate_border_bg(img: view image.Image) -> BorderBgModel {
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    if w < 4u64 || h < 4u64 {
+        return BorderBgModel {}
+    }
+    let px: [u8] = img.pixels
+    let hist_r: [u32; 256] = [0u32; 256]
+    let hist_g: [u32; 256] = [0u32; 256]
+    let hist_b: [u32; 256] = [0u32; 256]
+    let count = 0u64
+    let step_x = if w > 128u64 { w / 64u64 } else { 1u64 }
+    let step_y = if h > 128u64 { h / 64u64 } else { 1u64 }
+    let x = 0u64
+    while x < w {
+        let top = x * 4u64
+        let bot = ((h - 1u64) * w + x) * 4u64
+        if px[top + 3u64] >= 200u8 {
+            hist_r[px[top].to_u64()] += 1u32
+            hist_g[px[top + 1u64].to_u64()] += 1u32
+            hist_b[px[top + 2u64].to_u64()] += 1u32
+            count += 1u64
+        }
+        if px[bot + 3u64] >= 200u8 {
+            hist_r[px[bot].to_u64()] += 1u32
+            hist_g[px[bot + 1u64].to_u64()] += 1u32
+            hist_b[px[bot + 2u64].to_u64()] += 1u32
+            count += 1u64
+        }
+        x += step_x
+    }
+    let y = 1u64
+    while y + 1u64 < h {
+        let left = (y * w) * 4u64
+        let right = (y * w + w - 1u64) * 4u64
+        if px[left + 3u64] >= 200u8 {
+            hist_r[px[left].to_u64()] += 1u32
+            hist_g[px[left + 1u64].to_u64()] += 1u32
+            hist_b[px[left + 2u64].to_u64()] += 1u32
+            count += 1u64
+        }
+        if px[right + 3u64] >= 200u8 {
+            hist_r[px[right].to_u64()] += 1u32
+            hist_g[px[right + 1u64].to_u64()] += 1u32
+            hist_b[px[right + 2u64].to_u64()] += 1u32
+            count += 1u64
+        }
+        y += step_y
+    }
+    if count < 8u64 {
+        return BorderBgModel {}
+    }
+    let half = (count / 2u64).to_u32()
+    let mr = hist_median(hist_r, half)
+    let mg = hist_median(hist_g, half)
+    let mb = hist_median(hist_b, half)
+    let dev_sum = 0u64
+    let dev_n = 0u64
+    let x2 = 0u64
+    while x2 < w {
+        let top = x2 * 4u64
+        if px[top + 3u64] >= 200u8 {
+            dev_sum += rgb_l1(px[top], px[top + 1u64], px[top + 2u64], mr, mg, mb).to_u64()
+            dev_n += 1u64
+        }
+        let bot = ((h - 1u64) * w + x2) * 4u64
+        if px[bot + 3u64] >= 200u8 {
+            dev_sum += rgb_l1(px[bot], px[bot + 1u64], px[bot + 2u64], mr, mg, mb).to_u64()
+            dev_n += 1u64
+        }
+        x2 += step_x
+    }
+    let y2 = 1u64
+    while y2 + 1u64 < h {
+        let left = (y2 * w) * 4u64
+        if px[left + 3u64] >= 200u8 {
+            dev_sum += rgb_l1(px[left], px[left + 1u64], px[left + 2u64], mr, mg, mb).to_u64()
+            dev_n += 1u64
+        }
+        let right = (y2 * w + w - 1u64) * 4u64
+        if px[right + 3u64] >= 200u8 {
+            dev_sum += rgb_l1(px[right], px[right + 1u64], px[right + 2u64], mr, mg, mb).to_u64()
+            dev_n += 1u64
+        }
+        y2 += step_y
+    }
+    let spread = if dev_n > 0u64 { dev_sum.to_f64() / (dev_n.to_f64() * 3.0f64) } else { 255.0f64 }
+    BorderBgModel { valid: spread <= 32.0f64, r: mr, g: mg, b: mb, spread }
+}
+
+fn hist_median(hist: [u32], half: u32) -> u8 {
+    let acc = 0u32
+    for i in 0..256u64 {
+        acc += hist[i]
+        if acc > half {
+            return i.to_u8()
+        }
+    }
+    0u8
+}
+
+@overflow(wrap)
+pub fn fill_enclosed_holes_smart(mut img: image.Image, bg: BorderBgModel) -> u32 {
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    if w == 0u64 || h == 0u64 {
+        return 0u32
+    }
+    let n = w * h
+    let outer = Vec.zeroed_u8((n + 7u64) >> 3u64)
+    let bits: [u8] = outer.view_of_mut()
+    let px: [u8] = img.pixels.view_of_mut()
+    let stack_x = Vec.with_capacity<u32>(256u64)
+    let stack_y = Vec.with_capacity<u32>(256u64)
+    scanline_push_neighbors(px, mut bits, w, 0u64, 0u64, w, mut stack_x, mut stack_y)
+    if h > 1u64 {
+        scanline_push_neighbors(px, mut bits, w, h - 1u64, 0u64, w, mut stack_x, mut stack_y)
+    }
+    let y_edge = 1u64
+    while y_edge + 1u64 < h {
+        let left_o = y_edge * w * 4u64 + 3u64
+        if px[left_o] < 128u8 {
+            stack_x.push(0u32)
+            stack_y.push(y_edge.to_u32())
+        }
+        let right_o = (y_edge * w + w - 1u64) * 4u64 + 3u64
+        if px[right_o] < 128u8 {
+            stack_x.push((w - 1u64).to_u32())
+            stack_y.push(y_edge.to_u32())
+        }
+        y_edge += 1u64
+    }
+    while !stack_x.is_empty() {
+        let sx = (stack_x.pop() catch { NotFound => break }).to_u64()
+        let sy = (stack_y.pop() catch { NotFound => break }).to_u64()
+        let row_id = sy * w
+        let row_px = row_id * 4u64
+        if px[row_px + sx * 4u64 + 3u64] >= 128u8 || bit_is_set(bits, row_id + sx) {
+            continue
+        }
+        let lx = sx
+        while lx > 0u64 {
+            let nx = lx - 1u64
+            if px[row_px + nx * 4u64 + 3u64] >= 128u8 || bit_is_set(bits, row_id + nx) {
+                break
+            }
+            lx = nx
+        }
+        let rx = sx
+        while rx < w {
+            if px[row_px + rx * 4u64 + 3u64] >= 128u8 || bit_is_set(bits, row_id + rx) {
+                break
+            }
+            bit_set(mut bits, row_id + rx)
+            rx += 1u64
+        }
+        for fx in lx..sx {
+            bit_set(mut bits, row_id + fx)
+        }
+        if sy > 0u64 {
+            scanline_push_neighbors(px, mut bits, w, sy - 1u64, lx, rx, mut stack_x, mut stack_y)
+        }
+        if sy + 1u64 < h {
+            scanline_push_neighbors(px, mut bits, w, sy + 1u64, lx, rx, mut stack_x, mut stack_y)
+        }
+    }
+    if !bg.valid {
+        let filled = 0u32
+        for i in 0..n {
+            let o = i * 4u64
+            if px[o + 3u64] < 128u8 {
+                if !bit_is_set(bits, i) {
+                    px[o + 3u64] = 255u8
+                    filled += 1u32
+                } else {
+                    px[o] = 0u8
+                    px[o + 1u64] = 0u8
+                    px[o + 2u64] = 0u8
+                }
+            }
+        }
+        return filled
+    }
+    let seen = Vec.zeroed_u8((n + 7u64) >> 3u64)
+    let seen_bits: [u8] = seen.view_of_mut()
+    let comp_px = Vec.with_capacity<u64>(256u64)
+    let q = Vec.with_capacity<u64>(256u64)
+    let tol_l1 = (24.0f64 + bg.spread * 2.2f64).min(56.0f64).round().to_i32() * 3i32
+    let filled = 0u32
+    for i in 0..n {
+        let o = i * 4u64
+        if px[o + 3u64] >= 128u8 {
+            continue
+        }
+        if bit_is_set(bits, i) {
+            px[o] = 0u8
+            px[o + 1u64] = 0u8
+            px[o + 2u64] = 0u8
+            continue
+        }
+        if bit_is_set(seen_bits, i) {
+            continue
+        }
+        comp_px.clear()
+        q.clear()
+        bit_set(mut seen_bits, i)
+        q.push(i)
+        let sr = 0u64
+        let sg = 0u64
+        let sb = 0u64
+        while !q.is_empty() {
+            let cur = q.pop() catch { NotFound => break }
+            comp_px.push(cur)
+            let co = cur * 4u64
+            sr += px[co].to_u64()
+            sg += px[co + 1u64].to_u64()
+            sb += px[co + 2u64].to_u64()
+            let cx = cur % w
+            let cy = cur / w
+            if cx > 0u64 {
+                let nb = cur - 1u64
+                if px[nb * 4u64 + 3u64] < 128u8 && !bit_is_set(bits, nb) && !bit_is_set(seen_bits, nb) {
+                    bit_set(mut seen_bits, nb)
+                    q.push(nb)
+                }
+            }
+            if cx + 1u64 < w {
+                let nb = cur + 1u64
+                if px[nb * 4u64 + 3u64] < 128u8 && !bit_is_set(bits, nb) && !bit_is_set(seen_bits, nb) {
+                    bit_set(mut seen_bits, nb)
+                    q.push(nb)
+                }
+            }
+            if cy > 0u64 {
+                let nb = cur - w
+                if px[nb * 4u64 + 3u64] < 128u8 && !bit_is_set(bits, nb) && !bit_is_set(seen_bits, nb) {
+                    bit_set(mut seen_bits, nb)
+                    q.push(nb)
+                }
+            }
+            if cy + 1u64 < h {
+                let nb = cur + w
+                if px[nb * 4u64 + 3u64] < 128u8 && !bit_is_set(bits, nb) && !bit_is_set(seen_bits, nb) {
+                    bit_set(mut seen_bits, nb)
+                    q.push(nb)
+                }
+            }
+        }
+        let cn = comp_px.len()
+        let ar = (sr / cn).to_u8()
+        let ag = (sg / cn).to_u8()
+        let ab = (sb / cn).to_u8()
+        let matches_bg = cn >= 12u64 && rgb_l1(ar, ag, ab, bg.r, bg.g, bg.b) <= tol_l1
+        for idx in comp_px {
+            let co = idx * 4u64
+            if matches_bg {
+                px[co] = 0u8
+                px[co + 1u64] = 0u8
+                px[co + 2u64] = 0u8
+            } else {
+                px[co + 3u64] = 255u8
+                filled += 1u32
+            }
+        }
+    }
+    filled
+}
+
+@overflow(wrap)
+pub fn decontaminate_cutout_edges(mut img: image.Image) {
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    if w < 3u64 || h < 3u64 {
+        return
+    }
+    let src = img.pixels.clone()
+    let px: [u8] = img.pixels.view_of_mut()
+    let s: [u8] = src
+    for y in 0..h {
+        for x in 0..w {
+            let o = (y * w + x) * 4u64
+            let a = s[o + 3u64]
+            if a < 2u8 || a > 250u8 {
+                continue
+            }
+            let best_fg_d = 999i64
+            let best_fg_o = 0u64
+            let has_fg = false
+            let best_bg_d = 999i64
+            let best_bg_o = 0u64
+            let has_bg = false
+            let y0 = if y > 3u64 { y - 3u64 } else { 0u64 }
+            let y1 = if y + 3u64 < h { y + 3u64 } else { h - 1u64 }
+            let x0 = if x > 3u64 { x - 3u64 } else { 0u64 }
+            let x1 = if x + 3u64 < w { x + 3u64 } else { w - 1u64 }
+            for ny in y0..(y1 + 1u64) {
+                let dy = ny.to_i64() - y.to_i64()
+                for nx in x0..(x1 + 1u64) {
+                    let dx = nx.to_i64() - x.to_i64()
+                    let d2 = dx * dx + dy * dy
+                    let no = (ny * w + nx) * 4u64
+                    let na = s[no + 3u64]
+                    if na >= 245u8 && d2 < best_fg_d {
+                        best_fg_d = d2
+                        best_fg_o = no
+                        has_fg = true
+                    } else if na <= 10u8 && (s[no] != 0u8 || s[no + 1u64] != 0u8 || s[no + 2u64] != 0u8) && d2 < best_bg_d {
+                        best_bg_d = d2
+                        best_bg_o = no
+                        has_bg = true
+                    }
+                }
+            }
+            let af = a.to_f64() / 255.0f64
+            if has_fg && has_bg && a >= 24u8 {
+                let ir = s[o].to_f64()
+                let ig = s[o + 1u64].to_f64()
+                let ib = s[o + 2u64].to_f64()
+                let br = s[best_bg_o].to_f64()
+                let bg_c = s[best_bg_o + 1u64].to_f64()
+                let bb = s[best_bg_o + 2u64].to_f64()
+                let ur = ((ir - (1.0f64 - af) * br) / af).max(0.0f64).min(255.0f64)
+                let ug = ((ig - (1.0f64 - af) * bg_c) / af).max(0.0f64).min(255.0f64)
+                let ub = ((ib - (1.0f64 - af) * bb) / af).max(0.0f64).min(255.0f64)
+                let w_unmix = ((af - 0.1f64) / 0.45f64).max(0.0f64).min(1.0f64)
+                let fr = s[best_fg_o].to_f64()
+                let fg_c = s[best_fg_o + 1u64].to_f64()
+                let fb = s[best_fg_o + 2u64].to_f64()
+                px[o] = clamp_u8_f64(ur * w_unmix + fr * (1.0f64 - w_unmix))
+                px[o + 1u64] = clamp_u8_f64(ug * w_unmix + fg_c * (1.0f64 - w_unmix))
+                px[o + 2u64] = clamp_u8_f64(ub * w_unmix + fb * (1.0f64 - w_unmix))
+            } else if has_fg && a < 210u8 {
+                let pull = (1.0f64 - af) * 0.75f64
+                px[o] = clamp_u8_f64(s[o].to_f64() * (1.0f64 - pull) + s[best_fg_o].to_f64() * pull)
+                px[o + 1u64] = clamp_u8_f64(s[o + 1u64].to_f64() * (1.0f64 - pull) + s[best_fg_o + 1u64].to_f64() * pull)
+                px[o + 2u64] = clamp_u8_f64(s[o + 2u64].to_f64() * (1.0f64 - pull) + s[best_fg_o + 2u64].to_f64() * pull)
+            }
+        }
+    }
+}
+
+fn solve_plane_3x3(sx: f64, sy: f64, sxx: f64, sxy: f64, syy: f64, n: f64, sv: f64, sxv: f64, syv: f64) -> (f64, f64, f64, bool) {
+    let a00 = n
+    let a01 = sx
+    let a02 = sy
+    let a11 = sxx
+    let a12 = sxy
+    let a22 = syy
+    let det = a00 * (a11 * a22 - a12 * a12)
+        - a01 * (a01 * a22 - a12 * a02)
+        + a02 * (a01 * a12 - a11 * a02)
+    if det.abs() < 1e-6f64 {
+        return (sv / n.max(1.0f64), 0.0f64, 0.0f64, false)
+    }
+    let d0 = sv * (a11 * a22 - a12 * a12)
+        - a01 * (sxv * a22 - a12 * syv)
+        + a02 * (sxv * a12 - a11 * syv)
+    let d1 = a00 * (sxv * a22 - a12 * syv)
+        - sv * (a01 * a22 - a12 * a02)
+        + a02 * (a01 * syv - sxv * a02)
+    let d2 = a00 * (a11 * syv - sxv * a12)
+        - a01 * (a01 * syv - sxv * a02)
+        + sv * (a01 * a12 - a11 * a02)
+    (d0 / det, d1 / det, d2 / det, true)
+}
+
+@overflow(wrap)
+fn fit_border_color_plane(img: view image.Image) -> ColorPlane {
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    if w < 8u64 || h < 8u64 {
+        return ColorPlane {}
+    }
+    let px: [u8] = img.pixels
+    let inv_w = 1.0f64 / (w - 1u64).to_f64()
+    let inv_h = 1.0f64 / (h - 1u64).to_f64()
+    let step_x = if w > 128u64 { w / 64u64 } else { 1u64 }
+    let step_y = if h > 128u64 { h / 64u64 } else { 1u64 }
+    let n = 0.0f64
+    let sx = 0.0f64
+    let sy = 0.0f64
+    let sxx = 0.0f64
+    let sxy = 0.0f64
+    let syy = 0.0f64
+    let sr = 0.0f64
+    let sxr = 0.0f64
+    let syr = 0.0f64
+    let sg = 0.0f64
+    let sxg = 0.0f64
+    let syg = 0.0f64
+    let sb = 0.0f64
+    let sxb = 0.0f64
+    let syb = 0.0f64
+    let x = 0u64
+    while x < w {
+        let nx = x.to_f64() * inv_w
+        let top = x * 4u64
+        if px[top + 3u64] >= 200u8 {
+            n += 1.0f64
+            sx += nx
+            sxx += nx * nx
+            let r = px[top].to_f64()
+            let g = px[top + 1u64].to_f64()
+            let b = px[top + 2u64].to_f64()
+            sr += r
+            sxr += nx * r
+            sg += g
+            sxg += nx * g
+            sb += b
+            sxb += nx * b
+        }
+        let bot = ((h - 1u64) * w + x) * 4u64
+        if px[bot + 3u64] >= 200u8 {
+            n += 1.0f64
+            sx += nx
+            sy += 1.0f64
+            sxx += nx * nx
+            sxy += nx
+            syy += 1.0f64
+            let r = px[bot].to_f64()
+            let g = px[bot + 1u64].to_f64()
+            let b = px[bot + 2u64].to_f64()
+            sr += r
+            sxr += nx * r
+            syr += r
+            sg += g
+            sxg += nx * g
+            syg += g
+            sb += b
+            sxb += nx * b
+            syb += b
+        }
+        x += step_x
+    }
+    let y = 1u64
+    while y + 1u64 < h {
+        let ny = y.to_f64() * inv_h
+        let left = (y * w) * 4u64
+        if px[left + 3u64] >= 200u8 {
+            n += 1.0f64
+            sy += ny
+            syy += ny * ny
+            let r = px[left].to_f64()
+            let g = px[left + 1u64].to_f64()
+            let b = px[left + 2u64].to_f64()
+            sr += r
+            syr += ny * r
+            sg += g
+            syg += ny * g
+            sb += b
+            syb += ny * b
+        }
+        let right = (y * w + w - 1u64) * 4u64
+        if px[right + 3u64] >= 200u8 {
+            n += 1.0f64
+            sx += 1.0f64
+            sy += ny
+            sxx += 1.0f64
+            sxy += ny
+            syy += ny * ny
+            let r = px[right].to_f64()
+            let g = px[right + 1u64].to_f64()
+            let b = px[right + 2u64].to_f64()
+            sr += r
+            sxr += r
+            syr += ny * r
+            sg += g
+            sxg += g
+            syg += ny * g
+            sb += b
+            sxb += b
+            syb += ny * b
+        }
+        y += step_y
+    }
+    if n < 12.0f64 {
+        return ColorPlane {}
+    }
+    let (r0, rx, ry, ok_r) = solve_plane_3x3(sx, sy, sxx, sxy, syy, n, sr, sxr, syr)
+    let (g0, gx, gy, ok_g) = solve_plane_3x3(sx, sy, sxx, sxy, syy, n, sg, sxg, syg)
+    let (b0, bx, by, ok_b) = solve_plane_3x3(sx, sy, sxx, sxy, syy, n, sb, sxb, syb)
+    if !ok_r || !ok_g || !ok_b {
+        return ColorPlane {}
+    }
+    let err_sum = 0.0f64
+    let err_n = 0.0f64
+    let x2 = 0u64
+    while x2 < w {
+        let nx = x2.to_f64() * inv_w
+        let top = x2 * 4u64
+        if px[top + 3u64] >= 200u8 {
+            let er = (px[top].to_f64() - (r0 + rx * nx)).abs()
+            let eg = (px[top + 1u64].to_f64() - (g0 + gx * nx)).abs()
+            let eb = (px[top + 2u64].to_f64() - (b0 + bx * nx)).abs()
+            err_sum += (er + eg + eb) / 3.0f64
+            err_n += 1.0f64
+        }
+        let bot = ((h - 1u64) * w + x2) * 4u64
+        if px[bot + 3u64] >= 200u8 {
+            let er = (px[bot].to_f64() - (r0 + rx * nx + ry)).abs()
+            let eg = (px[bot + 1u64].to_f64() - (g0 + gx * nx + gy)).abs()
+            let eb = (px[bot + 2u64].to_f64() - (b0 + bx * nx + by)).abs()
+            err_sum += (er + eg + eb) / 3.0f64
+            err_n += 1.0f64
+        }
+        x2 += step_x
+    }
+    let y2 = 1u64
+    while y2 + 1u64 < h {
+        let ny = y2.to_f64() * inv_h
+        let left = (y2 * w) * 4u64
+        if px[left + 3u64] >= 200u8 {
+            let er = (px[left].to_f64() - (r0 + ry * ny)).abs()
+            let eg = (px[left + 1u64].to_f64() - (g0 + gy * ny)).abs()
+            let eb = (px[left + 2u64].to_f64() - (b0 + by * ny)).abs()
+            err_sum += (er + eg + eb) / 3.0f64
+            err_n += 1.0f64
+        }
+        let right = (y2 * w + w - 1u64) * 4u64
+        if px[right + 3u64] >= 200u8 {
+            let er = (px[right].to_f64() - (r0 + rx + ry * ny)).abs()
+            let eg = (px[right + 1u64].to_f64() - (g0 + gx + gy * ny)).abs()
+            let eb = (px[right + 2u64].to_f64() - (b0 + bx + by * ny)).abs()
+            err_sum += (er + eg + eb) / 3.0f64
+            err_n += 1.0f64
+        }
+        y2 += step_y
+    }
+    let residual = if err_n > 0.0f64 { err_sum / err_n } else { 255.0f64 }
+    ColorPlane { valid: residual <= 22.0f64, r0, rx, ry, g0, gx, gy, b0, bx, by, residual }
+}
+
+@overflow(wrap)
+pub fn border_plane_auto_mask(img: view image.Image) -> Result<Vec<u8>, CutoutError> {
+    let plane = fit_border_color_plane(img)
+    if !plane.valid {
+        return .Err(.NoSubject)
+    }
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    let n = w * h
+    let px: [u8] = img.pixels
+    let inv_w = 1.0f64 / (w - 1u64).to_f64()
+    let inv_h = 1.0f64 / (h - 1u64).to_f64()
+    let low = (14.0f64 + plane.residual * 2.0f64).min(45.0f64)
+    let high = low * 2.1f64
+    let raw_alpha = Vec.zeroed_u8(n)
+    let ra: [u8] = raw_alpha.view_of_mut()
+    let fg_count = 0u64
+    for y in 0..h {
+        let ny = y.to_f64() * inv_h
+        let pr_y = plane.r0 + plane.ry * ny
+        let pg_y = plane.g0 + plane.gy * ny
+        let pb_y = plane.b0 + plane.by * ny
+        for x in 0..w {
+            let nx = x.to_f64() * inv_w
+            let o = (y * w + x) * 4u64
+            if px[o + 3u64] < 8u8 {
+                continue
+            }
+            let dr = (px[o].to_f64() - (pr_y + plane.rx * nx)).abs()
+            let dg = (px[o + 1u64].to_f64() - (pg_y + plane.gx * nx)).abs()
+            let db = (px[o + 2u64].to_f64() - (pb_y + plane.bx * nx)).abs()
+            let d = (dr + dg + db) / 3.0f64
+            if d > low {
+                let t = ((d - low) / (high - low).max(1.0f64)).max(0.0f64).min(1.0f64)
+                let a = (t * 255.0f64 + 0.5f64).to_u8()
+                ra[y * w + x] = a
+                if a >= 128u8 {
+                    fg_count += 1u64
+                }
+            }
+        }
+    }
+    if fg_count < 16u64 || fg_count * 100u64 > n * 96u64 {
+        return .Err(.NoSubject)
+    }
+    .Ok(raw_alpha)
+}
+
+@overflow(wrap)
+pub fn box_local_fallback_mask(
+    img: view image.Image,
+    bx0: f64,
+    by0: f64,
+    bx1: f64,
+    by1: f64
+) -> Result<Vec<u8>, CutoutError> {
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    if w < 4u64 || h < 4u64 {
+        return .Err(.Invalid)
+    }
+    let x0 = std.num.clamp(bx0.min(bx1).floor().to_i64(), 0i64, (w - 1u64).to_i64()).to_u64()
+    let y0 = std.num.clamp(by0.min(by1).floor().to_i64(), 0i64, (h - 1u64).to_i64()).to_u64()
+    let x1 = std.num.clamp(bx0.max(bx1).ceil().to_i64(), 1i64, w.to_i64()).to_u64()
+    let y1 = std.num.clamp(by0.max(by1).ceil().to_i64(), 1i64, h.to_i64()).to_u64()
+    if x1 <= x0 + 2u64 || y1 <= y0 + 2u64 {
+        return .Err(.Invalid)
+    }
+    let px: [u8] = img.pixels
+    let hist_r: [u32; 256] = [0u32; 256]
+    let hist_g: [u32; 256] = [0u32; 256]
+    let hist_b: [u32; 256] = [0u32; 256]
+    let count = 0u64
+    let rx0 = if x0 > 6u64 { x0 - 6u64 } else { 0u64 }
+    let ry0 = if y0 > 6u64 { y0 - 6u64 } else { 0u64 }
+    let rx1 = if x1 + 6u64 < w { x1 + 6u64 } else { w }
+    let ry1 = if y1 + 6u64 < h { y1 + 6u64 } else { h }
+    for y in ry0..ry1 {
+        for x in rx0..rx1 {
+            if x >= x0 && x < x1 && y >= y0 && y < y1 {
+                continue
+            }
+            let o = (y * w + x) * 4u64
+            hist_r[px[o].to_u64()] += 1u32
+            hist_g[px[o + 1u64].to_u64()] += 1u32
+            hist_b[px[o + 2u64].to_u64()] += 1u32
+            count += 1u64
+        }
+    }
+    if count == 0u64 {
+        return .Err(.NoSubject)
+    }
+    let half = (count / 2u64).to_u32()
+    let bg_r = hist_median(hist_r, half)
+    let bg_g = hist_median(hist_g, half)
+    let bg_b = hist_median(hist_b, half)
+    let mask = Vec.zeroed_u8(w * h)
+    let mv: [u8] = mask.view_of_mut()
+    let any = false
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let o = (y * w + x) * 4u64
+            let d = rgb_l1(px[o], px[o + 1u64], px[o + 2u64], bg_r, bg_g, bg_b)
+            if d > 36i32 {
+                let a = if d >= 90i32 { 255u8 } else { ((d - 36i32) * 255i32 / 54i32).to_u8() }
+                mv[y * w + x] = a
+                if a >= 128u8 {
+                    any = true
+                }
+            }
+        }
+    }
+    if !any {
+        return .Err(.NoSubject)
+    }
+    .Ok(mask)
+}
+
+@overflow(wrap)
+pub fn apply_cutout_mask(img: view image.Image, mask: [u8], fill_holes: bool) -> Result<SubjectCutout, CutoutError> {
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    let n = w * h
+    if w == 0u64 || h == 0u64 || mask.len() < n {
+        return .Err(.Invalid)
+    }
+    let min_x = w
+    let min_y = h
+    let max_x = 0u64
+    let max_y = 0u64
+    let any = false
+    for y in 0..h {
+        let row = y * w
+        for x in 0..w {
+            if mask[row + x] >= 2u8 {
+                any = true
+                if x < min_x { min_x = x }
+                if x > max_x { max_x = x }
+                if y < min_y { min_y = y }
+                if y > max_y { max_y = y }
+            }
+        }
+    }
+    if !any || max_x < min_x || max_y < min_y {
+        return .Err(.NoSubject)
+    }
+    let cw = max_x - min_x + 1u64
+    let ch = max_y - min_y + 1u64
+    let out_px = Vec.zeroed_u8(cw * ch * 4u64)
+    let dst: [u8] = out_px.view_of_mut()
+    let src: [u8] = img.pixels
+    for y in 0..ch {
+        let sy = min_y + y
+        for x in 0..cw {
+            let sx = min_x + x
+            let so = (sy * w + sx) * 4u64
+            let do_ = (y * cw + x) * 4u64
+            let a = mask[sy * w + sx]
+            dst[do_] = src[so]
+            dst[do_ + 1u64] = src[so + 1u64]
+            dst[do_ + 2u64] = src[so + 2u64]
+            dst[do_ + 3u64] = if a < 2u8 { 0u8 } else { a }
+        }
+    }
+    let out = image.Image { w: cw.to_u32(), h: ch.to_u32(), pixels: out_px }
+    let bg = estimate_border_bg(img)
+    let filled = if fill_holes {
+        fill_enclosed_holes_smart(mut out, bg)
+    } else {
+        let i = 0u64
+        while i < out.pixels.len() {
+            if out.pixels[i + 3u64] == 0u8 {
+                out.pixels[i] = 0u8
+                out.pixels[i + 1u64] = 0u8
+                out.pixels[i + 2u64] = 0u8
+            }
+            i += 4u64
+        }
+        0u32
+    }
+    decontaminate_cutout_edges(mut out)
+    .Ok(SubjectCutout { image: out, x: min_x.to_u32(), y: min_y.to_u32(), filled })
+}

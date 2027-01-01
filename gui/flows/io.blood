@@ -328,11 +328,21 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Scr
         s.status = "背景を透明化: エディタに画像がありません。"
         return false
     }
-    let cut = match screamshot.subject_cutout_rgba(s.base, s.cfg.general.fill_cutout_holes) {
+    let used_box = false
+    let res = match s.crop {
+        .Some(c) => if c.w >= 4.0f64 && c.h >= 4.0f64 {
+            used_box = true
+            screamshot.box_cutout_rgba(s.base, c.x, c.y, c.w, c.h, s.cfg.general.fill_cutout_holes)
+        } else {
+            screamshot.subject_cutout_rgba(s.base, s.cfg.general.fill_cutout_holes)
+        },
+        .None => screamshot.subject_cutout_rgba(s.base, s.cfg.general.fill_cutout_holes),
+    }
+    let cut = match res {
         .Ok(c) => c,
         .Err(e) => {
             let msg = match e {
-                .NoSubject => "メインの被写体を検出できませんでした。"
+                .NoSubject => "メインの被写体を検出できませんでした。切り抜き（C）で範囲を囲んでから再実行してください。"
                 .Unsupported => "この macOS では被写体検出を利用できません。"
                 .ImageDecode => "画像を読み込めませんでした。"
                 _ => "被写体の検出に失敗しました。"
@@ -355,11 +365,13 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Scr
     set_base_image(mut s, move img)
     s.ops = ops2
     s.backdrop.enabled = false
+    s.crop = .None
     after_canvas_change(mut s)
     push_undo_entry(mut s, undo_entry)
     s.tool = .Select
     s.status = if jpeg_would_lose_alpha(s) { ALPHA_GUARD_NOTE } else { "" }
     let fill_setting = if s.cfg.general.fill_cutout_holes { "1" } else { "0" }
-    std.sys.Stdio.eprintln("screamshot[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy} undo=1 holes=${cut.filled} fill=${fill_setting}")
+    let box_setting = if used_box { "1" } else { "0" }
+    std.sys.Stdio.eprintln("screamshot[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy} undo=1 holes=${cut.filled} fill=${fill_setting} box=${box_setting}")
     true
 }

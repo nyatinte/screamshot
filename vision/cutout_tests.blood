@@ -80,3 +80,179 @@ test "cutout hole filling fills only regions disconnected from the border" {
     assert hole_px(out, 5u64, 5u64) == (0u8, 0u8, 0u8, 0u8)
     assert hole_px(out, 0u64, 0u64) == (0u8, 0u8, 0u8, 0u8)
 }
+
+test "smart hole filling preserves background-colored donut hole and fills subject dropout" {
+    let w = 16u64
+    let h = 16u64
+    let px = Vec.zeroed_u8(w * h * 4u64)
+    for y in 0..h {
+        for x in 0..w {
+            let o = (y * w + x) * 4u64
+            px[o] = 240u8
+            px[o + 1u64] = 240u8
+            px[o + 2u64] = 240u8
+            px[o + 3u64] = 0u8
+        }
+    }
+    for y in 1..15u64 {
+        for x in 1..15u64 {
+            let o = (y * w + x) * 4u64
+            px[o] = 30u8
+            px[o + 1u64] = 90u8
+            px[o + 2u64] = 200u8
+            px[o + 3u64] = 255u8
+        }
+    }
+    for y in 3..7u64 {
+        for x in 3..7u64 {
+            let o = (y * w + x) * 4u64
+            px[o] = 240u8
+            px[o + 1u64] = 240u8
+            px[o + 2u64] = 240u8
+            px[o + 3u64] = 0u8
+        }
+    }
+    for y in 10..13u64 {
+        for x in 10..13u64 {
+            let o = (y * w + x) * 4u64
+            px[o] = 40u8
+            px[o + 1u64] = 100u8
+            px[o + 2u64] = 210u8
+            px[o + 3u64] = 0u8
+        }
+    }
+    let out = image.Image { w: 16u32, h: 16u32, pixels: px }
+    let bg = BorderBgModel { valid: true, r: 240u8, g: 240u8, b: 240u8, spread: 1.0f64 }
+    let filled = fill_enclosed_holes_smart(mut out, bg)
+    assert filled == 9u32
+    assert hole_px(out, 4u64, 4u64) == (0u8, 0u8, 0u8, 0u8)
+    assert hole_px(out, 11u64, 11u64) == (40u8, 100u8, 210u8, 255u8)
+}
+
+test "decontaminate removes dark background halo from semi-transparent edge" {
+    let w = 9u64
+    let h = 9u64
+    let px = Vec.zeroed_u8(w * h * 4u64)
+    for y in 0..h {
+        for x in 0..w {
+            let o = (y * w + x) * 4u64
+            px[o] = 10u8
+            px[o + 1u64] = 10u8
+            px[o + 2u64] = 10u8
+            px[o + 3u64] = 0u8
+        }
+    }
+    for y in 2..7u64 {
+        for x in 2..7u64 {
+            let o = (y * w + x) * 4u64
+            px[o] = 240u8
+            px[o + 1u64] = 240u8
+            px[o + 2u64] = 240u8
+            px[o + 3u64] = 255u8
+        }
+    }
+    let eo = (4u64 * w + 2u64) * 4u64
+    px[eo] = 125u8
+    px[eo + 1u64] = 125u8
+    px[eo + 2u64] = 125u8
+    px[eo + 3u64] = 128u8
+    let out = image.Image { w: 9u32, h: 9u32, pixels: px }
+    decontaminate_cutout_edges(mut out)
+    let (r, g, b, a) = hole_px(out, 2u64, 4u64)
+    assert a == 128u8
+    assert r > 220u8 && g > 220u8 && b > 220u8
+}
+
+test "border plane fallback extracts object on linear gradient background" {
+    let w = 48u64
+    let h = 48u64
+    let px = Vec.zeroed_u8(w * h * 4u64)
+    for y in 0..h {
+        for x in 0..w {
+            let o = (y * w + x) * 4u64
+            px[o] = (200u64 + x / 2u64).to_u8()
+            px[o + 1u64] = (210u64 + y / 2u64).to_u8()
+            px[o + 2u64] = 235u8
+            px[o + 3u64] = 255u8
+        }
+    }
+    for y in 16..32u64 {
+        for x in 16..32u64 {
+            let o = (y * w + x) * 4u64
+            px[o] = 20u8
+            px[o + 1u64] = 40u8
+            px[o + 2u64] = 180u8
+            px[o + 3u64] = 255u8
+        }
+    }
+    let img = image.Image { w: 48u32, h: 48u32, pixels: px }
+    let mask = match border_plane_auto_mask(img) {
+        .Ok(m) => m,
+        .Err(_) => { assert false; Vec.zeroed_u8(0u64) },
+    }
+    assert mask[24u64 * w + 24u64] == 255u8
+    assert mask[2u64 * w + 2u64] == 0u8
+}
+
+test "box local fallback isolates object inside bbox" {
+    let w = 48u64
+    let h = 48u64
+    let px = Vec.zeroed_u8(w * h * 4u64)
+    for y in 0..h {
+        for x in 0..w {
+            let o = (y * w + x) * 4u64
+            px[o] = 230u8
+            px[o + 1u64] = 230u8
+            px[o + 2u64] = 230u8
+            px[o + 3u64] = 255u8
+        }
+    }
+    for y in 14..34u64 {
+        for x in 14..34u64 {
+            let o = (y * w + x) * 4u64
+            px[o] = 220u8
+            px[o + 1u64] = 40u8
+            px[o + 2u64] = 40u8
+            px[o + 3u64] = 255u8
+        }
+    }
+    let img = image.Image { w: 48u32, h: 48u32, pixels: px }
+    let mask = match box_local_fallback_mask(img, 10.0, 10.0, 38.0, 38.0) {
+        .Ok(m) => m,
+        .Err(_) => { assert false; Vec.zeroed_u8(0u64) },
+    }
+    assert mask[24u64 * w + 24u64] == 255u8
+    assert mask[4u64 * w + 4u64] == 0u8
+}
+
+test "box cutout isolates boxed subject end-to-end" {
+    provide { ScreamshotVision } {
+        let w = 160u64
+        let h = 120u64
+        let px = Vec.zeroed_u8(w * h * 4u64)
+        for y in 0..h {
+            for x in 0..w {
+                let o = (y * w + x) * 4u64
+                px[o] = 235u8
+                px[o + 1u64] = 238u8
+                px[o + 2u64] = 242u8
+                px[o + 3u64] = 255u8
+            }
+        }
+        for y in 25..95u64 {
+            for x in 40..120u64 {
+                let o = (y * w + x) * 4u64
+                px[o] = 220u8
+                px[o + 1u64] = 50u8
+                px[o + 2u64] = 55u8
+                px[o + 3u64] = 255u8
+            }
+        }
+        let img = image.Image { w: 160u32, h: 120u32, pixels: px }
+        let cut = match box_cutout_rgba(img, 32.0, 18.0, 96.0, 84.0, true) {
+            .Ok(c) => c,
+            .Err(_) => { assert false; SubjectCutout { image: image.Image { w: 0u32, h: 0u32, pixels: [] }, x: 0u32, y: 0u32, filled: 0u32 } },
+        }
+        assert cut.image.w >= 60u32 && cut.image.h >= 50u32
+    }
+}

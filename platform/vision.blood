@@ -5,4 +5,13 @@ pub extern service ScreamshotVision {
     fn ocr_rgba(pixels: [u8], w: u32, h: u32, mut out: [u8]) -> i64 = "scream_ocr_rgba"
     fn subject_cutout(data: [u8], mut out: [u8]) -> i64 = "scream_subject_cutout"
     fn subject_cutout_rgba(pixels: [u8], w: u32, h: u32, mut out: [u8]) -> i64 = "scream_subject_cutout_rgba"
+    fn box_cutout_mask_rgba(
+        pixels: [u8], w: u32, h: u32,
+        bx0: f64, by0: f64, bx1: f64, by1: f64,
+        mut out_alpha: [u8]
+    ) -> i64 = "scream_box_cutout_mask_rgba"
+    fn auto_iterseg_mask_rgba(
+        pixels: [u8], w: u32, h: u32,
+        mut out_alpha: [u8]
+    ) -> i64 = "scream_auto_iterseg_mask_rgba"
 }

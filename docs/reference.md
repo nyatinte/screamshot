@@ -61,7 +61,7 @@ PNG には撮影した画面の倍率を書き込みます（Retina なら 144 d
 | `general.screenshot_sound` | `true` | 撮影音を鳴らす |
 | `general.show_splash` | `false` | 起動時にランチャーを開く |
 | `general.launch_at_login` | `false` | ログイン時に起動する |
-| `general.fill_cutout_holes` | `true` | 切り抜いた被写体の内側の穴を埋める |
+| `general.fill_cutout_holes` | `true` | 切り抜いた被写体の内側の穴を埋める（背景色と一致する穴は透過のまま残す） |
 | `general.delay_seconds` | `3` | 0–60。遅延撮影の秒数 |
 | `general.ocr_strip_newlines` | `false` | 読み取った文字の改行を除く |
 | `general.scroll_pan_invert` | `false` | 2本指スクロールの向きを逆にする |
