@@ -1,0 +1,144 @@
+namespace screamshot
+
+pub const OVERLAY_OUTLINE_RATIO: f64 = 0.03f64
+pub const OVERLAY_OUTLINE_MIN: f64 = 4.0f64
+pub const OVERLAY_SHADOW_RATIO: f64 = 0.05f64
+pub const OVERLAY_LOOK_CACHE_MAX: u64 = 8u64
+
+pub fn overlay_default_outline(w: f64, h: f64) -> f64 {
+    let shorter = w.min(h).max(0.0f64)
+    (shorter * OVERLAY_OUTLINE_RATIO).max(OVERLAY_OUTLINE_MIN).min(STICKER_MAX_WIDTH.to_f64())
+}
+
+pub fn overlay_outline_px(outline: f64) -> u32 {
+    if outline <= 0.0f64 {
+        return 0u32
+    }
+    let rounded = outline.round()
+    if rounded < 1.0f64 {
+        1u32
+    } else if rounded > STICKER_MAX_WIDTH.to_f64() {
+        STICKER_MAX_WIDTH
+    } else {
+        rounded.to_u32()
+    }
+}
+
+fn overlay_shadow_size(w: f64, h: f64) -> u32 {
+    let shorter = w.min(h).max(0.0f64)
+    let derived = (shorter * OVERLAY_SHADOW_RATIO).round()
+    if derived < STICKER_SHADOW_SIZE.to_f64() {
+        STICKER_SHADOW_SIZE
+    } else {
+        derived.to_u32()
+    }
+}
+
+pub fn overlay_sticker_options(op: AnnOp) -> StickerOptions {
+    StickerOptions {
+        color: STICKER_DEFAULT_COLOR,
+        width: overlay_outline_px(op.outline),
+        shadow: op.shadow,
+        shadow_size: overlay_shadow_size(op.w, op.h),
+    }
+}
+
+pub fn overlay_has_look(op: AnnOp) -> bool {
+    if !(op.kind is .Overlay) {
+        return false
+    }
+    let opts = overlay_sticker_options(op)
+    opts.width > 0u32 || opts.shadow
+}
+
+pub fn overlay_look_padding(op: AnnOp) -> u32 {
+    if !overlay_has_look(op) {
+        return 0u32
+    }
+    sticker_padding(overlay_sticker_options(op))
+}
+
+fn overlay_look_key(op: AnnOp) -> str {
+    let opts = overlay_sticker_options(op)
+    let dw = op.w.round().to_i64()
+    let dh = op.h.round().to_i64()
+    "${op.src}|${dw}|${dh}|${opts.width}|${opts.shadow_size}|${if opts.shadow { "1" } else { "0" }}"
+}
+
+pub fn decorate_overlay(ov: view image.Image, op: AnnOp) -> Option<image.Image> {
+    let dw = op.w.round().to_i64()
+    let dh = op.h.round().to_i64()
+    if dw <= 0i64 || dh <= 0i64 {
+        return .None
+    }
+    let scaled = scale_overlay_image(ov, dw.to_u32(), dh.to_u32())
+    .Some(apply_sticker(scaled, overlay_sticker_options(op)))
+}
+
+fn overlay_look_put(mut assets: Assets, key: str, move img: image.Image) {
+    if !assets.decorated.contains(key) && assets.decorated.len() >= OVERLAY_LOOK_CACHE_MAX {
+        let oldest = ""
+        for k in assets.decorated.keys_view() {
+            oldest = k.clone()
+            break
+        }
+        if !oldest.is_empty() {
+            let _ = assets.decorated.remove(oldest)
+        }
+    }
+    assets.decorated.insert(key.clone(), move img)
+}
+
+pub fn prepare_overlay_looks(mut assets: Assets, ops: view Vec<AnnOp>) {
+    for op in ops {
+        if !overlay_has_look(op) || op.src.is_empty() {
+            continue
+        }
+        let key = overlay_look_key(op)
+        if assets.decorated.contains(key) {
+            continue
+        }
+        let computed: Option<image.Image> = match assets.overlays.lookup(op.src) {
+            .Some(ov) => decorate_overlay(ov, op),
+            .None => .None,
+        }
+        match computed {
+            .Some(img) => overlay_look_put(mut assets, key, move img),
+            .None => (),
+        }
+    }
+}
+
+pub fn overlay_cutout_bounds(op: AnnOp, asset_w: u32, asset_h: u32, cut_x: u32, cut_y: u32, cut_w: u32, cut_h: u32) -> (f64, f64, f64, f64) {
+    if asset_w == 0u32 || asset_h == 0u32 {
+        return (op.x, op.y, op.w, op.h)
+    }
+    let sx = op.w / asset_w.to_f64()
+    let sy = op.h / asset_h.to_f64()
+    (
+        op.x + cut_x.to_f64() * sx,
+        op.y + cut_y.to_f64() * sy,
+        cut_w.to_f64() * sx,
+        cut_h.to_f64() * sy,
+    )
+}
+
+test "overlay default outline follows the shorter side within its limits" {
+    assert overlay_default_outline(1000.0, 1000.0) == 30.0
+    assert overlay_default_outline(1000.0, 400.0) == 12.0
+    assert overlay_default_outline(100.0, 100.0) == 4.0
+    assert overlay_default_outline(4000.0, 4000.0) == 64.0
+    assert overlay_outline_px(0.0) == 0u32
+    assert overlay_outline_px(0.2) == 1u32
+    assert overlay_outline_px(100.0) == 64u32
+}
+
+test "overlay cutout bounds keep the subject where it was on a scaled or stretched overlay" {
+    let op = AnnOp { kind: .Overlay, x: 10.0, y: 20.0, w: 200.0, h: 100.0 }
+    let (x, y, w, h) = overlay_cutout_bounds(op, 100u32, 50u32, 25u32, 10u32, 50u32, 25u32)
+    assert x == 60.0 && y == 40.0 && w == 100.0 && h == 50.0
+    assert (x - (op.x + op.w * 25.0 / 100.0)).abs() < 0.0001f64
+    assert (w - op.w * 50.0 / 100.0).abs() < 0.0001f64
+    let (ux, uy, uw, uh) = overlay_cutout_bounds(op, 0u32, 50u32, 1u32, 1u32, 2u32, 2u32)
+    assert ux == 10.0 && uy == 20.0 && uw == 200.0 && uh == 100.0
+}

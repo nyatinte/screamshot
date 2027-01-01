@@ -208,8 +208,9 @@ fn sync_tool_samples(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRast
     if !inspector_visible(s) {
         return
     }
+    let overlay_look = kind is .Overlay && s.selected >= 0i64
     let source = sample_source_op(s)
-    let key = sample_key(source)
+    let key = if overlay_look { "overlay_look" } else { sample_key(source) }
     if key == s.sample_key {
         return
     }
@@ -220,8 +221,12 @@ fn sync_tool_samples(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRast
     }
     s.sample_images = []
     for i in 0u64..SAMPLE_COUNT {
-        let (_, value) = sample_step(kind, i)
-        let img = render_sample(source, value)
+        let img = if overlay_look {
+            render_look_sample(i)
+        } else {
+            let (_, value) = sample_step(kind, i)
+            render_sample(source, value)
+        }
         round_sample_corners(mut img)
         let id = ui.WindowHost.image(s.host, 0u64, img.pixels, img.w.to_u64(), img.h.to_u64())
         s.sample_images.push(ui.ImageId { raw: id.to_u32() })
@@ -230,10 +235,9 @@ fn sync_tool_samples(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRast
 }
 
 
-fn sample_tile(s: GuiState, mut v: ui.View<GuiMsg>, kind: screamshot.OpKind, index: u64, selected: bool) {
+fn preview_tile(s: GuiState, mut v: ui.View<GuiMsg>, key: str, name: str, index: u64, selected: bool, move msg: GuiMsg) {
     let th = dark_palette()
-    let (name, value) = sample_step(kind, index)
-    v.stack("sample_${index}", ui.Box { w: .Fixed { pt: 102.0 }, h: .Fixed { pt: 80.0 } }) { mut v =>
+    v.stack(key, ui.Box { w: .Fixed { pt: 102.0 }, h: .Fixed { pt: 80.0 } }) { mut v =>
         let action_id = v.scope_id().child("action")
         let hit_st = v.style(ui.Style {
             font: ui.Font.sized(0.0, 0u8)
@@ -245,7 +249,7 @@ fn sample_tile(s: GuiState, mut v: ui.View<GuiMsg>, kind: screamshot.OpKind, ind
             border: .Some(if selected { th.white } else { th.border })
             focus_for: action_id
         })
-        v.button_box("action", name, .Fill, .Fill, hit_st, sample_msg(kind, value))
+        v.button_box("action", name, .Fill, .Fill, hit_st, move msg)
         let label_st = v.style(ui.Style { font: ui.Font.sized(11.0, if selected { ui.FACE_SEMIBOLD } else { ui.FACE_MEDIUM }), color: .Some(if selected { th.text } else { th.muted }) })
         v.col("face", ui.Box { w: .Fill, h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets.all(3.0) }) { mut v =>
             v.decorative()
@@ -253,6 +257,81 @@ fn sample_tile(s: GuiState, mut v: ui.View<GuiMsg>, kind: screamshot.OpKind, ind
                 v.image("image", ui.Size { w: SAMPLE_W.to_f32() * 0.5f32, h: SAMPLE_H.to_f32() * 0.5f32 }, s.sample_images[index])
             }
             v.text("label", name, label_st)
+        }
+    }
+}
+
+
+fn sample_tile(s: GuiState, mut v: ui.View<GuiMsg>, kind: screamshot.OpKind, index: u64, selected: bool) {
+    let (name, value) = sample_step(kind, index)
+    preview_tile(s, mut v, "sample_${index}", name, index, selected, sample_msg(kind, value))
+}
+
+
+fn look_choice(op: view screamshot.AnnOp) -> u64 {
+    let outline = if screamshot.overlay_outline_px(op.outline) > 0u32 { 1u64 } else { 0u64 }
+    outline + if op.shadow { 2u64 } else { 0u64 }
+}
+
+
+fn look_sample_asset() -> image.Image {
+    let w = 100u32
+    let h = 76u32
+    let pixels = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    let cx = 50.0f64
+    let cy = 38.0f64
+    let r = 32.0f64
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
+            let dx = x.to_f64() + 0.5f64 - cx
+            let dy = y.to_f64() + 0.5f64 - cy
+            if dx * dx + dy * dy <= r * r {
+                let i = (y * w.to_u64() + x) * 4u64
+                pixels[i] = 94u8
+                pixels[i + 1u64] = 92u8
+                pixels[i + 2u64] = 230u8
+                pixels[i + 3u64] = 255u8
+            }
+        }
+    }
+    image.Image { w, h, pixels }
+}
+
+
+fn render_look_sample(index: u64) -> image.Image needs { screamshot.TextRaster } {
+    let canvas = sample_canvas(false)
+    let assets = screamshot.new_assets()
+    let key = screamshot.add_overlay_image(mut assets, look_sample_asset())
+    let op = screamshot.AnnOp { kind: .Overlay, x: 46.0, y: 14.0, w: 100.0, h: 76.0, src: key, opacity: 1.0f64 }
+    if (index & 1u64) == 1u64 {
+        op.outline = screamshot.overlay_default_outline(op.w, op.h)
+    }
+    op.shadow = (index & 2u64) == 2u64
+    screamshot.render_doc(screamshot.Doc { ops: [op] }, canvas, assets)
+}
+
+
+fn look_tile(s: GuiState, mut v: ui.View<GuiMsg>, index: u64, selected: bool) {
+    let labels: [str; 4] = ["そのまま", "白フチ", "影", "白フチと影"]
+    let outline = (index & 1u64) == 1u64
+    let shadow = (index & 2u64) == 2u64
+    preview_tile(s, mut v, "look_${index}", labels[index], index, selected, .SetOverlayLook { outline, shadow })
+}
+
+
+fn look_grid(s: GuiState, mut v: ui.View<GuiMsg>) {
+    let choice = match selected_op(s) {
+        .Some(op) => look_choice(op),
+        .None => 0u64,
+    }
+    v.col("insp_looks", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+        for row in 0u64..2u64 {
+            v.row("look_row_${row}", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                for col in 0u64..2u64 {
+                    let i = row * 2u64 + col
+                    look_tile(s, mut v, i, i == choice)
+                }
+            }
         }
     }
 }

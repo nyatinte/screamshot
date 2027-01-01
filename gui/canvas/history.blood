@@ -27,6 +27,7 @@ fn op_equal(a: view screamshot.AnnOp, b: view screamshot.AnnOp) -> bool {
         && a.radius == b.radius && a.block == b.block && a.zoom == b.zoom
         && a.src == b.src && a.src_x == b.src_x && a.src_y == b.src_y
         && a.clipped == b.clipped
+        && a.outline == b.outline && a.shadow == b.shadow
         && points_equal(a.points, b.points)
 }
 

@@ -541,3 +541,89 @@ test "clipped ops stay inside the base on the text render path" {
     assert outside_base_pixels_equal(cache.flat_img, plain.flat_img, cache.margins.left, cache.margins.top, base.w, base.h)
     }
 }
+
+
+fn look_test_asset(w: u32, h: u32, transparent_border: u32) -> image.Image {
+    let pixels = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    for y in transparent_border..h - transparent_border {
+        for x in transparent_border..w - transparent_border {
+            let i = (y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
+            pixels[i] = 255u8
+            pixels[i + 1u64] = 0u8
+            pixels[i + 2u64] = 0u8
+            pixels[i + 3u64] = 255u8
+        }
+    }
+    image.Image { w, h, pixels }
+}
+
+
+test "overlay outline follows alpha and keeps its thickness when stretched" {
+    let assets = new_assets()
+    let key = add_overlay_image(mut assets, look_test_asset(10u32, 10u32, 3u32))
+    let op = AnnOp { kind: .Overlay, x: 20.0, y: 20.0, w: 40.0, h: 40.0, src: key, outline: 4.0 }
+    let base = image.Image { w: 80u32, h: 80u32, pixels: Vec.zeroed_u8(80u64 * 80u64 * 4u64) }
+    let big = image.Image { w: 80u32, h: 80u32, pixels: Vec.zeroed_u8(80u64 * 80u64 * 4u64) }
+    let ops: Vec<AnnOp> = [op]
+    render_ops_shapes_onto(mut big, ops, base, assets, 0.0f64, ClipRect { x: 0u32, y: 0u32, w: 80u32, h: 80u32, radius: 0u32 })
+    assert overhang_test_pixel(big, 40u32, 40u32) == (255u8, 0u8, 0u8, 255u8)
+    let rim = overhang_test_pixel(big, 30u32, 40u32)
+    assert rim.3 == 255u8 && rim.0 == 255u8 && rim.1 > 200u8 && rim.2 > 200u8
+    assert overhang_test_pixel(big, 26u32, 40u32).3 == 0u8
+    assert overhang_test_pixel(big, 22u32, 40u32).3 == 0u8
+}
+
+
+test "overlay look painted bounds cover every painted pixel for all four looks" {
+    let assets = new_assets()
+    let key = add_overlay_image(mut assets, overhang_test_asset(20u32, 20u32))
+    let looks: [(f64, bool); 4] = [(0.0f64, false), (4.0f64, false), (0.0f64, true), (4.0f64, true)]
+    for look in looks {
+        let outline = look.0
+        let shadow = look.1
+        let op = AnnOp { kind: .Overlay, x: 50.0, y: 50.0, w: 40.0, h: 30.0, src: key.clone(), outline, shadow }
+        let pb = painted_bounds(op)
+        let base = image.Image { w: 1u32, h: 1u32, pixels: Vec.zeroed_u8(4u64) }
+        let big = image.Image { w: 200u32, h: 200u32, pixels: Vec.zeroed_u8(200u64 * 200u64 * 4u64) }
+        let ops: Vec<AnnOp> = [op]
+        render_ops_shapes_onto(mut big, ops, base, assets, 0.0f64, ClipRect { x: 0u32, y: 0u32, w: 200u32, h: 200u32, radius: 0u32 })
+        let count = 0u64
+        let outside = false
+        for y in 0u32..200u32 {
+            for x in 0u32..200u32 {
+                if overhang_test_pixel(big, x, y).3 > 0u8 {
+                    count += 1u64
+                    let fx = x.to_f64()
+                    let fy = y.to_f64()
+                    if fx < pb.0 || fy < pb.1 || fx >= pb.0 + pb.2 || fy >= pb.1 + pb.3 {
+                        outside = true
+                    }
+                }
+            }
+        }
+        assert count > 0u64 && !outside
+        if outline > 0.0f64 || shadow {
+            assert pb.0 < 50.0 && pb.0 + pb.2 > 90.0 && pb.1 + pb.3 > 80.0
+        }
+    }
+}
+
+
+test "overlay look canvas growth includes the shadow padding" {
+    let base = overhang_test_base(16u32, 16u32)
+    let assets = new_assets()
+    let key = add_overlay_image(mut assets, overhang_test_asset(8u32, 8u32))
+    let op = AnnOp { kind: .Overlay, x: 12.0, y: 12.0, w: 8.0, h: 8.0, src: key.clone(), shadow: true }
+    let pad = overlay_look_padding(op)
+    assert pad == 8u32
+    let cache = RenderCache { assets: assets.clone() }
+    let ops: Vec<AnnOp> = [op]
+    render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, Backdrop { margin: 0u32 }, StickerSpec {}, false)
+    assert cache.margins.right == 4u32 + pad && cache.margins.bottom == 4u32 + pad
+    assert cache.flat_out_w == 16u32 + 4u32 + pad && cache.flat_out_h == 16u32 + 4u32 + pad
+    let plain_op = AnnOp { kind: .Overlay, x: 12.0, y: 12.0, w: 8.0, h: 8.0, src: key }
+    let plain_ops: Vec<AnnOp> = [plain_op]
+    let plain = RenderCache { assets }
+    render_cache_ensure_flat_shapes(mut plain, base, 1u64, plain_ops, Backdrop { margin: 0u32 }, StickerSpec {}, false)
+    assert cache.flat_out_w > plain.flat_out_w && cache.flat_out_h > plain.flat_out_h
+}

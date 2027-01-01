@@ -633,3 +633,45 @@ test "drawing and moving past the base edge is not clamped" {
         assert s.ops[0u64].x == -2.0
     }
 }
+
+test "overlay look tile click and slider each undo once" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster, std.sys.Stdio.Null } {
+        let assets = screamshot.new_assets()
+        let key = screamshot.add_overlay_image(mut assets, blank_overlay(40u32, 20u32))
+        let s = GuiState {
+            has_base: true
+            base: expand_test_base(100u32, 100u32)
+            base_gen: 1u64
+            ops: [screamshot.AnnOp { kind: .Overlay, x: 10.0, y: 10.0, w: 40.0, h: 20.0, src: key }]
+            selected: 0i64
+            render_cache: screamshot.RenderCache { assets }
+        }
+        set_overlay_look(mut s, true, true)
+        assert s.ops[0u64].outline == screamshot.overlay_default_outline(40.0, 20.0)
+        assert s.ops[0u64].shadow
+        assert s.undo_stack.len() == 1u64
+        assert s.overlay_look_outline && s.overlay_look_shadow
+        set_inspector_outline(mut s, 12.0f32)
+        assert s.ops[0u64].outline == 12.0 && s.overlay_look_width == 12.0
+        assert s.undo_stack.len() == 2u64
+        undo(mut s)
+        assert s.ops[0u64].outline == screamshot.overlay_default_outline(40.0, 20.0)
+        undo(mut s)
+        assert s.ops[0u64].outline == 0.0 && !s.ops[0u64].shadow
+    }
+}
+
+test "the next pasted image inherits the chosen look" {
+    let s = GuiState { has_base: true, base: expand_test_base(100u32, 100u32), overlay_look_outline: true, overlay_look_shadow: true }
+    apply_pasted_image(mut s, blank_overlay(40u32, 20u32))
+    assert s.ops.len() == 1u64
+    assert s.ops[0u64].outline == screamshot.overlay_default_outline(40.0, 20.0) && s.ops[0u64].shadow
+    s.overlay_look_width = 18.0
+    apply_pasted_image(mut s, blank_overlay(40u32, 20u32))
+    assert s.ops.len() == 2u64 && s.ops[1u64].outline == 18.0 && s.ops[1u64].shadow
+    s.overlay_look_outline = false
+    s.overlay_look_shadow = true
+    s.overlay_look_width = 0.0
+    apply_pasted_image(mut s, blank_overlay(40u32, 20u32))
+    assert s.ops.len() == 3u64 && s.ops[2u64].outline == 0.0 && s.ops[2u64].shadow
+}

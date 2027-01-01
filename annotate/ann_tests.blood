@@ -487,3 +487,24 @@ test "reset_overlay_aspect keeps center and area and restores the asset ratio" {
     let unchanged = reset_overlay_aspect(op, 0u32, 20u32)
     assert unchanged.w == 100.0 && unchanged.h == 25.0
 }
+
+test "outline and shadow survive encode_doc and parse_doc only when non-default" {
+    let plain: Vec<AnnOp> = [AnnOp { kind: .Overlay, x: 0.0, y: 0.0, w: 10.0, h: 10.0 }]
+    let plain_json = encode_doc(plain, Backdrop {})
+    assert !plain_json.contains("outline") && !plain_json.contains("\"shadow\":false}")
+    match parse_doc(plain_json) {
+        .Ok(doc) => assert doc.ops.len() == 1u64 && doc.ops[0u64].outline == 0.0 && !doc.ops[0u64].shadow,
+        .Err(_) => assert false,
+    }
+    let look: Vec<AnnOp> = [AnnOp { kind: .Overlay, x: 0.0, y: 0.0, w: 10.0, h: 10.0, outline: 6.5, shadow: true }]
+    let look_json = encode_doc(look, Backdrop {})
+    assert look_json.contains("\"outline\":6.5") && look_json.contains("\"shadow\":true")
+    match parse_doc(look_json) {
+        .Ok(doc) => assert doc.ops.len() == 1u64 && doc.ops[0u64].outline == 6.5 && doc.ops[0u64].shadow,
+        .Err(_) => assert false,
+    }
+    let scaled = scale_ops(look, 2.0, 2.0)
+    assert scaled[0u64].outline == 13.0 && scaled[0u64].shadow
+    let moved = translate(look[0u64].clone(), 3.0, 4.0)
+    assert moved.outline == 6.5 && moved.shadow
+}

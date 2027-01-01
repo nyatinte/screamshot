@@ -496,6 +496,38 @@ fn axis_span(local: i64, src: i64, dst: i64) -> AxisSpan {
 }
 
 @overflow(wrap)
+fn overlay_sample_px(src: [u8], s_stride: u64, xs: view AxisSpan, ys: view AxisSpan, total_w: i64) -> (u32, u32, u32, u32) {
+    let sum_r: i64 = 0
+    let sum_g: i64 = 0
+    let sum_b: i64 = 0
+    let sum_a: i64 = 0
+    for j in 0..ys.weights.len() {
+        let wy = ys.weights[j].to_i64()
+        let srow = (ys.first + j.to_i64()).to_u64() * s_stride
+        for i in 0..xs.weights.len() {
+            let wx = xs.weights[i].to_i64()
+            let si = srow + (xs.first + i.to_i64()).to_u64() * 4u64
+            let a = src[si + 3u64].to_i64()
+            if a > 0i64 {
+                let w = wx * wy
+                sum_r += src[si].to_i64() * a * w
+                sum_g += src[si + 1u64].to_i64() * a * w
+                sum_b += src[si + 2u64].to_i64() * a * w
+                sum_a += a * w
+            }
+        }
+    }
+    if sum_a <= 0i64 {
+        return (0u32, 0u32, 0u32, 0u32)
+    }
+    let out_a = ((sum_a + total_w / 2i64) / total_w).to_u32()
+    let r = ((sum_r + sum_a / 2i64) / sum_a).to_u32()
+    let g = ((sum_g + sum_a / 2i64) / sum_a).to_u32()
+    let b = ((sum_b + sum_a / 2i64) / sum_a).to_u32()
+    (r, g, b, out_a)
+}
+
+@overflow(wrap)
 fn draw_overlay_image(mut img: image.Image, op: AnnOp, ov: view image.Image, margin: f64) {
     let src_w = ov.w
     let src_h = ov.h
@@ -561,31 +593,8 @@ fn draw_overlay_image(mut img: image.Image, op: AnnOp, ov: view image.Image, mar
         let drow = (dy0 + y).to_u64() * d_stride + dx0.to_u64() * 4u64
         for x in 0..vw {
             let xs = xspans[x.to_u64()]
-            let sum_r: i64 = 0
-            let sum_g: i64 = 0
-            let sum_b: i64 = 0
-            let sum_a: i64 = 0
-            for j in 0..ys.weights.len() {
-                let wy = ys.weights[j].to_i64()
-                let srow = (ys.first + j.to_i64()).to_u64() * s_stride
-                for i in 0..xs.weights.len() {
-                    let wx = xs.weights[i].to_i64()
-                    let si = srow + (xs.first + i.to_i64()).to_u64() * 4u64
-                    let a = src[si + 3u64].to_i64()
-                    if a > 0i64 {
-                        let w = wx * wy
-                        sum_r += src[si].to_i64() * a * w
-                        sum_g += src[si + 1u64].to_i64() * a * w
-                        sum_b += src[si + 2u64].to_i64() * a * w
-                        sum_a += a * w
-                    }
-                }
-            }
-            if sum_a > 0i64 {
-                let out_a = ((sum_a + total_w / 2i64) / total_w).to_u32()
-                let r = ((sum_r + sum_a / 2i64) / sum_a).to_u32()
-                let g = ((sum_g + sum_a / 2i64) / sum_a).to_u32()
-                let b = ((sum_b + sum_a / 2i64) / sum_a).to_u32()
+            let (r, g, b, out_a) = overlay_sample_px(src, s_stride, xs, ys, total_w)
+            if out_a > 0u32 {
                 let sa = ((out_a * op_scale + 128u32) >> 8u32)
                 if sa > 0u32 {
                     blend_px_unchecked(mut dst, drow + x.to_u64() * 4u64, r, g, b, sa)
@@ -595,13 +604,82 @@ fn draw_overlay_image(mut img: image.Image, op: AnnOp, ov: view image.Image, mar
     }
 }
 
+@overflow(wrap)
+pub fn scale_overlay_image(ov: view image.Image, dw: u32, dh: u32) -> image.Image {
+    let out = Vec.zeroed_u8(dw.to_u64() * dh.to_u64() * 4u64)
+    if ov.w == 0u32 || ov.h == 0u32 || dw == 0u32 || dh == 0u32 {
+        return image.Image { w: dw, h: dh, pixels: out }
+    }
+    let src: [u8] = ov.pixels.view_of()
+    if ov.w == dw && ov.h == dh {
+        std.Vec.copy_from_slice(mut out, 0u64, src, 0u64, dw.to_u64() * dh.to_u64() * 4u64)
+        return image.Image { w: dw, h: dh, pixels: out }
+    }
+    let dst: [u8] = out.view_of_mut()
+    let s_stride = ov.w.to_u64() * 4u64
+    let sw = ov.w.to_i64()
+    let sh = ov.h.to_i64()
+    let d_w = dw.to_i64()
+    let d_h = dh.to_i64()
+    let xspans: Vec<AxisSpan> = []
+    for x in 0..d_w {
+        xspans.push(axis_span(x, sw, d_w))
+    }
+    let yspans: Vec<AxisSpan> = []
+    for y in 0..d_h {
+        yspans.push(axis_span(y, sh, d_h))
+    }
+    let total_w = 65536i64 * 65536i64
+    for y in 0..d_h {
+        let ys = yspans[y.to_u64()]
+        for x in 0..d_w {
+            let xs = xspans[x.to_u64()]
+            let (r, g, b, out_a) = overlay_sample_px(src, s_stride, xs, ys, total_w)
+            if out_a > 0u32 {
+                let off = (y.to_u64() * dw.to_u64() + x.to_u64()) * 4u64
+                dst[off] = r.to_u8()
+                dst[off + 1u64] = g.to_u8()
+                dst[off + 2u64] = b.to_u8()
+                dst[off + 3u64] = out_a.to_u8()
+            }
+        }
+    }
+    image.Image { w: dw, h: dh, pixels: move out }
+}
+
+fn draw_decorated_overlay(mut img: image.Image, op: AnnOp, stick: view image.Image, margin: f64) {
+    let pad = sticker_padding(overlay_sticker_options(op)).to_i64()
+    let placed = op.clone()
+    placed.x = op.x - pad.to_f64()
+    placed.y = op.y - pad.to_f64()
+    placed.w = stick.w.to_f64()
+    placed.h = stick.h.to_f64()
+    draw_overlay_image(mut img, placed, stick, margin)
+}
+
+fn draw_overlay_look(mut img: image.Image, op: AnnOp, ov: view image.Image, assets: view Assets, margin: f64) {
+    match assets.decorated.lookup(overlay_look_key(op)) {
+        .Some(stick) => draw_decorated_overlay(mut img, op, stick, margin),
+        .None => match decorate_overlay(ov, op) {
+            .Some(stick) => draw_decorated_overlay(mut img, op, stick, margin),
+            .None => (),
+        },
+    }
+}
+
 fn draw_overlay(mut img: image.Image, op: AnnOp, base: view image.Image, assets: view Assets, margin: f64) {
     if op.src.is_empty() {
         draw_overlay_image(mut img, op, base, margin)
         return
     }
     match assets.overlays.lookup(op.src) {
-        .Some(ov) => draw_overlay_image(mut img, op, ov, margin),
+        .Some(ov) => {
+            if overlay_has_look(op) {
+                draw_overlay_look(mut img, op, ov, assets, margin)
+            } else {
+                draw_overlay_image(mut img, op, ov, margin)
+            }
+        },
         .None => (),
     }
 }

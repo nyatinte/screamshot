@@ -2,6 +2,7 @@ namespace screamshot
 
 pub struct Assets {
     pub overlays: Map<str, image.Image> = Map.new<str, image.Image>()
+    pub decorated: Map<str, image.Image> = Map.new<str, image.Image>()
 }
 
 @derive(Copy, Eq)
@@ -13,7 +14,7 @@ pub struct Margins {
 }
 
 pub fn new_assets() -> Assets {
-    Assets { overlays: Map.new<str, image.Image>() }
+    Assets { overlays: Map.new<str, image.Image>(), decorated: Map.new<str, image.Image>() }
 }
 
 pub fn add_overlay(mut assets: Assets, src: str, move img: image.Image) {
@@ -328,9 +329,20 @@ pub fn painted_bounds(op: AnnOp) -> (f64, f64, f64, f64) {
                 pad_box(rx, ry, rw, rh, op.width * 0.5f64)
             }
         },
-        .Overlay => (bx.round(), by.round(), bw.round(), bh.round()),
+        .Overlay => {
+            let pad = overlay_look_padding(op).to_f64()
+            pad_box(bx.round(), by.round(), bw.round(), bh.round(), pad)
+        },
         .Highlight | .Spotlight | .Blur | .Pixelate | .Picker => (bx, by, bw, bh),
     }
+}
+
+pub fn selection_bounds(op: AnnOp) -> (f64, f64, f64, f64) {
+    if op.kind is .Overlay {
+        let (bx, by, bw, bh) = bounds(op)
+        return (bx.round(), by.round(), bw.round(), bh.round())
+    }
+    painted_bounds(op)
 }
 
 
@@ -932,7 +944,7 @@ pub fn draw_selection_overlay_offset(mut img: image.Image, margin_x: f64, margin
     }
     let iw = img.w.to_f64()
     let ih = img.h.to_f64()
-    let b = painted_bounds(op)
+    let b = selection_bounds(op)
     let x = margin_x + b.0 - ox
     let y = margin_y + b.1 - oy
     let w = b.2

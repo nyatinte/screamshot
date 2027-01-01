@@ -296,6 +296,8 @@ priv fn ops_fingerprint(ops: view Vec<AnnOp>) -> u64 {
     for op in ops {
         h = mix_u64(h, op_kind_tag(op.kind))
         h = mix_u64(h, if op.clipped { 1u64 } else { 0u64 })
+        h = mix_u64(h, std.f64.to_bits(op.outline))
+        h = mix_u64(h, if op.shadow { 1u64 } else { 0u64 })
         h = mix_u64(h, std.f64.to_bits(op.x))
         h = mix_u64(h, std.f64.to_bits(op.y))
         h = mix_u64(h, std.f64.to_bits(op.w))
@@ -368,6 +370,7 @@ priv fn flat_prepare(
     if flat_key_matches(c, base_gen, ops_fp, st, bd, margins) {
         return .None
     }
+    prepare_overlay_looks(mut c.assets, ops)
     c.margins = margins
     let bare = margins == Margins {}
     if bare && !st.active && !bd.enabled && ops.is_empty() {

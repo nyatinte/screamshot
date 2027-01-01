@@ -984,3 +984,16 @@ test "the CLI rejects the internal clipped op field" {
         .Ok(_) => assert false,
     }
 }
+
+test "the CLI rejects the internal outline and shadow op fields" {
+    let outline = "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/a.png\"},\"op\":{\"kind\":\"annotate\",\"ops\":[{\"op\":\"overlay\",\"x\":0,\"y\":0,\"w\":10,\"h\":10,\"outline\":4}]},\"output\":{\"path\":\"/tmp/b.png\"}}"
+    match parse_request(std.bytes.of_str(outline)) {
+        .Err(e) => assert e.field == "op.ops[0].outline" && e.message.contains("unknown annotation field"),
+        .Ok(_) => assert false,
+    }
+    let shadow = "{\"source\":{\"kind\":\"file\",\"path\":\"/tmp/a.png\"},\"op\":{\"kind\":\"annotate\",\"ops\":[{\"op\":\"overlay\",\"x\":0,\"y\":0,\"w\":10,\"h\":10,\"shadow\":true}]},\"output\":{\"path\":\"/tmp/b.png\"}}"
+    match parse_request(std.bytes.of_str(shadow)) {
+        .Err(e) => assert e.field == "op.ops[0].shadow" && e.message.contains("unknown annotation field"),
+        .Ok(_) => assert false,
+    }
+}

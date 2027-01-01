@@ -323,6 +323,16 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Scream
 }
 
 
+fn cutout_error_text(e: screamshot.CutoutError) -> str {
+    match e {
+        .NoSubject => "メインの被写体を検出できませんでした。"
+        .Unsupported => "この macOS では被写体検出を利用できません。"
+        .ImageDecode => "画像を読み込めませんでした。"
+        _ => "被写体の検出に失敗しました。"
+    }
+}
+
+
 fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.ScreamshotVision, ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     if !s.has_base {
         s.status = "背景を透明化: エディタに画像がありません。"
@@ -331,13 +341,7 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Scr
     let cut = match screamshot.subject_cutout_rgba(s.base, s.cfg.general.fill_cutout_holes) {
         .Ok(c) => c,
         .Err(e) => {
-            let msg = match e {
-                .NoSubject => "メインの被写体を検出できませんでした。"
-                .Unsupported => "この macOS では被写体検出を利用できません。"
-                .ImageDecode => "画像を読み込めませんでした。"
-                _ => "被写体の検出に失敗しました。"
-            }
-            s.status = "背景を透明化: ${msg}"
+            s.status = "背景を透明化: ${cutout_error_text(e)}"
             std.sys.Stdio.eprintln("screamshot[gui]: cutout ok=0")
             return false
         },
@@ -361,5 +365,50 @@ fn cutout_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Scr
     s.status = if jpeg_would_lose_alpha(s) { ALPHA_GUARD_NOTE } else { "" }
     let fill_setting = if s.cfg.general.fill_cutout_holes { "1" } else { "0" }
     std.sys.Stdio.eprintln("screamshot[gui]: cutout ok=1 width=${s.base.w} height=${s.base.h} px=${cx},${cy} undo=1 holes=${cut.filled} fill=${fill_setting}")
+    true
+}
+
+
+fn cutout_overlay_result(s: view GuiState, op: view screamshot.AnnOp) -> Result<(u32, u32, screamshot.SubjectCutout), screamshot.CutoutError> needs { screamshot.ScreamshotVision } {
+    let asset = match s.render_cache.assets.overlays.lookup(op.src) {
+        .Some(a) => a,
+        .None => return .Err(.ImageDecode),
+    }
+    let aw = asset.w
+    let ah = asset.h
+    match screamshot.subject_cutout_rgba(asset, s.cfg.general.fill_cutout_holes) {
+        .Ok(cut) => .Ok((aw, ah, cut)),
+        .Err(e) => .Err(e),
+    }
+}
+
+
+fn cutout_overlay(mut s: GuiState, idx: u64) -> bool needs { std.sys.Stdio, screamshot.ScreamshotVision, ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Overlay) {
+        return false
+    }
+    let op = s.ops[idx].clone()
+    let (aw, ah, cut) = match cutout_overlay_result(s, op) {
+        .Ok(v) => v,
+        .Err(e) => {
+            s.status = "背景を透明化: ${cutout_error_text(e)}"
+            std.sys.Stdio.eprintln("screamshot[gui]: cutout_overlay ok=0")
+            return false
+        },
+    }
+    let cw = cut.image.w
+    let ch = cut.image.h
+    let (nx, ny, nw, nh) = screamshot.overlay_cutout_bounds(op, aw, ah, cut.x, cut.y, cw, ch)
+    let key = screamshot.add_overlay_image(mut s.render_cache.assets, cut.image)
+    let before = s.ops.clone()
+    s.ops[idx].x = nx
+    s.ops[idx].y = ny
+    s.ops[idx].w = nw
+    s.ops[idx].h = nh
+    s.ops[idx].src = key
+    let _ = commit_ops(mut s, before, .None)
+    refresh(mut s)
+    s.status = if jpeg_would_lose_alpha(s) { ALPHA_GUARD_NOTE } else { "" }
+    std.sys.Stdio.eprintln("screamshot[gui]: cutout_overlay ok=1 width=${cw} height=${ch}")
     true
 }

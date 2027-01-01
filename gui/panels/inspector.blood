@@ -33,7 +33,7 @@ fn inspector_side_live(s: GuiState, win_w: f32, canvas_x: f32) -> InspectorSide 
     if scale <= 0.0f32 {
         return .Right
     }
-    let (bx, _, bw, _) = screamshot.painted_bounds(op)
+    let (bx, _, bw, _) = screamshot.selection_bounds(op)
     let x = canvas_x + ((s.margin_x.to_f64() + bx - s.preview_x0.to_f64()) * s.preview_scale).to_f32()
     let w = bw.to_f32() * scale
     inspector_side(x - INSPECTOR_HANDLE_PAD, w + INSPECTOR_HANDLE_PAD * 2.0f32, win_w)
@@ -226,6 +226,53 @@ fn reset_selected_aspect(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, 
     refresh(mut s)
     s.status = ""
     std.sys.Stdio.eprintln("screamshot[gui]: reset_aspect ok=1 width=${s.ops[idx].w.round().to_u64()} height=${s.ops[idx].h.round().to_u64()}")
+}
+
+
+priv fn set_overlay_look(mut s: GuiState, outline: bool, shadow: bool) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
+    s.overlay_look_outline = outline
+    s.overlay_look_shadow = shadow
+    if !outline {
+        s.overlay_look_width = 0.0f64
+    }
+    let idx = match selected_index(s) {
+        .Some(i) => i,
+        .None => return,
+    }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Overlay) {
+        return
+    }
+    let before = s.ops.clone()
+    s.ops[idx].shadow = shadow
+    if outline {
+        s.ops[idx].outline = if s.overlay_look_width > 0.0f64 { s.overlay_look_width } else { screamshot.overlay_default_outline(s.ops[idx].w, s.ops[idx].h) }
+    } else {
+        s.ops[idx].outline = 0.0f64
+    }
+    let _ = commit_ops(mut s, before, .None)
+    refresh(mut s)
+    s.status = ""
+    std.sys.Stdio.eprintln("screamshot[gui]: inspector look outline=${if outline { "1" } else { "0" }} shadow=${if shadow { "1" } else { "0" }} selected=1")
+}
+
+
+fn set_inspector_outline(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
+    let idx = match selected_index(s) {
+        .Some(i) => i,
+        .None => return,
+    }
+    if idx >= s.ops.len() || !(s.ops[idx].kind is .Overlay) {
+        return
+    }
+    let v = clamp_f(value.to_f64(), 1.0f64, screamshot.STICKER_MAX_WIDTH.to_f64())
+    let before = s.ops.clone()
+    s.ops[idx].outline = v
+    s.overlay_look_outline = true
+    s.overlay_look_width = v
+    let _ = commit_ops(mut s, before, .Slider { field: 5u8 })
+    refresh(mut s)
+    s.status = ""
+    std.sys.Stdio.eprintln("screamshot[gui]: inspector outline=${v.round().to_u32()} selected=1")
 }
 
 
@@ -472,12 +519,25 @@ fn annotation_inspector_panel(s: GuiState, mut v: ui.View<GuiMsg>, kind: screams
             }
         }
         if overlay && s.selected >= 0i64 {
-            v.col("insp_aspect", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
-                ui.kit.segments(mut v, "insp_aspect_seg", ["縦横比を保つ", "自由に変形"], if s.keep_aspect { 0u64 } else { 1u64 }, 212.0, .Dark, |index| .SetKeepAspect { on: index == 0u64 })
-                v.text_box("insp_aspect_hint", "⇧ を押しながらドラッグすると一時的に切り替わります", .Fixed { pt: 212.0 }, .Hug, hint_st)
-                if overlay_aspect_reset_visible(s) {
-                    pill_btn(mut v, "insp_reset_aspect", "元の比率に戻す", true, .ResetAspect)
-                }
+            match selected_index(s) {
+                .Some(idx) => {
+                    look_grid(s, mut v)
+                    if screamshot.overlay_outline_px(s.ops[idx].outline) > 0u32 {
+                        let value = s.ops[idx].outline.to_f32()
+                        inspector_slider(mut v, "insp_outline", "太さ", value, "${value.round().to_u32()} px", 1.0f32, slider_top(screamshot.STICKER_MAX_WIDTH.to_f64(), value), 1.0f32, |value| .SetInspectorOutline { value })
+                    }
+                    v.row("insp_cutout_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                        pill_btn(mut v, "insp_cutout_btn", "背景を切り抜く", true, .RemoveBackground)
+                    }
+                    v.col("insp_aspect", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+                        ui.kit.segments(mut v, "insp_aspect_seg", ["縦横比を保つ", "自由に変形"], if s.keep_aspect { 0u64 } else { 1u64 }, 212.0, .Dark, |index| .SetKeepAspect { on: index == 0u64 })
+                        v.text_box("insp_aspect_hint", "⇧ を押しながらドラッグすると一時的に切り替わります", .Fixed { pt: 212.0 }, .Hug, hint_st)
+                        if overlay_aspect_reset_visible(s) {
+                            pill_btn(mut v, "insp_reset_aspect", "元の比率に戻す", true, .ResetAspect)
+                        }
+                    }
+                },
+                .None => (),
             }
         }
         if overlay || s.insp_more {

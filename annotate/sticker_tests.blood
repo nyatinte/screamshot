@@ -107,3 +107,21 @@ test "sticker options default to the shared GUI/CLI values" {
     assert opts.width == STICKER_DEFAULT_WIDTH && opts.width == 12u32
     assert opts.shadow == STICKER_DEFAULT_SHADOW && !opts.shadow
 }
+
+test "sticker shadow size defaults to the original pixels and scales without a cut" {
+    let base = sticker_test_image(20u32, 20u32)
+    for y in 5u32..15u32 {
+        for x in 5u32..15u32 {
+            sticker_set_px(mut base, x, y, 200u8, 100u8, 50u8, 255u8)
+        }
+    }
+    let by_default = apply_sticker(base, StickerOptions { color: "#ffffff", width: 1u32, shadow: true })
+    let explicit = apply_sticker(base, StickerOptions { color: "#ffffff", width: 1u32, shadow: true, shadow_size: 8u32 })
+    assert by_default.w == explicit.w && by_default.h == explicit.h
+    assert by_default.pixels == explicit.pixels
+    let big = apply_sticker(base, StickerOptions { color: "#ffffff", width: 1u32, shadow: true, shadow_size: 24u32 })
+    assert big.w == 70u32 && big.h == 70u32
+    assert sticker_px(big, 35u32, 55u32).3 > 0u8
+    assert sticker_px(big, 35u32, 69u32).3 == 0u8
+    assert sticker_px(big, 0u32, 35u32).3 == 0u8
+}

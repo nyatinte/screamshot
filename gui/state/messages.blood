@@ -69,6 +69,8 @@ pub enum GuiMsg {
     SetFill { on: bool }
     SetKeepAspect { on: bool }
     ResetAspect
+    SetOverlayLook { outline: bool, shadow: bool }
+    SetInspectorOutline { value: f32 }
     InspectorMore
     OpacityDown
     OpacityUp

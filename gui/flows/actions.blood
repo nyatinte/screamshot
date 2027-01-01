@@ -212,7 +212,18 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
         },
         .RemoveBackground => {
             let _ = end_edit(mut s)
-            let _ = cutout_current(mut s)
+            match selected_index(s) {
+                .Some(idx) => {
+                    if idx < s.ops.len() && s.ops[idx].kind is .Overlay {
+                        let _ = cutout_overlay(mut s, idx)
+                    } else {
+                        let _ = cutout_current(mut s)
+                    }
+                },
+                .None => {
+                    let _ = cutout_current(mut s)
+                },
+            }
         },
         .StickerApply => sticker_apply(mut s),
         .StickerRemove => sticker_remove(mut s),
@@ -410,6 +421,8 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
         },
         .SetKeepAspect { on } => s.keep_aspect = on,
         .ResetAspect => reset_selected_aspect(mut s),
+        .SetOverlayLook { outline, shadow } => set_overlay_look(mut s, outline, shadow),
+        .SetInspectorOutline { value } => set_inspector_outline(mut s, value),
         .InspectorMore => s.insp_more = !s.insp_more,
         .OpacityDown => {
             mutate_selected_or_default(mut s, 2u8, false, 0.0f64)

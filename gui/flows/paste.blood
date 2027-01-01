@@ -124,7 +124,12 @@ fn apply_pasted_image(mut s: GuiState, move img: image.Image) -> (f64, f64, f64,
     let (x, y, w, h) = paste_placement(s.base.w.to_f64(), s.base.h.to_f64(), img.w, img.h, cursor, visible, s.ops)
     let key = screamshot.add_overlay_image(mut s.render_cache.assets, move img)
     let before = s.ops.clone()
-    s.ops.push(screamshot.AnnOp { kind: .Overlay, x, y, w, h, src: key, opacity: 1.0f64 })
+    let op = screamshot.AnnOp { kind: .Overlay, x, y, w, h, src: key, opacity: 1.0f64 }
+    if s.overlay_look_outline {
+        op.outline = if s.overlay_look_width > 0.0f64 { s.overlay_look_width } else { screamshot.overlay_default_outline(w, h) }
+    }
+    op.shadow = s.overlay_look_shadow
+    s.ops.push(op)
     s.selected = s.ops.len().to_i64() - 1i64
     s.tool = .Select
     let _ = commit_ops(mut s, before, .None)
@@ -177,5 +182,14 @@ fn prune_assets(mut s: GuiState) {
     }
     for key in drop {
         let _ = s.render_cache.assets.overlays.remove(key)
+    }
+    let drop_decorated: Vec<str> = []
+    for key in s.render_cache.assets.decorated.keys_view() {
+        if !asset_referenced(s, key.split("|")[0u64]) {
+            drop_decorated.push(key.clone())
+        }
+    }
+    for key in drop_decorated {
+        let _ = s.render_cache.assets.decorated.remove(key)
     }
 }
