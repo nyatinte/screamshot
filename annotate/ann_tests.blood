@@ -484,6 +484,8 @@ test "reset_overlay_aspect keeps center and area and restores the asset ratio" {
     assert !aspect_ratio_differs(80.0, 40.0, 40u32, 20u32)
     assert !aspect_ratio_differs(100.5, 50.0, 40u32, 20u32)
     assert aspect_ratio_differs(104.0, 50.0, 40u32, 20u32)
+    let thin = reset_overlay_aspect(AnnOp { kind: .Overlay, w: 5000.0, h: 500.0 }, 1000u32, 1u32)
+    assert thin.w == CANVAS_MAX_SIDE.to_f64() && thin.h >= 1.0
     let unchanged = reset_overlay_aspect(op, 0u32, 20u32)
     assert unchanged.w == 100.0 && unchanged.h == 25.0
 }

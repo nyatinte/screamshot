@@ -110,16 +110,9 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, mods: ui.Mods) needs { ui.WindowHos
 
 
 fn clamp_nudge_axis(d: f64, lo: f64, hi: f64) -> f64 {
-    if lo > hi {
-        return 0.0f64
-    }
-    let c = std.num.clamp(d, lo, hi)
-    if (d > 0.0f64 && c < 0.0f64) || (d < 0.0f64 && c > 0.0f64) {
-        0.0f64
-    } else {
-        c
-    }
+    if d > 0.0f64 { d.min(hi.max(0.0f64)) } else { d.max(lo.min(0.0f64)) }
 }
+
 
 fn clamp_nudge(s: GuiState, idx: u64, dx: f64, dy: f64) -> (f64, f64) {
     if !s.has_base || screamshot.grows_canvas(s.ops[idx].kind) {

@@ -154,7 +154,8 @@ test "growing kinds nudge freely outside the base while effects stay clamped" {
         ops: [screamshot.AnnOp { kind: .Highlight, x: 150.0, y: 0.0, w: 10.0, h: 10.0 }]
     }
     assert clamp_nudge(effect, 0u64, 1.0, 0.0).0 == 0.0
-    assert clamp_nudge(effect, 0u64, -1.0, 0.0).0 < 0.0
+    assert clamp_nudge(effect, 0u64, -1.0, 0.0).0 == -1.0
+    assert clamp_nudge(effect, 0u64, 0.0, 1.0).0 == 0.0
 }
 
 test "nudge on a one pixel image does not trap or reverse direction" {

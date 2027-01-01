@@ -80,7 +80,7 @@ fn overlay_scaled_options(opts: StickerOptions, factor: f64) -> StickerOptions {
 
 fn overlay_decorate_factor(w: f64, h: f64, pad: u32) -> f64 {
     let area = (w + pad.to_f64() * 2.0f64) * (h + pad.to_f64() * 2.0f64)
-    (OVERLAY_LOOK_PIXEL_BUDGET.to_f64() / area).sqrt().min(1.0f64)
+    (OVERLAY_LOOK_PIXEL_BUDGET.to_f64() / area).sqrt().min(CANVAS_MAX_SIDE.to_f64() / w.max(h)).min(1.0f64)
 }
 
 pub fn decorate_overlay(ov: view image.Image, op: AnnOp) -> Option<image.Image> {

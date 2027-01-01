@@ -300,8 +300,7 @@ pub fn reset_overlay_aspect(op: AnnOp, asset_w: u32, asset_h: u32) -> AnnOp {
     }
     let ratio = asset_w.to_f64() / asset_h.to_f64()
     let area = op.w * op.h
-    let nw = (area * ratio).sqrt()
-    let nh = (area / ratio).sqrt()
+    let (nw, nh) = cap_overlay_dims((area * ratio).sqrt(), (area / ratio).sqrt())
     let cx = op.x + op.w * 0.5f64
     let cy = op.y + op.h * 0.5f64
     out.x = cx - nw * 0.5f64

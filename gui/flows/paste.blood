@@ -214,6 +214,6 @@ fn prune_assets(mut s: GuiState) {
         }
     }
     for key in drop_decorated {
-        let _ = s.render_cache.assets.decorated.remove(key)
+        let _ = s.render_cache.assets.decorated.shift_remove(key)
     }
 }
