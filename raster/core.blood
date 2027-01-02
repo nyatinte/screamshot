@@ -296,27 +296,11 @@ fn ruler_painted(op: AnnOp) -> (f64, f64, f64, f64) {
 }
 
 
-fn text_painted(op: AnnOp) -> (f64, f64, f64, f64) {
-    let (bx, by, bw, bh) = bounds(op)
-    let lines = op.text.split("\n")
-    let max_len = 0u64
-    for line in lines {
-        if line.len() > max_len { max_len = line.len() }
-    }
-    let pad_x = if op.fill.is_empty() { 0.0f64 } else { TEXT_BG_PAD_X }
-    let pad_y = if op.fill.is_empty() { 0.0f64 } else { TEXT_BG_PAD_Y }
-    let est_w = max_len.to_f64() * op.font_size
-    let est_h = lines.len().to_f64() * op.font_size * 1.5f64
-    union_box((bx, by, bw, bh), (op.x + pad_x, op.y + pad_y, est_w, est_h))
-}
-
-
 pub fn painted_bounds(op: AnnOp) -> (f64, f64, f64, f64) {
     let (bx, by, bw, bh) = bounds(op)
     match op.kind {
         .Arrow => union_box(pad_box(bx, by, bw, bh, op.width * 0.5f64), arrow_head_box(op)),
         .Ruler => ruler_painted(op),
-        .Text => text_painted(op),
         .Rect | .Ellipse | .Line | .Freehand => pad_box(bx, by, bw, bh, op.width * 0.5f64),
         .Magnifier => {
             let rx = bx.round()
@@ -333,7 +317,7 @@ pub fn painted_bounds(op: AnnOp) -> (f64, f64, f64, f64) {
             let pad = overlay_look_padding(op).to_f64()
             pad_box(bx.round(), by.round(), bw.round(), bh.round(), pad)
         },
-        .Highlight | .Spotlight | .Blur | .Pixelate | .Picker => (bx, by, bw, bh),
+        .Text | .Highlight | .Spotlight | .Blur | .Pixelate | .Picker => (bx, by, bw, bh),
     }
 }
 

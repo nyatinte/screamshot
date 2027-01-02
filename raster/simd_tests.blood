@@ -312,8 +312,10 @@ test "painted_bounds covers every rendered pixel" {
         AnnOp { kind: .Freehand, points: [Pt { x: 10.0, y: 75.0 }, Pt { x: 30.0, y: 70.0 }, Pt { x: 50.0, y: 78.0 }], color: "#00ffff", width: 4.0 },
         AnnOp { kind: .Magnifier, x: 100.0, y: 55.0, w: 24.0, h: 24.0, color: "#ffffff", width: 3.0, zoom: 2.0, src_x: 100.0, src_y: 55.0 },
         AnnOp { kind: .Text, x: 105.0, y: 20.0, text: "Hi", color: "#ffffff", font_size: 16.0 },
+        AnnOp { kind: .Text, x: 70.0, y: 20.0, text: "日本", color: "#ffffff", fill: "#ff0000", font_size: 16.0 },
     ]
-    for op in ops {
+    for op in mut ops {
+        if op.kind is .Text { fit_text_bounds(mut op) }
         let single: Vec<AnnOp> = [op.clone()]
         let out = base.clone()
         let clip = ClipRect { x: 0u32, y: 0u32, w: base.w, h: base.h, radius: 0u32 }

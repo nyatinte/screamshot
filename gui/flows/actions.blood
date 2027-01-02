@@ -466,9 +466,9 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             zoom_100(mut s)
             log_zoom(s)
         },
-        .Pointer { phase, x, y, shift, rx, ry, clicks } => pointer_event(mut s, phase, x, y, shift, rx, ry, clicks),
-        .TextInput { text, rx, ry } => {
-            s.canvas_x = rx
+        .Pointer { phase, x, y, shift, center_x, ry, clicks } => pointer_event(mut s, phase, x, y, shift, center_x, ry, clicks),
+        .TextInput { text, center_x, ry } => {
+            s.canvas_center_x = center_x
             s.canvas_y = ry
             clear_preedit(mut s)
             if !s.text_edit.is_none() {
@@ -478,13 +478,13 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
                 if changed { log_tool(s) }
             }
         },
-        .TextComposing { text, caret, rx, ry } => {
-            s.canvas_x = rx
+        .TextComposing { text, caret, center_x, ry } => {
+            s.canvas_center_x = center_x
             s.canvas_y = ry
             set_text_composing(mut s, move text, caret)
         },
-        .KeyInput { key, shift, opt, ctrl, cmd, rx, ry } => {
-            s.canvas_x = rx
+        .KeyInput { key, shift, opt, ctrl, cmd, center_x, ry } => {
+            s.canvas_center_x = center_x
             s.canvas_y = ry
             let before = tool_index(s.tool)
             key_event(mut s, key, ui.Mods { cmd, shift, opt, ctrl })

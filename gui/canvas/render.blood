@@ -76,7 +76,10 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster
     let ul_x1 = 0.0f64
     let ul_y = 0.0f64
     let editing = !s.text_edit.is_none()
-    let ov_selected = selected_op(s)
+    let ov_selected: Option<screamshot.AnnOp> = match shown_edit(s) {
+        .Some((op, _)) => .Some(op),
+        .None => selected_op(s),
+    }
     let sel_rects: Vec<screamshot.PreviewRect> = []
     if editing {
         let (anchor, caret, preedit_len) = match s.text_edit {

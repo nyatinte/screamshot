@@ -111,7 +111,7 @@ fn begin_text_at(mut s: GuiState, idx: u64, bx: f64, by: f64, clicks: u32) needs
 }
 
 
-fn append_char(mut s: GuiState, move text: str) needs { screamshot.TextRaster } {
+fn append_char(mut s: GuiState, move text: str) needs { ui.WindowHost, screamshot.TextRaster } {
     if text.is_empty() {
         return
     }
@@ -126,15 +126,17 @@ fn append_char(mut s: GuiState, move text: str) needs { screamshot.TextRaster } 
     s.ops[idx].text = next
     screamshot.fit_text_bounds(mut s.ops[idx])
     set_caret(mut s, c, false)
+    refresh_overlay(mut s)
 }
 
 
-fn delete_span(mut s: GuiState, lo: u64, hi: u64) needs { screamshot.TextRaster } {
+fn delete_span(mut s: GuiState, lo: u64, hi: u64) needs { ui.WindowHost, screamshot.TextRaster } {
     let _ = apply_cut(mut s, true, lo, hi)
+    refresh_overlay(mut s)
 }
 
 
-fn text_backspace(mut s: GuiState, mods: ui.Mods) needs { screamshot.TextRaster } {
+fn text_backspace(mut s: GuiState, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster } {
     let idx = match text_edit_index(s) {
         .Some(i) => i,
         .None => return,
@@ -154,7 +156,7 @@ fn text_backspace(mut s: GuiState, mods: ui.Mods) needs { screamshot.TextRaster 
 }
 
 
-fn text_forward_delete(mut s: GuiState, mods: ui.Mods) needs { screamshot.TextRaster } {
+fn text_forward_delete(mut s: GuiState, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster } {
     let idx = match text_edit_index(s) {
         .Some(i) => i,
         .None => return,
@@ -917,7 +919,7 @@ fn pointer_up(mut s: GuiState, bx: f64, by: f64, ox: f64, oy: f64) needs { ui.Wi
 }
 
 
-fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool, rx: f32, ry: f32, clicks: u32) needs { ui.WindowHost, screamshot.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.TextRaster, screamshot.AppShell } {
+fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool, center_x: f32, ry: f32, clicks: u32) needs { ui.WindowHost, screamshot.Desktop, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.TextRaster, screamshot.AppShell } {
     if !s.has_base {
         return
     }
@@ -928,7 +930,7 @@ fn pointer_event(mut s: GuiState, phase: u8, x: f32, y: f32, shift: bool, rx: f3
         }
         return
     }
-    s.canvas_x = rx
+    s.canvas_center_x = center_x
     s.canvas_y = ry
     s.cursor_x = x
     s.cursor_y = y

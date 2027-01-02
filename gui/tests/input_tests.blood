@@ -783,3 +783,31 @@ test "crop area on a long capture stays within the base" {
     assert ax0 == 0.0f64 && ay0 == 0.0f64
     assert ax1 == 8.0f64 && ay1 == h.to_f64()
 }
+
+test "Japanese text past the edge grows the canvas by its measured width only" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
+        let s = expand_test_state([screamshot.AnnOp { kind: .Text, x: 4.0, y: 0.0, text: "日本", fill: "#ff3b30", font_size: 20.0 }])
+        screamshot.fit_text_bounds(mut s.ops[0u64])
+        begin_edit(mut s, 0u64, 6u64, 6u64, s.ops.clone())
+        set_text_composing(mut s, "ごにゅ", 9u64)
+        let (shown, _) = shown_edit(s) ?? return
+        assert shown.w < 20.0 * 6.0 + screamshot.TEXT_BG_PAD_X * 2.0
+        assert s.render_cache.reach.right == (shown.x + shown.w - 8.0).ceil().to_u32()
+        assert s.out_w == 8u32 + s.render_cache.reach.right + s.backdrop.margin
+    }
+}
+
+test "typing, committing and deleting text repaint the preview at once" {
+    provide { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
+        let s = expand_test_state([screamshot.AnnOp { kind: .Text, x: 1.0, y: 0.0, text: "", font_size: 20.0 }])
+        begin_edit(mut s, 0u64, 0u64, 0u64, s.ops.clone())
+        let empty = s.out_w
+        set_text_composing(mut s, "にほん", 9u64)
+        clear_preedit(mut s)
+        append_char(mut s, "日本")
+        let committed = s.out_w
+        assert committed > empty
+        text_backspace(mut s, ui.Mods {})
+        assert s.ops[0u64].text == "日" && s.out_w < committed
+    }
+}

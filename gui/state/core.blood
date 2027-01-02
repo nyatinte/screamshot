@@ -114,7 +114,7 @@ pub struct GuiState {
     pub text_edit: Option<TextEdit> = .None
     pub preedit_cleared_ms: u64 = 0u64
     pub ime_active: bool = false
-    pub canvas_x: f32 = 0.0f32
+    pub canvas_center_x: f32 = 0.0f32
     pub canvas_y: f32 = 0.0f32
     pub text_label: bool = true
     pub tool: Tool = .Select

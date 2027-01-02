@@ -314,7 +314,7 @@ pub fn sync_ime_cursor(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRa
         .None => (committed.clone(), caret),
     }
     let (cx, cy, ch) = text_caret_point(op, point_caret)
-    let vx = s.canvas_x + ((s.margin_x.to_f64() + cx - s.preview_x0.to_f64()) * s.preview_scale).to_f32()
+    let vx = s.canvas_center_x - s.view_w * 0.5f32 + ((s.margin_x.to_f64() + cx - s.preview_x0.to_f64()) * s.preview_scale).to_f32()
     let vy = s.canvas_y + ((s.margin_y.to_f64() + cy - s.preview_y0.to_f64()) * s.preview_scale).to_f32()
     let line_h = if s.preview_scale > 0.0f64 { (ch * s.preview_scale).to_f32() } else { 16.0f32 }
     let (base_u16, end_u16) = ime_offsets(committed, lo, preedit, preedit_caret)
