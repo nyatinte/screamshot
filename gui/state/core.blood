@@ -188,6 +188,9 @@ pub struct GuiState {
     pub opt_w: u32 = 0u32
     pub opt_h: u32 = 0u32
     pub opt_alpha_lost: bool = false
+    pub opt_cached_valid: bool = false
+    pub opt_cached_preset: u8 = 0u8
+    pub opt_cached_bytes: Vec<u8> = []
     pub opt_before_ready: bool = false
     pub opt_before_size: u64 = 0u64
     pub opt_before_w: u32 = 0u32

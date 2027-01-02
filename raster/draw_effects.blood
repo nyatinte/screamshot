@@ -232,9 +232,6 @@ fn draw_blur(mut img: image.Image, op: AnnOp, margin: f64) {
     let stride = img.w.to_u64() * 4u64
     let ex0u = ex0.to_u64() * 4u64
     let ey0u = ey0.to_u64()
-    let tmp = Vec.zeroed_u8(ew * eh * 4u64)
-    let px: [u8] = img.pixels.view_of_mut()
-    let tp: [u8] = tmp.view_of_mut()
     let max_win = rad * 2u64 + 1u64
     let inv_tbl = Vec.with_capacity<u32>(max_win + 1u64)
     inv_tbl.push(0u32)
@@ -244,90 +241,175 @@ fn draw_blur(mut img: image.Image, op: AnnOp, margin: f64) {
         c += 1u64
     }
     let ew_stride = ew * 4u64
-    let init_r = if rad < ew - 1u64 { rad } else { ew - 1u64 }
-    for yy in 0..eh {
-        let srow = (ey0u + yy) * stride + ex0u
-        let drow = yy * ew_stride
-        let sr = 0u32
-        let sg = 0u32
-        let sb = 0u32
-        let sa = 0u32
-        let k = 0u64
-        while k <= init_r {
-            let si = srow + k * 4u64
-            sr += px[si].to_u32()
-            sg += px[si + 1u64].to_u32()
-            sb += px[si + 2u64].to_u32()
-            sa += px[si + 3u64].to_u32()
-            k += 1u64
-        }
-        let count = init_r + 1u64
-        for x in 0..ew {
-            let inv = inv_tbl[count]
-            let di = drow + x * 4u64
-            tp[di] = ((sr.to_u64() * inv.to_u64()) >> 22u64).to_u8()
-            tp[di + 1u64] = ((sg.to_u64() * inv.to_u64()) >> 22u64).to_u8()
-            tp[di + 2u64] = ((sb.to_u64() * inv.to_u64()) >> 22u64).to_u8()
-            tp[di + 3u64] = ((sa.to_u64() * inv.to_u64()) >> 22u64).to_u8()
-            let add_x = x + rad + 1u64
-            if add_x < ew {
-                let ai = srow + add_x * 4u64
-                sr += px[ai].to_u32()
-                sg += px[ai + 1u64].to_u32()
-                sb += px[ai + 2u64].to_u32()
-                sa += px[ai + 3u64].to_u32()
-                count += 1u64
-            }
-            if x >= rad {
-                let ri = srow + (x - rad) * 4u64
-                sr -= px[ri].to_u32()
-                sg -= px[ri + 1u64].to_u32()
-                sb -= px[ri + 2u64].to_u32()
-                sa -= px[ri + 3u64].to_u32()
-                count -= 1u64
-            }
-        }
-    }
+    let ring_h = if max_win + 1u64 < eh { max_win + 1u64 } else { eh }
+    let tmp = Vec.zeroed_u8(ew_stride * ring_h)
+    let px: [u8] = img.pixels.view_of_mut()
+    let tp: [u8] = tmp.view_of_mut()
     let acc = Vec.with_capacity<u32>(ew_stride)
     for zi in 0..ew_stride {
         acc.push(0u32)
     }
+    let acc_s: [u32] = acc.view_of_mut()
     let init_b = if rad < eh - 1u64 { rad } else { eh - 1u64 }
+    let slot_add = 0u64
     let r0 = 0u64
     while r0 <= init_b {
-        let srow = r0 * ew_stride
+        let slot = slot_add * ew_stride
+        blur_horiz_row(px, (ey0u + r0) * stride + ex0u, ew, rad, inv_tbl, mut tp, slot)
         for i in 0..ew_stride {
-            acc[i] += tp[srow + i].to_u32()
+            acc_s[i] += tp[slot + i].to_u32()
+        }
+        slot_add += 1u64
+        if slot_add == ring_h {
+            slot_add = 0u64
         }
         r0 += 1u64
     }
+    let slot_sub = 0u64
     let vcount = init_b + 1u64
     let ry0 = (y0 - ey0).to_u64()
     let ry1 = (y1 - ey0).to_u64()
     let rx0 = (x0 - ex0).to_u64() * 4u64
     let rx1 = (x1 - ex0).to_u64() * 4u64
     for y in 0..eh {
-        if y >= ry0 && y < ry1 {
-            let inv = inv_tbl[vcount].to_u64()
-            let drow = (ey0u + y) * stride + ex0u
-            for i in rx0..rx1 {
-                px[drow + i] = ((acc[i].to_u64() * inv) >> 22u64).to_u8()
+        let inv = inv_tbl[vcount]
+        let in_y = y >= ry0 && y < ry1
+        let drow = (ey0u + y) * stride + ex0u
+        let add_y = y + rad + 1u64
+        let has_add = add_y < eh
+        let has_sub = y >= rad
+        let arow = slot_add * ew_stride
+        if has_add {
+            blur_horiz_row(px, (ey0u + add_y) * stride + ex0u, ew, rad, inv_tbl, mut tp, arow)
+            slot_add += 1u64
+            if slot_add == ring_h {
+                slot_add = 0u64
             }
         }
-        let add_y = y + rad + 1u64
-        if add_y < eh {
-            let arow = add_y * ew_stride
-            for j in 0..ew_stride {
-                acc[j] += tp[arow + j].to_u32()
+        if in_y {
+            for i in rx0..rx1 {
+                px[drow + i] = ((acc_s[i] * inv) >> 22u32).to_u8()
+            }
+        }
+        if has_add && has_sub {
+            let rrow = slot_sub * ew_stride
+            slot_sub += 1u64
+            if slot_sub == ring_h {
+                slot_sub = 0u64
+            }
+            for i in 0..ew_stride {
+                acc_s[i] = acc_s[i] + tp[arow + i].to_u32() - tp[rrow + i].to_u32()
+            }
+        } else if has_add {
+            for i in 0..ew_stride {
+                acc_s[i] += tp[arow + i].to_u32()
             }
             vcount += 1u64
-        }
-        if y >= rad {
-            let rrow = (y - rad) * ew_stride
-            for j in 0..ew_stride {
-                acc[j] -= tp[rrow + j].to_u32()
+        } else if has_sub {
+            let rrow = slot_sub * ew_stride
+            slot_sub += 1u64
+            if slot_sub == ring_h {
+                slot_sub = 0u64
+            }
+            for i in 0..ew_stride {
+                acc_s[i] -= tp[rrow + i].to_u32()
             }
             vcount -= 1u64
+        }
+    }
+}
+
+
+@overflow(wrap)
+fn blur_horiz_row(px: [u8], srow: u64, ew: u64, rad: u64, inv_tbl: [u32], mut tp: [u8], drow: u64) {
+    let init_r = if rad < ew - 1u64 { rad } else { ew - 1u64 }
+    let sr = 0u32
+    let sg = 0u32
+    let sb = 0u32
+    let sa = 0u32
+    let k = 0u64
+    while k <= init_r {
+        let si = srow + k * 4u64
+        sr += px[si].to_u32()
+        sg += px[si + 1u64].to_u32()
+        sb += px[si + 2u64].to_u32()
+        sa += px[si + 3u64].to_u32()
+        k += 1u64
+    }
+    let count = init_r + 1u64
+    if ew > rad * 2u64 + 1u64 {
+        let mid_end = ew - rad - 1u64
+        let x = 0u64
+        while x < rad {
+            let inv = inv_tbl[count]
+            let di = drow + x * 4u64
+            tp[di] = ((sr * inv) >> 22u32).to_u8()
+            tp[di + 1u64] = ((sg * inv) >> 22u32).to_u8()
+            tp[di + 2u64] = ((sb * inv) >> 22u32).to_u8()
+            tp[di + 3u64] = ((sa * inv) >> 22u32).to_u8()
+            let ai = srow + (x + rad + 1u64) * 4u64
+            sr += px[ai].to_u32()
+            sg += px[ai + 1u64].to_u32()
+            sb += px[ai + 2u64].to_u32()
+            sa += px[ai + 3u64].to_u32()
+            count += 1u64
+            x += 1u64
+        }
+        let inv_full = inv_tbl[count]
+        while x < mid_end {
+            let di = drow + x * 4u64
+            tp[di] = ((sr * inv_full) >> 22u32).to_u8()
+            tp[di + 1u64] = ((sg * inv_full) >> 22u32).to_u8()
+            tp[di + 2u64] = ((sb * inv_full) >> 22u32).to_u8()
+            tp[di + 3u64] = ((sa * inv_full) >> 22u32).to_u8()
+            let ai = srow + (x + rad + 1u64) * 4u64
+            let ri = srow + (x - rad) * 4u64
+            sr = sr + px[ai].to_u32() - px[ri].to_u32()
+            sg = sg + px[ai + 1u64].to_u32() - px[ri + 1u64].to_u32()
+            sb = sb + px[ai + 2u64].to_u32() - px[ri + 2u64].to_u32()
+            sa = sa + px[ai + 3u64].to_u32() - px[ri + 3u64].to_u32()
+            x += 1u64
+        }
+        while x < ew {
+            let inv = inv_tbl[count]
+            let di = drow + x * 4u64
+            tp[di] = ((sr * inv) >> 22u32).to_u8()
+            tp[di + 1u64] = ((sg * inv) >> 22u32).to_u8()
+            tp[di + 2u64] = ((sb * inv) >> 22u32).to_u8()
+            tp[di + 3u64] = ((sa * inv) >> 22u32).to_u8()
+            let ri = srow + (x - rad) * 4u64
+            sr -= px[ri].to_u32()
+            sg -= px[ri + 1u64].to_u32()
+            sb -= px[ri + 2u64].to_u32()
+            sa -= px[ri + 3u64].to_u32()
+            count -= 1u64
+            x += 1u64
+        }
+        return
+    }
+    for x in 0..ew {
+        let inv = inv_tbl[count]
+        let di = drow + x * 4u64
+        tp[di] = ((sr * inv) >> 22u32).to_u8()
+        tp[di + 1u64] = ((sg * inv) >> 22u32).to_u8()
+        tp[di + 2u64] = ((sb * inv) >> 22u32).to_u8()
+        tp[di + 3u64] = ((sa * inv) >> 22u32).to_u8()
+        let add_x = x + rad + 1u64
+        if add_x < ew {
+            let ai = srow + add_x * 4u64
+            sr += px[ai].to_u32()
+            sg += px[ai + 1u64].to_u32()
+            sb += px[ai + 2u64].to_u32()
+            sa += px[ai + 3u64].to_u32()
+            count += 1u64
+        }
+        if x >= rad {
+            let ri = srow + (x - rad) * 4u64
+            sr -= px[ri].to_u32()
+            sg -= px[ri + 1u64].to_u32()
+            sb -= px[ri + 2u64].to_u32()
+            sa -= px[ri + 3u64].to_u32()
+            count -= 1u64
         }
     }
 }
@@ -345,6 +427,9 @@ fn draw_pixelate(mut img: image.Image, op: AnnOp, margin: f64) {
     }
     let stride = img.w.to_u64() * 4u64
     let dst: [u8] = img.pixels.view_of_mut()
+    let v_mask = std.simd.u32x8.splat(0x00ff00ffu32)
+    let v_sh8 = std.simd.u32x8.splat(8u32)
+    let v_zero = std.simd.u32x8.splat(0u32)
     let by = (y0 / block) * block
     while by < y1 {
         let cy0 = if by < y0 { y0 } else { by }
@@ -364,6 +449,20 @@ fn draw_pixelate(mut img: image.Image, op: AnnOp, margin: f64) {
                 let row = y.to_u64() * stride + cx0.to_u64() * 4u64
                 let end = row + bw * 4u64
                 let p = row
+                let v_rb = v_zero
+                let v_ga = v_zero
+                while p + 32u64 <= end {
+                    let v = std.simd.u32x8.load(dst, p)
+                    v_rb = v_rb + (v & v_mask)
+                    v_ga = v_ga + ((v >> v_sh8) & v_mask)
+                    p += 32u64
+                }
+                let s_rb = std.simd.u32x8.reduce_add(v_rb)
+                let s_ga = std.simd.u32x8.reduce_add(v_ga)
+                sum_r += s_rb & 0xffffu32
+                sum_b += s_rb >> 16u32
+                sum_g += s_ga & 0xffffu32
+                sum_a += s_ga >> 16u32
                 while p < end {
                     sum_r += dst[p].to_u32()
                     sum_g += dst[p + 1u64].to_u32()

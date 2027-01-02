@@ -89,6 +89,7 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.col("preview_card", ui.Box { h: .Hug, gap: 0.0, align: .Center, style: card_st }) { mut v =>
                 v.stack("canvas", ui.Box { w: .Fixed { pt: s.view_w }, h: .Fixed { pt: s.view_h } }) { mut v =>
                     v.image("preview", ui.Size { w: s.view_w, h: s.view_h }, s.preview_id)
+                    canvas_overlay_layer(s, th, mut v)
                 }
                 v.on_input(|move ev| -> ui.Reply<GuiMsg> {
                     let x = ev.x
@@ -140,6 +141,152 @@ fn editor_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 v.system_symbol("status_dot", "circle.fill", 8.0, 6.0, ui.FACE_MEDIUM, .Color { color: if s.has_base { accent } else { dim } })
                 v.text("status", s.status, status_st)
             }
+        }
+    }
+}
+
+
+fn clamp_f32_range(v: f32, lo: f32, hi: f32) -> f32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+
+fn canvas_rect_to_view(s: GuiState, bx: f64, by: f64, bw: f64, bh: f64) -> (bool, f32, f32, f32, f32) {
+    if s.preview_scale <= 0.0f64 || s.view_w <= 0.0f32 || s.view_h <= 0.0f32 {
+        return (false, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
+    }
+    let mx = s.margin_x.to_f64()
+    let my = s.margin_y.to_f64()
+    let ox = s.preview_x0.to_f64()
+    let oy = s.preview_y0.to_f64()
+    let sc = s.preview_scale
+    let x0 = ((mx + bx - ox) * sc).to_f32()
+    let y0 = ((my + by - oy) * sc).to_f32()
+    let x1 = ((mx + bx + bw - ox) * sc).to_f32()
+    let y1 = ((my + by + bh - oy) * sc).to_f32()
+    let cx0 = clamp_f32_range(x0, 0.0f32, s.view_w)
+    let cy0 = clamp_f32_range(y0, 0.0f32, s.view_h)
+    let cx1 = clamp_f32_range(x1, 0.0f32, s.view_w)
+    let cy1 = clamp_f32_range(y1, 0.0f32, s.view_h)
+    if cx1 <= cx0 + 1.0f32 || cy1 <= cy0 + 1.0f32 {
+        return (false, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
+    }
+    (true, cx0, cy0, cx1 - cx0, cy1 - cy0)
+}
+
+
+fn draw_handle_dot(mut v: ui.View<GuiMsg>, id: str, x: f32, y: f32, view_w: f32, view_h: f32, dot_st: ui.StyleId, layer_st: ui.StyleId) {
+    let sz = 8.0f32
+    let lx = clamp_f32_range(x - sz * 0.5f32, 0.0f32, (view_w - sz).max(0.0f32))
+    let ty = clamp_f32_range(y - sz * 0.5f32, 0.0f32, (view_h - sz).max(0.0f32))
+    v.col("${id}_l", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
+        if ty > 0.0f32 { v.spacer("${id}_t", .Fill, .Fixed { pt: ty }) }
+        v.row("${id}_r", ui.Box { w: .Fill, h: .Fixed { pt: sz } }) { mut v =>
+            if lx > 0.0f32 { v.spacer("${id}_x", .Fixed { pt: lx }, .Fill) }
+            v.row(id, ui.Box { w: .Fixed { pt: sz }, h: .Fixed { pt: sz }, style: dot_st }) { mut _v => () }
+            v.spacer("${id}_rx", .Fill, .Fill)
+        }
+        v.spacer("${id}_b", .Fill, .Fill)
+    }
+}
+
+
+fn draw_dim_hud_pill(mut v: ui.View<GuiMsg>, id: str, label: str, x: f32, y: f32, view_w: f32, view_h: f32, pill_st: ui.StyleId, txt_st: ui.StyleId, layer_st: ui.StyleId) {
+    let pill_h = 20.0f32
+    let py = if y >= pill_h + 6.0f32 { y - pill_h - 6.0f32 } else { (y + 6.0f32).min((view_h - pill_h).max(0.0f32)) }
+    let px = clamp_f32_range(x, 4.0f32, (view_w - 110.0f32).max(0.0f32))
+    v.col("${id}_l", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
+        if py > 0.0f32 { v.spacer("${id}_t", .Fill, .Fixed { pt: py }) }
+        v.row("${id}_r", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            if px > 0.0f32 { v.spacer("${id}_x", .Fixed { pt: px }, .Fill) }
+            v.row(id, ui.Box { w: .Hug, h: .Hug, align: .Center, style: pill_st }) { mut v =>
+                v.text("${id}_txt", label, txt_st)
+            }
+            v.spacer("${id}_rx", .Fill, .Fill)
+        }
+        v.spacer("${id}_b", .Fill, .Fill)
+    }
+}
+
+
+fn canvas_overlay_layer(s: GuiState, th: Palette, mut v: ui.View<GuiMsg>) {
+    let layer_st = v.style(ui.Style { overlay: true, blocks_input: false })
+    let hud_pill_st = v.style(ui.Style {
+        bg: .Some(th.tooltip_bg.with_alpha(0.92))
+        radius: 5.0
+        border_w: 1.0
+        border: .Some(th.white.with_alpha(0.18))
+        pad: ui.Insets.xy(6.0, 2.0)
+    })
+    let hud_txt_st = v.style(ui.Style { font: ui.Font.sized(10.0, ui.FACE_SEMIBOLD), color: .Some(th.tooltip_text) })
+
+    match s.crop {
+        .Some(c) => {
+            if c.w >= 4.0f64 && c.h >= 4.0f64 {
+                let (ok, vx, vy, vw, vh) = canvas_rect_to_view(s, c.x, c.y, c.w, c.h)
+                if ok {
+                    let dim_st = v.style(ui.Style { bg: .Some(th.overlay_dim.with_alpha(0.55)) })
+                    let crop_box_st = v.style(ui.Style { border_w: 2.0, border: .Some(th.overlay_crop), radius: 2.0 })
+                    let handle_st = v.style(ui.Style { bg: .Some(th.white), border_w: 1.5, border: .Some(th.overlay_crop), radius: 4.0 })
+                    let right_w = (s.view_w - vx - vw).max(0.0f32)
+                    let bot_h = (s.view_h - vy - vh).max(0.0f32)
+                    v.col("crop_mask", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
+                        if vy > 0.0f32 {
+                            v.row("crop_top", ui.Box { w: .Fill, h: .Fixed { pt: vy }, style: dim_st }) { mut _v => () }
+                        }
+                        v.row("crop_mid", ui.Box { w: .Fill, h: .Fixed { pt: vh } }) { mut v =>
+                            if vx > 0.0f32 {
+                                v.row("crop_l", ui.Box { w: .Fixed { pt: vx }, h: .Fill, style: dim_st }) { mut _v => () }
+                            }
+                            v.row("crop_box", ui.Box { w: .Fixed { pt: vw }, h: .Fill, style: crop_box_st }) { mut _v => () }
+                            if right_w > 0.0f32 {
+                                v.row("crop_r", ui.Box { w: .Fixed { pt: right_w }, h: .Fill, style: dim_st }) { mut _v => () }
+                            }
+                        }
+                        if bot_h > 0.0f32 {
+                            v.row("crop_bot", ui.Box { w: .Fill, h: .Fixed { pt: bot_h }, style: dim_st }) { mut _v => () }
+                        }
+                    }
+                    draw_handle_dot(mut v, "ch_tl", vx, vy, s.view_w, s.view_h, handle_st, layer_st)
+                    draw_handle_dot(mut v, "ch_tr", vx + vw, vy, s.view_w, s.view_h, handle_st, layer_st)
+                    draw_handle_dot(mut v, "ch_bl", vx, vy + vh, s.view_w, s.view_h, handle_st, layer_st)
+                    draw_handle_dot(mut v, "ch_br", vx + vw, vy + vh, s.view_w, s.view_h, handle_st, layer_st)
+                    let label = "${c.w.round().to_u64()} × ${c.h.round().to_u64()} px · Enter"
+                    draw_dim_hud_pill(mut v, "crop_hud", label, vx, vy, s.view_w, s.view_h, hud_pill_st, hud_txt_st, layer_st)
+                }
+            }
+        },
+        .None => (),
+    }
+
+    if s.text_edit.is_none() {
+        match selected_op(s) {
+            .Some(op) => {
+                let (bx, by, bw, bh) = screamshot.bounds(op)
+                let eff_w = if bw < 2.0f64 { 24.0f64 } else { bw }
+                let eff_h = if bh < 2.0f64 { 24.0f64 } else { bh }
+                let (ok, vx, vy, vw, vh) = canvas_rect_to_view(s, bx, by, eff_w, eff_h)
+                if ok {
+                    let sel_box_st = v.style(ui.Style { border_w: 2.0, border: .Some(th.overlay_select), radius: 3.0 })
+                    let handle_st = v.style(ui.Style { bg: .Some(th.white), border_w: 1.5, border: .Some(th.overlay_select), radius: 4.0 })
+                    v.col("sel_layer", ui.Box { w: .Fill, h: .Fill, style: layer_st }) { mut v =>
+                        if vy > 0.0f32 { v.spacer("sel_top", .Fill, .Fixed { pt: vy }) }
+                        v.row("sel_row", ui.Box { w: .Fill, h: .Fixed { pt: vh } }) { mut v =>
+                            if vx > 0.0f32 { v.spacer("sel_left", .Fixed { pt: vx }, .Fill) }
+                            v.row("sel_box", ui.Box { w: .Fixed { pt: vw }, h: .Fixed { pt: vh }, style: sel_box_st }) { mut _v => () }
+                            v.spacer("sel_right", .Fill, .Fill)
+                        }
+                        v.spacer("sel_bot", .Fill, .Fill)
+                    }
+                    draw_handle_dot(mut v, "sh_tl", vx, vy, s.view_w, s.view_h, handle_st, layer_st)
+                    draw_handle_dot(mut v, "sh_tr", vx + vw, vy, s.view_w, s.view_h, handle_st, layer_st)
+                    draw_handle_dot(mut v, "sh_bl", vx, vy + vh, s.view_w, s.view_h, handle_st, layer_st)
+                    draw_handle_dot(mut v, "sh_br", vx + vw, vy + vh, s.view_w, s.view_h, handle_st, layer_st)
+                    let label = "${eff_w.round().to_u64()} × ${eff_h.round().to_u64()} px"
+                    draw_dim_hud_pill(mut v, "sel_hud", label, vx, vy, s.view_w, s.view_h, hud_pill_st, hud_txt_st, layer_st)
+                }
+            },
+            .None => (),
         }
     }
 }

@@ -137,12 +137,69 @@ pub fn expand_window_rect(x: u32, y: u32, w: u32, h: u32, canvas_w: u32, canvas_
 }
 
 @overflow(wrap)
-pub fn gradient_background(w: u32, h: u32, preset: str) -> image.Image {
-    let ww = w.to_u64()
-    let hh = h.to_u64()
-    if ww == 0u64 || hh == 0u64 {
-        return image.Image { w: 0u32, h: 0u32, pixels: [] }
+fn fill_gradient_span_simd(
+    mut dst: [u8],
+    row_byte: u64,
+    x_start: u64,
+    x_end: u64,
+    r0: f32,
+    g0: f32,
+    b0: f32,
+    a0: f32,
+    sr: f32,
+    sg: f32,
+    sb: f32,
+    sa: f32,
+) {
+    let lanes = std.simd.f32x8.from_array([0.0f32, 1.0f32, 2.0f32, 3.0f32, 4.0f32, 5.0f32, 6.0f32, 7.0f32])
+    let half = std.simd.f32x8.splat(0.5f32)
+    let vsr8 = std.simd.f32x8.splat(sr * 8.0f32)
+    let vsg8 = std.simd.f32x8.splat(sg * 8.0f32)
+    let vsb8 = std.simd.f32x8.splat(sb * 8.0f32)
+    let vsa8 = std.simd.f32x8.splat(sa * 8.0f32)
+    let sh8 = std.simd.u32x8.splat(8u32)
+    let sh16 = std.simd.u32x8.splat(16u32)
+    let sh24 = std.simd.u32x8.splat(24u32)
+    let xf = x_start.to_f32()
+    let vr = std.simd.f32x8.fma(std.simd.f32x8.splat(sr), lanes, std.simd.f32x8.splat(r0 + sr * xf + 0.5f32))
+    let vg = std.simd.f32x8.fma(std.simd.f32x8.splat(sg), lanes, std.simd.f32x8.splat(g0 + sg * xf + 0.5f32))
+    let vb = std.simd.f32x8.fma(std.simd.f32x8.splat(sb), lanes, std.simd.f32x8.splat(b0 + sb * xf + 0.5f32))
+    let va = std.simd.f32x8.fma(std.simd.f32x8.splat(sa), lanes, std.simd.f32x8.splat(a0 + sa * xf + 0.5f32))
+    let _ = half
+    let x = x_start
+    while x + 8u64 <= x_end {
+        let ur = std.simd.f32x8.to_u32(vr)
+        let ug = std.simd.f32x8.to_u32(vg)
+        let ub = std.simd.f32x8.to_u32(vb)
+        let ua = std.simd.f32x8.to_u32(va)
+        let packed = ur | (ug << sh8) | (ub << sh16) | (ua << sh24)
+        std.simd.u32x8.store(packed, mut dst, row_byte + x * 4u64)
+        vr = std.simd.f32x8.add(vr, vsr8)
+        vg = std.simd.f32x8.add(vg, vsg8)
+        vb = std.simd.f32x8.add(vb, vsb8)
+        va = std.simd.f32x8.add(va, vsa8)
+        x += 8u64
     }
+    let cr = r0 + sr * x.to_f32() + 0.5f32
+    let cg = g0 + sg * x.to_f32() + 0.5f32
+    let cb = b0 + sb * x.to_f32() + 0.5f32
+    let ca = a0 + sa * x.to_f32() + 0.5f32
+    while x < x_end {
+        let off = row_byte + x * 4u64
+        dst[off] = cr.to_u32().to_u8()
+        dst[off + 1u64] = cg.to_u32().to_u8()
+        dst[off + 2u64] = cb.to_u32().to_u8()
+        dst[off + 3u64] = ca.to_u32().to_u8()
+        cr += sr
+        cg += sg
+        cb += sb
+        ca += sa
+        x += 1u64
+    }
+}
+
+@overflow(wrap)
+fn fill_gradient_frame(mut dst: [u8], ww: u64, hh: u64, preset: str, skip_box: bool, skip_x0: u64, skip_x1: u64, skip_y0: u64, skip_y1: u64) {
     let (c1, c2) = gradient_colors(preset)
     let (r1, g1, b1, a1) = color_channels(c1)
     let (r2, g2, b2, a2) = color_channels(c2)
@@ -159,31 +216,171 @@ pub fn gradient_background(w: u32, h: u32, preset: str) -> image.Image {
     let da = a2.to_f64() - a1f
     let inv_den = if den > 0.0f64 { 1.0f64 / den } else { 0.0f64 }
     let x_scale = dx * inv_den
-    let sr = dr * x_scale
-    let sg = dg * x_scale
-    let sb = db * x_scale
-    let sa = da * x_scale
+    let sr = (dr * x_scale).to_f32()
+    let sg = (dg * x_scale).to_f32()
+    let sb = (db * x_scale).to_f32()
+    let sa = (da * x_scale).to_f32()
+    let stride = ww * 4u64
+    let y = 0u64
+    while y < hh {
+        let t_row = y.to_f64() * dy * inv_den
+        let r0 = (r1f + dr * t_row).to_f32()
+        let g0 = (g1f + dg * t_row).to_f32()
+        let b0 = (b1f + db * t_row).to_f32()
+        let a0 = (a1f + da * t_row).to_f32()
+        let row_byte = y * stride
+        if skip_box && y >= skip_y0 && y < skip_y1 {
+            fill_gradient_span_simd(mut dst, row_byte, 0u64, skip_x0, r0, g0, b0, a0, sr, sg, sb, sa)
+            fill_gradient_span_simd(mut dst, row_byte, skip_x1, ww, r0, g0, b0, a0, sr, sg, sb, sa)
+        } else {
+            fill_gradient_span_simd(mut dst, row_byte, 0u64, ww, r0, g0, b0, a0, sr, sg, sb, sa)
+        }
+        y += 1u64
+    }
+}
+
+@overflow(wrap)
+pub fn gradient_background(w: u32, h: u32, preset: str) -> image.Image {
+    let ww = w.to_u64()
+    let hh = h.to_u64()
+    if ww == 0u64 || hh == 0u64 {
+        return image.Image { w: 0u32, h: 0u32, pixels: [] }
+    }
     let pixels = Vec.zeroed_u8(ww * hh * 4u64)
     let dst: [u8] = pixels.view_of_mut()
-    for y in 0..hh {
-        let t_row = y.to_f64() * dy * inv_den
-        let cr = r1f + dr * t_row
-        let cg = g1f + dg * t_row
-        let cb = b1f + db * t_row
-        let ca = a1f + da * t_row
-        for x in 0..ww {
-            let off = (y * ww + x) * 4u64
-            dst[off] = cr.round().to_u8()
-            dst[off + 1u64] = cg.round().to_u8()
-            dst[off + 2u64] = cb.round().to_u8()
-            dst[off + 3u64] = ca.round().to_u8()
-            cr += sr
-            cg += sg
-            cb += sb
-            ca += sa
-        }
-    }
+    fill_gradient_frame(mut dst, ww, hh, preset, false, 0u64, 0u64, 0u64, 0u64)
     image.Image { w, h, pixels: move pixels }
+}
+
+@overflow(wrap)
+fn sample_cover_fit_span(
+    src_px: [u8],
+    sw: u64,
+    sh: u64,
+    x_idx0: [u32],
+    x_idx1: [u32],
+    x_wx: [u32],
+    sy0: u64,
+    sy1: u64,
+    wy: u32,
+    mut dst: [u8],
+    row_byte: u64,
+    x_start: u64,
+    x_end: u64,
+) {
+    let s_stride = sw * 4u64
+    let r0 = sy0 * s_stride
+    let r1 = sy1 * s_stride
+    let iwy = 256u32 - wy
+    let x = x_start
+    while x < x_end {
+        let sx0 = x_idx0[x].to_u64() * 4u64
+        let sx1 = x_idx1[x].to_u64() * 4u64
+        let wx = x_wx[x]
+        let iwx = 256u32 - wx
+        let w00 = iwx * iwy
+        let w10 = wx * iwy
+        let w01 = iwx * wy
+        let w11 = wx * wy
+        let o00 = r0 + sx0
+        let o10 = r0 + sx1
+        let o01 = r1 + sx0
+        let o11 = r1 + sx1
+        let d = row_byte + x * 4u64
+        dst[d] = ((src_px[o00].to_u32() * w00 + src_px[o10].to_u32() * w10 + src_px[o01].to_u32() * w01 + src_px[o11].to_u32() * w11 + 32768u32) >> 16u32).to_u8()
+        dst[d + 1u64] = ((src_px[o00 + 1u64].to_u32() * w00 + src_px[o10 + 1u64].to_u32() * w10 + src_px[o01 + 1u64].to_u32() * w01 + src_px[o11 + 1u64].to_u32() * w11 + 32768u32) >> 16u32).to_u8()
+        dst[d + 2u64] = ((src_px[o00 + 2u64].to_u32() * w00 + src_px[o10 + 2u64].to_u32() * w10 + src_px[o01 + 2u64].to_u32() * w01 + src_px[o11 + 2u64].to_u32() * w11 + 32768u32) >> 16u32).to_u8()
+        dst[d + 3u64] = ((src_px[o00 + 3u64].to_u32() * w00 + src_px[o10 + 3u64].to_u32() * w10 + src_px[o01 + 3u64].to_u32() * w01 + src_px[o11 + 3u64].to_u32() * w11 + 32768u32) >> 16u32).to_u8()
+        x += 1u64
+    }
+}
+
+@overflow(wrap)
+fn fill_cover_fit_frame(
+    src: view image.Image,
+    mut dst: [u8],
+    out_w: u32,
+    out_h: u32,
+    skip_box: bool,
+    skip_x0: u64,
+    skip_x1: u64,
+    skip_y0: u64,
+    skip_y1: u64,
+) {
+    let sw = src.w.to_u64()
+    let sh = src.h.to_u64()
+    let ow = out_w.to_u64()
+    let oh = out_h.to_u64()
+    let src_px: [u8] = src.pixels.view_of()
+    let dst_stride = ow * 4u64
+    if src.w == out_w && src.h == out_h {
+        let s_stride = sw * 4u64
+        let y = 0u64
+        while y < oh {
+            let row = y * dst_stride
+            if skip_box && y >= skip_y0 && y < skip_y1 {
+                if skip_x0 > 0u64 {
+                    let b = skip_x0 * 4u64
+                    let k = 0u64
+                    while k < b { dst[row + k] = src_px[row + k]; k += 1u64 }
+                }
+                if skip_x1 < ow {
+                    let k = skip_x1 * 4u64
+                    while k < s_stride { dst[row + k] = src_px[row + k]; k += 1u64 }
+                }
+            } else {
+                let k = 0u64
+                while k < s_stride { dst[row + k] = src_px[row + k]; k += 1u64 }
+            }
+            y += 1u64
+        }
+        return
+    }
+    let sx = ow.to_f64() / sw.to_f64()
+    let sy = oh.to_f64() / sh.to_f64()
+    let scale = if sx > sy { sx } else { sy }
+    let raw_w = (sw.to_f64() * scale).ceil().to_u64()
+    let raw_h = (sh.to_f64() * scale).ceil().to_u64()
+    let scaled_w = if raw_w < ow { ow } else { raw_w }
+    let scaled_h = if raw_h < oh { oh } else { raw_h }
+    let cx = ((scaled_w - ow) / 2u64).to_f64()
+    let cy = ((scaled_h - oh) / 2u64).to_f64()
+    let inv_x = sw.to_f64() / scaled_w.to_f64()
+    let inv_y = sh.to_f64() / scaled_h.to_f64()
+    let max_x = sw - 1u64
+    let max_y = sh - 1u64
+    let x_idx0 = Vec.with_capacity<u32>(ow)
+    let x_idx1 = Vec.with_capacity<u32>(ow)
+    let x_wx = Vec.with_capacity<u32>(ow)
+    let xi = 0u64
+    while xi < ow {
+        let fx = ((cx + xi.to_f64() + 0.5f64) * inv_x) - 0.5f64
+        let clamped = if fx < 0.0f64 { 0.0f64 } else if fx > max_x.to_f64() { max_x.to_f64() } else { fx }
+        let i0 = clamped.floor().to_u64()
+        let i1 = if i0 < max_x { i0 + 1u64 } else { max_x }
+        let frac = ((clamped - i0.to_f64()) * 256.0f64).round().to_u32()
+        x_idx0.push(i0.to_u32())
+        x_idx1.push(i1.to_u32())
+        x_wx.push(if frac > 256u32 { 256u32 } else { frac })
+        xi += 1u64
+    }
+    let y = 0u64
+    while y < oh {
+        let fy = ((cy + y.to_f64() + 0.5f64) * inv_y) - 0.5f64
+        let clamped_y = if fy < 0.0f64 { 0.0f64 } else if fy > max_y.to_f64() { max_y.to_f64() } else { fy }
+        let sy0 = clamped_y.floor().to_u64()
+        let sy1 = if sy0 < max_y { sy0 + 1u64 } else { max_y }
+        let wy_raw = ((clamped_y - sy0.to_f64()) * 256.0f64).round().to_u32()
+        let wy = if wy_raw > 256u32 { 256u32 } else { wy_raw }
+        let row_byte = y * dst_stride
+        if skip_box && y >= skip_y0 && y < skip_y1 {
+            sample_cover_fit_span(src_px, sw, sh, x_idx0, x_idx1, x_wx, sy0, sy1, wy, mut dst, row_byte, 0u64, skip_x0)
+            sample_cover_fit_span(src_px, sw, sh, x_idx0, x_idx1, x_wx, sy0, sy1, wy, mut dst, row_byte, skip_x1, ow)
+        } else {
+            sample_cover_fit_span(src_px, sw, sh, x_idx0, x_idx1, x_wx, sy0, sy1, wy, mut dst, row_byte, 0u64, ow)
+        }
+        y += 1u64
+    }
 }
 
 @overflow(wrap)
@@ -196,20 +393,10 @@ pub fn cover_fit_image(src: view image.Image, out_w: u32, out_h: u32) -> image.I
     if src.w == out_w && src.h == out_h {
         return image.Image { w: src.w, h: src.h, pixels: src.pixels.clone() }
     }
-    let sx = out_w.to_f64() / sw.to_f64()
-    let sy = out_h.to_f64() / sh.to_f64()
-    let scale = if sx > sy { sx } else { sy }
-    let raw_w = (sw.to_f64() * scale).ceil().to_u32()
-    let raw_h = (sh.to_f64() * scale).ceil().to_u32()
-    let scaled_w = if raw_w < out_w { out_w } else { raw_w }
-    let scaled_h = if raw_h < out_h { out_h } else { raw_h }
-    let resized = image.resize(src, scaled_w, scaled_h) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return image.Image { w: 0u32, h: 0u32, pixels: [] } }
-    if resized.w == out_w && resized.h == out_h {
-        return resized
-    }
-    let cx = (resized.w - out_w) / 2u32
-    let cy = (resized.h - out_h) / 2u32
-    crop_image(resized, cx, cy, out_w, out_h)
+    let pixels = Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64)
+    let dst: [u8] = pixels.view_of_mut()
+    fill_cover_fit_frame(src, mut dst, out_w, out_h, false, 0u64, 0u64, 0u64, 0u64)
+    image.Image { w: out_w, h: out_h, pixels: move pixels }
 }
 
 fn own_corner_radius(window: view image.Image) -> f64 {
@@ -234,17 +421,49 @@ fn window_frame_radius(ww: u64, wh: u64, want: f64) -> f64 {
     out
 }
 
-fn solid_background(w: u32, h: u32, rgba: u32) -> image.Image {
-    let pixels = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+fn window_opaque_skip_bounds(ww: u64, wh: u64, opaque_win: bool) -> (bool, u64, u64, u64, u64) {
+    if !opaque_win {
+        return (false, 0u64, 0u64, 0u64, 0u64)
+    }
+    let m = WINDOW_FRAME_MARGIN.to_u64()
+    let r = window_frame_radius(ww, wh, WINDOW_FRAME_RADIUS).ceil().to_u64() + 1u64
+    let sy0 = m + r
+    let sy1 = if wh > r { m + wh - r } else { 0u64 }
+    if sy1 > sy0 {
+        (true, m, m + ww, sy0, sy1)
+    } else {
+        (false, 0u64, 0u64, 0u64, 0u64)
+    }
+}
+
+fn solid_background_skip(w: u32, h: u32, rgba: u32, skip_box: bool, skip_x0: u64, skip_x1: u64, skip_y0: u64, skip_y1: u64) -> image.Image {
+    let ww = w.to_u64()
+    let hh = h.to_u64()
+    let pixels = Vec.zeroed_u8(ww * hh * 4u64)
     let out = image.Image { w, h, pixels: move pixels }
     let (r, g, b, _) = color_channels(rgba)
+    let packed = pack_rgba_le(r, g, b, 255u8)
     let dst: [u8] = out.pixels.view_of_mut()
-    fill_span_opaque(mut dst, 0u64, w.to_u64() * h.to_u64(), pack_rgba_le(r, g, b, 255u8))
+    if !skip_box {
+        fill_span_opaque(mut dst, 0u64, ww * hh, packed)
+        return out
+    }
+    let stride = ww * 4u64
+    fill_span_opaque(mut dst, 0u64, ww * skip_y0, packed)
+    let right_len = ww - skip_x1
+    let y = skip_y0
+    while y < skip_y1 {
+        let row = y * stride
+        fill_span_opaque(mut dst, row, skip_x0, packed)
+        fill_span_opaque(mut dst, row + skip_x1 * 4u64, right_len, packed)
+        y += 1u64
+    }
+    fill_span_opaque(mut dst, skip_y1 * stride, ww * (hh - skip_y1), packed)
     out
 }
 
 @overflow(wrap)
-fn composite_window_onto(mut out: image.Image, window: view image.Image) {
+fn composite_window_onto_fast(mut out: image.Image, window: view image.Image, opaque_win: bool) {
     let ww = window.w.to_u64()
     let wh = window.h.to_u64()
     if ww == 0u64 || wh == 0u64 {
@@ -256,7 +475,7 @@ fn composite_window_onto(mut out: image.Image, window: view image.Image) {
     let y0 = m.to_f64()
     let x1 = (m + ww).to_f64()
     let y1 = (m + wh).to_f64()
-    let own = own_corner_radius(window)
+    let own = if opaque_win { 0.0f64 } else { own_corner_radius(window) }
     let shaped = own > 0.0f64
     let radius = window_frame_radius(ww, wh, if shaped { own } else { WINDOW_FRAME_RADIUS })
     let clip = if shaped { 0.0f64 } else { radius }
@@ -267,7 +486,8 @@ fn composite_window_onto(mut out: image.Image, window: view image.Image) {
     let src: [u8] = window.pixels.view_of()
     let src_stride = ww * 4u64
     let out_stride = out_w * 4u64
-    for y in 0..wh.to_i64() {
+    let y = 0i64
+    while y < wh.to_i64() {
         let py = m.to_i64() + y
         let (lx, rx) = rounded_row_span(py.to_f64() + 0.5f64, x0, y0, x1, y1, clip)
         if lx < rx {
@@ -277,22 +497,29 @@ fn composite_window_onto(mut out: image.Image, window: view image.Image) {
                 let s_off = y.to_u64() * src_stride + sx0.to_u64() * 4u64
                 let d_off = (m + y.to_u64()) * out_stride + (m + sx0.to_u64()) * 4u64
                 let n_px = (sx1 - sx0).to_u64()
-                let dst: [u8] = out.pixels.view_of_mut()
-                for k in 0..n_px {
-                    let si = s_off + k * 4u64
-                    let sa = src[si + 3u64]
-                    if sa == 255u8 {
-                        let di = d_off + k * 4u64
-                        dst[di] = src[si]
-                        dst[di + 1u64] = src[si + 1u64]
-                        dst[di + 2u64] = src[si + 2u64]
-                        dst[di + 3u64] = 255u8
-                    } else if sa > 0u8 {
-                        blend_px_unchecked(mut dst, d_off + k * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa.to_u32())
+                if opaque_win {
+                    std.Vec.copy_from_slice(mut out.pixels, d_off, src, s_off, n_px * 4u64)
+                } else {
+                    let dst: [u8] = out.pixels.view_of_mut()
+                    let k = 0u64
+                    while k < n_px {
+                        let si = s_off + k * 4u64
+                        let sa = src[si + 3u64]
+                        if sa == 255u8 {
+                            let di = d_off + k * 4u64
+                            dst[di] = src[si]
+                            dst[di + 1u64] = src[si + 1u64]
+                            dst[di + 2u64] = src[si + 2u64]
+                            dst[di + 3u64] = 255u8
+                        } else if sa > 0u8 {
+                            blend_px_unchecked(mut dst, d_off + k * 4u64, src[si].to_u32(), src[si + 1u64].to_u32(), src[si + 2u64].to_u32(), sa.to_u32())
+                        }
+                        k += 1u64
                     }
                 }
             }
         }
+        y += 1i64
     }
 }
 
@@ -306,8 +533,9 @@ pub fn compose_window_over_background(window: view image.Image, background: view
     if background.w.to_u64() != out_w || background.h.to_u64() != out_h {
         return copy
     }
+    let opaque_win = !has_transparency(window)
     let out = copy
-    composite_window_onto(mut out, window)
+    composite_window_onto_fast(mut out, window, opaque_win)
     out
 }
 
@@ -324,32 +552,42 @@ pub fn compose_window_frame(window: view image.Image, mode: WindowBackground, so
     let m = WINDOW_FRAME_MARGIN.to_u64()
     let out_w = (ww + m * 2u64).to_u32()
     let out_h = (wh + m * 2u64).to_u32()
+    let opaque_win = !has_transparency(window)
+    let (skip_box, sx0, sx1, sy0, sy1) = window_opaque_skip_bounds(ww, wh, opaque_win)
     let out = if mode is .Gradient {
-        gradient_background(out_w, out_h, preset)
+        let pixels = Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64)
+        let dst: [u8] = pixels.view_of_mut()
+        fill_gradient_frame(mut dst, out_w.to_u64(), out_h.to_u64(), preset, skip_box, sx0, sx1, sy0, sy1)
+        image.Image { w: out_w, h: out_h, pixels: move pixels }
     } else if mode is .Solid {
-        solid_background(out_w, out_h, solid_rgba)
+        solid_background_skip(out_w, out_h, solid_rgba, skip_box, sx0, sx1, sy0, sy1)
     } else {
         let pixels = Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64)
         image.Image { w: out_w, h: out_h, pixels: move pixels }
     }
-    composite_window_onto(mut out, window)
+    composite_window_onto_fast(mut out, window, opaque_win)
     out
 }
 
 pub fn compose_wallpaper_frame(window: view image.Image, wallpaper: view image.Image) -> image.Image {
-    if window.w == 0u32 || window.h == 0u32 {
+    let ww = window.w.to_u64()
+    let wh = window.h.to_u64()
+    if ww == 0u64 || wh == 0u64 {
         return image.Image { w: 0u32, h: 0u32, pixels: [] }
     }
     if wallpaper.w == 0u32 || wallpaper.h == 0u32 {
         return image.Image { w: window.w, h: window.h, pixels: window.pixels.clone() }
     }
-    let out_w = (window.w.to_u64() + WINDOW_FRAME_MARGIN.to_u64() * 2u64).to_u32()
-    let out_h = (window.h.to_u64() + WINDOW_FRAME_MARGIN.to_u64() * 2u64).to_u32()
-    let bg = cover_fit_image(wallpaper, out_w, out_h)
-    if bg.w != out_w || bg.h != out_h {
-        return image.Image { w: window.w, h: window.h, pixels: window.pixels.clone() }
-    }
-    compose_window_over_background(window, bg)
+    let out_w = (ww + WINDOW_FRAME_MARGIN.to_u64() * 2u64).to_u32()
+    let out_h = (wh + WINDOW_FRAME_MARGIN.to_u64() * 2u64).to_u32()
+    let opaque_win = !has_transparency(window)
+    let (skip_box, sx0, sx1, sy0, sy1) = window_opaque_skip_bounds(ww, wh, opaque_win)
+    let pixels = Vec.zeroed_u8(out_w.to_u64() * out_h.to_u64() * 4u64)
+    let dst: [u8] = pixels.view_of_mut()
+    fill_cover_fit_frame(wallpaper, mut dst, out_w, out_h, skip_box, sx0, sx1, sy0, sy1)
+    let out = image.Image { w: out_w, h: out_h, pixels: move pixels }
+    composite_window_onto_fast(mut out, window, opaque_win)
+    out
 }
 
 pub fn apply_window_background(move window: image.Image, mode: str, solid_rgba: u32, preset: str) -> image.Image {

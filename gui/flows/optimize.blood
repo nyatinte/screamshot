@@ -437,6 +437,8 @@ fn optimize_dismiss(mut s: GuiState) needs { ui.WindowHost } {
     s.opt_drag_x = 0.0f32
     s.opt_drag_y = 0.0f32
     s.opt_drag_before = false
+    s.opt_cached_valid = false
+    s.opt_cached_bytes = []
     optimize_preview_release(mut s)
 }
 
@@ -623,7 +625,7 @@ fn optimize_encode_img(src: view image.Image, preset: u8, scale: f64) -> Option<
     let (tw, th) = optimize_target_size(src.w, src.h, max_edge)
     let fmt = optimize_preset_format(preset)
     if tw != src.w || th != src.h {
-        let resized = image.resize(src.clone(), tw, th) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return .None }
+        let resized = image.resize(src, tw, th) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return .None }
         let alpha_lost = fmt is .Jpeg && screamshot.has_transparency(resized)
         let .Ok(encoded) = screamshot.encode_scaled(resized, fmt, optimize_preset_quality(preset), screamshot.resized_scale(scale, src.w, resized.w)) else { return .None }
         .Some((encoded, resized.w, resized.h, alpha_lost))
@@ -654,11 +656,16 @@ fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs
         return .None
     }
     if s.cfg.save.retina_1x {
-        let full = if s.render_cache.flat_uses_base { s.base.clone() } else { s.render_cache.flat_img.clone() }
-        let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
-        let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
-        let half = image.resize(full, half_w, half_h) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return .None }
-        let .Ok(encoded) = screamshot.encode_scaled(half, fmt, quality, screamshot.resized_scale(s.base_scale, full.w, half.w)) else { return .None }
+        let src_w = if s.render_cache.flat_uses_base { s.base.w } else { s.render_cache.flat_img.w }
+        let src_h = if s.render_cache.flat_uses_base { s.base.h } else { s.render_cache.flat_img.h }
+        let half_w = if src_w > 1u32 { src_w / 2u32 } else { 1u32 }
+        let half_h = if src_h > 1u32 { src_h / 2u32 } else { 1u32 }
+        let half = if s.render_cache.flat_uses_base {
+            image.resize(s.base, half_w, half_h) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return .None }
+        } else {
+            image.resize(s.render_cache.flat_img, half_w, half_h) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return .None }
+        }
+        let .Ok(encoded) = screamshot.encode_scaled(half, fmt, quality, screamshot.resized_scale(s.base_scale, src_w, half.w)) else { return .None }
         .Some((encoded, half.w, half.h))
     } else if s.render_cache.flat_uses_base {
         let .Ok(encoded) = screamshot.encode_scaled(s.base, fmt, quality, s.base_scale) else { return .None }
@@ -693,6 +700,8 @@ fn optimize_measure_before(mut s: GuiState) -> bool needs { ui.WindowHost, screa
 
 fn optimize_measure_fail(mut s: GuiState) {
     s.opt_measured = false
+    s.opt_cached_valid = false
+    s.opt_cached_bytes = []
     s.opt_size = 0u64
     s.opt_w = 0u32
     s.opt_h = 0u32
@@ -735,15 +744,19 @@ fn optimize_measure(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.
             if !s.opt_after_img.is_none() {
                 let _ = ui.WindowHost.release_image(s.host, s.opt_after_img.raw.to_u64())
             }
+            let n_bytes = v.0.len()
             s.opt_after_img = id
             s.opt_after_src = decoded
-            s.opt_size = v.0.len()
+            s.opt_size = n_bytes
             s.opt_alpha_lost = v.3
+            s.opt_cached_valid = true
+            s.opt_cached_preset = preset
+            s.opt_cached_bytes = move v.0
             s.opt_error = ""
             if (s.opt_zoom, s.opt_cx, s.opt_cy) != seen {
                 optimize_refresh_previews(mut s)
             }
-            std.sys.Stdio.eprintln("screamshot[gui]: optimize measure preset=${optimize_preset_slug(preset)} format=${screamshot.format_name(optimize_preset_format(preset))} width=${v.1} height=${v.2} bytes=${v.0.len()} alpha_lost=${if v.3 { "1" } else { "0" }}")
+            std.sys.Stdio.eprintln("screamshot[gui]: optimize measure preset=${optimize_preset_slug(preset)} format=${screamshot.format_name(optimize_preset_format(preset))} width=${v.1} height=${v.2} bytes=${n_bytes} alpha_lost=${if v.3 { "1" } else { "0" }}")
         },
         .None => {
             optimize_measure_fail(mut s)
@@ -843,23 +856,37 @@ fn optimize_save(mut s: GuiState) -> bool needs { ui.WindowHost, std.sys.Stdio, 
         return false
     }
     let preset = s.opt_preset
-    let (bytes, w, h, alpha_lost) = match optimize_encode(mut s, preset) {
-        .Some(v) => v,
-        .None => {
-            optimize_save_fail(mut s, "書き出しに失敗しました: エンコードに失敗しました。", "encode")
-            return false
-        },
-    }
     let path = unused_path(optimize_save_path(s, preset))
-    if !ensure_parent_dir(path) {
-        optimize_save_fail(mut s, "書き出しに失敗しました: ${path} の保存先フォルダを作成できません。", "parent")
-        return false
+    let (byte_count, w, h, alpha_lost) = if s.opt_cached_valid && s.opt_cached_preset == preset && !s.opt_cached_bytes.is_empty() {
+        if !ensure_parent_dir(path) {
+            optimize_save_fail(mut s, "書き出しに失敗しました: ${path} の保存先フォルダを作成できません。", "parent")
+            return false
+        }
+        let n = s.opt_cached_bytes.len()
+        std.sys.Fs.write(path, s.opt_cached_bytes) catch { std.sys.IoError => {
+            optimize_save_fail(mut s, "書き出しに失敗しました: ${path} に書き込めません。", "write")
+            return false
+        } }
+        (n, s.opt_w, s.opt_h, s.opt_alpha_lost)
+    } else {
+        let (bytes, ew, eh, ealpha) = match optimize_encode(mut s, preset) {
+            .Some(v) => v,
+            .None => {
+                optimize_save_fail(mut s, "書き出しに失敗しました: エンコードに失敗しました。", "encode")
+                return false
+            },
+        }
+        if !ensure_parent_dir(path) {
+            optimize_save_fail(mut s, "書き出しに失敗しました: ${path} の保存先フォルダを作成できません。", "parent")
+            return false
+        }
+        let n = bytes.len()
+        std.sys.Fs.write(path, bytes) catch { std.sys.IoError => {
+            optimize_save_fail(mut s, "書き出しに失敗しました: ${path} に書き込めません。", "write")
+            return false
+        } }
+        (n, ew, eh, ealpha)
     }
-    let byte_count = bytes.len()
-    std.sys.Fs.write(path, bytes) catch { std.sys.IoError => {
-        optimize_save_fail(mut s, "書き出しに失敗しました: ${path} に書き込めません。", "write")
-        return false
-    } }
     optimize_dismiss(mut s)
     s.status = "${optimize_format_label(preset)} を ${path} に書き出しました"
     std.sys.Stdio.eprintln("screamshot[gui]: save ok=1 path=${path} bytes=${byte_count} width=${w} height=${h} preset=${optimize_preset_slug(preset)} format=${screamshot.format_name(optimize_preset_format(preset))} optimized=1 alpha_lost=${if alpha_lost { "1" } else { "0" }}")

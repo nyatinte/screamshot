@@ -15,6 +15,178 @@ pub fn snapshot_is_empty(snap: view ImageSnapshot) -> bool {
     snap.w == 0u32 || snap.h == 0u32 || snap.data.is_empty()
 }
 
+@overflow(wrap)
+@inline(always)
+fn qoi_hash(r: u32, g: u32, b: u32, a: u32) -> u64 {
+    ((r * 3u32 + g * 5u32 + b * 7u32 + a * 11u32) & 63u32).to_u64()
+}
+
+@overflow(wrap)
+@inline(always)
+fn qoi_diff_i8(a: u32, b: u32) -> i32 {
+    let d = (a - b) & 0xffu32
+    if d >= 128u32 { d.to_i32() - 256i32 } else { d.to_i32() }
+}
+
+@overflow(wrap)
+fn qoi_scan_run(src: [u8], off_in: u64, run_end: u64, px: u32) -> u64 {
+    let off = off_in
+    if off + 4u64 <= run_end && std.bytes.load_u32_le(src, off) == px {
+        off += 4u64
+        let px64 = px.to_u64() | (px.to_u64() << 32u64)
+        if off + 32u64 <= run_end && std.bytes.load_u64_le(src, off) == px64 {
+            let needle = std.simd.u32x8.splat(px)
+            while off + 64u64 <= run_end {
+                let m0 = (std.simd.u32x8.load(src, off) == needle).bitmask()
+                let m1 = (std.simd.u32x8.load(src, off + 32u64) == needle).bitmask()
+                if (m0 & m1) != 0xffu32 {
+                    if m0 != 0xffu32 {
+                        return off + (m0 ^ 0xffu32).trailing_zeros().to_u64() * 4u64
+                    }
+                    return off + 32u64 + (m1 ^ 0xffu32).trailing_zeros().to_u64() * 4u64
+                }
+                off += 64u64
+            }
+            while off + 32u64 <= run_end {
+                let m = (std.simd.u32x8.load(src, off) == needle).bitmask()
+                if m != 0xffu32 {
+                    return off + (m ^ 0xffu32).trailing_zeros().to_u64() * 4u64
+                }
+                off += 32u64
+            }
+        }
+        while off + 8u64 <= run_end && std.bytes.load_u64_le(src, off) == px64 {
+            off += 8u64
+        }
+        if off + 4u64 <= run_end && std.bytes.load_u32_le(src, off) == px {
+            off += 4u64
+        }
+    }
+    off
+}
+
+@overflow(wrap)
+fn qoi_emit_run_fast(src: [u8], run_start: u64, end: u64, px: u32, mut buf: [u8], used_in: u64) -> (u64, u64) {
+    let max_bytes = (16368u64 - used_in) * 248u64
+    let avail = end - run_start
+    let run_end = if avail > max_bytes { run_start + max_bytes } else { end }
+    let off = qoi_scan_run(src, run_start + 4u64, run_end, px)
+    let used = used_in
+    let rlen = (off - run_start) >> 2u64
+    while rlen > 496u64 {
+        std.bytes.store_u64_le_slice(mut buf, used, 0xfdfd_fdfd_fdfd_fdfdu64)
+        used += 8u64
+        rlen -= 496u64
+    }
+    while rlen > 62u64 {
+        buf[used] = 0xfdu8
+        used += 1u64
+        rlen -= 62u64
+    }
+    buf[used] = (0xbfu64 + rlen).to_u8()
+    (off, used + 1u64)
+}
+
+@overflow(wrap)
+fn qoi_encode_scalar_px(px: u32, prev: u32, mut index: [u32; 64], mut buf: [u8], used: u64) -> u64 {
+    let r = px & 0xffu32
+    let g = (px >> 8u32) & 0xffu32
+    let b = (px >> 16u32) & 0xffu32
+    let a = px >> 24u32
+    let idx = qoi_hash(r, g, b, a)
+    if index[idx] == px {
+        buf[used] = idx.to_u8()
+        return used + 1u64
+    }
+    index[idx] = px
+    let pa = prev >> 24u32
+    if a == pa {
+        let pr = prev & 0xffu32
+        let pg = (prev >> 8u32) & 0xffu32
+        let pb = (prev >> 16u32) & 0xffu32
+        let dr = qoi_diff_i8(r, pr)
+        let dg = qoi_diff_i8(g, pg)
+        let db = qoi_diff_i8(b, pb)
+        if dr >= -2i32 && dr <= 1i32 && dg >= -2i32 && dg <= 1i32 && db >= -2i32 && db <= 1i32 {
+            buf[used] = (0x40i32 | ((dr + 2i32) << 4i32) | ((dg + 2i32) << 2i32) | (db + 2i32)).to_u8()
+            return used + 1u64
+        }
+        let dr_dg = qoi_diff_i8(r - pr, g - pg)
+        let db_dg = qoi_diff_i8(b - pb, g - pg)
+        if dg >= -32i32 && dg <= 31i32 && dr_dg >= -8i32 && dr_dg <= 7i32 && db_dg >= -8i32 && db_dg <= 7i32 {
+            buf[used] = (0x80i32 | (dg + 32i32)).to_u8()
+            buf[used + 1u64] = (((dr_dg + 8i32) << 4i32) | (db_dg + 8i32)).to_u8()
+            return used + 2u64
+        }
+        buf[used] = 0xfeu8
+        buf[used + 1u64] = r.to_u8()
+        buf[used + 2u64] = g.to_u8()
+        buf[used + 3u64] = b.to_u8()
+        return used + 4u64
+    }
+    buf[used] = 0xffu8
+    buf[used + 1u64] = r.to_u8()
+    buf[used + 2u64] = g.to_u8()
+    buf[used + 3u64] = b.to_u8()
+    buf[used + 4u64] = a.to_u8()
+    used + 5u64
+}
+
+@overflow(wrap)
+fn qoi_encode_chunk_fast(src: [u8], off_in: u64, prev_in: u32, mut index: [u32; 64], mut buf: [u8]) -> (u64, u32, u64) {
+    let n = src.len()
+    let off = off_in
+    let prev = prev_in
+    let used = 0u64
+    while off < n && used < 16000u64 {
+        let px = std.bytes.load_u32_le(src, off)
+        if px == prev {
+            let (noff, nused) = qoi_emit_run_fast(src, off, n, px, mut buf, used)
+            off = noff
+            used = nused
+        } else {
+            used = qoi_encode_scalar_px(px, prev, mut index, mut buf, used)
+            prev = px
+            off += 4u64
+        }
+    }
+    (off, prev, used)
+}
+
+@overflow(wrap)
+fn qoi_encode_streaming(src: [u8], w: u32, h: u32) -> Vec<u8> {
+    let n = src.len()
+    let init_cap = (n >> 6u64) + 4096u64
+    let out = Vec.with_capacity<u8>(init_cap)
+    out.push_bytes([
+        0x71u8, 0x6fu8, 0x69u8, 0x66u8,
+        ((w >> 24u32) & 0xffu32).to_u8(),
+        ((w >> 16u32) & 0xffu32).to_u8(),
+        ((w >> 8u32) & 0xffu32).to_u8(),
+        (w & 0xffu32).to_u8(),
+        ((h >> 24u32) & 0xffu32).to_u8(),
+        ((h >> 16u32) & 0xffu32).to_u8(),
+        ((h >> 8u32) & 0xffu32).to_u8(),
+        (h & 0xffu32).to_u8(),
+        4u8, 0u8,
+    ])
+    let index: [u32; 64] = [0u32; 64]
+    let buf_vec = Vec.zeroed_u8(16384u64)
+    let buf: [u8] = buf_vec.view_of_mut()
+    let prev = 0xff000000u32
+    let off = 0u64
+    while off < n {
+        let (noff, nprev, used) = qoi_encode_chunk_fast(src, off, prev, mut index, mut buf)
+        off = noff
+        prev = nprev
+        if used > 0u64 {
+            out.push_bytes(buf[0u64..used])
+        }
+    }
+    out.push_bytes([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8])
+    out
+}
+
 pub fn snapshot_encode(img: view image.Image) -> ImageSnapshot {
     if img.w == 0u32 || img.h == 0u32 || img.pixels.is_empty() {
         return snapshot_empty()
@@ -23,10 +195,9 @@ pub fn snapshot_encode(img: view image.Image) -> ImageSnapshot {
     if img.pixels.len() != expected {
         return snapshot_empty()
     }
-    let encoded = image.qoi_encode(img) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return ImageSnapshot { w: img.w, h: img.h, compressed: false, data: img.pixels.clone() } }
+    let encoded = qoi_encode_streaming(img.pixels.view_of(), img.w, img.h)
     if !encoded.is_empty() && encoded.len() < expected {
-        let tight = encoded.slice(0u64, encoded.len())
-        ImageSnapshot { w: img.w, h: img.h, compressed: true, data: move tight }
+        ImageSnapshot { w: img.w, h: img.h, compressed: true, data: move encoded }
     } else {
         ImageSnapshot { w: img.w, h: img.h, compressed: false, data: img.pixels.clone() }
     }

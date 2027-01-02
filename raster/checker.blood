@@ -100,6 +100,20 @@ pub fn composite_over_backing(mut img: image.Image, backing: Backing, tile: u32,
     let stride = w * 4u64
     let oxu = ox.to_u64()
     let oyu = oy.to_u64()
+    let v_amask = std.simd.u32x8.splat(0xff000000u32)
+    let v_zero = std.simd.u32x8.splat(0u32)
+    let v_mask = std.simd.u32x8.splat(0x00ff00ffu32)
+    let v_bias = std.simd.u32x8.splat(0x00800080u32)
+    let v_sh8 = std.simd.u32x8.splat(8u32)
+    let v_sh24 = std.simd.u32x8.splat(24u32)
+    let v_255 = std.simd.u32x8.splat(255u32)
+    let v_lo_g = std.simd.u32x8.splat(0x0000ff00u32)
+    let v_light = std.simd.u32x8.splat(light_packed)
+    let v_dark = std.simd.u32x8.splat(dark_packed)
+    let v_l_rb = std.simd.u32x8.splat((lb.to_u32() << 16u32) | lr.to_u32())
+    let v_l_g = std.simd.u32x8.splat(lg.to_u32())
+    let v_d_rb = std.simd.u32x8.splat((db.to_u32() << 16u32) | dr.to_u32())
+    let v_d_g = std.simd.u32x8.splat(dg.to_u32())
     for y in 0..h {
         let ty = (y + oyu) / t
         let row = y * stride
@@ -110,23 +124,44 @@ pub fn composite_over_backing(mut img: image.Image, backing: Backing, tile: u32,
         while x < w {
             let x_end = x + seg_len
             let light = tx_parity == 0u64
+            let v_pack = if light { v_light } else { v_dark }
+            let v_bg_rb = if light { v_l_rb } else { v_d_rb }
+            let v_bg_g = if light { v_l_g } else { v_d_g }
             let packed = if light { light_packed } else { dark_packed }
             let br = if light { lr.to_u32() } else { dr.to_u32() }
             let bg = if light { lg.to_u32() } else { dg.to_u32() }
             let bb = if light { lb.to_u32() } else { db.to_u32() }
             let cx = x
+            while cx + 8u64 <= x_end {
+                let o = row + cx * 4u64
+                let v = std.simd.u32x8.load(px, o)
+                let va = v & v_amask
+                if (va == v_amask).bitmask() == 0xffu32 {
+                    cx += 8u64
+                    continue
+                }
+                if (va == v_zero).bitmask() == 0xffu32 {
+                    std.simd.u32x8.store(v_pack, mut px, o)
+                    cx += 8u64
+                    continue
+                }
+                let a = v >> v_sh24
+                let inv = v_255 - a
+                let rb = (v & v_mask) * a + v_bg_rb * inv + v_bias
+                let rb_o = ((rb + ((rb >> v_sh8) & v_mask)) >> v_sh8) & v_mask
+                let g = ((v >> v_sh8) & v_255) * a + v_bg_g * inv + v_bias
+                let g_o = (g + ((g >> v_sh8) & v_mask)) & v_lo_g
+                std.simd.u32x8.store(rb_o | g_o | v_amask, mut px, o)
+                cx += 8u64
+            }
             while cx < x_end {
                 let o = row + cx * 4u64
                 let a = px[o + 3u64].to_u32()
                 if a == 255u32 {
                     cx += 1u64
                 } else if a == 0u32 {
-                    let run_start = cx
+                    std.bytes.store_u32_le_slice(mut px, o, packed)
                     cx += 1u64
-                    while cx < x_end && px[row + cx * 4u64 + 3u64] == 0u8 {
-                        cx += 1u64
-                    }
-                    fill_span_opaque(mut px, row + run_start * 4u64, cx - run_start, packed)
                 } else {
                     let inv = 255u32 - a
                     px[o] = div255_u32(px[o].to_u32() * a + br * inv).to_u8()
@@ -208,4 +243,17 @@ test "rounded window corners get the plain backing, cutouts keep the checkerboar
     assert checker_test_px(window, 0u64, 0u64) == (0x08u8, 0x08u8, 0x0au8)
     assert checker_test_px(window, 39u64, 39u64) == (0x08u8, 0x08u8, 0x0au8)
     assert !has_transparency(window)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn budget_checker_and_alpha(mut img: image.Image) -> bool {
+    let has = has_transparency(img)
+    composite_over_backing(mut img, CHECKER, 16u32, 3u32, 5u32)
+    has
+}
+
+test "budget: checkerboard compositing and transparency scan allocate zero heap memory" {
+    let img = checker_test_img(64u32, 32u32, Vec.zeroed_u8(64u64 * 32u64 * 4u64))
+    assert budget_checker_and_alpha(mut img)
+    assert !has_transparency(img)
 }

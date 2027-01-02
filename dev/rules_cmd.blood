@@ -314,5 +314,12 @@ pub fn run_check_rules(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std
     }
     check_old_name(docs, mut errors)
     check_icon(mut errors)
+    check_arch_rules(files, mut errors)
     emit_rules_report(errors)
+}
+
+test "live repository passes static and architectural check_rules" {
+    provide { std.sys.Host } {
+        assert run_check_rules([]) == EXIT_OK
+    }
 }

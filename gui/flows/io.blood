@@ -96,24 +96,26 @@ fn save_to(mut s: GuiState, path: str, fmt: screamshot.OutputFormat, quality: u3
         return false
     }
     let (saved_w, saved_h, encoded) = if s.cfg.save.retina_1x {
-        let full = if s.render_cache.flat_uses_base { s.base.clone() } else { s.render_cache.flat_img.clone() }
-        let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
-        let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
-        let half = image.resize(full, half_w, half_h) catch {
-            image.Error.Malformed => {
-                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
-                return false
-            },
-            image.Error.Unsupported => {
-                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
-                return false
-            },
-            image.Error.PixelLimit { .. } => {
-                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
-                return false
-            },
+        let src_w = if s.render_cache.flat_uses_base { s.base.w } else { s.render_cache.flat_img.w }
+        let src_h = if s.render_cache.flat_uses_base { s.base.h } else { s.render_cache.flat_img.h }
+        let half_w = if src_w > 1u32 { src_w / 2u32 } else { 1u32 }
+        let half_h = if src_h > 1u32 { src_h / 2u32 } else { 1u32 }
+        let half = if s.render_cache.flat_uses_base {
+            image.resize(s.base, half_w, half_h) catch {
+                image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => {
+                    s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
+                    return false
+                },
+            }
+        } else {
+            image.resize(s.render_cache.flat_img, half_w, half_h) catch {
+                image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => {
+                    s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
+                    return false
+                },
+            }
         }
-        let enc = match screamshot.encode_scaled(half, fmt, quality, screamshot.resized_scale(s.base_scale, full.w, half.w)) {
+        let enc = match screamshot.encode_scaled(half, fmt, quality, screamshot.resized_scale(s.base_scale, src_w, half.w)) {
             .Ok(b) => b,
             .Err(_) => {
                 s.status = "保存に失敗しました: エンコードに失敗しました。"

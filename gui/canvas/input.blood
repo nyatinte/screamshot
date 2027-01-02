@@ -538,7 +538,7 @@ fn zoom_to(mut s: GuiState, new_zoom: f64, reset_pan: bool) needs { ui.WindowHos
         s.pan_x = px
         s.pan_y = py
     }
-    refresh(mut s)
+    refresh_overlay(mut s)
     s.status = ""
 }
 
@@ -584,7 +584,7 @@ fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) ne
         s.pan_x = s.pan_x + dx.to_f64()
         s.pan_y = s.pan_y + dy.to_f64()
     }
-    refresh(mut s)
+    refresh_overlay(mut s)
     s.status = ""
     let inv = if s.cfg.general.scroll_pan_invert { 1u8 } else { 0u8 }
     std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=pan dx=${dx.round().to_i64()} dy=${dy.round().to_i64()} pan=${s.pan_x.round().to_i64()},${s.pan_y.round().to_i64()} invert=${inv}")

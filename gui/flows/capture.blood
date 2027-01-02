@@ -410,11 +410,11 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
         }
         let frame = crop_shot(full, rect.x, rect.y, rect.w, rect.h)
         let pixels = frame.rgba
-        if pixels == last_pixels {
+        if std.bytes.eq(pixels.view_of(), last_pixels.view_of()) {
             stop_reason = "bottom"
             break
         }
-        let candidate = screamshot.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels }
+        let candidate = screamshot.ScrollFrame { w: frame.width, h: frame.height, pixels: move pixels }
         match screamshot.scroll_stitcher_push(mut down_stitcher, candidate) {
             .Ok(new_h) => {
                 down_moved += 1u32
@@ -445,10 +445,9 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
         up_stop = "cap"
     } else {
         up_stop = "limit"
-        let initial = screamshot.ScrollFrame { w: first.width, h: first.height, pixels: first_pixels.clone() }
-        let prev_top = initial
+        let prev_top = screamshot.ScrollFrame { w: first.width, h: first.height, pixels: first_pixels.clone() }
         let up_active = down_moved == 0u32
-        let return_last = first_pixels.clone()
+        let return_last = move first_pixels
         let return_same = 0u32
         let step_limit = if down_moved == 0u32 { max_frames } else { down_moved + max_frames }
         for up_i in 0..step_limit {
@@ -465,14 +464,13 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
                 },
             }
             let frame = crop_shot(full, rect.x, rect.y, rect.w, rect.h)
-            let pixels = frame.rgba
-            let candidate = screamshot.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels.clone() }
+            let candidate = screamshot.ScrollFrame { w: frame.width, h: frame.height, pixels: move frame.rgba }
             if !up_active {
                 if screamshot.frames_overlap_above(candidate, prev_top, overlap) {
                     up_active = true
-                    up_frames.push(candidate)
-                    prev_top = screamshot.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels }
-                } else if pixels == return_last {
+                    prev_top = screamshot.ScrollFrame { w: candidate.w, h: candidate.h, pixels: candidate.pixels.clone() }
+                    up_frames.push(move candidate)
+                } else if std.bytes.eq(candidate.pixels.view_of(), return_last.view_of()) {
                     return_same += 1u32
                     if return_same >= 2u32 {
                         up_stop = "top"
@@ -480,10 +478,10 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
                     }
                 } else {
                     return_same = 0u32
-                    return_last = pixels
+                    return_last = move candidate.pixels
                 }
             } else {
-                if pixels == prev_top.pixels {
+                if std.bytes.eq(candidate.pixels.view_of(), prev_top.pixels.view_of()) {
                     up_stop = "top"
                     break
                 }
@@ -491,8 +489,8 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
                     up_stop = "no_overlap"
                     break
                 }
-                up_frames.push(candidate)
-                prev_top = screamshot.ScrollFrame { w: frame.width, h: frame.height, pixels: pixels }
+                prev_top = screamshot.ScrollFrame { w: candidate.w, h: candidate.h, pixels: candidate.pixels.clone() }
+                up_frames.push(move candidate)
                 if up_frames.len() >= max_frames.to_u64() {
                     up_stop = "limit"
                     break

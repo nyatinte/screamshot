@@ -153,7 +153,8 @@ struct RawDoc {
 
 
 pub fn parse_color(text: str) -> Option<u32> {
-    color.parse_hex(std.bytes.of_str(text))
+    let b: [u8] = text
+    color.parse_hex(b)
 }
 
 pub fn format_color(rgba: u32, with_alpha: bool) -> str {

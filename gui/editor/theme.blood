@@ -21,6 +21,9 @@ pub struct Palette {
     pub tooltip_text: ui.Color
     pub tooltip_muted: ui.Color
     pub white: ui.Color
+    pub overlay_select: ui.Color
+    pub overlay_crop: ui.Color
+    pub overlay_dim: ui.Color
 }
 
 pub const RGB_TEXT: u32 = 0xf4f4f5u32
@@ -59,5 +62,8 @@ pub fn dark_palette() -> Palette {
         tooltip_text: ui.Color.from_rgb(0xe9e9efu32, 1.0),
         tooltip_muted: ui.Color.from_rgb(0xa6a6b0u32, 1.0),
         white: ui.Color.from_rgb(0xffffffu32, 1.0),
+        overlay_select: ui.Color.from_rgb(0x38bdf8u32, 1.0),
+        overlay_crop: ui.Color.from_rgb(0x22d3eeu32, 1.0),
+        overlay_dim: ui.Color.from_rgb(0x000000u32, 1.0),
     }
 }

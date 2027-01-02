@@ -45,6 +45,8 @@ fn clear_preview(mut s: GuiState) needs { ui.WindowHost } {
 
 fn refresh(mut s: GuiState) needs { ui.WindowHost, screamshot.AppShell, screamshot.TextRaster } {
     s.opt_measured = false
+    s.opt_cached_valid = false
+    s.opt_cached_bytes = []
     sync_menu_state(s)
     refresh_overlay(mut s)
 }
@@ -76,9 +78,13 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster
     let ul_x1 = 0.0f64
     let ul_y = 0.0f64
     let editing = !s.text_edit.is_none()
-    let ov_selected: Option<screamshot.AnnOp> = match shown_edit(s) {
-        .Some((op, _)) => .Some(op),
-        .None => selected_op(s),
+    let ov_selected: Option<screamshot.AnnOp> = if editing {
+        match shown_edit(s) {
+            .Some((op, _)) => .Some(op),
+            .None => selected_op(s),
+        }
+    } else {
+        .None
     }
     let sel_rects: Vec<screamshot.PreviewRect> = []
     if editing {
@@ -125,18 +131,14 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster
             },
         }
     }
-    let (crop_active, crop_x, crop_y, crop_w, crop_h) = match s.crop {
-        .Some(c) => (true, c.x, c.y, c.w, c.h),
-        .None => (false, 0.0f64, 0.0f64, 0.0f64, 0.0f64),
-    }
     let ov = screamshot.PreviewOverlay {
         plain_rgb: RGB_PREVIEW,
         selected: ov_selected,
-        crop_active,
-        crop_x,
-        crop_y,
-        crop_w,
-        crop_h,
+        crop_active: false,
+        crop_x: 0.0f64,
+        crop_y: 0.0f64,
+        crop_w: 0.0f64,
+        crop_h: 0.0f64,
         picker_active: s.tool is .Picker && s.cursor_inside,
         cursor_x: s.cursor_x.to_f64(),
         cursor_y: s.cursor_y.to_f64(),

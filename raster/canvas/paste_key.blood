@@ -23,7 +23,7 @@ pub fn overlay_key_hex(src: str) -> Option<str> {
     if !src.starts_with(OVERLAY_SRC_PREFIX) || src.len() != OVERLAY_SRC_LEN {
         return .None
     }
-    let b = std.bytes.of_str(src)
+    let b: [u8] = src
     for i in 6..22u64 {
         let c = b[i]
         if !((c >= 48u8 && c <= 57u8) || (c >= 97u8 && c <= 102u8)) {
