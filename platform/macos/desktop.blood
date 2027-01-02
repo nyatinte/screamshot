@@ -1,6 +1,355 @@
 namespace screamshot
 
-pub layer Desktop.MacOs: Desktop needs { Mac } {
+fn mac_expand_home(path: str, home: str) -> str {
+    if home.is_empty() {
+        return path.clone()
+    }
+    if path == "~" {
+        return home.clone()
+    }
+    if path.starts_with("~/") {
+        let rest = std.text.strip_prefix(path, "~/") catch { NotFound => return path.clone() }
+        if home.ends_with("/") {
+            return "${home}${rest}"
+        }
+        return "${home}/${rest}"
+    }
+    path.clone()
+}
+
+
+priv fn mac_app_icon_png(dev: bool) -> Vec<u8> needs { std.sys.Fs, AppShell } {
+    let names: Vec<str> = []
+    if dev {
+        names.push("icon-1024-dev.png")
+    }
+    names.push("icon-1024.png")
+    for name in names {
+        let data = std.sys.Fs.read("assets/${name}") catch { std.sys.IoError => continue }
+        if !data.is_empty() {
+            return data
+        }
+    }
+    let native = Vec.zeroed_u8(1048576u64)
+    let n = AppShell.app_icon_png(mut native)
+    if n > 0i64 && n.to_u64() <= native.len() {
+        return native[0u64..n.to_u64()].to_vec()
+    }
+    []
+}
+
+
+fn mac_config_path_for_profile(env_override: str, xdg_config_home: str, home: str, dev: bool) -> str {
+    let profile = if dev { "screamshot-dev" } else { "screamshot" }
+    let override = env_override.trim()
+    if !override.is_empty() {
+        return mac_expand_home(override, home)
+    }
+    let xdg = xdg_config_home.trim()
+    if !xdg.is_empty() {
+        let base = mac_expand_home(xdg, home)
+        if base.ends_with("/") {
+            return "${base}${profile}/config.toml"
+        }
+        return "${base}/${profile}/config.toml"
+    }
+    let h = home.trim()
+    if h.is_empty() {
+        return ".config/${profile}/config.toml"
+    }
+    if h.ends_with("/") {
+        return "${h}.config/${profile}/config.toml"
+    }
+    "${h}/.config/${profile}/config.toml"
+}
+
+
+fn launch_at_login_label(dev: bool) -> str {
+    if dev { "dev.screamshot.app.dev" } else { "dev.screamshot.app" }
+}
+
+
+fn launch_at_login_plist_path(home: str, dev: bool) -> str {
+    std.path.join(home, "Library/LaunchAgents/${launch_at_login_label(dev)}.plist")
+}
+
+
+fn mac_last_area_path(dev: bool) -> Option<str> needs { std.sys.Env } {
+    let profile = if dev { "screamshot-dev" } else { "screamshot" }
+    let home = std.sys.Env.var_non_empty("HOME") ?? ""
+    let xdg = std.sys.Env.var_non_empty("XDG_CONFIG_HOME") ?? ""
+    if !xdg.is_empty() {
+        return .Some(std.path.join(mac_expand_home(xdg, home), "${profile}/last-area.json"))
+    }
+    if !home.is_empty() {
+        return .Some(std.path.join(home, ".config/${profile}/last-area.json"))
+    }
+    .None
+}
+
+
+fn launch_at_login_xml_escape(text: str) -> str {
+    let out = text.replace("&", "&amp;")
+    out = out.replace("<", "&lt;")
+    out.replace(">", "&gt;")
+}
+
+
+fn launch_at_login_plist(label: str, bundle: str) -> str {
+    let safe = launch_at_login_xml_escape(bundle)
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key>\n  <string>${launch_at_login_xml_escape(label)}</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>/usr/bin/open</string>\n    <string>-g</string>\n    <string>-a</string>\n    <string>${safe}</string>\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n</dict>\n</plist>\n"
+}
+
+
+priv fn launch_at_login_sync_files(dev: bool, enabled: bool, bundle: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? return false
+    let path = launch_at_login_plist_path(home, dev)
+    if enabled {
+        if bundle.is_empty() || !bundle.ends_with(".app") {
+            return false
+        }
+        let parent = std.path.parent(path) ?? ""
+        if !parent.is_empty() {
+            std.sys.Fs.make_dir_all(parent) catch { std.sys.IoError => return false }
+        }
+        let text = launch_at_login_plist(launch_at_login_label(dev), bundle)
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(text)) catch { std.sys.IoError => return false }
+        true
+    } else {
+        let exists = std.sys.Fs.exists(path) catch { std.sys.IoError => false }
+        if exists {
+            std.sys.Fs.remove(path) catch { std.sys.IoError => return false }
+        }
+        true
+    }
+}
+
+
+fn launch_at_login_bundle_path() -> Option<str> needs { std.sys.Process } {
+    let exe = std.sys.Process.self_path() catch { std.sys.IoError => return .None }
+    let macos = std.path.parent(exe) ?? ""
+    if macos.is_empty() {
+        return .None
+    }
+    let contents = std.path.parent(macos) ?? ""
+    if contents.is_empty() {
+        return .None
+    }
+    let bundle = std.path.parent(contents) ?? ""
+    if !bundle.is_empty() && bundle.ends_with(".app") {
+        .Some(bundle)
+    } else {
+        .None
+    }
+}
+
+
+priv fn mac_sync_launch_at_login(enabled: bool, dev: bool) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    let label = launch_at_login_label(dev)
+    let bundle = if enabled {
+        launch_at_login_bundle_path() ?? ""
+    } else {
+        ""
+    }
+    let ok = launch_at_login_sync_files(dev, enabled, bundle)
+    if ok {
+        if enabled {
+            std.sys.Stdio.eprintln("screamshot[gui]: launch_at_login ok=1 enabled=1 label=${label} bundle=${bundle}")
+        } else {
+            std.sys.Stdio.eprintln("screamshot[gui]: launch_at_login ok=1 enabled=0 label=${label}")
+        }
+    } else {
+        let reason = if enabled && bundle.is_empty() { "no_bundle" } else { "io" }
+        std.sys.Stdio.eprintln("screamshot[gui]: launch_at_login ok=0 enabled=${if enabled { "1" } else { "0" }} reason=${reason}")
+    }
+    ok
+}
+
+
+priv fn mac_key_to_vk(k: Key) -> u32 {
+    match k {
+        .A => 0u32
+        .S => 1u32
+        .D => 2u32
+        .F => 3u32
+        .H => 4u32
+        .G => 5u32
+        .Z => 6u32
+        .X => 7u32
+        .C => 8u32
+        .V => 9u32
+        .B => 11u32
+        .Q => 12u32
+        .W => 13u32
+        .E => 14u32
+        .R => 15u32
+        .Y => 16u32
+        .T => 17u32
+        .N1 => 18u32
+        .N2 => 19u32
+        .N3 => 20u32
+        .N4 => 21u32
+        .N6 => 22u32
+        .N5 => 23u32
+        .Equal => 24u32
+        .N9 => 25u32
+        .N7 => 26u32
+        .Minus => 27u32
+        .N8 => 28u32
+        .N0 => 29u32
+        .RightBracket => 30u32
+        .O => 31u32
+        .U => 32u32
+        .LeftBracket => 33u32
+        .I => 34u32
+        .P => 35u32
+        .Return => 36u32
+        .L => 37u32
+        .J => 38u32
+        .Quote => 39u32
+        .K => 40u32
+        .Semicolon => 41u32
+        .Backslash => 42u32
+        .Comma => 43u32
+        .Slash => 44u32
+        .N => 45u32
+        .M => 46u32
+        .Period => 47u32
+        .Tab => 48u32
+        .Space => 49u32
+        .Grave => 50u32
+        .Delete => 51u32
+        .Escape => 53u32
+        .F5 => 96u32
+        .F6 => 97u32
+        .F7 => 98u32
+        .F3 => 99u32
+        .F8 => 100u32
+        .F9 => 101u32
+        .F11 => 103u32
+        .F10 => 109u32
+        .F12 => 111u32
+        .ForwardDelete => 117u32
+        .F4 => 118u32
+        .F2 => 120u32
+        .F1 => 122u32
+        .Left => 123u32
+        .Right => 124u32
+        .Down => 125u32
+        .Up => 126u32
+    }
+}
+
+
+priv fn mac_vk_to_key(vk: u32) -> Option<Key> {
+    match vk {
+        0u32 => .Some(.A)
+        1u32 => .Some(.S)
+        2u32 => .Some(.D)
+        3u32 => .Some(.F)
+        4u32 => .Some(.H)
+        5u32 => .Some(.G)
+        6u32 => .Some(.Z)
+        7u32 => .Some(.X)
+        8u32 => .Some(.C)
+        9u32 => .Some(.V)
+        11u32 => .Some(.B)
+        12u32 => .Some(.Q)
+        13u32 => .Some(.W)
+        14u32 => .Some(.E)
+        15u32 => .Some(.R)
+        16u32 => .Some(.Y)
+        17u32 => .Some(.T)
+        18u32 => .Some(.N1)
+        19u32 => .Some(.N2)
+        20u32 => .Some(.N3)
+        21u32 => .Some(.N4)
+        22u32 => .Some(.N6)
+        23u32 => .Some(.N5)
+        24u32 => .Some(.Equal)
+        25u32 => .Some(.N9)
+        26u32 => .Some(.N7)
+        27u32 => .Some(.Minus)
+        28u32 => .Some(.N8)
+        29u32 => .Some(.N0)
+        30u32 => .Some(.RightBracket)
+        31u32 => .Some(.O)
+        32u32 => .Some(.U)
+        33u32 => .Some(.LeftBracket)
+        34u32 => .Some(.I)
+        35u32 => .Some(.P)
+        36u32 => .Some(.Return)
+        37u32 => .Some(.L)
+        38u32 => .Some(.J)
+        39u32 => .Some(.Quote)
+        40u32 => .Some(.K)
+        41u32 => .Some(.Semicolon)
+        42u32 => .Some(.Backslash)
+        43u32 => .Some(.Comma)
+        44u32 => .Some(.Slash)
+        45u32 => .Some(.N)
+        46u32 => .Some(.M)
+        47u32 => .Some(.Period)
+        48u32 => .Some(.Tab)
+        49u32 => .Some(.Space)
+        50u32 => .Some(.Grave)
+        51u32 => .Some(.Delete)
+        53u32 => .Some(.Escape)
+        96u32 => .Some(.F5)
+        97u32 => .Some(.F6)
+        98u32 => .Some(.F7)
+        99u32 => .Some(.F3)
+        100u32 => .Some(.F8)
+        101u32 => .Some(.F9)
+        103u32 => .Some(.F11)
+        109u32 => .Some(.F10)
+        111u32 => .Some(.F12)
+        117u32 => .Some(.ForwardDelete)
+        118u32 => .Some(.F4)
+        120u32 => .Some(.F2)
+        122u32 => .Some(.F1)
+        123u32 => .Some(.Left)
+        124u32 => .Some(.Right)
+        125u32 => .Some(.Down)
+        126u32 => .Some(.Up)
+        _ => .None
+    }
+}
+
+
+priv fn mac_hotkey_mods(mods: KeyMods) -> u32 {
+    let m: u32 = 0u32
+    if mods.cmd { m |= 0x0100u32 }
+    if mods.shift { m |= 0x0200u32 }
+    if mods.opt { m |= 0x0800u32 }
+    if mods.ctrl { m |= 0x1000u32 }
+    m
+}
+
+
+priv fn mac_decode_recorded_hotkey(packed: u64) -> RecordedHotkey {
+    let kind = packed >> 32u64
+    let raw_mods = ((packed >> 8u64) & 0xffffu64).to_u32()
+    let mods = KeyMods {
+        cmd: (raw_mods & 0x0100u32) != 0u32,
+        shift: (raw_mods & 0x0200u32) != 0u32,
+        opt: (raw_mods & 0x0800u32) != 0u32,
+        ctrl: (raw_mods & 0x1000u32) != 0u32,
+    }
+    if kind == 1u64 {
+        return .Mods { mods }
+    }
+    if kind == 2u64 {
+        match mac_vk_to_key((packed & 0xffu64).to_u32()) {
+            .Some(key) => return .Key { key, mods },
+            .None => return .Unsupported,
+        }
+    }
+    .None
+}
+
+
+pub layer Desktop.MacOs: Desktop needs { Mac, AppShell, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     fn clipboard_image() -> Vec<u8> { clipboard_read_png() }
     fn set_clipboard_image(png: [u8]) -> bool { clipboard_set_png(png) }
     fn set_clipboard_text(text: str) -> bool { clipboard_set_text(text) }
@@ -10,4 +359,201 @@ pub layer Desktop.MacOs: Desktop needs { Mac } {
     fn play_capture_sound() -> bool { play_screenshot_sound() }
     fn wallpaper_color() -> Option<u32> { desktop_fill_color_rgba() }
     fn working_dir() -> Option<str> { current_dir() }
+    fn ui_info() -> DesktopInfo {
+        DesktopInfo {
+            shortcut_style: .Symbols,
+            vector_icons: false,
+            logo_font_path: "/System/Library/Fonts/Supplemental/Chalkduster.ttf",
+            launch_at_login_failed: "ログイン時の起動を設定できませんでした。アプリバンドルから起動した場合のみ設定できます。",
+            capture_prepare_failed: "撮影の準備に失敗しました: キャプチャ用ワーカーを準備できません（/tmp に書き込めるか確認してください）。",
+            capture_permission_denied: "画面収録の権限が必要です。「システム設定 → プライバシーとセキュリティ → 画面収録」で Screamshot（または起動元のターミナル）を許可してください。",
+            permission_opened: "システム設定の「画面収録」を開きました。Screamshot を許可してから再起動してください。",
+            hotkey_modifier_hint: "⌘・⌥・⌃ のいずれかと組み合わせて押してください。",
+            scroll_no_motion: "スクロール撮影は完了しましたが、スクロールを検出できませんでした（アクセシビリティ権限でスクロールイベントを送れるか確認してください）。",
+            capture_permission_hint_cli: "Allow Screamshot (or your terminal) in System Settings -> Privacy & Security -> Screen Recording, then retry.",
+            hotkey_unset_hint: "撮影ショートカットは未設定です（メニューバーから撮影できます）",
+            caret_word_on_cmd: false,
+        }
+    }
+    fn expand_home(path: str) -> str { mac_expand_home(path, std.sys.Env.var_non_empty("HOME") ?? "") }
+    fn app_icon_png(dev: bool) -> Vec<u8> { mac_app_icon_png(dev) }
+    fn config_path(dev: bool) -> str {
+        let override = std.sys.Env.var_non_empty("SCREAMSHOT_CONFIG") ?? ""
+        let xdg = std.sys.Env.var_non_empty("XDG_CONFIG_HOME") ?? ""
+        let home = std.sys.Env.var_non_empty("HOME") ?? ""
+        mac_config_path_for_profile(override, xdg, home, dev)
+    }
+    fn app_data_dir(dev: bool) -> Option<str> {
+        let home = std.sys.Env.var_non_empty("HOME") ?? return .None
+        let app = if dev { "Screamshot Dev" } else { "Screamshot" }
+        .Some(std.path.join(home, "Library/Application Support/${app}"))
+    }
+    fn last_area_path(dev: bool) -> Option<str> { mac_last_area_path(dev) }
+    fn default_save_dir(dev: bool) -> str {
+        let app = if dev { "Screamshot Dev" } else { "Screamshot" }
+        "~/Pictures/${app}"
+    }
+    fn sync_launch_at_login(opts: LaunchAtLogin) -> bool { mac_sync_launch_at_login(opts.enabled, opts.dev) }
+    fn hotkey_native_key_code(key: Key) -> u32 { mac_key_to_vk(key) }
+    fn hotkey_native_mods(mods: KeyMods) -> u32 { mac_hotkey_mods(mods) }
+    fn take_recorded_hotkey() -> RecordedHotkey { mac_decode_recorded_hotkey(AppShell.take_recorded_hotkey()) }
+    fn should_show_launcher_on_startup(opts: LauncherStartup) -> bool { opts.splash }
+}
+
+
+test "mac launch at login sync writes and removes LaunchAgents plists" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/Users/me")
+        assert launch_at_login_sync_files(false, true, "/Applications/Screamshot.app")
+        let prod = launch_at_login_plist_path("/Users/me", false)
+        let prod_text = std.sys.Fs.read_text(prod) catch {
+            _ => {
+                assert false
+                return
+            },
+        }
+        assert prod_text.contains("<string>/Applications/Screamshot.app</string>")
+        assert prod_text.contains("<string>dev.screamshot.app</string>")
+        assert launch_at_login_sync_files(true, true, "/Applications/Screamshot Dev.app")
+        let dev = launch_at_login_plist_path("/Users/me", true)
+        let dev_text = std.sys.Fs.read_text(dev) catch {
+            _ => {
+                assert false
+                return
+            },
+        }
+        assert dev_text.contains("<string>/Applications/Screamshot Dev.app</string>")
+        assert dev_text.contains("<string>dev.screamshot.app.dev</string>")
+        assert !launch_at_login_sync_files(false, true, "/Applications/Screamshot")
+        assert !launch_at_login_sync_files(false, true, "")
+        assert launch_at_login_sync_files(false, false, "")
+        assert !(std.sys.Fs.exists(prod) ?? true)
+        assert std.sys.Fs.exists(dev) ?? false
+        assert launch_at_login_sync_files(true, false, "")
+        assert !(std.sys.Fs.exists(dev) ?? true)
+        std.sys.Env.Test.unset("HOME")
+        assert !launch_at_login_sync_files(false, true, "/Applications/Screamshot.app")
+    }
+}
+
+
+test "mac launch at login plist path and escaping" {
+    assert launch_at_login_label(false) == "dev.screamshot.app"
+    assert launch_at_login_label(true) == "dev.screamshot.app.dev"
+    assert launch_at_login_plist_path("/Users/me", false) == std.path.join("/Users/me", "Library/LaunchAgents/dev.screamshot.app.plist")
+    assert launch_at_login_xml_escape("a&b<c>d") == "a&amp;b&lt;c&gt;d"
+    let pl = launch_at_login_plist("dev.screamshot.app", "/Applications/Screamshot.app")
+    assert pl.contains("<string>/Applications/Screamshot.app</string>")
+}
+
+
+test "mac config path prefers SCREAMSHOT_CONFIG then XDG_CONFIG_HOME then HOME" {
+    assert mac_config_path_for_profile("/override/config.toml", "/xdg", "/Users/me", false) == "/override/config.toml"
+    assert mac_config_path_for_profile("/override/config.toml", "/xdg", "/Users/me", true) == "/override/config.toml"
+    assert mac_config_path_for_profile("~/custom.toml", "/xdg", "/Users/me", false) == "/Users/me/custom.toml"
+    assert mac_config_path_for_profile("", "/xdg", "/Users/me", false) == "/xdg/screamshot/config.toml"
+    assert mac_config_path_for_profile("", "/xdg", "/Users/me", true) == "/xdg/screamshot-dev/config.toml"
+    assert mac_config_path_for_profile("  ", "/xdg/", "/Users/me", true) == "/xdg/screamshot-dev/config.toml"
+    assert mac_config_path_for_profile("", "", "/Users/me", false) == "/Users/me/.config/screamshot/config.toml"
+    assert mac_config_path_for_profile("", "", "/Users/me", true) == "/Users/me/.config/screamshot-dev/config.toml"
+    assert mac_config_path_for_profile("", "", "/Users/me/", true) == "/Users/me/.config/screamshot-dev/config.toml"
+    assert mac_config_path_for_profile("", "", "/Users/me/", false) == "/Users/me/.config/screamshot/config.toml"
+    assert mac_config_path_for_profile("", "~/xdg", "/Users/me", false) == "/Users/me/xdg/screamshot/config.toml"
+    assert mac_config_path_for_profile("", "/xdg/cfg/", "/Users/me", false) == "/xdg/cfg/screamshot/config.toml"
+    assert mac_config_path_for_profile("", "", "/", false) == "/.config/screamshot/config.toml"
+    assert mac_config_path_for_profile("   ", "  ", "/Users/me", false) == "/Users/me/.config/screamshot/config.toml"
+    assert mac_config_path_for_profile("  /etc/screamshot.toml  ", "/xdg", "/Users/me", false) == "/etc/screamshot.toml"
+    assert mac_config_path_for_profile("", "  /xdg/cfg  ", "/Users/me", false) == "/xdg/cfg/screamshot/config.toml"
+    assert mac_config_path_for_profile("cfg/screamshot.toml", "/xdg", "/Users/me", false) == "cfg/screamshot.toml"
+    assert mac_config_path_for_profile("/etc/screamshot.toml", "", "/Users/me", false) == "/etc/screamshot.toml"
+    assert mac_config_path_for_profile("", "", "", false) == ".config/screamshot/config.toml"
+    assert mac_config_path_for_profile("", "", "", true) == ".config/screamshot-dev/config.toml"
+}
+
+
+test "mac expand home expands leading ~ only" {
+    assert mac_expand_home("~/Pictures/Screamshot", "/Users/me") == "/Users/me/Pictures/Screamshot"
+    assert mac_expand_home("~", "/Users/me") == "/Users/me"
+    assert mac_expand_home("~/", "/Users/me") == "/Users/me/"
+    assert mac_expand_home("~/Pictures", "/Users/me/") == "/Users/me/Pictures"
+    assert mac_expand_home("/absolute/path", "/Users/me") == "/absolute/path"
+    assert mac_expand_home("relative/path", "/Users/me") == "relative/path"
+    assert mac_expand_home("~other/path", "/Users/me") == "~other/path"
+    assert mac_expand_home("mid~/x", "/Users/me") == "mid~/x"
+    assert mac_expand_home("", "/Users/me") == ""
+    assert mac_expand_home("~/Pictures", "") == "~/Pictures"
+    assert mac_expand_home("~", "") == "~"
+    assert mac_expand_home("~/x", "/") == "/x"
+}
+
+
+test "mac last area path prefers XDG_CONFIG_HOME and falls back to HOME" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.unset("XDG_CONFIG_HOME")
+        std.sys.Env.Test.unset("HOME")
+        assert mac_last_area_path(false).is_none()
+        std.sys.Env.Test.set("HOME", "/Users/me")
+        assert mac_last_area_path(false) == .Some(std.path.join("/Users/me", ".config/screamshot/last-area.json"))
+        assert mac_last_area_path(true) == .Some(std.path.join("/Users/me", ".config/screamshot-dev/last-area.json"))
+        std.sys.Env.Test.set("XDG_CONFIG_HOME", "/xdg")
+        assert mac_last_area_path(false) == .Some(std.path.join("/xdg", "screamshot/last-area.json"))
+        std.sys.Env.Test.set("XDG_CONFIG_HOME", "~/xdg")
+        assert mac_last_area_path(false) == .Some(std.path.join("/Users/me/xdg", "screamshot/last-area.json"))
+    }
+}
+
+
+test "mac key codes round-trip through Carbon for every key" {
+    for k in screamshot.all_keys() {
+        let vk = mac_key_to_vk(k)
+        assert mac_vk_to_key(vk) == .Some(k)
+    }
+    assert mac_key_to_vk(.A) == 0u32
+    assert mac_key_to_vk(.N3) == 20u32
+    assert mac_key_to_vk(.N5) == 23u32
+    assert mac_key_to_vk(.N6) == 22u32
+    assert mac_key_to_vk(.LeftBracket) == 33u32
+    assert mac_key_to_vk(.RightBracket) == 30u32
+    assert mac_key_to_vk(.Return) == 36u32
+    assert mac_key_to_vk(.Delete) == 51u32
+    assert mac_key_to_vk(.Escape) == 53u32
+    assert mac_key_to_vk(.ForwardDelete) == 117u32
+    assert mac_key_to_vk(.F1) == 122u32
+    assert mac_key_to_vk(.F2) == 120u32
+    assert mac_key_to_vk(.F3) == 99u32
+    assert mac_key_to_vk(.F4) == 118u32
+    assert mac_key_to_vk(.F5) == 96u32
+    assert mac_key_to_vk(.F6) == 97u32
+    assert mac_key_to_vk(.F7) == 98u32
+    assert mac_key_to_vk(.F8) == 100u32
+    assert mac_key_to_vk(.F9) == 101u32
+    assert mac_key_to_vk(.F10) == 109u32
+    assert mac_key_to_vk(.F11) == 103u32
+    assert mac_key_to_vk(.F12) == 111u32
+    assert mac_key_to_vk(.Left) == 123u32
+    assert mac_key_to_vk(.Right) == 124u32
+    assert mac_key_to_vk(.Down) == 125u32
+    assert mac_key_to_vk(.Up) == 126u32
+    assert mac_vk_to_key(999u32) is .None
+}
+
+
+test "mac modifier masks use Carbon bits" {
+    assert mac_hotkey_mods(KeyMods { cmd: true }) == 0x0100u32
+    assert mac_hotkey_mods(KeyMods { shift: true }) == 0x0200u32
+    assert mac_hotkey_mods(KeyMods { opt: true }) == 0x0800u32
+    assert mac_hotkey_mods(KeyMods { ctrl: true }) == 0x1000u32
+    assert mac_hotkey_mods(KeyMods { cmd: true, shift: true, opt: true, ctrl: true }) == 0x1B00u32
+}
+
+
+test "mac recorded hotkey decodes packed values" {
+    assert mac_decode_recorded_hotkey(0u64) == .None
+    let mods_only = (1u64 << 32u64) | (0x0100u64 << 8u64)
+    assert mac_decode_recorded_hotkey(mods_only) == .Mods { mods: KeyMods { cmd: true } }
+    let key = (2u64 << 32u64) | (0x0200u64 << 8u64) | 20u64
+    assert mac_decode_recorded_hotkey(key) == .Key { key: .N3, mods: KeyMods { shift: true } }
+    let unsupported = (2u64 << 32u64) | 200u64
+    assert mac_decode_recorded_hotkey(unsupported) == .Unsupported
+    assert mac_decode_recorded_hotkey(3u64 << 32u64) == .None
 }

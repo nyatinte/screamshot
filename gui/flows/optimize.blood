@@ -337,12 +337,18 @@ fn optimize_preview_pointer(mut s: GuiState, before: bool, phase: u8, x: f32, y:
 }
 
 
-fn optimize_preview_wheel(mut s: GuiState, before: bool, x: f32, y: f32, dy: f32) -> bool {
+priv fn optimize_preview_wheel(mut s: GuiState, before: bool, x: f32, y: f32, dy: f32, precise: bool) -> bool {
     if !s.opt_open || dy.abs() < 0.001f32 {
         return false
     }
-    let factor = clamp_f(1.0f64 + dy.to_f64() * 0.005f64, 0.5f64, 2.0f64).to_f32()
-    optimize_preview_zoom_at(mut s, before, x, y, factor)
+    let rate = if precise && !s.desktop.wheel_zoom_default { 0.005f64 } else { 0.0022f64 }
+    let d = dy.to_f64()
+    let factor = if d < 0.0f64 {
+        clamp_f(1.0f64 + (-d) * rate, 1.0f64, 2.0f64)
+    } else {
+        clamp_f(1.0f64 / (1.0f64 + d * rate), 0.5f64, 1.0f64)
+    }
+    optimize_preview_zoom_at(mut s, before, x, y, factor.to_f32())
 }
 
 
@@ -655,8 +661,7 @@ fn optimize_encode_current(mut s: GuiState) -> Option<(Vec<u8>, u32, u32)> needs
     }
     if s.cfg.save.retina_1x {
         let full = if s.render_cache.flat_uses_base { s.base.clone() } else { s.render_cache.flat_img.clone() }
-        let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
-        let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
+        let (half_w, half_h) = retina_1x_size(full.w, full.h, s.base_scale)
         let half = image.resize(full, half_w, half_h) catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit => return .None }
         let .Ok(encoded) = screamshot.encode_scaled(half, fmt, quality, screamshot.resized_scale(s.base_scale, full.w, half.w)) else { return .None }
         .Some((encoded, half.w, half.h))
@@ -824,11 +829,11 @@ fn optimize_select(mut s: GuiState, preset: u8) needs { ui.WindowHost, std.sys.S
 }
 
 
-fn optimize_save_path(s: GuiState, preset: u8) -> str needs { std.sys.Env, std.sys.Clock } {
+fn optimize_save_path(s: GuiState, preset: u8) -> str needs { screamshot.Desktop, std.sys.Clock } {
     let (date, time, unix_ms) = timestamp_parts()
     let rendered = screamshot.settings.render_template(s.cfg.save.template, date, time, unix_ms)
     let name = if rendered.is_empty() { "screamshot-${unix_ms}".clone() } else { rendered }
-    std.path.join(abs_path(s.cfg.save.dir), "${name}-${optimize_preset_slug(preset)}.${ext_for_format(optimize_preset_format(preset))}")
+    std.path.join_in(std.path.host_flavor(), abs_path(s.cfg.save.dir), "${name}-${optimize_preset_slug(preset)}.${ext_for_format(optimize_preset_format(preset))}")
 }
 
 
@@ -838,7 +843,7 @@ fn optimize_save_fail(mut s: GuiState, message: str, reason: str) needs { std.sy
 }
 
 
-fn optimize_save(mut s: GuiState) -> bool needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, screamshot.TextRaster } {
+fn optimize_save(mut s: GuiState) -> bool needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, screamshot.Desktop, std.sys.Clock, screamshot.TextRaster } {
     if !s.opt_open || !s.opt_measured || !s.has_base {
         return false
     }

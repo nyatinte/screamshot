@@ -1,5 +1,13 @@
 namespace screamshot.gui
 
+fn preedit_len_of(s: GuiState) -> u64 {
+    match s.text_edit {
+        .Some(te) => te.preedit.len(),
+        .None => 0u64,
+    }
+}
+
+
 fn clamp_caret(text: str, caret: u64) -> u64 {
     let n = text.len()
     let c = if caret > n { n } else { caret }
@@ -38,7 +46,10 @@ pub fn line_span(text: str, caret: u64) -> (u64, u64) {
 }
 
 
-fn caret_unit(mods: ui.Mods) -> ui.CaretUnit {
+fn caret_unit(mods: ui.Mods, word_on_cmd: bool) -> ui.CaretUnit {
+    if word_on_cmd {
+        return if mods.cmd { ui.CaretUnit.Word } else { ui.CaretUnit.Grapheme }
+    }
     if mods.cmd {
         return ui.CaretUnit.Line
     }

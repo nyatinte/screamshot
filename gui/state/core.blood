@@ -50,6 +50,8 @@ pub enum Drag {
     Move
     Resize { index: u64, start: screamshot.AnnOp, handle: u8 }
     Pan
+    ScrollBarX
+    ScrollBarY
     SelectText
     Crop { handle: u8 }
     Pick
@@ -90,11 +92,12 @@ pub struct GuiState {
     pub host: u64 = 0u64
     pub dev_mode: bool = false
     pub test_mode: bool = false
+    pub desktop: screamshot.DesktopInfo = screamshot.DesktopInfo {}
     pub hover_tool: i64 = -1i64
     pub hover_action: i64 = -1i64
     pub hover_hint_x: f32 = 0.0f32
     pub hover_hint_y: f32 = 0.0f32
-    pub hover_hint_sym: str = ""
+    pub hover_hint_sym: Icon = .Circle
     pub hover_hint_name: str = ""
     pub hover_hint_key: str = ""
     pub hover_hint_desc: str = ""
@@ -114,6 +117,7 @@ pub struct GuiState {
     pub text_edit: Option<TextEdit> = .None
     pub preedit_cleared_ms: u64 = 0u64
     pub ime_active: bool = false
+    pub space_pan: bool = false
     pub canvas_center_x: f32 = 0.0f32
     pub canvas_y: f32 = 0.0f32
     pub text_label: bool = true
@@ -161,7 +165,7 @@ pub struct GuiState {
     pub screen: u8 = 0u8
     pub prefs_tab: u8 = 0u8
     pub hk_recording: u8 = 0u8
-    pub hk_mods: u32 = 0u32
+    pub hk_mods: screamshot.KeyMods = screamshot.KeyMods {}
     pub hk_note: str = ""
     pub status: str = ""
     pub ocr_text: str = ""
@@ -400,6 +404,7 @@ fn reset_interaction(mut s: GuiState) {
     s.drag = .Idle
     s.text_edit = .None
     s.crop = .None
+    s.space_pan = false
     s.preedit_cleared_ms = 0u64
     s.undo_group = .None
 }

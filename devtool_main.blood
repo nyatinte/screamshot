@@ -1,41 +1,66 @@
 namespace screamshot.devtool
 
+fn run_windows(cmd: str, tail: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Process } {
+    if cmd == "check-rules" {
+        return screamshot.dev.run_check_rules(tail)
+    }
+    if cmd == "mutator" {
+        return screamshot.dev.run_mutator()
+    }
+    if cmd == "smoke" || cmd == "ui-smoke" || cmd == "probe" || cmd == "measure-show" {
+        std.sys.Stdio.eprintln("screamshot-dev: ${cmd} is only available on macOS")
+        return screamshot.dev.EXIT_USAGE
+    }
+    std.sys.Stdio.eprintln("screamshot-dev: unknown command '${cmd}'")
+    screamshot.dev.EXIT_USAGE
+}
+
+
+fn run_macos(cmd: str, tail: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, screamshot.Mac, screamshot.AppShell } {
+    if cmd == "measure-show" {
+        return screamshot.dev.run_measure_show(tail)
+    }
+    if cmd == "smoke" {
+        return screamshot.dev.run_smoke(tail)
+    }
+    if cmd == "check-rules" {
+        return screamshot.dev.run_check_rules(tail)
+    }
+    if cmd == "mutator" {
+        return screamshot.dev.run_mutator()
+    }
+    if cmd == "probe" {
+        return screamshot.dev.run_probe(tail)
+    }
+    if cmd == "ui-smoke" {
+        return screamshot.dev.run_ui_smoke(tail)
+    }
+    std.sys.Stdio.eprintln("screamshot-dev: unknown command '${cmd}'")
+    screamshot.dev.EXIT_USAGE
+}
+
+
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
-    provide { screamshot.AppShell, screamshot.ScreamshotVision, screamshot.Mac } {
-        let args = std.os.args()
-        if args.is_empty() {
-            screamshot.dev.write_out(screamshot.dev.dev_help())
-            return screamshot.dev.EXIT_USAGE
+    let args = std.os.args()
+    if args.is_empty() {
+        screamshot.dev.write_out(screamshot.dev.dev_help())
+        return screamshot.dev.EXIT_USAGE
+    }
+    let cmd = args[0u64].clone()
+    if cmd == "--help" || cmd == "-h" {
+        screamshot.dev.write_out(screamshot.dev.dev_help())
+        return screamshot.dev.EXIT_OK
+    }
+    if cmd == "--version" {
+        screamshot.dev.write_out("screamshot-dev ${screamshot.VERSION}\n")
+        return screamshot.dev.EXIT_OK
+    }
+    let tail = args.slice(1u64, args.len())
+    if std.os.target() is .Windows {
+        run_windows(cmd, tail)
+    } else {
+        provide { screamshot.AppShell, screamshot.ScreamshotVision, screamshot.Mac } {
+            run_macos(cmd, tail)
         }
-        let cmd = args[0u64].clone()
-        if cmd == "--help" || cmd == "-h" {
-            screamshot.dev.write_out(screamshot.dev.dev_help())
-            return screamshot.dev.EXIT_OK
-        }
-        if cmd == "--version" {
-            screamshot.dev.write_out("screamshot-dev ${screamshot.VERSION}\n")
-            return screamshot.dev.EXIT_OK
-        }
-        let tail = args.slice(1u64, args.len())
-        if cmd == "measure-show" {
-            return screamshot.dev.run_measure_show(tail)
-        }
-        if cmd == "smoke" {
-            return screamshot.dev.run_smoke(tail)
-        }
-        if cmd == "check-rules" {
-            return screamshot.dev.run_check_rules(tail)
-        }
-        if cmd == "mutator" {
-            return screamshot.dev.run_mutator()
-        }
-        if cmd == "probe" {
-            return screamshot.dev.run_probe(tail)
-        }
-        if cmd == "ui-smoke" {
-            return screamshot.dev.run_ui_smoke(tail)
-        }
-        std.sys.Stdio.eprintln("screamshot-dev: unknown command '${cmd}'")
-        screamshot.dev.EXIT_USAGE
     }
 }

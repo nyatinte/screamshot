@@ -46,11 +46,11 @@ blood build --release -o /tmp/screamshot-dev-bin devtool_main.blood
 - 公開（push、リリース、`/Applications` への導入）は、指示があったときだけ行う。
 - 該当する作業では `.agents/skills/<name>/SKILL.md` を読む。
 
-`screamshot-dev check-rules` は、コメント、`docs/` に置くファイル、モジュールの依存、OS 境界、ファイルの大きさ、UI の色、アイコンと plist を検査する。
+`screamshot-dev check-rules` は、コメント、`docs/` に置くファイル、モジュールの依存（`platform` 契約と `platform/macos`・`platform/windows` の 2 階層を含む）、OS 境界、`ACTION_*` 定義の Blood↔C 同期、ファイルの大きさ、UI の色、アイコン（`.icns` / `.ico`）と plist を検査する。
 
 ## 設計
 
-- OS に触るコードは `platform/` だけに置く。GUI と CLI は `Desktop`、`Capture`、`CaptureSession`、`AppShell`、`TextRaster`、`ScreamshotVision` のサービスだけを使う。Blood から直接呼べる API は `platform/macos/objc.blood` に、コールバックや状態を持つものは `native/*.m` に書く。
+- OS に触るコードは `platform/` だけに置く。GUI と CLI は `Desktop`、`Capture`、`CaptureSession`、`AppShell`、`TextRaster`、`ScreamshotVision` のサービスだけを使う。macOS は Blood から直接呼べる API を `platform/macos/objc.blood`、コールバックや状態を持つものを `native/*.m` に書き、Windows は `platform/windows/win_sys.blood` と `native/screamshot_win_*.c` に書く。
 - 注釈はベクタのまま持ち、書き出すときに描く。元の画像は `set_base_image` で差し替える。直接代入すると `RenderCache` が古い画像を使い続ける。
 - 編集操作の Undo は `commit_ops(before, group)` で積む。切り抜き・回転・リサイズ・透明化は `image_undo_entry`、テキスト編集は `end_edit`、操作のリセットは `reset_interaction` を使う。何も変わらない操作では積まない。
 - 透過のある画像を JPEG で保存しない。その画像だけ PNG で保存し、設定の `save.format` は変えない。

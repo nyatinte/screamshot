@@ -302,6 +302,9 @@ fn Config.set_save(mut cfg: Config, key: str, value: str) -> Option<str> {
         if value.contains("/") {
             return .Some("must not contain '/' (it is a file name template, not a path)")
         }
+        if value.contains("\\") {
+            return .Some("must not contain '\\' (it is a file name template, not a path)")
+        }
         cfg.save.template = value.clone()
         return .None
     }

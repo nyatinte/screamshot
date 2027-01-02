@@ -1,0 +1,815 @@
+namespace screamshot
+
+const FALLBACK_MAX_SIDE: u64 = 2048u64
+const FALLBACK_MAX_SAMPLES: u64 = 512u64
+
+
+@overflow(wrap)
+fn fallback_dist(mrgb: [u8], i: u64, centers: [f32], j: u64) -> f32 {
+    let o = i * 3u64
+    let c = j * 3u64
+    let dr = mrgb[o].to_f32() - centers[c]
+    let dg = mrgb[o + 1u64].to_f32() - centers[c + 1u64]
+    let db = mrgb[o + 2u64].to_f32() - centers[c + 2u64]
+    std.f32.sqrt(2.0f32 * dr * dr + 4.0f32 * dg * dg + 3.0f32 * db * db) / 3.0f32
+}
+
+
+@overflow(wrap)
+fn fallback_min_dist(mrgb: [u8], i: u64, centers: [f32], k: u64) -> f32 {
+    let best = 1.0e30f32
+    for j in 0..k {
+        let d = fallback_dist(mrgb, i, centers, j)
+        if d < best {
+            best = d
+        }
+    }
+    best
+}
+
+
+fn fallback_copy3(mut dst: [u8], d: u64, src: [u8], s: u64) {
+    dst[d] = src[s]
+    dst[d + 1u64] = src[s + 1u64]
+    dst[d + 2u64] = src[s + 2u64]
+}
+
+
+@overflow(wrap)
+fn fallback_build_mask_rgb(src: [u8], w: u32, h: u32, mw: u32, mh: u32) -> Vec<u8> {
+    let mrgb = Vec.zeroed_u8(mw.to_u64() * mh.to_u64() * 3u64)
+    let m: [u8] = mrgb.view_of_mut()
+    if mw == w && mh == h {
+        for i in 0..w.to_u64() * h.to_u64() {
+            fallback_copy3(mut m, i * 3u64, src, i * 4u64)
+        }
+        return mrgb
+    }
+    let ww = w.to_u64()
+    let hh = h.to_u64()
+    let mw64 = mw.to_u64()
+    let mh64 = mh.to_u64()
+    for my in 0..mh64 {
+        let y0 = my * hh / mh64
+        let y1 = (my + 1u64) * hh / mh64
+        let y_end = if y1 <= y0 { y0 + 1u64 } else if y1 > hh { hh } else { y1 }
+        let ystep = if y_end - y0 > 8u64 { (y_end - y0) / 8u64 } else { 1u64 }
+        for mx in 0..mw64 {
+            let x0 = mx * ww / mw64
+            let x1 = (mx + 1u64) * ww / mw64
+            let x_end = if x1 <= x0 { x0 + 1u64 } else if x1 > ww { ww } else { x1 }
+            let xstep = if x_end - x0 > 8u64 { (x_end - x0) / 8u64 } else { 1u64 }
+            let sr = 0u64
+            let sg = 0u64
+            let sb = 0u64
+            let count = 0u64
+            let y = y0
+            while y < y_end {
+                let row = y * ww * 4u64
+                let x = x0
+                while x < x_end {
+                    let sp = row + x * 4u64
+                    sr += src[sp].to_u64()
+                    sg += src[sp + 1u64].to_u64()
+                    sb += src[sp + 2u64].to_u64()
+                    count += 1u64
+                    x += xstep
+                }
+                y += ystep
+            }
+            let c = if count == 0u64 { 1u64 } else { count }
+            let d = (my * mw64 + mx) * 3u64
+            m[d] = (sr / c).to_u8()
+            m[d + 1u64] = (sg / c).to_u8()
+            m[d + 2u64] = (sb / c).to_u8()
+        }
+    }
+    mrgb
+}
+
+
+@overflow(wrap)
+fn fallback_collect_border(mrgb: [u8], mw: u32, mh: u32, mut samples: [u8]) -> u64 {
+    let mw64 = mw.to_u64()
+    let mh64 = mh.to_u64()
+    let perimeter = 2u64 * mw64 + 2u64 * mh64
+    let step = if perimeter > FALLBACK_MAX_SAMPLES { (perimeter + 511u64) / 512u64 } else { 1u64 }
+    let count = 0u64
+    let index = 0u64
+    for x in 0..mw64 {
+        if index % step == 0u64 && count < FALLBACK_MAX_SAMPLES {
+            fallback_copy3(mut samples, count * 3u64, mrgb, x * 3u64)
+            count += 1u64
+        }
+        index += 1u64
+    }
+    if mh64 > 1u64 {
+        let row = (mh64 - 1u64) * mw64 * 3u64
+        for x in 0..mw64 {
+            if index % step == 0u64 && count < FALLBACK_MAX_SAMPLES {
+                fallback_copy3(mut samples, count * 3u64, mrgb, row + x * 3u64)
+                count += 1u64
+            }
+            index += 1u64
+        }
+    }
+    let y = 1u64
+    while y + 1u64 < mh64 {
+        let row = y * mw64 * 3u64
+        if index % step == 0u64 && count < FALLBACK_MAX_SAMPLES {
+            fallback_copy3(mut samples, count * 3u64, mrgb, row)
+            count += 1u64
+        }
+        index += 1u64
+        if mw64 > 1u64 {
+            if index % step == 0u64 && count < FALLBACK_MAX_SAMPLES {
+                fallback_copy3(mut samples, count * 3u64, mrgb, row + (mw64 - 1u64) * 3u64)
+                count += 1u64
+            }
+            index += 1u64
+        }
+        y += 1u64
+    }
+    count
+}
+
+
+@overflow(wrap)
+fn fallback_cluster(samples: [u8], sample_count: u64, mut centers: [f32]) -> (u64, f32) {
+    if sample_count == 0u64 {
+        return (0u64, 0.0f32)
+    }
+    let k = 1u64
+    centers[0] = samples[0].to_f32()
+    centers[1] = samples[1].to_f32()
+    centers[2] = samples[2].to_f32()
+    let i = 1u64
+    while i < sample_count {
+        let best = fallback_min_dist(samples, i, centers, k)
+        if best > 24.0f32 && k < 4u64 {
+            let s = i * 3u64
+            centers[k * 3u64] = samples[s].to_f32()
+            centers[k * 3u64 + 1u64] = samples[s + 1u64].to_f32()
+            centers[k * 3u64 + 2u64] = samples[s + 2u64].to_f32()
+            k += 1u64
+        }
+        i += 1u64
+    }
+    let iter = 0u64
+    while iter < 4u64 {
+        let sums = Vec.filled<f32>(12u64, 0.0f32)
+        let counts = Vec.filled<u64>(4u64, 0u64)
+        let su: [f32] = sums.view_of_mut()
+        let co: [u64] = counts.view_of_mut()
+        let t = 0u64
+        while t < sample_count {
+            let best = 1.0e30f32
+            let bi = 0u64
+            let j = 0u64
+            while j < k {
+                let d = fallback_dist(samples, t, centers, j)
+                if d < best {
+                    best = d
+                    bi = j
+                }
+                j += 1u64
+            }
+            let s = t * 3u64
+            su[bi * 3u64] += samples[s].to_f32()
+            su[bi * 3u64 + 1u64] += samples[s + 1u64].to_f32()
+            su[bi * 3u64 + 2u64] += samples[s + 2u64].to_f32()
+            co[bi] += 1u64
+            t += 1u64
+        }
+        let j2 = 0u64
+        while j2 < k {
+            if co[j2] > 0u64 {
+                let c = j2 * 3u64
+                let n = co[j2].to_f32()
+                centers[c] = su[c] / n
+                centers[c + 1u64] = su[c + 1u64] / n
+                centers[c + 2u64] = su[c + 2u64] / n
+            }
+            j2 += 1u64
+        }
+        iter += 1u64
+    }
+    let total = 0.0f64
+    let m = 0u64
+    while m < sample_count {
+        total += fallback_min_dist(samples, m, centers, k).to_f64()
+        m += 1u64
+    }
+    (k, (total / sample_count.to_f64()).to_f32())
+}
+
+
+@overflow(wrap)
+fn fallback_gray(mrgb: [u8], o: u64) -> i64 {
+    (2i64 * mrgb[o].to_i64() + 4i64 * mrgb[o + 1u64].to_i64() + 3i64 * mrgb[o + 2u64].to_i64()) / 9i64
+}
+
+
+@overflow(wrap)
+fn fallback_edge_map(mrgb: [u8], mw: u32, mh: u32) -> Vec<u8> {
+    let edges = Vec.zeroed_u8(mw.to_u64() * mh.to_u64())
+    let e: [u8] = edges.view_of_mut()
+    if mw < 3u32 || mh < 3u32 {
+        return edges
+    }
+    let mw64 = mw.to_u64()
+    let mh64 = mh.to_u64()
+    for y in 1u64..mh64 - 1u64 {
+        let r0 = (y - 1u64) * mw64 * 3u64
+        let r1 = y * mw64 * 3u64
+        let r2 = (y + 1u64) * mw64 * 3u64
+        for x in 1u64..mw64 - 1u64 {
+            let g00 = fallback_gray(mrgb, r0 + (x - 1u64) * 3u64)
+            let g10 = fallback_gray(mrgb, r0 + x * 3u64)
+            let g20 = fallback_gray(mrgb, r0 + (x + 1u64) * 3u64)
+            let g01 = fallback_gray(mrgb, r1 + (x - 1u64) * 3u64)
+            let g21 = fallback_gray(mrgb, r1 + (x + 1u64) * 3u64)
+            let g02 = fallback_gray(mrgb, r2 + (x - 1u64) * 3u64)
+            let g12 = fallback_gray(mrgb, r2 + x * 3u64)
+            let g22 = fallback_gray(mrgb, r2 + (x + 1u64) * 3u64)
+            let gx = (g00 + 2i64 * g10 + g20) - (g02 + 2i64 * g12 + g22)
+            let gy = (g00 + 2i64 * g01 + g02) - (g20 + 2i64 * g21 + g22)
+            let mag = (std.i64.abs(gx) + std.i64.abs(gy)) / 4i64
+            e[y * mw64 + x] = (if mag > 255i64 { 255i64 } else { mag }).to_u8()
+        }
+    }
+    edges
+}
+
+
+@overflow(wrap)
+fn fallback_push(nidx: u64, mrgb: [u8], centers: [f32], k: u64, tol: f32, edges: [u8], edge_tol: f32, mut bg: [u8], mut queue: [i32], mut tail: u64) {
+    if bg[nidx] != 0u8 {
+        return
+    }
+    let d = fallback_min_dist(mrgb, nidx, centers, k)
+    if d > tol {
+        return
+    }
+    if edges[nidx].to_f32() > edge_tol && d > tol * 0.35f32 {
+        return
+    }
+    bg[nidx] = 1u8
+    queue[tail] = nidx.to_i32()
+    tail += 1u64
+}
+
+
+@overflow(wrap)
+fn fallback_flood(mrgb: [u8], mw: u32, mh: u32, centers: [f32], k: u64, tol: f32, edges: [u8], edge_tol: f32, mut bg: [u8]) {
+    let mw64 = mw.to_u64()
+    let mh64 = mh.to_u64()
+    let queue = Vec.filled<i32>(mw64 * mh64, 0i32)
+    let q: [i32] = queue.view_of_mut()
+    let tail = 0u64
+    for x in 0..mw64 {
+        fallback_push(x, mrgb, centers, k, tol, edges, edge_tol, mut bg, mut q, mut tail)
+        if mh64 > 1u64 {
+            fallback_push((mh64 - 1u64) * mw64 + x, mrgb, centers, k, tol, edges, edge_tol, mut bg, mut q, mut tail)
+        }
+    }
+    let y = 1u64
+    while y + 1u64 < mh64 {
+        fallback_push(y * mw64, mrgb, centers, k, tol, edges, edge_tol, mut bg, mut q, mut tail)
+        if mw64 > 1u64 {
+            fallback_push(y * mw64 + (mw64 - 1u64), mrgb, centers, k, tol, edges, edge_tol, mut bg, mut q, mut tail)
+        }
+        y += 1u64
+    }
+    let head = 0u64
+    while head < tail {
+        let idx = q[head].to_u64()
+        head += 1u64
+        let cx = idx % mw64
+        let cy = idx / mw64
+        if cx > 0u64 {
+            fallback_push(idx - 1u64, mrgb, centers, k, tol, edges, edge_tol, mut bg, mut q, mut tail)
+        }
+        if cx + 1u64 < mw64 {
+            fallback_push(idx + 1u64, mrgb, centers, k, tol, edges, edge_tol, mut bg, mut q, mut tail)
+        }
+        if cy > 0u64 {
+            fallback_push(idx - mw64, mrgb, centers, k, tol, edges, edge_tol, mut bg, mut q, mut tail)
+        }
+        if cy + 1u64 < mh64 {
+            fallback_push(idx + mw64, mrgb, centers, k, tol, edges, edge_tol, mut bg, mut q, mut tail)
+        }
+    }
+}
+
+
+@overflow(wrap)
+fn fallback_cleanup_foreground(mut bg: [u8], mw: u32, mh: u32) {
+    let n = mw.to_u64() * mh.to_u64()
+    let mw64 = mw.to_u64()
+    let mh64 = mh.to_u64()
+    let labels = Vec.filled<i32>(n, 0i32)
+    let lab: [i32] = labels.view_of_mut()
+    let queue = Vec.filled<i32>(n, 0i32)
+    let q: [i32] = queue.view_of_mut()
+    let areas = Vec.with_capacity<u64>(16u64)
+    let area_count = 0u64
+    let i = 0u64
+    while i < n {
+        if bg[i] != 0u8 || lab[i] != 0i32 {
+            i += 1u64
+            continue
+        }
+        let id = area_count.to_i32() + 1i32
+        let head = 0u64
+        let tail = 0u64
+        let area = 0u64
+        lab[i] = id
+        q[tail] = i.to_i32()
+        tail += 1u64
+        while head < tail {
+            let idx = q[head].to_u64()
+            head += 1u64
+            let cx = idx % mw64
+            let cy = idx / mw64
+            area += 1u64
+            if cx > 0u64 && bg[idx - 1u64] == 0u8 && lab[idx - 1u64] == 0i32 {
+                lab[idx - 1u64] = id
+                q[tail] = (idx - 1u64).to_i32()
+                tail += 1u64
+            }
+            if cx + 1u64 < mw64 && bg[idx + 1u64] == 0u8 && lab[idx + 1u64] == 0i32 {
+                lab[idx + 1u64] = id
+                q[tail] = (idx + 1u64).to_i32()
+                tail += 1u64
+            }
+            if cy > 0u64 && bg[idx - mw64] == 0u8 && lab[idx - mw64] == 0i32 {
+                lab[idx - mw64] = id
+                q[tail] = (idx - mw64).to_i32()
+                tail += 1u64
+            }
+            if cy + 1u64 < mh64 && bg[idx + mw64] == 0u8 && lab[idx + mw64] == 0i32 {
+                lab[idx + mw64] = id
+                q[tail] = (idx + mw64).to_i32()
+                tail += 1u64
+            }
+        }
+        areas.push(area)
+        area_count += 1u64
+        i += 1u64
+    }
+    let min_area = n * 2u64 / 1000u64
+    if min_area < 4u64 {
+        min_area = 4u64
+    }
+    let largest = 0u64
+    let largest_id = 0u64
+    let a = 0u64
+    while a < area_count {
+        if areas[a] > largest {
+            largest = areas[a]
+            largest_id = a + 1u64
+        }
+        a += 1u64
+    }
+    let b = 0u64
+    while b < n {
+        let id = lab[b]
+        if id > 0i32 && id.to_u64() != largest_id && areas[id.to_u64() - 1u64] < min_area {
+            bg[b] = 1u8
+        }
+        b += 1u64
+    }
+}
+
+
+@overflow(wrap)
+fn fallback_alpha_mask(bg: [u8], mw: u32, mh: u32) -> Vec<u8> {
+    let mw64 = mw.to_u64()
+    let mh64 = mh.to_u64()
+    let alpha = Vec.zeroed_u8(mw64 * mh64)
+    let al: [u8] = alpha.view_of_mut()
+    let y = 0u64
+    while y < mh64 {
+        let x = 0u64
+        while x < mw64 {
+            let idx = y * mw64 + x
+            if bg[idx] != 0u8 {
+                al[idx] = 0u8
+                x += 1u64
+                continue
+            }
+            let count = 0u32
+            let dy = -1i64
+            while dy <= 1i64 {
+                let dx = -1i64
+                while dx <= 1i64 {
+                    let nx = x.to_i64() + dx
+                    let ny = y.to_i64() + dy
+                    let cx = if nx < 0i64 { 0i64 } else if nx >= mw64.to_i64() { mw64.to_i64() - 1i64 } else { nx }
+                    let cy = if ny < 0i64 { 0i64 } else if ny >= mh64.to_i64() { mh64.to_i64() - 1i64 } else { ny }
+                    if bg[cy.to_u64() * mw64 + cx.to_u64()] == 0u8 {
+                        count += 1u32
+                    }
+                    dx += 1i64
+                }
+                dy += 1i64
+            }
+            if count == 9u32 {
+                al[idx] = 255u8
+            } else {
+                al[idx] = ((count * 255u32 + 4u32) / 9u32).to_u8()
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    alpha
+}
+
+
+@overflow(wrap)
+fn fallback_alpha_row(alpha_m: [u8], mw: u32, mh: u32, w: u32, h: u32, y: u64, x_start: u64, count: u64, mut row: [u8]) {
+    let mw64 = mw.to_u64()
+    let mh64 = mh.to_u64()
+    if mw == w && mh == h {
+        let i = 0u64
+        while i < count {
+            row[i] = alpha_m[y * mw64 + x_start + i]
+            i += 1u64
+        }
+        return
+    }
+    let fy0 = (y.to_f32() + 0.5f32) * mh64.to_f32() / h.to_f32() - 0.5f32
+    let fy = if fy0 < 0.0f32 { 0.0f32 } else if fy0 > (mh64 - 1u64).to_f32() { (mh64 - 1u64).to_f32() } else { fy0 }
+    let y0 = fy.to_u64()
+    let y1 = if y0 + 1u64 < mh64 { y0 + 1u64 } else { y0 }
+    let wy = fy - y0.to_f32()
+    let r0 = y0 * mw64
+    let r1 = y1 * mw64
+    let i = 0u64
+    while i < count {
+        let x = x_start + i
+        let fx0 = (x.to_f32() + 0.5f32) * mw64.to_f32() / w.to_f32() - 0.5f32
+        let fx = if fx0 < 0.0f32 { 0.0f32 } else if fx0 > (mw64 - 1u64).to_f32() { (mw64 - 1u64).to_f32() } else { fx0 }
+        let x0 = fx.to_u64()
+        let x1 = if x0 + 1u64 < mw64 { x0 + 1u64 } else { x0 }
+        let wx = fx - x0.to_f32()
+        let a0 = alpha_m[r0 + x0].to_f32() * (1.0f32 - wx) + alpha_m[r0 + x1].to_f32() * wx
+        let a1 = alpha_m[r1 + x0].to_f32() * (1.0f32 - wx) + alpha_m[r1 + x1].to_f32() * wx
+        let a = a0 * (1.0f32 - wy) + a1 * wy
+        let ac = if a < 0.0f32 { 0.0f32 } else if a > 255.0f32 { 255.0f32 } else { a }
+        row[i] = (ac + 0.5f32).to_u8()
+        i += 1u64
+    }
+}
+
+
+fn fill_or_zero(mut img: image.Image, fill_holes: bool) -> u32 {
+    if fill_holes {
+        return fill_enclosed_holes(mut img)
+    }
+    let i = 0u64
+    while i < img.pixels.len() {
+        if img.pixels[i + 3u64] == 0u8 {
+            img.pixels[i] = 0u8
+            img.pixels[i + 1u64] = 0u8
+            img.pixels[i + 2u64] = 0u8
+        }
+        i += 4u64
+    }
+    0u32
+}
+
+
+@overflow(wrap)
+fn fallback_direct_crop(src: [u8], w: u32, h: u32, min_x: u32, min_y: u32, max_x: u32, max_y: u32, fill_holes: bool) -> SubjectCutout {
+    let cw = max_x - min_x + 1u32
+    let ch = max_y - min_y + 1u32
+    let pixels = Vec.zeroed_u8(cw.to_u64() * ch.to_u64() * 4u64)
+    let d: [u8] = pixels.view_of_mut()
+    let w64 = w.to_u64()
+    let y = 0u64
+    while y < ch.to_u64() {
+        let sy = min_y.to_u64() + y
+        let srow = (sy * w64 + min_x.to_u64()) * 4u64
+        let drow = y * cw.to_u64() * 4u64
+        let x = 0u64
+        while x < cw.to_u64() {
+            let sp = srow + x * 4u64
+            let a = src[sp + 3u64]
+            let dp = drow + x * 4u64
+            d[dp] = src[sp]
+            d[dp + 1u64] = src[sp + 1u64]
+            d[dp + 2u64] = src[sp + 2u64]
+            d[dp + 3u64] = if a < 2u8 { 0u8 } else { a }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    let out = image.Image { w: cw, h: ch, pixels }
+    let filled = fill_or_zero(mut out, fill_holes)
+    SubjectCutout { image: out, x: min_x, y: min_y, filled }
+}
+
+
+@overflow(wrap)
+fn fallback_alpha_crop(src: [u8], w: u32, h: u32, min_x: u32, min_y: u32, max_x: u32, max_y: u32, alpha_m: [u8], mw: u32, mh: u32, fill_holes: bool) -> SubjectCutout {
+    let cw = max_x - min_x + 1u32
+    let ch = max_y - min_y + 1u32
+    let pixels = Vec.zeroed_u8(cw.to_u64() * ch.to_u64() * 4u64)
+    let d: [u8] = pixels.view_of_mut()
+    let row = Vec.zeroed_u8(cw.to_u64())
+    let r: [u8] = row.view_of_mut()
+    let w64 = w.to_u64()
+    let y = 0u64
+    while y < ch.to_u64() {
+        let sy = min_y.to_u64() + y
+        fallback_alpha_row(alpha_m, mw, mh, w, h, sy, min_x.to_u64(), cw.to_u64(), mut r)
+        let srow = (sy * w64 + min_x.to_u64()) * 4u64
+        let drow = y * cw.to_u64() * 4u64
+        let x = 0u64
+        while x < cw.to_u64() {
+            let sp = srow + x * 4u64
+            let dp = drow + x * 4u64
+            d[dp] = src[sp]
+            d[dp + 1u64] = src[sp + 1u64]
+            d[dp + 2u64] = src[sp + 2u64]
+            d[dp + 3u64] = r[x]
+            x += 1u64
+        }
+        y += 1u64
+    }
+    let out = image.Image { w: cw, h: ch, pixels }
+    let filled = fill_or_zero(mut out, fill_holes)
+    SubjectCutout { image: out, x: min_x, y: min_y, filled }
+}
+
+
+@overflow(wrap)
+fn fallback_subject_cutout_rgba(img: view image.Image, fill_holes: bool) -> Result<SubjectCutout, CutoutError> {
+    let w = img.w
+    let h = img.h
+    if w == 0u32 || h == 0u32 {
+        return .Err(.Invalid)
+    }
+    let src: [u8] = img.pixels.view_of()
+    let n = w.to_u64() * h.to_u64()
+    if src.len() < n * 4u64 {
+        return .Err(.ImageDecode)
+    }
+    let has_transparency = false
+    let i = 0u64
+    while i < n {
+        if src[i * 4u64 + 3u64] < 250u8 {
+            has_transparency = true
+            break
+        }
+        i += 1u64
+    }
+    if has_transparency {
+        let min_x = w
+        let min_y = h
+        let max_x = 0u32
+        let max_y = 0u32
+        let count = 0u64
+        let y = 0u64
+        while y < h.to_u64() {
+            let row = y * w.to_u64() * 4u64
+            let x = 0u64
+            while x < w.to_u64() {
+                if src[row + x * 4u64 + 3u64] >= 2u8 {
+                    count += 1u64
+                    if x.to_u32() < min_x {
+                        min_x = x.to_u32()
+                    }
+                    if x.to_u32() > max_x {
+                        max_x = x.to_u32()
+                    }
+                    if y.to_u32() < min_y {
+                        min_y = y.to_u32()
+                    }
+                    if y.to_u32() > max_y {
+                        max_y = y.to_u32()
+                    }
+                }
+                x += 1u64
+            }
+            y += 1u64
+        }
+        if count == 0u64 {
+            return .Err(.NoSubject)
+        }
+        return .Ok(fallback_direct_crop(src, w, h, min_x, min_y, max_x, max_y, fill_holes))
+    }
+    if n < 4u64 {
+        return .Err(.NoSubject)
+    }
+    let mw = w
+    let mh = h
+    let max_side = if w > h { w } else { h }
+    if max_side.to_u64() > FALLBACK_MAX_SIDE {
+        let scale = (max_side.to_u64() + 2047u64) / 2048u64
+        let sc = if scale < 1u64 { 1u64 } else { scale }
+        mw = (w.to_u64() / sc).to_u32()
+        mh = (h.to_u64() / sc).to_u32()
+        if mw == 0u32 {
+            mw = 1u32
+        }
+        if mh == 0u32 {
+            mh = 1u32
+        }
+    }
+    if mw.to_u64() * mh.to_u64() < 4u64 {
+        return .Err(.NoSubject)
+    }
+    let mrgb_v = fallback_build_mask_rgb(src, w, h, mw, mh)
+    let mrgb: [u8] = mrgb_v.view_of()
+    let samples_v = Vec.zeroed_u8(FALLBACK_MAX_SAMPLES * 3u64)
+    let samples: [u8] = samples_v.view_of_mut()
+    let sample_count = fallback_collect_border(mrgb, mw, mh, mut samples)
+    let centers_v = Vec.filled<f32>(12u64, 0.0f32)
+    let centers: [f32] = centers_v.view_of_mut()
+    let (k, spread) = fallback_cluster(samples, sample_count, mut centers)
+    if k == 0u64 {
+        return .Err(.NoSubject)
+    }
+    let tol0 = 24.0f32 + spread * 0.75f32
+    let tol = if tol0 < 20.0f32 { 20.0f32 } else if tol0 > 64.0f32 { 64.0f32 } else { tol0 }
+    let edges_v = fallback_edge_map(mrgb, mw, mh)
+    let edges: [u8] = edges_v.view_of()
+    let bg_v = Vec.zeroed_u8(mw.to_u64() * mh.to_u64())
+    let bg: [u8] = bg_v.view_of_mut()
+    fallback_flood(mrgb, mw, mh, centers, k, tol, edges, 48.0f32, mut bg)
+    fallback_cleanup_foreground(mut bg, mw, mh)
+    let alpha_v = fallback_alpha_mask(bg, mw, mh)
+    let alpha_m: [u8] = alpha_v.view_of()
+    let row = Vec.zeroed_u8(w.to_u64())
+    let r: [u8] = row.view_of_mut()
+    let min_x = w
+    let min_y = h
+    let max_x = 0u32
+    let max_y = 0u32
+    let fg_count = 0u64
+    let y = 0u64
+    while y < h.to_u64() {
+        fallback_alpha_row(alpha_m, mw, mh, w, h, y, 0u64, w.to_u64(), mut r)
+        let x = 0u64
+        while x < w.to_u64() {
+            if r[x] >= 2u8 {
+                fg_count += 1u64
+                if x.to_u32() < min_x {
+                    min_x = x.to_u32()
+                }
+                if x.to_u32() > max_x {
+                    max_x = x.to_u32()
+                }
+                if y.to_u32() < min_y {
+                    min_y = y.to_u32()
+                }
+                if y.to_u32() > max_y {
+                    max_y = y.to_u32()
+                }
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+    if fg_count < 4u64 {
+        return .Err(.NoSubject)
+    }
+    .Ok(fallback_alpha_crop(src, w, h, min_x, min_y, max_x, max_y, alpha_m, mw, mh, fill_holes))
+}
+
+
+priv fn fallback_expect_cutout(move res: Result<SubjectCutout, CutoutError>) -> SubjectCutout {
+    match move res {
+        .Ok(cut) => cut,
+        .Err(_) => {
+            assert false
+            SubjectCutout { image: image.Image { w: 0u32, h: 0u32, pixels: Vec.new<u8>() }, x: 0u32, y: 0u32, filled: 0u32 }
+        },
+    }
+}
+
+
+priv fn fallback_solid_object_image() -> image.Image {
+    let w = 40u32
+    let h = 40u32
+    let px = Vec.zeroed_u8(w.to_u64() * h.to_u64() * 4u64)
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
+            let o = (y * w.to_u64() + x) * 4u64
+            let inside = x >= 10u64 && x < 30u64 && y >= 10u64 && y < 30u64
+            px[o] = if inside { 220u8 } else { 20u8 }
+            px[o + 1u64] = if inside { 30u8 } else { 60u8 }
+            px[o + 2u64] = if inside { 30u8 } else { 200u8 }
+            px[o + 3u64] = 255u8
+        }
+    }
+    image.Image { w, h, pixels: px }
+}
+
+
+test "fallback cutout crops and isolates a centered object on a solid background" {
+    let img = fallback_solid_object_image()
+    let cut = fallback_expect_cutout(fallback_subject_cutout_rgba(img, false))
+    assert cut.image.w >= 20u32 && cut.image.w <= 24u32
+    assert cut.image.h >= 20u32 && cut.image.h <= 24u32
+    assert cut.x >= 8u32 && cut.x <= 10u32
+    assert cut.y >= 8u32 && cut.y <= 10u32
+    let cw = cut.image.w.to_u64()
+    let ch = cut.image.h.to_u64()
+    let mid = ((ch / 2u64) * cw + cw / 2u64) * 4u64
+    assert cut.image.pixels[mid] == 220u8
+    assert cut.image.pixels[mid + 1u64] == 30u8
+    assert cut.image.pixels[mid + 2u64] == 30u8
+    assert cut.image.pixels[mid + 3u64] == 255u8
+    assert cut.image.pixels[3u64] < 255u8
+    let last = (cut.image.pixels.len() - 1u64)
+    assert cut.image.pixels[last] < 255u8
+}
+
+
+test "fallback cutout uses direct alpha and fills an enclosed hole" {
+    let px = Vec.zeroed_u8(25u64 * 4u64)
+    for y in 1u64..4u64 {
+        for x in 1u64..4u64 {
+            let o = (y * 5u64 + x) * 4u64
+            px[o] = 200u8
+            px[o + 1u64] = 10u8
+            px[o + 2u64] = 10u8
+            px[o + 3u64] = 255u8
+        }
+    }
+    let c = (2u64 * 5u64 + 2u64) * 4u64
+    px[c] = 0u8
+    px[c + 1u64] = 0u8
+    px[c + 2u64] = 0u8
+    px[c + 3u64] = 0u8
+    let img = image.Image { w: 5u32, h: 5u32, pixels: px }
+    let cut = fallback_expect_cutout(fallback_subject_cutout_rgba(img, true))
+    assert cut.x == 1u32 && cut.y == 1u32
+    assert cut.image.w == 3u32 && cut.image.h == 3u32
+    assert cut.filled == 1u32
+    let mid = (1u64 * 3u64 + 1u64) * 4u64
+    assert cut.image.pixels[mid] == 0u8
+    assert cut.image.pixels[mid + 3u64] == 255u8
+    assert cut.image.pixels[3u64] == 255u8
+}
+
+
+test "fallback cutout reports no subject for a uniform opaque image" {
+    let px = Vec.zeroed_u8(64u64 * 4u64)
+    for i in 0..64u64 {
+        px[i * 4u64] = 100u8
+        px[i * 4u64 + 1u64] = 100u8
+        px[i * 4u64 + 2u64] = 100u8
+        px[i * 4u64 + 3u64] = 255u8
+    }
+    let img = image.Image { w: 8u32, h: 8u32, pixels: px }
+    let assert .Err(e) = fallback_subject_cutout_rgba(img, false)
+    assert e is .NoSubject
+}
+
+
+test "fallback cutout rejects an empty or truncated image" {
+    let img = image.Image { w: 0u32, h: 0u32, pixels: Vec.new<u8>() }
+    let assert .Err(e) = fallback_subject_cutout_rgba(img, false)
+    assert e is .Invalid
+    let short = image.Image { w: 4u32, h: 4u32, pixels: Vec.zeroed_u8(8u64) }
+    let assert .Err(e2) = fallback_subject_cutout_rgba(short, false)
+    assert e2 is .ImageDecode
+}
+
+
+test "fallback cutout handles 1px high and over-2048 wide images" {
+    let row_px = Vec.zeroed_u8(8u64 * 4u64)
+    for i in 0..8u64 {
+        row_px[i * 4u64] = 80u8
+        row_px[i * 4u64 + 1u64] = 80u8
+        row_px[i * 4u64 + 2u64] = 80u8
+        row_px[i * 4u64 + 3u64] = 255u8
+    }
+    let thin = image.Image { w: 8u32, h: 1u32, pixels: row_px }
+    let assert .Err(e) = fallback_subject_cutout_rgba(thin, false)
+    assert e is .NoSubject
+    let ww = 2100u64
+    let wh = 20u64
+    let wide_px = Vec.zeroed_u8(ww * wh * 4u64)
+    for y in 0..wh {
+        for x in 0..ww {
+            let o = (y * ww + x) * 4u64
+            let inside = x >= 900u64 && x < 1200u64 && y >= 5u64 && y < 15u64
+            wide_px[o] = if inside { 230u8 } else { 20u8 }
+            wide_px[o + 1u64] = if inside { 40u8 } else { 25u8 }
+            wide_px[o + 2u64] = if inside { 40u8 } else { 30u8 }
+            wide_px[o + 3u64] = 255u8
+        }
+    }
+    let wide = image.Image { w: 2100u32, h: 20u32, pixels: wide_px }
+    let cut = fallback_expect_cutout(fallback_subject_cutout_rgba(wide, false))
+    assert cut.image.w >= 250u32 && cut.image.w <= 350u32
+    assert cut.image.h >= 8u32 && cut.image.h <= 14u32
+    assert cut.x >= 880u32 && cut.x <= 920u32
+}

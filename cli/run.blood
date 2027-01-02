@@ -15,11 +15,11 @@ fn failure(code: str, message: str, field: str, hint: str) -> Failure {
 
 
 fn abs_path(path: str) -> str needs { screamshot.Desktop } {
-    if path.starts_with("/") {
+    if screamshot.is_abs_path(path) {
         return path.clone()
     }
     match screamshot.Desktop.working_dir() {
-        .Some(dir) => std.path.join(dir, path),
+        .Some(dir) => std.path.join_in(std.path.host_flavor(), dir, path),
         .None => path.clone(),
     }
 }
@@ -130,9 +130,13 @@ fn ocr_response(text: str, lines: Vec<str>, qr: Vec<str>, window: Option<screams
 }
 
 
-fn capture_error(e: screamshot.CaptureError, field: str) -> Failure {
+fn capture_error(e: screamshot.CaptureError, field: str) -> Failure needs { screamshot.Desktop } {
     match e {
-        .PermissionDenied => Failure { code: "permission_denied", message: "Screen Recording permission is required to capture the screen", field: field.clone(), hint: "System Settings -> Privacy & Security -> Screen Recording で Screamshot（または実行元のターミナル）を許可し、再実行してください。", candidates: [] },
+        .PermissionDenied => {
+            let hint = screamshot.Desktop.ui_info().capture_permission_hint_cli.clone()
+            let resolved = if hint.is_empty() { "Check screen capture permissions and retry." } else { hint }
+            Failure { code: "permission_denied", message: "screen capture permission denied", field: field.clone(), hint: resolved, candidates: [] }
+        },
         .Failed => Failure { code: "capture_failed", message: "screen capture failed", field: field.clone(), hint: "Ensure the display is awake and unlocked, then retry.", candidates: [] },
         .NoLastArea => Failure { code: "capture_failed", message: "no last area", field: field.clone(), hint: "Retry with an explicit source.", candidates: [] },
     }
@@ -183,7 +187,7 @@ fn load_source(src: SourceSpec, mut window: Option<screamshot.WindowChoice>, mut
     if src.kind == .Clipboard {
         let png = screamshot.Desktop.clipboard_image()
         if png.is_empty() {
-            return .Err(failure("source_not_found", "clipboard has no image", "source", "Copy a PNG/TIFF image to the clipboard, or use a file source."))
+            return .Err(failure("source_not_found", "clipboard has no image", "source", "Copy an image to the clipboard, or use a file source."))
         }
         scale = screamshot.png_scale(png)
         return match screamshot.decode_image(png) {
@@ -269,7 +273,6 @@ fn run_cutout(img: image.Image) -> Result<image.Image, Failure> needs { screamsh
         .Ok(cut) => .Ok(cut.image),
         .Err(e) => match e {
             .NoSubject => .Err(Failure { code: "no_subject", message: "no main subject was detected", field: "op", hint: "cutout works on photos and objects; UI screenshots often have no subject. For a window sticker, use source.background.mode transparent, then op sticker.", candidates: [] }),
-            .Unsupported => .Err(Failure { code: "cutout_failed", message: "subject detection is not supported on this macOS", field: "op", hint: "Use annotate or skip cutout.", candidates: [] }),
             .ImageDecode => .Err(Failure { code: "decode_failed", message: "failed to decode input image for cutout", field: "source", hint: "Use a PNG, JPEG, WebP, GIF, BMP, QOI or PPM image.", candidates: [] }),
             .Invalid => .Err(Failure { code: "cutout_failed", message: "image is empty or invalid for cutout", field: "op", hint: "Use a non-empty image.", candidates: [] }),
             .VisionFailed => .Err(Failure { code: "cutout_failed", message: "subject detection failed", field: "op", hint: "Retry with a clearer photo/object image.", candidates: [] }),
@@ -308,7 +311,7 @@ pub fn execute_request(req: RequestSpec) -> u8 needs { std.sys.Stdio, std.sys.Fs
             .Ok(r) => r,
             .Err(e) => match e {
                 .ImageDecode => return write_failure(failure("decode_failed", "failed to decode input image for OCR", "source", "Use a PNG, JPEG, WebP, GIF, BMP, QOI or PPM image."), EXIT_FAILURE),
-                .VisionFailed => return write_failure(failure("ocr_failed", "Vision text recognition failed", "op", "Retry with a clearer image or run outside a restricted sandbox."), EXIT_FAILURE),
+                .VisionFailed => return write_failure(failure("ocr_failed", "OCR text recognition failed", "op", "Retry with a clearer image or run outside a restricted sandbox."), EXIT_FAILURE),
             },
         }
         let text = screamshot.normalize_text(result.text, false)

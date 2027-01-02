@@ -1,5 +1,33 @@
 namespace screamshot
 
+pub struct DesktopInfo {
+    pub shortcut_style: ShortcutStyle = .Symbols
+    pub vector_icons: bool = false
+    pub wheel_zoom_default: bool = false
+    pub logo_font_path: str = ""
+    pub launch_at_login_failed: str = ""
+    pub capture_prepare_failed: str = ""
+    pub capture_permission_denied: str = ""
+    pub permission_opened: str = ""
+    pub hotkey_modifier_hint: str = ""
+    pub scroll_no_motion: str = ""
+    pub capture_permission_hint_cli: str = ""
+    pub hotkey_unset_hint: str = ""
+    pub caret_word_on_cmd: bool = false
+}
+
+@derive(Copy)
+pub struct LaunchAtLogin {
+    pub enabled: bool = false
+    pub dev: bool = false
+}
+
+@derive(Copy)
+pub struct LauncherStartup {
+    pub background: bool = false
+    pub splash: bool = false
+}
+
 pub service Desktop {
     fn clipboard_image() -> Vec<u8>
     fn set_clipboard_image(png: [u8]) -> bool
@@ -10,4 +38,16 @@ pub service Desktop {
     fn play_capture_sound() -> bool
     fn wallpaper_color() -> Option<u32>
     fn working_dir() -> Option<str>
+    fn ui_info() -> DesktopInfo
+    fn expand_home(path: str) -> str
+    fn app_icon_png(dev: bool) -> Vec<u8>
+    fn config_path(dev: bool) -> str
+    fn app_data_dir(dev: bool) -> Option<str>
+    fn last_area_path(dev: bool) -> Option<str>
+    fn default_save_dir(dev: bool) -> str
+    fn sync_launch_at_login(opts: LaunchAtLogin) -> bool
+    fn hotkey_native_key_code(key: Key) -> u32
+    fn hotkey_native_mods(mods: KeyMods) -> u32
+    fn take_recorded_hotkey() -> RecordedHotkey
+    fn should_show_launcher_on_startup(opts: LauncherStartup) -> bool
 }

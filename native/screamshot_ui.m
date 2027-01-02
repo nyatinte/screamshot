@@ -19,6 +19,7 @@
 #include <fcntl.h>
 #include <dlfcn.h>
 #include <stdio.h>
+#include "shared/screamshot_actions.h"
 
 @class ScreamAppDelegate;
 
@@ -293,9 +294,9 @@ static void scream_install_magnify_monitor(void) {
         if (g_ui_host == 0u) return event;
         double m = event.magnification;
         if (m == 0.0) return nil;
-        int64_t b = (int64_t)llround(-m * 1600.0);
-        if (b == 0) b = m > 0.0 ? -1 : 1;
-        (void)blood_ui_post_event(g_ui_host, 6u, 1u, 0, b);
+        int64_t b = (int64_t)llround(m * 1600.0);
+        if (b == 0) b = m > 0.0 ? 1 : -1;
+        (void)blood_ui_post_event(g_ui_host, 6u, 1u | 0x00400000u, 0, b);
         return nil;
     }];
 }
@@ -437,16 +438,16 @@ void scream_activate_app(void) {
 @implementation ScreamMenuTarget
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
     NSInteger tag = item.tag;
-    if (tag == 7) return g_menu_can_prev != 0;
-    if (tag == 8) return g_menu_can_next != 0;
-    if (tag == 12 || tag == 13 || tag == 14 || tag == 15 || tag == 16 || tag == 19) {
+    if (tag == SCREAM_ACTION_PREV_CAPTURE) return g_menu_can_prev != 0;
+    if (tag == SCREAM_ACTION_NEXT_CAPTURE) return g_menu_can_next != 0;
+    if (tag == SCREAM_ACTION_SAVE || tag == SCREAM_ACTION_SAVE_AS || tag == SCREAM_ACTION_COPY_IMAGE || tag == SCREAM_ACTION_PIN || tag == SCREAM_ACTION_OCR || tag == SCREAM_ACTION_REMOVE_BG) {
         return g_menu_has_image != 0;
     }
     return YES;
 }
 - (void)menuAction:(id)sender {
     NSInteger tag = [(NSMenuItem *)sender tag];
-    if (tag == 10) {
+    if (tag == SCREAM_ACTION_QUIT) {
         [NSApp terminate:nil];
         return;
     }
@@ -473,7 +474,7 @@ static NSMenuItem *scream_menu_item(NSMenu *menu, NSString *title, NSInteger tag
     if (url == nil) return;
     if (g_pending_url != NULL) { free(g_pending_url); g_pending_url = NULL; }
     g_pending_url = strdup(url.UTF8String);
-    if (g_pending_url != NULL) scream_post_action(200);
+    if (g_pending_url != NULL) scream_post_action(SCREAM_ACTION_URL);
 }
 @end
 
@@ -523,27 +524,27 @@ static void scream_localize_system_menus(void) {
 }
 
 static void scream_add_capture_actions(NSMenu *menu) {
-    scream_menu_item(menu, @"フルスクリーン撮影", 1, nil, 0);
-    scream_menu_item(menu, @"範囲を撮影…", 2, nil, 0);
-    scream_menu_item(menu, @"ウインドウを撮影…", 3, nil, 0);
-    scream_menu_item(menu, @"スクロール撮影…", 4, nil, 0);
-    scream_menu_item(menu, @"遅延撮影", 5, nil, 0);
-    scream_menu_item(menu, @"前回の範囲を再撮影", 6, nil, 0);
+    scream_menu_item(menu, @"フルスクリーン撮影", SCREAM_ACTION_FULLSCREEN, nil, 0);
+    scream_menu_item(menu, @"範囲を撮影…", SCREAM_ACTION_AREA, nil, 0);
+    scream_menu_item(menu, @"ウインドウを撮影…", SCREAM_ACTION_WINDOW, nil, 0);
+    scream_menu_item(menu, @"スクロール撮影…", SCREAM_ACTION_SCROLL, nil, 0);
+    scream_menu_item(menu, @"遅延撮影", SCREAM_ACTION_DELAYED, nil, 0);
+    scream_menu_item(menu, @"前回の範囲を再撮影", SCREAM_ACTION_REPEAT, nil, 0);
     [menu addItem:[NSMenuItem separatorItem]];
-    scream_menu_item(menu, @"前の撮影", 7, nil, 0);
-    scream_menu_item(menu, @"次の撮影", 8, nil, 0);
+    scream_menu_item(menu, @"前の撮影", SCREAM_ACTION_PREV_CAPTURE, nil, 0);
+    scream_menu_item(menu, @"次の撮影", SCREAM_ACTION_NEXT_CAPTURE, nil, 0);
     [menu addItem:[NSMenuItem separatorItem]];
-    scream_menu_item(menu, @"画像を開く…", 11, nil, 0);
-    scream_menu_item(menu, @"クリップボードから読み込む", 17, nil, 0);
-    scream_menu_item(menu, @"保存", 12, nil, 0);
-    scream_menu_item(menu, @"名前を付けて保存…", 13, nil, 0);
-    scream_menu_item(menu, @"画像をコピー", 14, nil, 0);
-    scream_menu_item(menu, @"画像をピン留め", 15, nil, 0);
-    scream_menu_item(menu, @"OCR / QR 読み取り", 16, nil, 0);
-    scream_menu_item(menu, @"背景を透明化", 19, nil, 0);
+    scream_menu_item(menu, @"画像を開く…", SCREAM_ACTION_OPEN, nil, 0);
+    scream_menu_item(menu, @"クリップボードから読み込む", SCREAM_ACTION_LOAD_CLIPBOARD, nil, 0);
+    scream_menu_item(menu, @"保存", SCREAM_ACTION_SAVE, nil, 0);
+    scream_menu_item(menu, @"名前を付けて保存…", SCREAM_ACTION_SAVE_AS, nil, 0);
+    scream_menu_item(menu, @"画像をコピー", SCREAM_ACTION_COPY_IMAGE, nil, 0);
+    scream_menu_item(menu, @"画像をピン留め", SCREAM_ACTION_PIN, nil, 0);
+    scream_menu_item(menu, @"OCR / QR 読み取り", SCREAM_ACTION_OCR, nil, 0);
+    scream_menu_item(menu, @"背景を透明化", SCREAM_ACTION_REMOVE_BG, nil, 0);
     [menu addItem:[NSMenuItem separatorItem]];
-    scream_menu_item(menu, @"設定…", 9, nil, 0);
-    scream_menu_item(menu, @"画面収録の権限を確認…", 20, nil, 0);
+    scream_menu_item(menu, @"設定…", SCREAM_ACTION_SETTINGS, nil, 0);
+    scream_menu_item(menu, @"画面収録の権限を確認…", SCREAM_ACTION_REQUEST_PERMISSION, nil, 0);
 }
 
 @interface ScreamAppDelegate : NSObject <NSApplicationDelegate>
@@ -576,7 +577,7 @@ static void scream_add_capture_actions(NSMenu *menu) {
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
     (void)sender;
     (void)flag;
-    scream_post_action(210);
+    scream_post_action(SCREAM_ACTION_REOPEN);
     return YES;
 }
 @end
@@ -598,7 +599,7 @@ static void scream_add_capture_actions(NSMenu *menu) {
     (void)sender;
     if (g_quitting) return YES;
     scream_set_main_visible(0);
-    scream_post_action(211);
+    scream_post_action(SCREAM_ACTION_HIDE_TO_LAUNCHER);
     return NO;
 }
 @end
@@ -675,28 +676,28 @@ int32_t scream_install_app(void) {
                 button.title = @"S";
             }
             g_status_menu = [[NSMenu alloc] initWithTitle:@"Screamshot"];
-            scream_menu_item(g_status_menu, @"フルスクリーン撮影", 1, nil, 0);
-            scream_menu_item(g_status_menu, @"範囲を撮影…", 2, nil, 0);
-            scream_menu_item(g_status_menu, @"ウインドウを撮影…", 3, nil, 0);
-            scream_menu_item(g_status_menu, @"スクロール撮影…", 4, nil, 0);
-            scream_menu_item(g_status_menu, @"遅延撮影", 5, nil, 0);
-            scream_menu_item(g_status_menu, @"前回の範囲を再撮影", 6, nil, 0);
+            scream_menu_item(g_status_menu, @"フルスクリーン撮影", SCREAM_ACTION_FULLSCREEN, nil, 0);
+            scream_menu_item(g_status_menu, @"範囲を撮影…", SCREAM_ACTION_AREA, nil, 0);
+            scream_menu_item(g_status_menu, @"ウインドウを撮影…", SCREAM_ACTION_WINDOW, nil, 0);
+            scream_menu_item(g_status_menu, @"スクロール撮影…", SCREAM_ACTION_SCROLL, nil, 0);
+            scream_menu_item(g_status_menu, @"遅延撮影", SCREAM_ACTION_DELAYED, nil, 0);
+            scream_menu_item(g_status_menu, @"前回の範囲を再撮影", SCREAM_ACTION_REPEAT, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            scream_menu_item(g_status_menu, @"前の撮影", 7, nil, 0);
-            scream_menu_item(g_status_menu, @"次の撮影", 8, nil, 0);
+            scream_menu_item(g_status_menu, @"前の撮影", SCREAM_ACTION_PREV_CAPTURE, nil, 0);
+            scream_menu_item(g_status_menu, @"次の撮影", SCREAM_ACTION_NEXT_CAPTURE, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            scream_menu_item(g_status_menu, @"画像を開く…", 11, @"o", NSEventModifierFlagCommand);
-            scream_menu_item(g_status_menu, @"クリップボードから読み込む", 17, @"L", NSEventModifierFlagCommand | NSEventModifierFlagShift);
-            scream_menu_item(g_status_menu, @"保存", 12, @"s", NSEventModifierFlagCommand);
-            scream_menu_item(g_status_menu, @"名前を付けて保存…", 13, @"S", NSEventModifierFlagCommand | NSEventModifierFlagShift);
-            scream_menu_item(g_status_menu, @"画像をコピー", 14, @"c", NSEventModifierFlagCommand);
-            scream_menu_item(g_status_menu, @"画像をピン留め", 15, nil, 0);
-            scream_menu_item(g_status_menu, @"OCR / QR 読み取り", 16, nil, 0);
-            scream_menu_item(g_status_menu, @"背景を透明化", 19, nil, 0);
+            scream_menu_item(g_status_menu, @"画像を開く…", SCREAM_ACTION_OPEN, @"o", NSEventModifierFlagCommand);
+            scream_menu_item(g_status_menu, @"クリップボードから読み込む", SCREAM_ACTION_LOAD_CLIPBOARD, @"L", NSEventModifierFlagCommand | NSEventModifierFlagShift);
+            scream_menu_item(g_status_menu, @"保存", SCREAM_ACTION_SAVE, @"s", NSEventModifierFlagCommand);
+            scream_menu_item(g_status_menu, @"名前を付けて保存…", SCREAM_ACTION_SAVE_AS, @"S", NSEventModifierFlagCommand | NSEventModifierFlagShift);
+            scream_menu_item(g_status_menu, @"画像をコピー", SCREAM_ACTION_COPY_IMAGE, @"c", NSEventModifierFlagCommand);
+            scream_menu_item(g_status_menu, @"画像をピン留め", SCREAM_ACTION_PIN, nil, 0);
+            scream_menu_item(g_status_menu, @"OCR / QR 読み取り", SCREAM_ACTION_OCR, nil, 0);
+            scream_menu_item(g_status_menu, @"背景を透明化", SCREAM_ACTION_REMOVE_BG, nil, 0);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            scream_menu_item(g_status_menu, @"設定…", 9, @",", NSEventModifierFlagCommand);
+            scream_menu_item(g_status_menu, @"設定…", SCREAM_ACTION_SETTINGS, @",", NSEventModifierFlagCommand);
             [g_status_menu addItem:[NSMenuItem separatorItem]];
-            scream_menu_item(g_status_menu, @"Screamshot を終了", 10, @"q", NSEventModifierFlagCommand);
+            scream_menu_item(g_status_menu, @"Screamshot を終了", SCREAM_ACTION_QUIT, @"q", NSEventModifierFlagCommand);
             g_status_item.menu = g_status_menu;
             scream_install_capture_menu();
             g_dock_menu = [[NSMenu alloc] initWithTitle:@"Screamshot"];
@@ -756,7 +757,7 @@ static uint64_t scream_carbon_mods(NSEventModifierFlags f) {
 
 static NSEvent *scream_record_event(NSEvent *event) {
     if (event.type == NSEventTypeLeftMouseDown || event.type == NSEventTypeRightMouseDown) {
-        scream_post_action(223);
+        scream_post_action(SCREAM_ACTION_HOTKEY_RECORD_CANCEL);
         return event;
     }
     uint64_t mods = scream_carbon_mods(event.modifierFlags) << 8;
@@ -768,7 +769,7 @@ static NSEvent *scream_record_event(NSEvent *event) {
     } else {
         return event.type == NSEventTypeKeyUp ? nil : event;
     }
-    scream_post_action(222);
+    scream_post_action(SCREAM_ACTION_HOTKEY_RECORDED);
     return nil;
 }
 
@@ -794,7 +795,7 @@ int32_t scream_hotkey_record(int32_t enabled) {
     g_recording = YES;
     g_record_resign_observer = [[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationDidResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         (void)note;
-        scream_post_action(223);
+        scream_post_action(SCREAM_ACTION_HOTKEY_RECORD_CANCEL);
     }];
     return 0;
 }
@@ -1732,7 +1733,7 @@ static uint32_t scream_panel_byte(CGFloat v) {
         uint32_t gg = scream_panel_byte(g);
         uint32_t bb = scream_panel_byte(b);
         g_picked_color = (rr << 24u) | (gg << 16u) | (bb << 8u) | 0xffu;
-        scream_post_action(220);
+        scream_post_action(SCREAM_ACTION_COLOR_PICKED);
     }
 }
 @end

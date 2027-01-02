@@ -9,7 +9,7 @@ test "tool registry: all 14 tools have unique indices, shortcuts, hints and colo
         assert tool_from_index(i.to_i64()) == t
         let sp = tool_spec(t)
         assert sp.index.to_u64() == i
-        assert !sp.name.is_empty() && !sp.symbol.is_empty() && !sp.tip.is_empty()
+        assert !sp.name.is_empty() && !sp.tip.is_empty()
         let key = sp.shortcut.clone()
         assert key.len() == 1u64
         let b = key.byte(0u64)

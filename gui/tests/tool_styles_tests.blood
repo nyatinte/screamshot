@@ -138,31 +138,40 @@ test "tool style defaults come from the annotation config and text label is reme
 
 
 test "tool styles save to the production and dev app support directories" {
-    provide { std.sys.MemFs, std.sys.Env.Test } {
-        std.sys.Env.Test.set("HOME", "/home/me")
+    provide { std.sys.MemFs } {
         let cfg = screamshot.settings.Config {}
         let styles = default_tool_styles(cfg.annotation.clone())
         styles[tool_index(.Rect).to_u64()].ann.width = 7.0
         styles[tool_index(.Rect).to_u64()].ann.color = "#00aaff"
-        assert save_tool_styles(false, styles)
-        assert std.sys.Fs.exists("/home/me/Library/Application Support/Screamshot/tool-styles.json") ?? false
-        let prod = load_tool_styles(false, cfg.annotation.clone())
+        let prod_dir = "/data/Screamshot"
+        let dev_dir = "/data/Screamshot Dev"
+        let prod_file = std.path.join_in(std.path.host_flavor(), prod_dir, "tool-styles.json")
+        let dev_file = std.path.join_in(std.path.host_flavor(), dev_dir, "tool-styles.json")
+        assert save_tool_styles(.Some(prod_dir.clone()), styles)
+        assert std.sys.Fs.exists(prod_file) ?? false
+        let prod = load_tool_styles(.Some(prod_dir.clone()), cfg.annotation.clone())
         assert prod[tool_index(.Rect).to_u64()].ann.width == 7.0
         assert prod[tool_index(.Rect).to_u64()].ann.color == "#00aaff"
-        assert !(std.sys.Fs.exists("/home/me/Library/Application Support/Screamshot Dev/tool-styles.json") ?? false)
-        assert save_tool_styles(true, styles)
-        assert std.sys.Fs.exists("/home/me/Library/Application Support/Screamshot Dev/tool-styles.json") ?? false
-        let dev = load_tool_styles(true, cfg.annotation.clone())
+        assert !(std.sys.Fs.exists(dev_file) ?? false)
+        assert save_tool_styles(.Some(dev_dir.clone()), styles)
+        assert std.sys.Fs.exists(dev_file) ?? false
+        let dev = load_tool_styles(.Some(dev_dir.clone()), cfg.annotation.clone())
         assert dev[tool_index(.Rect).to_u64()].ann.width == 7.0
         assert dev[tool_index(.Rect).to_u64()].ann.color == "#00aaff"
-        match tool_styles_path(false) {
-            .Some(p) => assert p == "/home/me/Library/Application Support/Screamshot/tool-styles.json",
+        match tool_styles_path(.Some(prod_dir.clone())) {
+            .Some(p) => assert p == prod_file,
             .None => assert false,
         }
-        match tool_styles_path(true) {
-            .Some(p) => assert p == "/home/me/Library/Application Support/Screamshot Dev/tool-styles.json",
+        match tool_styles_path(.Some(dev_dir.clone())) {
+            .Some(p) => assert p == dev_file,
             .None => assert false,
         }
+        match tool_styles_path(.None) {
+            .Some(_) => assert false,
+            .None => assert true,
+        }
+        assert !save_tool_styles(.None, styles)
+        assert load_tool_styles(.None, cfg.annotation.clone()).len() == 14u64
     }
 }
 

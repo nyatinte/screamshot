@@ -1,45 +1,90 @@
 namespace screamshot
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
-    provide { ui.WindowHost, AppShell, TextRaster, ScreamshotVision, Mac, CaptureSys, Desktop.MacOs, Capture.MacOs } {
-        let args = std.os.args()
-        if args.is_empty() {
-            return provide { CaptureSession.MacOs() } { gui.run() }
-        }
-        let cmd = args[0u64].clone()
-        if cmd == "--help" || cmd == "-h" {
-            cli.write_out(cli.top_help())
-            return cli.EXIT_OK
-        }
-        if cmd == "--version" {
-            cli.write_out("screamshot ${VERSION}\n")
-            return cli.EXIT_OK
-        }
-        if cmd == "--request" {
-            if args.len() != 2u64 {
-                return cli.fail_json("usage", "--request needs exactly one argument: <file|->", "request", "Run 'screamshot --help' for usage.", cli.EXIT_USAGE)
-            }
-            let arg = args[1u64].clone()
-            if arg == "-" {
-                let bytes = std.sys.Stdio.read_all_bytes(std.u64.MAX) catch { std.sys.IoError =>
-                    return cli.fail_json("io_failed", "failed to read the request from stdin", "request", "Pipe one JSON object to 'screamshot --request -'.", cli.EXIT_FAILURE)
-                }
-                return cli.run_request(bytes.view_of())
-            }
-            let bytes = std.sys.Fs.read(arg) catch { std.sys.IoError =>
-                return cli.fail_json("io_failed", "failed to read request file: ${arg}", "request", "Check that the request path exists and is readable.", cli.EXIT_FAILURE)
-            }
-            return cli.run_request(bytes)
-        }
-        if cmd == "__capture-worker" {
-            let tail = args.slice(1u64, args.len())
-            return run_worker_command(tail)
-        }
-        if cmd == "__capture-worker-daemon" {
-            let tail = args.slice(1u64, args.len())
-            return run_worker_daemon(tail)
-        }
-        cli.fail_json("usage", "unknown command '${cmd}'", "command", "Run 'screamshot --help' for usage.", cli.EXIT_USAGE)
+fn run_request_or_help(args: [str]) -> Option<u8> needs { std.sys.Stdio, std.sys.Fs, screamshot.Desktop, screamshot.Capture, screamshot.TextRaster, screamshot.ScreamshotVision } {
+    let cmd = args[0u64].clone()
+    if cmd == "--help" || cmd == "-h" {
+        cli.write_out(cli.top_help())
+        return .Some(cli.EXIT_OK)
     }
+    if cmd == "--version" {
+        cli.write_out("screamshot ${VERSION}\n")
+        return .Some(cli.EXIT_OK)
+    }
+    if cmd == "--request" {
+        if args.len() != 2u64 {
+            return .Some(cli.fail_json("usage", "--request needs exactly one argument: <file|->", "request", "Run 'screamshot --help' for usage.", cli.EXIT_USAGE))
+        }
+        let arg = args[1u64].clone()
+        if arg == "-" {
+            let bytes = std.sys.Stdio.read_all_bytes(std.u64.MAX) catch { std.sys.IoError =>
+                return .Some(cli.fail_json("io_failed", "failed to read the request from stdin", "request", "Pipe one JSON object to 'screamshot --request -'.", cli.EXIT_FAILURE))
+            }
+            return .Some(cli.run_request(bytes.view_of()))
+        }
+        let bytes = std.sys.Fs.read(arg) catch { std.sys.IoError =>
+            return .Some(cli.fail_json("io_failed", "failed to read request file: ${arg}", "request", "Check that the request path exists and is readable.", cli.EXIT_FAILURE))
+        }
+        return .Some(cli.run_request(bytes))
+    }
+    .None
 }
 
+
+fn run_windows_main(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, ui.WindowHost, AppShell, TextRaster, ScreamshotVision, Desktop, Capture, WinSys } {
+    match run_request_or_help(args) {
+        .Some(code) => return code,
+        .None => (),
+    }
+    if args.len() == 1u64 && std.text.ascii_lower_str(args[0u64]).starts_with("screamshot://") {
+        if WinSys.handle_url_arg(std.bytes.of_str(args[0u64])) != 0i32 {
+            return cli.EXIT_OK
+        }
+        let _ = WinSys.prepare_gui_process()
+        return provide { CaptureSession.Windows() } { gui.run_with_mode(false) }
+    }
+    let cmd = args[0u64].clone()
+    cli.fail_json("usage", "unknown command '${cmd}'", "command", "Run 'screamshot --help' for usage.", cli.EXIT_USAGE)
+}
+
+
+fn run_macos_main(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, ui.WindowHost, AppShell, TextRaster, ScreamshotVision, Desktop, Capture, CaptureSys } {
+    match run_request_or_help(args) {
+        .Some(code) => return code,
+        .None => (),
+    }
+    let cmd = args[0u64].clone()
+    if cmd == "__capture-worker" {
+        let tail = args[1u64..args.len()].to_vec()
+        return run_worker_command(tail)
+    }
+    if cmd == "__capture-worker-daemon" {
+        let tail = args[1u64..args.len()].to_vec()
+        return run_worker_daemon(tail)
+    }
+    cli.fail_json("usage", "unknown command '${cmd}'", "command", "Run 'screamshot --help' for usage.", cli.EXIT_USAGE)
+}
+
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
+    let args = std.os.args()
+    if std.os.target() is .Windows {
+        provide { ui.WindowHost, AppShell, TextRaster, ScreamshotVision, WinSys, Desktop.Windows, Capture.Windows } {
+            if args.is_empty() || (args.len() == 1u64 && args[0u64] == "--background") {
+                let background = !args.is_empty()
+                let _ = WinSys.prepare_gui_process()
+                if WinSys.check_existing_instance(if background { 1i32 } else { 0i32 }) != 0i32 {
+                    return cli.EXIT_OK
+                }
+                return provide { CaptureSession.Windows() } { gui.run_with_mode(background) }
+            }
+            run_windows_main(args)
+        }
+    } else {
+        provide { ui.WindowHost, AppShell, TextRaster, ScreamshotVision, Mac, CaptureSys, Desktop.MacOs, Capture.MacOs } {
+            if args.is_empty() {
+                return provide { CaptureSession.MacOs() } { gui.run() }
+            }
+            run_macos_main(args)
+        }
+    }
+}

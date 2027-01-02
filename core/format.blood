@@ -16,8 +16,7 @@ pub fn parse_format_value(raw: str) -> Option<screamshot.OutputFormat> {
 }
 
 pub fn format_for_path(path: str) -> screamshot.OutputFormat {
-    let ext = std.path.extension_in(.Posix, path) catch { std.NotFound => return .Png }
-    let low = std.text.ascii_lower_str(ext)
+    let low = std.text.ascii_lower_str(path_extension(path))
     if low == "jpg" || low == "jpeg" {
         return .Jpeg
     }
@@ -33,4 +32,15 @@ pub fn format_name(format: screamshot.OutputFormat) -> str {
         .Jpeg => "jpeg",
         .Webp => "webp",
     }
+}
+
+
+test "format_for_path handles Windows backslash paths and dotted folders" {
+    assert format_for_path("/tmp/shot.jpg") == .Jpeg
+    assert format_for_path("/tmp/shot.WEBP") == .Webp
+    assert format_for_path("/tmp/shot") == .Png
+    assert format_for_path("C:\\Users\\me\\shot.jpeg") == .Jpeg
+    assert format_for_path("C:\\my.dir\\shot.webp") == .Webp
+    assert format_for_path("C:\\my.dir\\shot") == .Png
+    assert format_for_path("C:\\dir.with.dot\\Makefile") == .Png
 }

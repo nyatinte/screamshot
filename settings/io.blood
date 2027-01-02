@@ -249,21 +249,8 @@ pub fn try_load_config_from(path: str) -> Result<Config, ConfigError> needs { st
 }
 
 
-pub fn try_load_config() -> Result<Config, ConfigError> needs { std.sys.Fs, std.sys.Env } {
-    try_load_config_from(config_path_from_env())
-}
-
-
-priv fn load_config() -> Config needs { std.sys.Fs, std.sys.Env } {
-    match try_load_config() {
-        .Ok(cfg) => cfg,
-        .Err(_) => Config.default(),
-    }
-}
-
-
 pub fn try_save_config_to(cfg: Config, path: str) -> Result<(), ConfigError> needs { std.sys.Fs } {
-    let parent = std.path.parent(path) ?? ""
+    let parent = std.path.parent_in(std.path.host_flavor(), path) ?? ""
     if !parent.is_empty() {
         std.sys.Fs.make_dir_all(parent) catch {
             _ => return .Err(io_error(parent, "cannot create config directory")),
@@ -278,14 +265,4 @@ pub fn try_save_config_to(cfg: Config, path: str) -> Result<(), ConfigError> nee
 
 pub fn save_config_to(cfg: Config, path: str) -> bool needs { std.sys.Fs } {
     try_save_config_to(cfg, path) is .Ok
-}
-
-
-pub fn save_config(cfg: Config) -> bool needs { std.sys.Fs, std.sys.Env } {
-    save_config_to(cfg, config_path_from_env())
-}
-
-
-pub fn try_save_config(cfg: Config) -> Result<(), ConfigError> needs { std.sys.Fs, std.sys.Env } {
-    try_save_config_to(cfg, config_path_from_env())
 }

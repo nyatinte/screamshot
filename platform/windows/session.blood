@@ -1,0 +1,65 @@
+namespace screamshot
+
+const WIN_PICK_SELECTED: i32 = 0i32
+const WIN_PICK_CANCELLED: i32 = 1i32
+const WIN_PICK_DENIED: i32 = 3i32
+
+
+fn win_pick_on_screen(kind: PickKind) -> Result<Option<Picked>, CaptureError> needs { WinSys } {
+    let meta: [u8; 64] = [0u8; 64]
+    let mode = if kind is .Window { 1i32 } else { 0i32 }
+    let status = WinSys.pick_region(mode, mut meta)
+    if status == WIN_PICK_SELECTED { return .Ok(.Some(decode_pick_meta(meta))) }
+    if status == WIN_PICK_CANCELLED { return .Ok(.None) }
+    if status == WIN_PICK_DENIED { return .Err(.PermissionDenied) }
+    .Err(.Failed)
+}
+
+
+pub layer CaptureSession.Windows: CaptureSession needs { WinSys, AppShell, std.sys.Clock } {
+    fn ready() -> bool { true }
+    fn warm() -> bool { true }
+    fn pick(kind: PickKind) -> Result<Option<Picked>, CaptureError> {
+        let aside = AppShell.step_aside()
+        if aside != 0i32 {
+            std.time.sleep(std.time.millis(50i64))
+        }
+        let res = win_pick_on_screen(kind)
+        match res {
+            .Ok(.Some(r)) => {
+                if !(r.kind is .Window) && (aside & 4i32) != 0i32 {
+                    AppShell.step_back(4i32)
+                }
+                .Ok(.Some(r))
+            },
+            .Ok(.None) => {
+                AppShell.step_back(aside)
+                .Ok(.None)
+            },
+            .Err(e) => {
+                AppShell.step_back(aside)
+                .Err(e)
+            },
+        }
+    }
+    fn screen() -> Result<Shot, CaptureError> { win_capture_fullscreen() }
+    fn screen_without_app() -> Result<Shot, CaptureError> {
+        std.time.sleep(std.time.millis(60i64))
+        win_capture_fullscreen()
+    }
+    fn scroll_frame() -> Result<Shot, CaptureError> { win_capture_fullscreen() }
+    fn area_without_app(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> {
+        std.time.sleep(std.time.millis(60i64))
+        win_capture_screen_rect(x, y, w, h)
+    }
+    fn area(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> { win_capture_area(x, y, w, h) }
+    fn scroll_target(x: f64, y: f64) -> bool { WinSys.scroll_prepare(x, y) == 0i32 }
+    fn scroll_by(pixels: i32) -> bool { WinSys.scroll_by_pixels(pixels) == 0i32 }
+    fn step_aside() -> AsideState { AsideState { raw: AppShell.step_aside() } }
+    fn step_back(state: AsideState) { AppShell.step_back(state.raw) }
+    fn window(id: u32) -> Result<Shot, CaptureError> {
+        let res = win_capture_window(id)
+        AppShell.step_back(4i32)
+        res
+    }
+}

@@ -113,7 +113,7 @@ fn sticker_toggle_shadow(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, 
     std.sys.Stdio.eprintln("screamshot[gui]: sticker ok=1 shadow=${if s.sticker_shadow { "1" } else { "0" }}")
 }
 
-fn sticker_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool) {
+priv fn sticker_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool, vector: bool) {
     let hex = color_preset(idx)
     let rgba = color_preset_rgba(idx)
     let name = "枠色 ${color_preset_name(idx)}"
@@ -126,13 +126,13 @@ fn sticker_swatch_btn(mut v: ui.View<GuiMsg>, idx: u64, selected: bool) {
         if selected {
             v.col("check", ui.Box { style: v.style(ui.Style { pad: ui.Insets.all(1.0) }), w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 v.decorative()
-                v.system_symbol("icon", "checkmark", 12.0, 8.0, ui.FACE_SEMIBOLD, .Color { color: swatch_check_color(rgba) })
+                draw_ui_icon(mut v, "icon", .Checkmark, 12.0, swatch_check_color(rgba), vector)
             }
         }
     }
 }
 
-fn sticker_close_btn(mut v: ui.View<GuiMsg>) {
+fn sticker_close_btn(mut v: ui.View<GuiMsg>, vector: bool) {
     let th = dark_palette()
     let side = 22.0f32
     let icon_box = 14.0f32
@@ -144,7 +144,7 @@ fn sticker_close_btn(mut v: ui.View<GuiMsg>) {
         let overlay_st = v.style(ui.Style { pad: ui.Insets.all((side - icon_box) * 0.5) })
         v.col("overlay", ui.Box { style: overlay_st, h: .Fill }) { mut v =>
             v.decorative()
-            v.system_symbol("icon", "xmark", icon_box, 11.0, ui.FACE_SEMIBOLD, .Color { color: th.dim })
+            draw_ui_icon(mut v, "icon", .Xmark, icon_box, th.dim, vector)
         }
     }
 }
@@ -177,17 +177,17 @@ fn sticker_panel(s: GuiState, mut v: ui.View<GuiMsg>) {
     })
     v.col("sticker_panel", ui.Box { w: .Fixed { pt: 210.0 }, h: .Hug, gap: 8.0, style: panel_st }) { mut v =>
         v.row("sticker_head", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-            v.system_symbol("sticker_head_icon", "scissors", 14.0, 12.0, ui.FACE_MEDIUM, .Color { color: th.accent })
+            draw_ui_icon(mut v, "sticker_head_icon", .Scissors, 14.0, th.accent, s.desktop.vector_icons)
             v.text("sticker_head_title", "ステッカー", title_st)
             v.spacer("sticker_head_gap", .Fill, .Fill)
-            sticker_close_btn(mut v)
+            sticker_close_btn(mut v, s.desktop.vector_icons)
         }
         v.row("sticker_color_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
             v.text("sticker_color_label", "枠色", label_st)
             v.row("sticker_colors", ui.Box { gap: 2.0, align: .Center, w: .Hug, h: .Hug }) { mut v =>
                 let active_low = std.text.ascii_lower_str(s.sticker_color.clone())
                 for idx in 0..color_preset_count() {
-                    sticker_swatch_btn(mut v, idx, color_preset(idx) == active_low)
+                    sticker_swatch_btn(mut v, idx, color_preset(idx) == active_low, s.desktop.vector_icons)
                 }
             }
         }

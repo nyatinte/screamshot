@@ -31,11 +31,11 @@ fn hotkey_field_value(hk: screamshot.settings.HotkeysConfig, field: u8) -> str {
 }
 
 
-fn capture_hotkey_hint(hk: screamshot.settings.HotkeysConfig) -> str {
+fn capture_hotkey_hint(hk: screamshot.settings.HotkeysConfig, style: screamshot.ShortcutStyle, unset_hint: str) -> str {
     let parts: Vec<str> = Vec.new<str>()
     let field = 2u8
     while field <= 5u8 {
-        let keys = screamshot.settings.hotkey_symbols(hotkey_field_value(hk, field))
+        let keys = screamshot.settings.hotkey_display_for(hotkey_field_value(hk, field), style)
         if !keys.is_empty() {
             let name = if field == 2u8 { "全画面" } else { hotkey_field_label(field) }
             parts.push("${keys} ${name}")
@@ -43,49 +43,34 @@ fn capture_hotkey_hint(hk: screamshot.settings.HotkeysConfig) -> str {
         field += 1u8
     }
     if parts.is_empty() {
-        return "撮影ショートカットは未設定です（メニューバーから撮影できます）"
+        return if unset_hint.is_empty() { "撮影ショートカットは未設定です" } else { unset_hint.clone() }
     }
     std.text.join(parts, "   ")
 }
 
 
-fn is_function_key(code: u32) -> bool {
-    let codes: [u32; 12] = [122u32, 120u32, 99u32, 118u32, 96u32, 97u32, 98u32, 100u32, 101u32, 109u32, 103u32, 111u32]
-    for i in 0..12u64 {
-        if codes[i] == code { return true }
+fn classify_hotkey(hk: screamshot.settings.HotkeysConfig, field: u8, key: screamshot.Key, mods: screamshot.KeyMods, style: screamshot.ShortcutStyle, modifier_hint: str) -> HotkeyInput {
+    if !mods.cmd && !mods.shift && !mods.opt && !mods.ctrl {
+        if key is .Escape { return .Cancel }
+        if key is .Delete || key is .ForwardDelete { return .Clear }
     }
-    false
-}
-
-
-fn recorded_key(code: u32, mods: u32) -> screamshot.settings.Hotkey {
-    screamshot.settings.Hotkey {
-        key_code: code,
-        cmd: (mods & 0x0100u32) != 0u32,
-        shift: (mods & 0x0200u32) != 0u32,
-        opt: (mods & 0x0800u32) != 0u32,
-        ctrl: (mods & 0x1000u32) != 0u32,
-    }
-}
-
-
-fn classify_hotkey(hk: screamshot.settings.HotkeysConfig, field: u8, code: u32, mods: u32) -> HotkeyInput {
-    if mods == 0u32 {
-        if code == 53u32 { return .Cancel }
-        if code == 51u32 || code == 117u32 { return .Clear }
-    }
-    let key = recorded_key(code, mods)
-    let text = screamshot.settings.format_hotkey(key)
-    if screamshot.settings.parse_hotkey(text) is .None {
-        return .Reject { reason: "このキーはショートカットに使えません。別のキーを押してください。" }
-    }
-    if !key.cmd && !key.opt && !key.ctrl && !is_function_key(code) {
-        return .Reject { reason: "⌘・⌥・⌃ のいずれかと組み合わせて押してください。" }
+    let hotkey = screamshot.Hotkey { key, cmd: mods.cmd, shift: mods.shift, opt: mods.opt, ctrl: mods.ctrl }
+    let text = screamshot.format_hotkey_canonical(hotkey)
+    if !mods.cmd && !mods.opt && !mods.ctrl && !screamshot.key_is_function(key) {
+        let reason = if modifier_hint.is_empty() { "修飾キーと組み合わせて押してください。" } else { modifier_hint.clone() }
+        return .Reject { reason }
     }
     let other = 2u8
     while other <= 5u8 {
-        if other != field && hotkey_field_value(hk, other) == text {
-            return .Reject { reason: "${screamshot.settings.hotkey_symbols(text)} は「${hotkey_field_label(other)}」で使用中です。別のキーを押してください。" }
+        if other != field {
+            match screamshot.settings.parse_hotkey(hotkey_field_value(hk, other)) {
+                .Some(existing) => {
+                    if screamshot.hotkeys_conflict(existing, hotkey, style) {
+                        return .Reject { reason: "${screamshot.format_hotkey_for(hotkey, style)} は「${hotkey_field_label(other)}」で使用中です。別のキーを押してください。" }
+                    }
+                },
+                .None => (),
+            }
         }
         other += 1u8
     }
@@ -108,12 +93,12 @@ fn ends_hotkey_recording(msg: GuiMsg) -> bool {
 }
 
 
-fn start_hotkey_recording(mut s: GuiState, field: u8) needs { std.sys.Stdio, screamshot.AppShell } {
+fn start_hotkey_recording(mut s: GuiState, field: u8) needs { std.sys.Stdio, screamshot.AppShell, screamshot.Desktop } {
     if field < 2u8 || field > 5u8 {
         return
     }
     unregister_hotkeys()
-    s.hk_mods = 0u32
+    s.hk_mods = screamshot.KeyMods {}
     s.hk_note = ""
     if screamshot.AppShell.hotkey_record(1i32) != 0i32 {
         let _ = register_hotkeys(mut s)
@@ -125,52 +110,49 @@ fn start_hotkey_recording(mut s: GuiState, field: u8) needs { std.sys.Stdio, scr
 }
 
 
-fn stop_hotkey_recording(mut s: GuiState) needs { std.sys.Stdio, screamshot.AppShell } {
+fn stop_hotkey_recording(mut s: GuiState) needs { std.sys.Stdio, screamshot.AppShell, screamshot.Desktop } {
     if s.hk_recording == 0u8 {
         return
     }
     let _ = screamshot.AppShell.hotkey_record(0i32)
     s.hk_recording = 0u8
-    s.hk_mods = 0u32
+    s.hk_mods = screamshot.KeyMods {}
     s.hk_note = ""
     let _ = register_hotkeys(mut s)
     std.sys.Stdio.eprintln("screamshot[gui]: hotkey_record start=0")
 }
 
 
-fn hotkey_recorded(mut s: GuiState) needs { std.sys.Stdio, std.sys.Fs, screamshot.AppShell } {
+fn hotkey_recorded(mut s: GuiState) needs { std.sys.Stdio, std.sys.Fs, screamshot.AppShell, screamshot.Desktop } {
     if s.hk_recording == 0u8 {
         return
     }
-    let packed = screamshot.AppShell.take_recorded_hotkey()
-    let kind = packed >> 32u64
-    let mods = ((packed >> 8u64) & 0xffffu64).to_u32()
-    if kind == 1u64 {
-        s.hk_mods = mods
-        return
-    }
-    if kind != 2u64 {
-        return
-    }
-    let field = s.hk_recording
-    match classify_hotkey(s.cfg.hotkeys, field, (packed & 0xffu64).to_u32(), mods) {
-        .Cancel => stop_hotkey_recording(mut s),
-        .Clear => {
-            stop_hotkey_recording(mut s)
-            store_hotkey(mut s, field, "")
-        },
-        .Reject { reason } => {
-            s.hk_note = reason
-        },
-        .Set { text } => {
-            stop_hotkey_recording(mut s)
-            store_hotkey(mut s, field, text)
+    match screamshot.Desktop.take_recorded_hotkey() {
+        .None => (),
+        .Mods { mods } => s.hk_mods = mods,
+        .Unsupported => s.hk_note = "このキーはショートカットに使えません。別のキーを押してください。",
+        .Key { key, mods } => {
+            let field = s.hk_recording
+            match classify_hotkey(s.cfg.hotkeys, field, key, mods, s.desktop.shortcut_style, s.desktop.hotkey_modifier_hint) {
+                .Cancel => stop_hotkey_recording(mut s),
+                .Clear => {
+                    stop_hotkey_recording(mut s)
+                    store_hotkey(mut s, field, "")
+                },
+                .Reject { reason } => {
+                    s.hk_note = reason
+                },
+                .Set { text } => {
+                    stop_hotkey_recording(mut s)
+                    store_hotkey(mut s, field, text)
+                },
+            }
         },
     }
 }
 
 
-fn store_hotkey(mut s: GuiState, field: u8, text: str) needs { std.sys.Stdio, std.sys.Fs, screamshot.AppShell } {
+fn store_hotkey(mut s: GuiState, field: u8, text: str) needs { std.sys.Stdio, std.sys.Fs, screamshot.AppShell, screamshot.Desktop } {
     let key = pref_key(field) ?? return
     if !screamshot.settings.set_value(mut s.cfg, key, text) {
         return
@@ -192,8 +174,8 @@ fn hotkey_row(s: GuiState, mut v: ui.View<GuiMsg>, field: u8) {
     let th = dark_palette()
     let name = hotkey_field_label(field)
     let recording = s.hk_recording == field
-    let keys = screamshot.settings.hotkey_symbols(hotkey_field_value(s.cfg.hotkeys, field))
-    let held = screamshot.settings.modifier_symbols(recorded_key(0u32, s.hk_mods))
+    let keys = screamshot.settings.hotkey_display_for(hotkey_field_value(s.cfg.hotkeys, field), s.desktop.shortcut_style)
+    let held = screamshot.format_modifiers_for(s.hk_mods, s.desktop.shortcut_style)
     let shown = if recording { if !held.is_empty() { "${held}…" } else { "キーを押してください" } } else if !keys.is_empty() { keys.clone() } else { "未設定" }
     let strong = !held.is_empty() && recording || !recording && !keys.is_empty()
     let label_st = v.style(ui.Style { font: ui.Font.sized(13.0, ui.FACE_MEDIUM), color: .Some(th.text) })
@@ -226,7 +208,7 @@ fn hotkey_row(s: GuiState, mut v: ui.View<GuiMsg>, field: u8) {
                 v.button_box("action", "${name}のショートカットを未設定にする", .Fill, .Fill, st, .HotkeyClear { field })
                 v.col("overlay", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                     v.decorative()
-                    v.system_symbol("icon", "xmark.circle.fill", 16.0, 13.0, ui.FACE_MEDIUM, .Color { color: th.dim })
+                    draw_ui_icon(mut v, "icon", .XmarkCircleFill, 16.0, th.dim, s.desktop.vector_icons)
                 }
             }
         }

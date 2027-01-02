@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <stdio.h>
+#include <unistd.h>
 
 static const double kScreamshotRowTolerance = 0.008;
 
@@ -186,6 +188,21 @@ static NSArray<NSString *> *scream_qr_payloads(NSArray<VNBarcodeObservation *> *
     return payloads;
 }
 
+static BOOL scream_vision_perform(VNImageRequestHandler *handler, NSArray<VNRequest *> *requests, NSError **error) {
+    fflush(stdout);
+    int saved = dup(STDOUT_FILENO);
+    if (saved >= 0) {
+        (void)dup2(STDERR_FILENO, STDOUT_FILENO);
+    }
+    BOOL ok = [handler performRequests:requests error:error];
+    fflush(stdout);
+    if (saved >= 0) {
+        (void)dup2(saved, STDOUT_FILENO);
+        close(saved);
+    }
+    return ok;
+}
+
 static int64_t scream_ocr_cgimage(CGImageRef image, CGImagePropertyOrientation orientation,
                               uint64_t cache_key, uint8_t *out, size_t out_len) {
     VNRecognizeTextRequest *text_request = [[VNRecognizeTextRequest alloc] init];
@@ -200,7 +217,7 @@ static int64_t scream_ocr_cgimage(CGImageRef image, CGImagePropertyOrientation o
                                                                           orientation:orientation
                                                                               options:@{}];
     NSError *error = nil;
-    BOOL ok = [handler performRequests:@[text_request, barcode_request] error:&error];
+    BOOL ok = scream_vision_perform(handler, @[text_request, barcode_request], &error);
     NSArray<NSString *> *lines = @[];
     NSArray<NSString *> *qr = @[];
     if (ok) {
@@ -303,7 +320,7 @@ static int64_t scream_cutout_cgimage(CGImageRef image, const uint8_t *raw_rgba, 
         VNGenerateForegroundInstanceMaskRequest *request = [[VNGenerateForegroundInstanceMaskRequest alloc] init];
         VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCGImage:image options:@{}];
         NSError *error = nil;
-        if (![handler performRequests:@[request] error:&error]) {
+        if (!scream_vision_perform(handler, @[request], &error)) {
             return -3;
         }
         VNInstanceMaskObservation *observation = request.results.firstObject;
@@ -453,26 +470,6 @@ static int64_t scream_cutout_cgimage(CGImageRef image, const uint8_t *raw_rgba, 
         return (int64_t)total;
     }
     return -5;
-}
-
-int64_t scream_subject_cutout(const uint8_t *data, size_t data_len, uint8_t *out, size_t out_len) {
-    @autoreleasepool {
-        if (data == NULL || data_len == 0u) return -1;
-        uint64_t key = scream_vision_key(0x43555449ULL, data, data_len, 0u, 0u);
-        int64_t cached = scream_blob_cache_try_take(&g_cutout_cache, key, out, out_len);
-        if (cached >= 0) return cached;
-
-        NSData *ns = [NSData dataWithBytesNoCopy:(void *)data length:data_len freeWhenDone:NO];
-        if (ns == nil) return -2;
-        CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)ns, NULL);
-        if (src == NULL) return -2;
-        CGImageRef image = CGImageSourceCreateImageAtIndex(src, 0, NULL);
-        CFRelease(src);
-        if (image == NULL) return -2;
-        int64_t rc = scream_cutout_cgimage(image, NULL, 0u, 0u, key, out, out_len);
-        CGImageRelease(image);
-        return rc;
-    }
 }
 
 int64_t scream_subject_cutout_rgba(const uint8_t *pixels, size_t pixels_len, uint32_t w, uint32_t h,

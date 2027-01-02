@@ -9,6 +9,7 @@
   <img src="https://img.shields.io/badge/version-0.2.0-E8712B?style=for-the-badge" alt="0.2.0">
   <img src="https://img.shields.io/badge/macOS-15.2%2B-7A1020?style=for-the-badge" alt="macOS 15.2 or later">
   <img src="https://img.shields.io/badge/Apple_Silicon-arm64-3B2A55?style=for-the-badge" alt="Apple Silicon">
+  <img src="https://img.shields.io/badge/Windows_x64-experimental-4A5568?style=for-the-badge" alt="Windows x64 experimental">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2E7D5B?style=for-the-badge" alt="MIT License"></a>
 </p>
 
@@ -61,7 +62,7 @@
 |:---:|:---:|:---:|:---:|
 | Full screen | Area | Window | Scrolling |
 
-All four can be changed. Open **設定 → ホットキー** (Settings → Hotkeys) and press the keys you want, or clear the ones you don't use. Settings also covers the save folder, file name, image format and what happens after a capture.
+All four can be changed (`Ctrl` + `Shift` + `3`–`6` on Windows). Open **設定 → ホットキー** (Settings → Hotkeys) and press the keys you want, or clear the ones you don't use. Settings also covers the save folder, file name, image format and what happens after a capture.
 
 ## Install
 
@@ -72,7 +73,22 @@ All four can be changed. Open **設定 → ホットキー** (Settings → Hotke
 Screamshot waits in the background. Click its Dock icon to open the launcher.
 
 <details>
-<summary>Build from source</summary>
+<summary>Windows x64 (experimental)</summary>
+
+Windows x64 support is experimental. It runs as a single `Screamshot.exe` binary in the system tray (unsigned, so Windows SmartScreen requires **More info → Run anyway** on first launch). See the [Windows section in the reference](docs/reference.md#windows) for platform differences.
+
+To build from source on Windows x64, install [Blood](https://github.com/anomalyco/blood) 0.0.30 and run:
+
+```powershell
+git clone https://github.com/nyatinte/screamshot.git
+cd screamshot
+blood build --release -o dist\Screamshot.exe
+```
+
+</details>
+
+<details>
+<summary>Build from source (macOS)</summary>
 
 Requires Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood) 0.0.30.
 

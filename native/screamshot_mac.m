@@ -142,170 +142,7 @@ static void scream_log_capture_error(const char *where, NSError *error) {
             error.localizedDescription.UTF8String, error.domain.UTF8String, (long)error.code);
 }
 
-static void scream_resolve_self_path(char *out, size_t out_size) {
-    char raw[PATH_MAX];
-    uint32_t size = (uint32_t)sizeof(raw);
-    if (_NSGetExecutablePath(raw, &size) != 0) {
-        out[0] = '\0';
-        return;
-    }
-    char resolved[PATH_MAX];
-    if (realpath(raw, resolved) == NULL) {
-        snprintf(out, out_size, "%s", raw);
-    } else {
-        snprintf(out, out_size, "%s", resolved);
-    }
-}
-
-static BOOL scream_should_use_filtered_capture(void) {
-    if (getenv("SCREAMSHOT_USE_FILTERED_CAPTURE") != NULL) {
-        if (getenv("SCREAMSHOT_GUI_PID") != NULL) return YES;
-    }
-    return NO;
-    if (getenv("SCREAMSHOT_GUI_PID") != NULL) return YES;
-    char self_path[PATH_MAX];
-    scream_resolve_self_path(self_path, sizeof(self_path));
-    if (self_path[0] == '\0') return NO;
-    NSArray<NSRunningApplication *> *apps = [[NSWorkspace sharedWorkspace] runningApplications];
-    for (NSRunningApplication *app in apps) {
-        if (app.processIdentifier == getpid()) continue;
-        NSURL *url = app.executableURL;
-        if (url == nil) continue;
-        char other[PATH_MAX];
-        if (realpath(url.path.UTF8String, other) == NULL) continue;
-        if (strcmp(other, self_path) == 0) return YES;
-    }
-    return NO;
-}
-
-static int g_capture_include_parent = 0;
-
-static CGImageRef scream_acquire_filtered_rect(CGRect rect, NSError **out_error) {
-    ScreamShareBox *share = [[ScreamShareBox alloc] init];
-    [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *error) {
-        share.content = content;
-        share.error = error;
-        dispatch_semaphore_signal(share.sem);
-    }];
-    long waited = dispatch_semaphore_wait(share.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
-    if (waited != 0 || share.content == nil) {
-        if (out_error != NULL) {
-            *out_error = share.error != nil ? share.error : [NSError errorWithDomain:@"Screamshot" code:1001
-                                                                           userInfo:@{NSLocalizedDescriptionKey: @"shareable content lookup failed"}];
-        }
-        return NULL;
-    }
-    CGPoint center = CGPointMake(CGRectGetMidX(rect), CGRectGetMidY(rect));
-    SCDisplay *display = nil;
-    for (SCDisplay *candidate in share.content.displays) {
-        CGRect db = CGDisplayBounds(candidate.displayID);
-        if (CGRectContainsPoint(db, center)) {
-            display = candidate;
-            break;
-        }
-    }
-    if (display == nil) {
-        for (SCDisplay *candidate in share.content.displays) {
-            if (candidate.displayID == CGMainDisplayID()) {
-                display = candidate;
-                break;
-            }
-        }
-    }
-    if (display == nil) display = share.content.displays.firstObject;
-    if (display == nil) {
-        if (out_error != NULL) {
-            *out_error = [NSError errorWithDomain:@"Screamshot" code:1002
-                                         userInfo:@{NSLocalizedDescriptionKey: @"no display to capture"}];
-        }
-        return NULL;
-    }
-    char self_path[PATH_MAX];
-    scream_resolve_self_path(self_path, sizeof(self_path));
-    int parent_pid = 0;
-    const char *env_pid = getenv("SCREAMSHOT_GUI_PID");
-    if (env_pid != NULL) parent_pid = atoi(env_pid);
-    NSMutableArray<SCWindow *> *excludedWindows = [NSMutableArray array];
-    for (SCWindow *win in share.content.windows) {
-        pid_t opid = win.owningApplication != nil ? win.owningApplication.processID : 0;
-        if (opid == 0 || opid == getpid()) continue;
-        if (win.windowLayer != 0) continue;
-        if (!win.onScreen) continue;
-        BOOL exclude = NO;
-        if (parent_pid > 0 && (int)opid == parent_pid && g_capture_include_parent == 0) exclude = YES;
-        if (!exclude && self_path[0] != '\0') {
-            NSRunningApplication *ra = [NSRunningApplication runningApplicationWithProcessIdentifier:opid];
-            NSURL *url = ra.executableURL;
-            if (url != nil) {
-                char other[PATH_MAX];
-                if (realpath(url.path.UTF8String, other) != NULL && strcmp(other, self_path) == 0) exclude = YES;
-            }
-        }
-        if (exclude) [excludedWindows addObject:win];
-    }
-    SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display
-                                                   excludingWindows:excludedWindows];
-    SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
-    uint32_t pw = 0, ph = 0;
-    scream_display_pixel_size(display.displayID, &pw, &ph);
-    config.width = (size_t)pw;
-    config.height = (size_t)ph;
-    config.showsCursor = NO;
-    config.capturesAudio = NO;
-    config.colorSpaceName = kCGColorSpaceSRGB;
-    ScreamCaptureBox *box = [[ScreamCaptureBox alloc] init];
-    [SCScreenshotManager captureImageWithFilter:filter
-                                  configuration:config
-                               completionHandler:^(CGImageRef image, NSError *error) {
-                                   if (image != NULL) box.image = CGImageRetain(image);
-                                   box.error = error;
-                                   dispatch_semaphore_signal(box.sem);
-                               }];
-    waited = dispatch_semaphore_wait(box.sem, dispatch_time(DISPATCH_TIME_NOW, SCREAM_TIMEOUT_NS));
-    if (waited != 0 || box.image == NULL) {
-        if (out_error != NULL) {
-            *out_error = box.error != nil ? box.error : [NSError errorWithDomain:@"Screamshot" code:1001
-                                                                       userInfo:@{NSLocalizedDescriptionKey: @"filtered screen capture timed out"}];
-        }
-        return NULL;
-    }
-    CGImageRef full = box.image;
-    CGRect db = CGDisplayBounds(display.displayID);
-    double iw = (double)CGImageGetWidth(full);
-    double ih = (double)CGImageGetHeight(full);
-    double sx = db.size.width > 0.0 ? iw / db.size.width : 1.0;
-    double sy = db.size.height > 0.0 ? ih / db.size.height : 1.0;
-    double cx = llround((rect.origin.x - db.origin.x) * sx);
-    double cy = llround((rect.origin.y - db.origin.y) * sy);
-    double cw = llround(rect.size.width * sx);
-    double ch = llround(rect.size.height * sy);
-    if (cx < 0.0) { cw += cx; cx = 0.0; }
-    if (cy < 0.0) { ch += cy; cy = 0.0; }
-    if (cx + cw > iw) cw = iw - cx;
-    if (cy + ch > ih) ch = ih - cy;
-    if (cw < 1.0 || ch < 1.0) {
-        CGImageRelease(full);
-        if (out_error != NULL) {
-            *out_error = [NSError errorWithDomain:@"Screamshot" code:1002
-                                         userInfo:@{NSLocalizedDescriptionKey: @"capture rect is outside the display"}];
-        }
-        return NULL;
-    }
-    if (cx == 0.0 && cy == 0.0 && cw == iw && ch == ih) {
-        return full;
-    }
-    CGRect crop = CGRectMake(cx, cy, cw, ch);
-    CGImageRef cropped = CGImageCreateWithImageInRect(full, crop);
-    CGImageRelease(full);
-    return cropped;
-}
-
 static CGImageRef scream_acquire_rect(CGRect rect, NSError **out_error) {
-    if (@available(macOS 14.0, *)) {
-        if (scream_should_use_filtered_capture()) {
-            return scream_acquire_filtered_rect(rect, out_error);
-        }
-    }
     ScreamCaptureBox *box = [[ScreamCaptureBox alloc] init];
     if (@available(macOS 15.2, *)) {
         [SCScreenshotManager captureImageInRect:rect
@@ -530,11 +367,6 @@ static int32_t g_worker_keep_hidden = 0;
 
 int32_t scream_set_worker_keep_hidden(int32_t keep) {
     g_worker_keep_hidden = keep ? 1 : 0;
-    return 0;
-}
-
-int32_t scream_set_capture_include_parent(int32_t include) {
-    g_capture_include_parent = include ? 1 : 0;
     return 0;
 }
 
@@ -1212,7 +1044,6 @@ int32_t scream_daemon_capture_reply(uint32_t mode_id, double x, double y, double
     uint8_t meta[SCREAM_META_BYTES];
     memset(meta, 0, sizeof(meta));
     g_worker_keep_hidden = (mode_id == 2u || mode_id == 5u) ? 1 : 0;
-    g_capture_include_parent = (mode_id == 5u) ? 1 : 0;
     int32_t st = 2;
     if (mode_id != 5u && mode_id != 6u) scream_wait_for_hidden_parent();
     if (mode_id == 1u || mode_id == 2u || mode_id == 5u) {
@@ -1222,7 +1053,6 @@ int32_t scream_daemon_capture_reply(uint32_t mode_id, double x, double y, double
     } else if (mode_id == 4u || mode_id == 6u) {
         st = scream_capture_screen_rect(x, y, w, h, g_daemon_shm, SCREAM_SHM_CAPACITY, meta, sizeof(meta));
     }
-    g_capture_include_parent = 0;
     if (st == 1) return scream_daemon_reply_err(3);
     if (st != 0) return scream_daemon_reply_err(1);
     uint32_t gw = 0u, gh = 0u, px_x = 0u, px_y = 0u, scale_milli = 0u;

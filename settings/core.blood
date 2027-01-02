@@ -123,87 +123,65 @@ fn config_error(kind: ConfigErrorKind, line: u32, key: str, message: str) -> Con
 }
 
 
-@derive(Copy, Eq)
-pub struct Hotkey {
-    pub key_code: u32
-    pub cmd: bool
-    pub shift: bool
-    pub opt: bool
-    pub ctrl: bool
-}
-
-
-pub fn parse_hotkey(text: str) -> Option<Hotkey> {
+pub fn parse_hotkey(text: str) -> Option<screamshot.Hotkey> {
     if text.is_empty() {
         return .None
     }
     let parts = text.split("+")
-    let hk = Hotkey { key_code: 0u32, cmd: false, shift: false, opt: false, ctrl: false }
+    let key: screamshot.Key = .A
     let have_key = false
+    let cmd = false
+    let shift = false
+    let opt = false
+    let ctrl = false
     for raw in parts {
         let tok = std.text.ascii_lower_str(raw.trim())
         if tok.is_empty() {
             return .None
         }
         if tok == "cmd" || tok == "command" {
-            if hk.cmd {
+            if cmd {
                 return .None
             }
-            hk.cmd = true
+            cmd = true
             continue
         }
         if tok == "shift" {
-            if hk.shift {
+            if shift {
                 return .None
             }
-            hk.shift = true
+            shift = true
             continue
         }
         if tok == "opt" || tok == "option" || tok == "alt" {
-            if hk.opt {
+            if opt {
                 return .None
             }
-            hk.opt = true
+            opt = true
             continue
         }
         if tok == "ctrl" || tok == "control" {
-            if hk.ctrl {
+            if ctrl {
                 return .None
             }
-            hk.ctrl = true
+            ctrl = true
             continue
         }
         if have_key {
             return .None
         }
-        let code = key_code_for(tok) ?? return .None
-        hk.key_code = code
+        key = screamshot.key_from_token(tok) ?? return .None
         have_key = true
     }
     if !have_key {
         return .None
     }
-    .Some(hk)
+    .Some(screamshot.Hotkey { key, cmd, shift, opt, ctrl })
 }
 
 
-pub fn format_hotkey(hk: Hotkey) -> str {
-    let parts: Vec<str> = Vec.new<str>()
-    if hk.cmd {
-        parts.push("cmd")
-    }
-    if hk.shift {
-        parts.push("shift")
-    }
-    if hk.opt {
-        parts.push("opt")
-    }
-    if hk.ctrl {
-        parts.push("ctrl")
-    }
-    let label = key_label(hk.key_code) ?? "?"
-    parts.push(label)
-    std.text.join(parts, "+")
+pub fn format_hotkey(hk: screamshot.Hotkey) -> str {
+    screamshot.format_hotkey_canonical(hk)
 }
 
 
@@ -215,183 +193,13 @@ pub fn normalize_hotkey(text: str) -> Option<str> {
 }
 
 
-pub fn hotkey_symbols(text: str) -> str {
-    let hk = parse_hotkey(text) ?? return ""
-    let label = key_label(hk.key_code) ?? return ""
-    "${modifier_symbols(hk)}${key_symbol(label)}"
+pub fn hotkey_display_for(text: str, style: screamshot.ShortcutStyle) -> str {
+    match parse_hotkey(text) {
+        .Some(hk) => screamshot.format_hotkey_for(hk, style),
+        .None => "",
+    }
 }
 
-
-pub fn modifier_symbols(hk: Hotkey) -> str {
-    let a = if hk.cmd { "⌘" } else { "" }
-    let b = if hk.shift { "⇧" } else { "" }
-    let c = if hk.opt { "⌥" } else { "" }
-    let d = if hk.ctrl { "⌃" } else { "" }
-    "${a}${b}${c}${d}"
-}
-
-
-fn key_symbol(label: str) -> str {
-    if label == "return" { return "↩" }
-    if label == "tab" { return "⇥" }
-    if label == "space" { return "Space" }
-    if label == "delete" { return "⌫" }
-    if label == "forwarddelete" { return "⌦" }
-    if label == "escape" { return "⎋" }
-    if label == "left" { return "←" }
-    if label == "right" { return "→" }
-    if label == "down" { return "↓" }
-    if label == "up" { return "↑" }
-    std.text.ascii_upper_str(label)
-}
-
-
-fn key_code_for(token: str) -> Option<u32> {
-    if token == "a" { return .Some(0u32) }
-    if token == "s" { return .Some(1u32) }
-    if token == "d" { return .Some(2u32) }
-    if token == "f" { return .Some(3u32) }
-    if token == "h" { return .Some(4u32) }
-    if token == "g" { return .Some(5u32) }
-    if token == "z" { return .Some(6u32) }
-    if token == "x" { return .Some(7u32) }
-    if token == "c" { return .Some(8u32) }
-    if token == "v" { return .Some(9u32) }
-    if token == "b" { return .Some(11u32) }
-    if token == "q" { return .Some(12u32) }
-    if token == "w" { return .Some(13u32) }
-    if token == "e" { return .Some(14u32) }
-    if token == "r" { return .Some(15u32) }
-    if token == "y" { return .Some(16u32) }
-    if token == "t" { return .Some(17u32) }
-    if token == "o" { return .Some(31u32) }
-    if token == "u" { return .Some(32u32) }
-    if token == "i" { return .Some(34u32) }
-    if token == "p" { return .Some(35u32) }
-    if token == "l" { return .Some(37u32) }
-    if token == "j" { return .Some(38u32) }
-    if token == "k" { return .Some(40u32) }
-    if token == "n" { return .Some(45u32) }
-    if token == "m" { return .Some(46u32) }
-    if token == "1" { return .Some(18u32) }
-    if token == "2" { return .Some(19u32) }
-    if token == "3" { return .Some(20u32) }
-    if token == "4" { return .Some(21u32) }
-    if token == "5" { return .Some(23u32) }
-    if token == "6" { return .Some(22u32) }
-    if token == "7" { return .Some(26u32) }
-    if token == "8" { return .Some(28u32) }
-    if token == "9" { return .Some(25u32) }
-    if token == "0" { return .Some(29u32) }
-    if token == "-" || token == "minus" || token == "dash" { return .Some(27u32) }
-    if token == "=" || token == "equal" || token == "equals" { return .Some(24u32) }
-    if token == "[" || token == "leftbracket" || token == "lbracket" { return .Some(33u32) }
-    if token == "]" || token == "rightbracket" || token == "rbracket" { return .Some(30u32) }
-    if token == "\\" || token == "backslash" { return .Some(42u32) }
-    if token == ";" || token == "semicolon" { return .Some(41u32) }
-    if token == "'" || token == "quote" || token == "apostrophe" { return .Some(39u32) }
-    if token == "," || token == "comma" { return .Some(43u32) }
-    if token == "." || token == "period" || token == "dot" { return .Some(47u32) }
-    if token == "/" || token == "slash" { return .Some(44u32) }
-    if token == "`" || token == "backquote" || token == "grave" || token == "backtick" { return .Some(50u32) }
-    if token == "return" || token == "enter" { return .Some(36u32) }
-    if token == "tab" { return .Some(48u32) }
-    if token == "space" { return .Some(49u32) }
-    if token == "delete" || token == "backspace" { return .Some(51u32) }
-    if token == "forwarddelete" { return .Some(117u32) }
-    if token == "escape" || token == "esc" { return .Some(53u32) }
-    if token == "left" || token == "leftarrow" { return .Some(123u32) }
-    if token == "right" || token == "rightarrow" { return .Some(124u32) }
-    if token == "down" || token == "downarrow" { return .Some(125u32) }
-    if token == "up" || token == "uparrow" { return .Some(126u32) }
-    if token == "f1" { return .Some(122u32) }
-    if token == "f2" { return .Some(120u32) }
-    if token == "f3" { return .Some(99u32) }
-    if token == "f4" { return .Some(118u32) }
-    if token == "f5" { return .Some(96u32) }
-    if token == "f6" { return .Some(97u32) }
-    if token == "f7" { return .Some(98u32) }
-    if token == "f8" { return .Some(100u32) }
-    if token == "f9" { return .Some(101u32) }
-    if token == "f10" { return .Some(109u32) }
-    if token == "f11" { return .Some(103u32) }
-    if token == "f12" { return .Some(111u32) }
-    .None
-}
-
-
-fn key_label(code: u32) -> Option<str> {
-    if code == 0u32 { return .Some("a") }
-    if code == 1u32 { return .Some("s") }
-    if code == 2u32 { return .Some("d") }
-    if code == 3u32 { return .Some("f") }
-    if code == 4u32 { return .Some("h") }
-    if code == 5u32 { return .Some("g") }
-    if code == 6u32 { return .Some("z") }
-    if code == 7u32 { return .Some("x") }
-    if code == 8u32 { return .Some("c") }
-    if code == 9u32 { return .Some("v") }
-    if code == 11u32 { return .Some("b") }
-    if code == 12u32 { return .Some("q") }
-    if code == 13u32 { return .Some("w") }
-    if code == 14u32 { return .Some("e") }
-    if code == 15u32 { return .Some("r") }
-    if code == 16u32 { return .Some("y") }
-    if code == 17u32 { return .Some("t") }
-    if code == 18u32 { return .Some("1") }
-    if code == 19u32 { return .Some("2") }
-    if code == 20u32 { return .Some("3") }
-    if code == 21u32 { return .Some("4") }
-    if code == 22u32 { return .Some("6") }
-    if code == 23u32 { return .Some("5") }
-    if code == 24u32 { return .Some("=") }
-    if code == 25u32 { return .Some("9") }
-    if code == 26u32 { return .Some("7") }
-    if code == 27u32 { return .Some("-") }
-    if code == 28u32 { return .Some("8") }
-    if code == 29u32 { return .Some("0") }
-    if code == 30u32 { return .Some("]") }
-    if code == 31u32 { return .Some("o") }
-    if code == 32u32 { return .Some("u") }
-    if code == 33u32 { return .Some("[") }
-    if code == 34u32 { return .Some("i") }
-    if code == 35u32 { return .Some("p") }
-    if code == 36u32 { return .Some("return") }
-    if code == 37u32 { return .Some("l") }
-    if code == 38u32 { return .Some("j") }
-    if code == 39u32 { return .Some("'") }
-    if code == 40u32 { return .Some("k") }
-    if code == 41u32 { return .Some(";") }
-    if code == 42u32 { return .Some("\\") }
-    if code == 43u32 { return .Some(",") }
-    if code == 44u32 { return .Some("/") }
-    if code == 45u32 { return .Some("n") }
-    if code == 46u32 { return .Some("m") }
-    if code == 47u32 { return .Some(".") }
-    if code == 48u32 { return .Some("tab") }
-    if code == 49u32 { return .Some("space") }
-    if code == 50u32 { return .Some("`") }
-    if code == 51u32 { return .Some("delete") }
-    if code == 53u32 { return .Some("escape") }
-    if code == 96u32 { return .Some("f5") }
-    if code == 97u32 { return .Some("f6") }
-    if code == 98u32 { return .Some("f7") }
-    if code == 99u32 { return .Some("f3") }
-    if code == 100u32 { return .Some("f8") }
-    if code == 101u32 { return .Some("f9") }
-    if code == 103u32 { return .Some("f11") }
-    if code == 109u32 { return .Some("f10") }
-    if code == 111u32 { return .Some("f12") }
-    if code == 117u32 { return .Some("forwarddelete") }
-    if code == 118u32 { return .Some("f4") }
-    if code == 120u32 { return .Some("f2") }
-    if code == 122u32 { return .Some("f1") }
-    if code == 123u32 { return .Some("left") }
-    if code == 124u32 { return .Some("right") }
-    if code == 125u32 { return .Some("down") }
-    if code == 126u32 { return .Some("up") }
-    .None
-}
 
 
 pub fn render_template(template: str, date: str, time: str, unix_ms: u64) -> str {
@@ -424,60 +232,4 @@ pub fn render_template(template: str, date: str, time: str, unix_ms: u64) -> str
     }
     b.push_str(template[start..template.len()])
     b.finish()
-}
-
-
-pub fn expand_home(path: str, home: str) -> str {
-    if home.is_empty() {
-        return path.clone()
-    }
-    if path == "~" {
-        return home.clone()
-    }
-    if path.starts_with("~/") {
-        let rest = std.text.strip_prefix(path, "~/") catch { NotFound => return path.clone() }
-        if home.ends_with("/") {
-            return "${home}${rest}"
-        }
-        return "${home}/${rest}"
-    }
-    path.clone()
-}
-
-
-pub fn config_path(env_override: str, xdg_config_home: str, home: str) -> str {
-    config_path_for_profile(env_override, xdg_config_home, home, false)
-}
-
-
-pub fn config_path_for_profile(env_override: str, xdg_config_home: str, home: str, dev: bool) -> str {
-    let profile = if dev { "screamshot-dev" } else { "screamshot" }
-    let override = env_override.trim()
-    if !override.is_empty() {
-        return expand_home(override, home)
-    }
-    let xdg = xdg_config_home.trim()
-    if !xdg.is_empty() {
-        let base = expand_home(xdg, home)
-        if base.ends_with("/") {
-            return "${base}${profile}/config.toml"
-        }
-        return "${base}/${profile}/config.toml"
-    }
-    let h = home.trim()
-    if h.is_empty() {
-        return ".config/${profile}/config.toml"
-    }
-    if h.ends_with("/") {
-        return "${h}.config/${profile}/config.toml"
-    }
-    "${h}/.config/${profile}/config.toml"
-}
-
-
-fn config_path_from_env() -> str needs { std.sys.Env } {
-    let override = std.sys.Env.var_non_empty("SCREAMSHOT_CONFIG") ?? ""
-    let xdg = std.sys.Env.var_non_empty("XDG_CONFIG_HOME") ?? ""
-    let home = std.sys.Env.var_non_empty("HOME") ?? ""
-    config_path(override, xdg, home)
 }

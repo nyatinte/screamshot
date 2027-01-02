@@ -811,3 +811,189 @@ test "typing, committing and deleting text repaint the preview at once" {
         assert s.ops[0u64].text == "日" && s.out_w < committed
     }
 }
+
+test "wheel zoom factor zooms in for wheel up and out symmetrically for wheel down" {
+    assert wheel_zoom_factor(0.0f32, true, false) == 1.0f64
+    let pinch = wheel_zoom_factor(-10.0f32, true, false)
+    assert pinch > 1.039f64 && pinch < 1.041f64
+    let wheel_up = wheel_zoom_factor(-100.0f32, false, true)
+    assert wheel_up > 1.199f64 && wheel_up < 1.201f64
+    let wheel_down = wheel_zoom_factor(100.0f32, false, true)
+    assert (wheel_up * wheel_down - 1.0f64).abs() < 0.0001f64
+    let win_smooth_up = wheel_zoom_factor(-50.0f32, true, true)
+    assert win_smooth_up > 1.099f64 && win_smooth_up < 1.101f64
+    let win_smooth_down = wheel_zoom_factor(50.0f32, true, true)
+    assert (win_smooth_up * win_smooth_down - 1.0f64).abs() < 0.0001f64
+    assert wheel_zoom_factor(-10000.0f32, false, false) == 2.0f64
+    assert wheel_zoom_factor(10000.0f32, false, false) == 0.5f64
+}
+
+test "discrete mouse wheel zooms while trackpad and shift wheel pan" {
+    assert wheel_should_zoom(WheelInput { dy: -100.0f32, precise: false }, false)
+    assert wheel_should_zoom(WheelInput { dy: 100.0f32, precise: false }, false)
+    assert !wheel_should_zoom(WheelInput { dx: 100.0f32, dy: 0.0f32, precise: false }, false)
+    assert !wheel_should_zoom(WheelInput { dy: 100.0f32, shift: true, precise: false }, false)
+    assert wheel_should_zoom(WheelInput { dy: -10.0f32, zoom: true, precise: true }, false)
+    assert !wheel_should_zoom(WheelInput { dx: 5.0f32, dy: -10.0f32, precise: true }, false)
+    assert wheel_should_zoom(WheelInput { dy: -30.0f32, precise: true }, true)
+    assert wheel_should_zoom(WheelInput { dy: 30.0f32, precise: true }, true)
+    assert !wheel_should_zoom(WheelInput { dy: 30.0f32, shift: true, precise: true }, true)
+    assert !wheel_should_zoom(WheelInput { dx: 30.0f32, dy: 0.0f32, precise: true }, true)
+}
+
+test "wheel pan delta scales trackpad mouse wheel shift and invert" {
+    let trackpad = wheel_pan_delta(WheelInput { dx: 5.0f32, dy: -3.0f32, precise: true }, false, 100.0f64, 100.0f64)
+    assert trackpad.0 == 5.0f64 && trackpad.1 == -3.0f64
+    let mouse = wheel_pan_delta(WheelInput { dx: 0.0f32, dy: 10.0f32, precise: false }, false, 0.0f64, 100.0f64)
+    assert mouse.0 == 0.0f64 && mouse.1 == 10.0f64
+    let shifted = wheel_pan_delta(WheelInput { dx: 0.0f32, dy: 10.0f32, shift: true, precise: false }, false, 0.0f64, 100.0f64)
+    assert shifted.0 == 10.0f64 && shifted.1 == 0.0f64
+    let shifted_trackpad = wheel_pan_delta(WheelInput { dx: 0.0f32, dy: 8.0f32, shift: true, precise: true }, false, 0.0f64, 100.0f64)
+    assert shifted_trackpad.0 == 8.0f64 && shifted_trackpad.1 == 0.0f64
+    let horizontal_only = wheel_pan_delta(WheelInput { dx: 0.0f32, dy: 10.0f32, precise: false }, false, 100.0f64, 0.0f64)
+    assert horizontal_only.0 == 10.0f64 && horizontal_only.1 == 0.0f64
+    let both = wheel_pan_delta(WheelInput { dx: 0.0f32, dy: 10.0f32, precise: false }, false, 100.0f64, 50.0f64)
+    assert both.0 == 0.0f64 && both.1 == 10.0f64
+    let inverted = wheel_pan_delta(WheelInput { dx: 5.0f32, dy: -3.0f32, precise: true }, true, 100.0f64, 100.0f64)
+    assert inverted.0 == -5.0f64 && inverted.1 == 3.0f64
+    let inverted_mouse = wheel_pan_delta(WheelInput { dx: 0.0f32, dy: 10.0f32, precise: false }, true, 0.0f64, 100.0f64)
+    assert inverted_mouse.0 == 0.0f64 && inverted_mouse.1 == -10.0f64
+}
+
+test "editor canvas scale shrinks to fit and clamps at minimum" {
+    assert editor_canvas_scale(1400.0f32, 900.0f32, 0.0f32, 300.0f32) == 1.0f32
+    assert editor_canvas_scale(1400.0f32, 900.0f32, 400.0f32, 0.0f32) == 1.0f32
+    assert editor_canvas_scale(1400.0f32, 900.0f32, 400.0f32, 300.0f32) == 1.0f32
+    let k = editor_canvas_scale(720.0f32, 560.0f32, 1300.0f32, 590.0f32)
+    assert k > 0.4892f32 && k < 0.4893f32
+    assert editor_canvas_scale(200.0f32, 200.0f32, 1300.0f32, 590.0f32) == 0.2f32
+}
+
+test "scrollbar pan maps pointer position onto pan range" {
+    assert scrollbar_pan_for_pos(100.0f32, 400.0f32, 0.0f64) == 0.0f64
+    assert scrollbar_pan_for_pos(100.0f32, 24.0f32, 100.0f64) == 0.0f64
+    assert scrollbar_pan_for_pos(0.0f32, 100.0f32, 100.0f64) == 0.0f64
+    assert scrollbar_pan_for_pos(6.0f32, 100.0f32, 100.0f64) == 0.0f64
+    let mid = scrollbar_pan_for_pos(50.0f32, 100.0f32, 100.0f64)
+    assert (mid - 50.0f64).abs() < 0.001f64
+    assert scrollbar_pan_for_pos(100.0f32, 100.0f32, 100.0f64) == 100.0f64
+    assert scrollbar_pan_for_pos(500.0f32, 100.0f32, 100.0f64) == 100.0f64
+}
+
+test "canvas scrollbar thumb hides without overflow and tracks pan" {
+    assert canvas_scrollbar_thumb(0.0f64, 0.0f64, 400.0f32) is .None
+    assert canvas_scrollbar_thumb(0.0f64, 100.0f64, 24.0f32) is .None
+    match canvas_scrollbar_thumb(0.0f64, 100.0f64, 100.0f32) {
+        .Some(t) => {
+            assert (t.0 - 6.0f32).abs() < 0.01f32
+            assert (t.1 - 44.0f32).abs() < 0.01f32
+        },
+        .None => assert false,
+    }
+    match canvas_scrollbar_thumb(100.0f64, 100.0f64, 100.0f32) {
+        .Some(t) => {
+            assert (t.0 - 50.0f32).abs() < 0.01f32
+            assert (t.1 - 44.0f32).abs() < 0.01f32
+        },
+        .None => assert false,
+    }
+    match canvas_scrollbar_thumb(10000.0f64, 10000.0f64, 100.0f32) {
+        .Some(t) => {
+            assert (t.0 - 66.0f32).abs() < 0.01f32
+            assert (t.1 - 28.0f32).abs() < 0.01f32
+        },
+        .None => assert false,
+    }
+}
+
+test "home and end jump to line or document ends per platform" {
+    provide { ui.WindowHost, screamshot.TextRaster } {
+        let s = GuiState {
+            desktop: screamshot.DesktopInfo { caret_word_on_cmd: true }
+            text_edit: .Some(TextEdit { index: 0u64, caret: 10u64, anchor: 10u64 })
+            ops: [screamshot.AnnOp { kind: .Text, text: "あい\nうえお\nかき" }]
+        }
+        home_text_caret(mut s, ui.Mods {})
+        match s.text_edit { .Some(te) => assert te.caret == 7u64, .None => assert false }
+        home_text_caret(mut s, ui.Mods { cmd: true })
+        match s.text_edit { .Some(te) => assert te.caret == 0u64, .None => assert false }
+        set_caret(mut s, 10u64, false)
+        end_text_caret(mut s, ui.Mods {})
+        match s.text_edit { .Some(te) => assert te.caret == 16u64, .None => assert false }
+        end_text_caret(mut s, ui.Mods { cmd: true })
+        match s.text_edit { .Some(te) => assert te.caret == 23u64, .None => assert false }
+        let mac = GuiState {
+            desktop: screamshot.DesktopInfo { caret_word_on_cmd: false }
+            text_edit: .Some(TextEdit { index: 0u64, caret: 10u64, anchor: 10u64 })
+            ops: [screamshot.AnnOp { kind: .Text, text: "あい\nうえお\nかき" }]
+        }
+        home_text_caret(mut mac, ui.Mods {})
+        match mac.text_edit { .Some(te) => assert te.caret == 0u64, .None => assert false }
+        end_text_caret(mut mac, ui.Mods {})
+        match mac.text_edit { .Some(te) => assert te.caret == 23u64, .None => assert false }
+    }
+}
+
+test "caret unit follows the platform word-jump convention" {
+    assert caret_unit(ui.Mods {}, false) is .Grapheme
+    assert caret_unit(ui.Mods { opt: true }, false) is .Word
+    assert caret_unit(ui.Mods { cmd: true }, false) is .Line
+    assert caret_unit(ui.Mods {}, true) is .Grapheme
+    assert caret_unit(ui.Mods { opt: true }, true) is .Grapheme
+    assert caret_unit(ui.Mods { cmd: true }, true) is .Word
+}
+
+test "text insert, commit, and delete refresh the rendered preview" {
+    provide { ui.WindowHost, screamshot.TextRaster } {
+        let px = Vec.zeroed_u8(160u64 * 120u64 * 4u64)
+        let i = 0u64
+        while i < px.len() {
+            px[i] = 32u8
+            px[i + 1u64] = 32u8
+            px[i + 2u64] = 36u8
+            px[i + 3u64] = 255u8
+            i += 4u64
+        }
+        let s = GuiState {
+            has_base: true
+            base: image.Image { w: 160u32, h: 120u32, pixels: move px }
+            base_gen: 1u64
+            selected: 0i64
+            ops: [screamshot.AnnOp { kind: .Text, x: 16.0, y: 16.0, font_size: 28.0, color: "#ffffff", text: "" }]
+            text_edit: .Some(TextEdit { index: 0u64 })
+            opt_measured: true
+        }
+        refresh_overlay(mut s)
+        let empty_gen = s.render_cache.flat_ops_gen
+        let empty_preview = s.render_cache.preview_buf.clone()
+        append_char(mut s, "え")
+        assert !s.opt_measured
+        assert s.render_cache.flat_ops_gen != empty_gen
+        assert s.render_cache.preview_buf != empty_preview
+        let one_gen = s.render_cache.flat_ops_gen
+        let one_preview = s.render_cache.preview_buf.clone()
+        s.opt_measured = true
+        text_backspace(mut s, ui.Mods {})
+        assert !s.opt_measured
+        assert s.ops[0u64].text == ""
+        assert s.render_cache.flat_ops_gen == empty_gen
+        assert s.render_cache.preview_buf != one_preview
+        append_char(mut s, "あ")
+        let after_a_gen = s.render_cache.flat_ops_gen
+        set_caret(mut s, 0u64, false)
+        s.opt_measured = true
+        text_forward_delete(mut s, ui.Mods {})
+        assert !s.opt_measured
+        assert s.ops[0u64].text == ""
+        assert s.render_cache.flat_ops_gen != after_a_gen
+        assert one_gen != empty_gen
+        s.text_edit = .Some(TextEdit { index: 0u64, preedit: "えええええ", preedit_caret: 15u64 })
+        refresh_overlay(mut s)
+        let composing_preview = s.render_cache.preview_buf.clone()
+        assert composing_preview != empty_preview
+        assert clear_preedit(mut s)
+        append_char(mut s, "えええええ")
+        assert s.ops[0u64].text == "えええええ"
+        assert s.render_cache.preview_buf != composing_preview
+    }
+}

@@ -12,10 +12,13 @@ guard let source = CGImageSourceCreateWithURL(inputURL as CFURL, nil),
 let side = CGFloat(outputSize)
 let margin = 100.0 / 1024.0 * side
 let art = side - 2.0 * margin
+let innerZoom: CGFloat = 1.11
+let drawArt = art * innerZoom
+let drawOffset = (side - drawArt) / 2.0
 let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 guard let ctx = CGContext(data: nil, width: outputSize, height: outputSize, bitsPerComponent: 8, bytesPerRow: outputSize * 4, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { exit(1) }
 ctx.interpolationQuality = .high
-ctx.draw(image, in: CGRect(x: margin, y: margin, width: art, height: art))
+ctx.draw(image, in: CGRect(x: drawOffset, y: drawOffset, width: drawArt, height: drawArt))
 guard let data = ctx.data else { exit(1) }
 let pixels = data.bindMemory(to: UInt8.self, capacity: outputSize * outputSize * 4)
 let half = art / 2.0

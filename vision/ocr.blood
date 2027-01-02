@@ -17,6 +17,50 @@ struct RawOcr {
     text: str
     lines: Vec<str>
     qr: Vec<str>
+    cjk_spaced: bool = false
+}
+
+fn is_cjk_cp(cp: u32) -> bool {
+    (cp >= 0x3000u32 && cp <= 0x30FFu32) || (cp >= 0x3400u32 && cp <= 0x4DBFu32) || (cp >= 0x4E00u32 && cp <= 0x9FFFu32) || (cp >= 0xF900u32 && cp <= 0xFAFFu32) || (cp >= 0xFF01u32 && cp <= 0xFF60u32)
+}
+
+fn compact_cjk_spaces(text: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(text.len() + 1u64)
+    let pos = 0u64
+    let prev_cp = 0u32
+    let has_prev = false
+    while pos < text.len() {
+        if text.byte(pos) == 32u8 {
+            let drop = false
+            if has_prev && is_cjk_cp(prev_cp) && pos + 1u64 < text.len() {
+                let next_cp: u32 = std.text.decode_char(text, pos + 1u64).c
+                if is_cjk_cp(next_cp) {
+                    drop = true
+                }
+            }
+            if drop {
+                pos += 1u64
+                continue
+            }
+            out.push_byte(32u8)
+            pos += 1u64
+            prev_cp = 32u32
+            has_prev = true
+            continue
+        }
+        let dec = std.text.decode_char(text, pos)
+        let cp: u32 = dec.c
+        let step = dec.len
+        let k = 0u64
+        while k < step && pos < text.len() {
+            out.push_byte(text.byte(pos))
+            pos += 1u64
+            k += 1u64
+        }
+        prev_cp = cp
+        has_prev = true
+    }
+    out.to_str() ?? ""
 }
 
 fn helper_error(code: i64) -> OcrError {
@@ -29,7 +73,17 @@ fn helper_error(code: i64) -> OcrError {
 
 fn decode_ocr_json(bytes: [u8]) -> Result<OcrResult, OcrError> {
     let raw = std.json.decode_bytes<RawOcr>(bytes) catch { _ => return .Err(.VisionFailed) }
-    .Ok(OcrResult { text: raw.text, lines: raw.lines, qr: raw.qr })
+    let text = if raw.cjk_spaced { compact_cjk_spaces(raw.text) } else { raw.text.clone() }
+    let lines = if raw.cjk_spaced {
+        let out = Vec.with_capacity<str>(raw.lines.len())
+        for line in raw.lines {
+            out.push(compact_cjk_spaces(line))
+        }
+        out
+    } else {
+        raw.lines
+    }
+    .Ok(OcrResult { text, lines, qr: raw.qr })
 }
 
 pub fn recognize(bytes: [u8]) -> Result<OcrResult, OcrError> needs { ScreamshotVision } {
@@ -151,4 +205,32 @@ test "normalize_text handles empty and whitespace-only input" {
     assert normalize_text("   ", true) == ""
     assert normalize_text("\n", false) == "\n"
     assert normalize_text("\n", true) == ""
+}
+
+
+priv fn ocr_json_result(json: str) -> OcrResult {
+    let bytes = std.bytes.of_str(json)
+    match decode_ocr_json(bytes.view_of()) {
+        .Ok(res) => res,
+        .Err(_) => {
+            assert false
+            OcrResult { text: "", lines: Vec.new<str>(), qr: Vec.new<str>() }
+        },
+    }
+}
+
+
+test "ocr json without cjk_spaced decodes and keeps spacing" {
+    let res = ocr_json_result("{\"text\":\"日本語 テスト\",\"lines\":[\"日本語 テスト\"],\"qr\":[]}")
+    assert res.text == "日本語 テスト"
+    assert res.lines[0u64] == "日本語 テスト"
+}
+
+
+test "ocr json with cjk_spaced compacts cjk runs and keeps latin intact" {
+    let res = ocr_json_result("{\"text\":\"日 本 語 テ ス ト\",\"lines\":[\"日 本 語 テ ス ト\",\"日本語 Hello 123 世界\",\"Hello 123\"],\"qr\":[],\"cjk_spaced\":true}")
+    assert res.text == "日本語テスト"
+    assert res.lines[0u64] == "日本語テスト"
+    assert res.lines[1u64] == "日本語 Hello 123 世界"
+    assert res.lines[2u64] == "Hello 123"
 }

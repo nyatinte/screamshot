@@ -16,4 +16,12 @@
 - Apple の公証は受けていない。ダウンロードしたアプリの初回起動は警告で止まり、「このまま開く」での許可が要る。
 - Developer ID に切り替えるには、Apple Developer Program に加入して証明書を入れ、`SCREAMSHOT_SIGN_IDENTITY` に指定する。公証には hardened runtime と `notarytool` の手順を `scripts/release.sh` に足す必要がある。
 
-GitHub Actions では作らない。署名の証明書がこの Mac にしかないため、手元で実行する。
+macOS 版は GitHub Actions では作らない。署名の証明書がこの Mac にしかないため、手元で実行する。
+
+## Windows（実験的）
+
+Windows x64 版は `.github/workflows/release-windows.yml` を使い、GitHub Actions（`windows-latest`）でビルドする。
+
+- 検証用の成果物だけ欲しいときは `gh workflow run release-windows.yml --ref <branch>` を実行する（Release は作らず Artifact のみ作成）。
+- プレリリースを公開するときは `v*-win.*` 形式のタグを push する。未署名バイナリ（`.exe` / `.zip` / `SHA256SUMS-windows.txt`）が GitHub Releases の prerelease として公開される。
+- 通常の macOS リリース公開では自動実行されない。

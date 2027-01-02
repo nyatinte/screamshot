@@ -1,31 +1,39 @@
 namespace screamshot.gui
 
-fn action_help(action: i64) -> (str, str, str, str) {
+fn action_help(action: i64) -> (Icon, str, Option<screamshot.UiShortcut>, str) {
     match action {
-        0i64 => ("folder", "画像を開く", "⌘O", "画像を開いて編集")
-        1i64 => ("doc.on.clipboard", "クリップボードから読み込む", "⌘⇧L", "クリップボードの画像をエディタで開く")
-        2i64 => ("square.and.arrow.down", "保存", "⌘S", "保存先へ保存")
-        3i64 => ("square.and.arrow.down.on.square", "名前を付けて保存", "⌘⇧S", "保存先と形式を選んで保存")
-        4i64 => ("doc.on.doc", "コピー", "⌘C", "PNG でコピー")
-        5i64 => ("pin", "ピン留め", "⌘⇧P", "最前面にピン留め")
-        6i64 => ("text.viewfinder", "OCR / QR 読み取り", "⌘⇧O", "テキストと QR を読み取り")
-        7i64 => ("scissors", "背景を透明化", "⌘⇧B", "被写体を自動で切り抜いて背景を透明にする")
-        8i64 => ("arrow.uturn.backward", "元に戻す", "⌘Z", "注釈操作を元に戻す")
-        9i64 => ("arrow.uturn.forward", "やり直す", "⌘⇧Z", "やり直す")
-        10i64 => ("trash", "削除", "⌫", "選択中の注釈を削除")
-        11i64 => ("gearshape", "設定", "⌘,", "設定を開く")
-        12i64 => ("square.and.arrow.down", "保存形式", "", "保存形式を PNG → JPEG → WebP と切替")
-        13i64 => ("sparkles", "出力設定", "⌘E", "出力形式・サイズ・画質を選ぶ（モーダルを開く）")
-        20i64 => ("circle.fill", "色: 赤", "", "色を赤にする")
-        21i64 => ("circle.fill", "色: オレンジ", "", "色をオレンジにする")
-        22i64 => ("circle.fill", "色: 黄", "", "色を黄にする")
-        23i64 => ("circle.fill", "色: 緑", "", "色を緑にする")
-        24i64 => ("circle.fill", "色: 青", "", "色を青にする")
-        25i64 => ("circle.fill", "色: 藍", "", "色を藍にする")
-        26i64 => ("circle.fill", "色: 紫", "", "色を紫にする")
-        27i64 => ("circle.fill", "色: 白", "", "色を白にする")
-        28i64 => ("circle.fill", "色: 黒", "", "色を黒にする")
-        _ => ("circle", "", "", ""),
+        0i64 => (.Folder, "画像を開く", .Some(screamshot.UiShortcut { key: .O, primary: true }), "画像を開いて編集")
+        1i64 => (.Clipboard, "クリップボードから読み込む", .Some(screamshot.UiShortcut { key: .L, primary: true, shift: true }), "クリップボードの画像をエディタで開く")
+        2i64 => (.Save, "保存", .Some(screamshot.UiShortcut { key: .S, primary: true }), "保存先へ保存")
+        3i64 => (.SaveAs, "名前を付けて保存", .Some(screamshot.UiShortcut { key: .S, primary: true, shift: true }), "保存先と形式を選んで保存")
+        4i64 => (.Copy, "コピー", .Some(screamshot.UiShortcut { key: .C, primary: true }), "PNG でコピー")
+        5i64 => (.Pin, "ピン留め", .Some(screamshot.UiShortcut { key: .P, primary: true, shift: true }), "最前面にピン留め")
+        6i64 => (.Ocr, "OCR / QR 読み取り", .Some(screamshot.UiShortcut { key: .O, primary: true, shift: true }), "テキストと QR を読み取り")
+        7i64 => (.Scissors, "背景を透明化", .Some(screamshot.UiShortcut { key: .B, primary: true, shift: true }), "被写体を自動で切り抜いて背景を透明にする")
+        8i64 => (.Undo, "元に戻す", .Some(screamshot.UiShortcut { key: .Z, primary: true }), "注釈操作を元に戻す")
+        9i64 => (.Redo, "やり直す", .Some(screamshot.UiShortcut { key: .Z, primary: true, shift: true }), "やり直す")
+        10i64 => (.Trash, "削除", .Some(screamshot.UiShortcut { key: .Delete }), "選択中の注釈を削除")
+        11i64 => (.Gear, "設定", .Some(screamshot.UiShortcut { key: .Comma, primary: true }), "設定を開く")
+        12i64 => (.Save, "保存形式", .None, "保存形式を PNG → JPEG → WebP と切替")
+        13i64 => (.Sparkles, "出力設定", .Some(screamshot.UiShortcut { key: .E, primary: true }), "出力形式・サイズ・画質を選ぶ（モーダルを開く）")
+        20i64 => (.CircleFill, "色: 赤", .None, "色を赤にする")
+        21i64 => (.CircleFill, "色: オレンジ", .None, "色をオレンジにする")
+        22i64 => (.CircleFill, "色: 黄", .None, "色を黄にする")
+        23i64 => (.CircleFill, "色: 緑", .None, "色を緑にする")
+        24i64 => (.CircleFill, "色: 青", .None, "色を青にする")
+        25i64 => (.CircleFill, "色: 藍", .None, "色を藍にする")
+        26i64 => (.CircleFill, "色: 紫", .None, "色を紫にする")
+        27i64 => (.CircleFill, "色: 白", .None, "色を白にする")
+        28i64 => (.CircleFill, "色: 黒", .None, "色を黒にする")
+        _ => (.Circle, "", .None, ""),
+    }
+}
+
+
+fn action_shortcut_text(sc: Option<screamshot.UiShortcut>, style: screamshot.ShortcutStyle) -> str {
+    match sc {
+        .Some(s) => screamshot.format_ui_shortcut(s, style),
+        .None => "",
     }
 }
 
@@ -71,6 +79,7 @@ fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost,
     match move msg {
         .OptimizeToggle => {
             s.hover_hint_name = ""
+            s.space_pan = false
             toggle_optimize(mut s)
         },
         .OptimizeSelect { preset } => optimize_select(mut s, preset),
@@ -108,8 +117,8 @@ fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost,
             }
             optimize_zoom_log(s)
         },
-        .OptimizePreviewWheel { before, x, y, dy } => {
-            if optimize_preview_wheel(mut s, before, x, y, dy) {
+        .OptimizePreviewWheel { before, x, y, dy, precise } => {
+            if optimize_preview_wheel(mut s, before, x, y, dy, precise) {
                 optimize_refresh_previews(mut s)
                 optimize_zoom_log(s)
             }
@@ -122,17 +131,26 @@ fn handle_optimize_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost,
                 optimize_zoom_log(s)
             }
         },
-        .HideToLauncher => hide_to_launcher(mut s),
+        .SpacePan { .. } => s.space_pan = false,
+        .HideToLauncher => {
+            s.space_pan = false
+            hide_to_launcher(mut s)
+        },
         .PlayCaptureSound => play_capture_sound(s),
         _ => (),
     }
 }
 
 
-fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamshot.ScreamshotVision, screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, screamshot.AppShell, screamshot.TextRaster } {
+fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamshot.ScreamshotVision, screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     if s.opt_open {
-        handle_optimize_msg(mut s, move msg)
-        return
+        match msg {
+            .Capture | .Area | .Window | .Scroll | .Delayed | .Repeat => optimize_dismiss(mut s),
+            _ => {
+                handle_optimize_msg(mut s, move msg)
+                return
+            },
+        }
     }
     if s.hk_recording != 0u8 && ends_hotkey_recording(msg) {
         stop_hotkey_recording(mut s)
@@ -170,7 +188,9 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             }
         },
         .Save => {
-            let _ = end_edit(mut s)
+            if end_edit(mut s) {
+                refresh_overlay(mut s)
+            }
             if save_default(mut s) {
                 if s.cfg.general.close_after_export {
                     hide_to_launcher(mut s)
@@ -178,7 +198,9 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             }
         },
         .SaveAs => {
-            let _ = end_edit(mut s)
+            if end_edit(mut s) {
+                refresh_overlay(mut s)
+            }
             if save_as(mut s) {
                 if s.cfg.general.close_after_export {
                     hide_to_launcher(mut s)
@@ -195,7 +217,9 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             }
         },
         .CopyImage => {
-            let _ = end_edit(mut s)
+            if end_edit(mut s) {
+                refresh_overlay(mut s)
+            }
             if copy_current(mut s) {
                 if s.cfg.general.close_after_export {
                     hide_to_launcher(mut s)
@@ -203,15 +227,21 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             }
         },
         .Pin => {
-            let _ = end_edit(mut s)
+            if end_edit(mut s) {
+                refresh_overlay(mut s)
+            }
             let _ = pin_current(mut s)
         },
         .Ocr => {
-            let _ = end_edit(mut s)
+            if end_edit(mut s) {
+                refresh_overlay(mut s)
+            }
             let _ = ocr_current(mut s)
         },
         .RemoveBackground => {
-            let _ = end_edit(mut s)
+            if end_edit(mut s) {
+                refresh_overlay(mut s)
+            }
             match selected_index(s) {
                 .Some(idx) => {
                     if idx < s.ops.len() && s.ops[idx].kind is .Overlay {
@@ -254,7 +284,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
         },
         .RequestPermission => {
             let _ = screamshot.AppShell.request_screen_recording()
-            s.status = "システム設定の「画面収録」を開きました。Screamshot を許可してから再起動してください。"
+            s.status = s.desktop.permission_opened.clone()
             std.sys.Stdio.eprintln("screamshot[gui]: permission open=1")
         },
         .Undo => {
@@ -262,7 +292,9 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
                 if text_edit_undo(mut s) {
                     refresh(mut s)
                 } else {
-                    let _ = end_edit(mut s)
+                    if end_edit(mut s) {
+                        refresh_overlay(mut s)
+                    }
                     undo(mut s)
                 }
             } else {
@@ -273,9 +305,6 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             if !s.text_edit.is_none() {
                 if text_edit_redo(mut s) {
                     refresh(mut s)
-                } else {
-                    let _ = end_edit(mut s)
-                    redo(mut s)
                 }
             } else {
                 redo(mut s)
@@ -313,13 +342,16 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             std.sys.Stdio.eprintln("screamshot[gui]: history next ok=1 index=${s.hist_index} count=${s.history.len()} width=${s.base.w} height=${s.base.h}")
         },
         .ToggleSettings => {
+            s.space_pan = false
             open_settings(mut s)
             std.sys.Stdio.eprintln("screamshot[gui]: settings open=1")
         },
         .CloseSettings => {
+            s.space_pan = false
             if s.has_base {
                 s.screen = 0u8
                 screamshot.AppShell.resize_window(1400u32, 900u32)
+                refresh(mut s)
                 s.status = ""
             } else {
                 show_launcher(mut s)
@@ -339,7 +371,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
                 if sync_launch_at_login(s) {
                     s.status = ""
                 } else if s.cfg.general.launch_at_login {
-                    s.status = "ログイン時の起動を設定できませんでした。アプリバンドルから起動した場合のみ設定できます。"
+                    s.status = s.desktop.launch_at_login_failed.clone()
                 } else {
                     s.status = ""
                 }
@@ -383,7 +415,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             s.hover_action = -1i64
             s.hover_hint_x = x
             s.hover_hint_y = y
-            s.hover_hint_sym = sym.clone()
+            s.hover_hint_sym = sym
             s.hover_hint_name = name.clone()
             s.hover_hint_key = key.clone()
             s.hover_hint_desc = desc.clone()
@@ -444,7 +476,14 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
         .SetInspectorFontSize { value } => set_inspector_font_size(mut s, value),
         .SetInspectorStrength { value } => set_inspector_strength(mut s, value),
         .SetInspectorOpacity { value } => set_inspector_opacity(mut s, value),
-        .Wheel { dx, dy, zoom, x, y } => wheel_event(mut s, dx, dy, zoom, x, y),
+        .Wheel { input } => wheel_event(mut s, input),
+        .SpacePan { held } => s.space_pan = held && s.text_edit.is_none(),
+        .EndEdit => {
+            s.space_pan = false
+            if end_edit(mut s) {
+                refresh_overlay(mut s)
+            }
+        },
         .BackdropOff => handle_backdrop_msg(mut s, .BackdropOff),
         .BackdropPreset { index } => handle_backdrop_msg(mut s, .BackdropPreset { index }),
         .BackdropMargin { index } => handle_backdrop_msg(mut s, .BackdropMargin { index }),
@@ -466,13 +505,17 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
             zoom_100(mut s)
             log_zoom(s)
         },
-        .Pointer { phase, x, y, shift, center_x, ry, clicks } => pointer_event(mut s, phase, x, y, shift, center_x, ry, clicks),
+        .Pointer { phase, button, x, y, shift, center_x, ry, clicks } => pointer_event(mut s, phase, button, x, y, shift, center_x, ry, clicks),
         .TextInput { text, center_x, ry } => {
             s.canvas_center_x = center_x
             s.canvas_y = ry
-            clear_preedit(mut s)
+            let had_preedit = clear_preedit(mut s)
             if !s.text_edit.is_none() {
-                append_char(mut s, text)
+                if !text.is_empty() {
+                    append_char(mut s, text)
+                } else if had_preedit {
+                    refresh_overlay(mut s)
+                }
             } else if text.len() == 1u64 {
                 let changed = tool_shortcut_from_char(mut s, text.byte(0u64).to_u32())
                 if changed { log_tool(s) }
@@ -493,7 +536,10 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
         .Url => handle_url(mut s),
         .PlayCaptureSound => play_capture_sound(s),
         .Reopen => show_or_reopen(mut s),
-        .HideToLauncher => hide_to_launcher(mut s),
+        .HideToLauncher => {
+            s.space_pan = false
+            hide_to_launcher(mut s)
+        },
         .RestoreRecent { index } => restore_recent(mut s, index),
         .RestoreRecentLatest { offset } => restore_recent_latest(mut s, offset),
         .RecentDelete { index } => recent_delete(mut s, index),
@@ -502,6 +548,7 @@ fn handle_msg(mut s: GuiState, move msg: GuiMsg) needs { ui.WindowHost, screamsh
         .RecentClearCancel => recent_clear_cancel(mut s),
         .OptimizeToggle => {
             s.hover_hint_name = ""
+            s.space_pan = false
             toggle_optimize(mut s)
         },
         .OptimizeSelect { preset } => optimize_select(mut s, preset),

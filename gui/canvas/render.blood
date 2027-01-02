@@ -33,6 +33,10 @@ fn clear_preview(mut s: GuiState) needs { ui.WindowHost } {
         let _ = ui.WindowHost.release_image(s.host, s.preview_id.raw.to_u64())
     }
     s.preview_id = ui.ImageId.none()
+    if s.ime_active {
+        let _ = ui.WindowHost.set_ime_cursor(s.host, [ui.ImeCursor.inactive()])
+        s.ime_active = false
+    }
     s.view_w = 0.0
     s.view_h = 0.0
     s.out_w = 0u32
@@ -88,6 +92,7 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster
         }
         match shown_edit(s) {
             .Some((op, point_caret)) => {
+                ov_selected = .Some(op.clone())
                 let idx = match s.text_edit {
                     .Some(te) => te.index,
                     .None => 0u64,

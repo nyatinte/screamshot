@@ -1,0 +1,177 @@
+name: release-windows
+
+on:
+  push:
+    tags: ['v*-win.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood 0.0.30
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -fsSL -o "$env:TEMP\install-blood.ps1" https://raw.githubusercontent.com/anomalyco/blood/v0.0.30/tools/install/install.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pwsh -File "$env:TEMP\install-blood.ps1" -Version 0.0.30 -NoPathUpdate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:LOCALAPPDATA\Programs\Blood\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Check
+        run: |
+          $ErrorActionPreference = 'Stop'
+          blood check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Lint
+        run: |
+          $ErrorActionPreference = 'Stop'
+          blood lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test
+        run: |
+          $ErrorActionPreference = 'Stop'
+          blood test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build
+        run: |
+          $ErrorActionPreference = 'Stop'
+          mkdir -Force dist | Out-Null
+          blood build --release -o dist/Screamshot.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          blood build --release -o dist/screamshot-dev.exe devtool_main.blood
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Smoke
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & dist/screamshot-dev.exe check-rules
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (& dist/Screamshot.exe --version) -join "`n"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $version.StartsWith('screamshot ')) { Write-Error "unexpected --version output: $version"; exit 1 }
+          $help = (& dist/Screamshot.exe --help) -join "`n"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $help.Contains('USAGE:')) { Write-Error 'unexpected --help output'; exit 1 }
+          $invalid = ('not-json' | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 2) { Write-Error "invalid JSON request should exit 2, got $LASTEXITCODE"; exit 1 }
+          if (-not ($invalid.Contains('"ok":false') -and $invalid.Contains('"code":"usage"'))) { Write-Error "unexpected invalid JSON output: $invalid"; exit 1 }
+          $missing = ('{"source":{"kind":"file","path":"dist/missing-input.png"},"output":{"path":"dist/out.png"}}' | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 1) { Write-Error "missing source request should exit 1, got $LASTEXITCODE"; exit 1 }
+          if (-not ($missing.Contains('"ok":false') -and $missing.Contains('"code":"io_failed"'))) { Write-Error "unexpected missing source output: $missing"; exit 1 }
+          $textOut = 'dist/out-text.png'
+          if (Test-Path $textOut) { Remove-Item $textOut }
+          $textReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"annotate","ops":[{"op":"text","x":10,"y":10,"text":"Hi","size":24,"color":"#ffffff"}]},"output":{"path":"dist/out-text.png"}}'
+          $textResp = ($textReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "text annotation request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $textResp.Contains('"ok":true')) { Write-Error "unexpected text annotation output: $textResp"; exit 1 }
+          if (-not (Test-Path $textOut) -or (Get-Item $textOut).Length -le 0) { Write-Error 'text annotation output file is missing or empty'; exit 1 }
+          $cutoutOut = 'dist/out-cutout.png'
+          if (Test-Path $cutoutOut) { Remove-Item $cutoutOut }
+          $cutoutReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"cutout"},"output":{"path":"dist/out-cutout.png"}}'
+          $cutoutResp = ($cutoutReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "cutout request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $cutoutResp.Contains('"ok":true')) { Write-Error "unexpected cutout output: $cutoutResp"; exit 1 }
+          if (-not (Test-Path $cutoutOut) -or (Get-Item $cutoutOut).Length -le 0) { Write-Error 'cutout output file is missing or empty'; exit 1 }
+          $stickerOut = 'dist/out-sticker.png'
+          if (Test-Path $stickerOut) { Remove-Item $stickerOut }
+          $stickerReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"sticker"},"output":{"path":"dist/out-sticker.png"}}'
+          $stickerResp = ($stickerReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "sticker request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $stickerResp.Contains('"ok":true')) { Write-Error "unexpected sticker output: $stickerResp"; exit 1 }
+          if (-not (Test-Path $stickerOut) -or (Get-Item $stickerOut).Length -le 0) { Write-Error 'sticker output file is missing or empty'; exit 1 }
+          $jpegOut = 'dist/out-opt.jpg'
+          if (Test-Path $jpegOut) { Remove-Item $jpegOut }
+          $jpegReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"annotate","ops":[]},"output":{"path":"dist\\out-opt.jpg"}}'
+          $jpegResp = ($jpegReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "jpeg request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $jpegResp.Contains('"ok":true')) { Write-Error "unexpected jpeg output: $jpegResp"; exit 1 }
+          if (-not $jpegResp.Contains('"format":"jpeg"')) { Write-Error "jpeg format was not inferred from Windows path: $jpegResp"; exit 1 }
+          if (-not (Test-Path $jpegOut) -or (Get-Item $jpegOut).Length -le 0) { Write-Error 'jpeg output file is missing or empty'; exit 1 }
+          $webpOut = 'dist/out-opt.webp'
+          if (Test-Path $webpOut) { Remove-Item $webpOut }
+          $webpReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"annotate","ops":[]},"output":{"path":"dist\\out-opt.webp"}}'
+          $webpResp = ($webpReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "webp request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $webpResp.Contains('"ok":true')) { Write-Error "unexpected webp output: $webpResp"; exit 1 }
+          if (-not $webpResp.Contains('"format":"webp"')) { Write-Error "webp format was not inferred from Windows path: $webpResp"; exit 1 }
+          if (-not (Test-Path $webpOut) -or (Get-Item $webpOut).Length -le 0) { Write-Error 'webp output file is missing or empty'; exit 1 }
+          $ocrSrc = 'dist/out-ocr-src.png'
+          if (Test-Path $ocrSrc) { Remove-Item $ocrSrc }
+          $ocrSrcReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"annotate","ops":[{"op":"rect","x":60,"y":380,"w":460,"h":120,"color":"#111111","fill":"#111111"},{"op":"text","x":80,"y":400,"text":"Hello 123","size":64,"color":"#ffffff"}]},"output":{"path":"dist/out-ocr-src.png"}}'
+          $ocrSrcResp = ($ocrSrcReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "ocr source request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $ocrSrcResp.Contains('"ok":true')) { Write-Error "unexpected ocr source output: $ocrSrcResp"; exit 1 }
+          if (-not (Test-Path $ocrSrc) -or (Get-Item $ocrSrc).Length -le 0) { Write-Error 'ocr source output file is missing or empty'; exit 1 }
+          $ocrReq = '{"source":{"kind":"file","path":"dist/out-ocr-src.png"},"op":{"kind":"ocr"}}'
+          $ocrResp = ($ocrReq | & dist/Screamshot.exe --request -) -join "`n"
+          $ocrExit = $LASTEXITCODE
+          Write-Host "OCR smoke exit=$ocrExit response=$ocrResp"
+          if ($ocrExit -eq 0) {
+            if (-not $ocrResp.Contains('"ok":true')) { Write-Error "unexpected OCR output: $ocrResp"; exit 1 }
+            if (-not $ocrResp.ToLowerInvariant().Contains('hello 123')) { Write-Error "OCR did not read the generated text: $ocrResp"; exit 1 }
+          } elseif ($ocrResp.Contains('"code":"ocr_failed"')) {
+            Write-Warning "OCR smoke skipped: no OCR language pack or OCR unavailable on this runner ($ocrResp)"
+          } else {
+            Write-Error "OCR request failed unexpectedly (exit $ocrExit): $ocrResp"; exit 1
+          }
+          exit 0
+      - name: Package
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $env:GITHUB_SHA.Substring(0, 7) } else { $env:GITHUB_REF_NAME }
+          if (-not $tag) { Write-Error 'could not resolve release tag'; exit 1 }
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          mkdir -Force dist/release | Out-Null
+          $zip = "dist/release/Screamshot-$tag-windows-x64.zip"
+          $exe = "dist/release/Screamshot-$tag-windows-x64.exe"
+          Compress-Archive -Path dist/Screamshot.exe -DestinationPath $zip -Force
+          Copy-Item dist/Screamshot.exe $exe -Force
+          $lines = @($zip, $exe) | ForEach-Object {
+            $hash = (Get-FileHash -Algorithm SHA256 $_).Hash.ToLower()
+            "$hash  $(Split-Path $_ -Leaf)"
+          }
+          $lines | Set-Content -Path dist/release/SHA256SUMS-windows.txt -Encoding ascii
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: screamshot-windows-x64
+          path: |
+            dist/release/Screamshot-*-windows-x64.zip
+            dist/release/Screamshot-*-windows-x64.exe
+            dist/release/SHA256SUMS-windows.txt
+          retention-days: 14
+      - name: Publish to GitHub Release
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:TAG
+          $zip = "dist/release/Screamshot-$tag-windows-x64.zip"
+          $exe = "dist/release/Screamshot-$tag-windows-x64.exe"
+          $sums = 'dist/release/SHA256SUMS-windows.txt'
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip $exe $sums --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            $notes = @(
+              "Windows x64 preview build from $env:GITHUB_SHA."
+              ""
+              "- Built on GitHub Actions (windows-latest) with Blood 0.0.30"
+              "- Unsigned binary: on Windows SmartScreen, choose More info -> Run anyway"
+              "- OCR uses Windows.Media.Ocr; QR detection is macOS-only"
+            ) -join "`n"
+            gh release create $tag $zip $exe $sums --prerelease --title "Screamshot $tag" --notes $notes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

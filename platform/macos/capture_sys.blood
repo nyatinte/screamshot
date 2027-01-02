@@ -13,6 +13,7 @@ const PICK_SELECTED: i32 = 0i32
 const PICK_CANCELLED: i32 = 1i32
 const PICK_DENIED: i32 = 3i32
 
+@target(os: "macos")
 pub extern service CaptureSys {
     fn fullscreen_pixel_size() -> u64 = "scream_fullscreen_pixel_size"
     fn capture_fullscreen(mut pixels: [u8], mut meta: [u8]) -> i32 = "scream_capture_fullscreen"
@@ -30,7 +31,6 @@ pub extern service CaptureSys {
     fn daemon_reply_err(rc: i32) -> i32 = "scream_daemon_reply_err"
     fn daemon_capture_reply(mode_id: u32, x: f64, y: f64, w: f64, h: f64) -> i32 = "scream_daemon_capture_reply"
     fn set_worker_keep_hidden(keep: i32) -> i32 = "scream_set_worker_keep_hidden"
-    fn set_capture_include_parent(include: i32) -> i32 = "scream_set_capture_include_parent"
     fn pick_region(mode: i32, mut out: [u8]) -> i32 = "scream_pick_region"
     fn scroll_prepare(x: f64, y: f64) -> i32 = "scream_scroll_prepare"
     fn scroll_by_pixels(pixels: i32) -> i32 = "scream_scroll_by_pixels"

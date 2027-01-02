@@ -1,0 +1,517 @@
+namespace screamshot
+
+fn win_join_path(parts: [str]) -> str {
+    let out = ""
+    for p in parts {
+        out = if out.is_empty() { p.clone() } else { std.path.join_in(.Windows, win_trim_trailing_sep(out), p) }
+    }
+    out
+}
+
+
+fn win_profile(dev: bool) -> str {
+    if dev { "screamshot-dev" } else { "screamshot" }
+}
+
+
+fn win_app_name(dev: bool) -> str {
+    if dev { "Screamshot Dev" } else { "Screamshot" }
+}
+
+
+fn win_trim_trailing_sep(path: str) -> str {
+    if path.len() == 3u64 && path.byte(1u64) == ':' {
+        return path.clone()
+    }
+    if path.ends_with("\\") || path.ends_with("/") {
+        return path[0u64..path.len() - 1u64].clone()
+    }
+    path.clone()
+}
+
+
+fn win_expand_home(path: str, home: str) -> str {
+    if home.is_empty() {
+        return path.clone()
+    }
+    if path == "~" {
+        return home.clone()
+    }
+    if path.starts_with("~/") {
+        let rest = std.text.strip_prefix(path, "~/") catch { NotFound => return path.clone() }
+        return std.path.join_in(.Windows, win_trim_trailing_sep(home), rest.replace("/", "\\"))
+    }
+    if path.starts_with("~\\") {
+        let rest = std.text.strip_prefix(path, "~\\") catch { NotFound => return path.clone() }
+        return std.path.join_in(.Windows, win_trim_trailing_sep(home), rest.replace("/", "\\"))
+    }
+    path.clone()
+}
+
+
+fn win_config_path(env_override: str, appdata: str, home: str, dev: bool) -> str {
+    let override = env_override.trim()
+    if !override.is_empty() {
+        return win_expand_home(override, home)
+    }
+    let base = appdata.trim()
+    if !base.is_empty() {
+        return win_join_path([win_expand_home(base, home), win_profile(dev), "config.toml"])
+    }
+    let h = home.trim()
+    if h.is_empty() {
+        return win_join_path([win_profile(dev), "config.toml"])
+    }
+    win_join_path([h, "AppData", "Roaming", win_profile(dev), "config.toml"])
+}
+
+
+fn win_app_data_dir(appdata: str, home: str, dev: bool) -> Option<str> {
+    let base = appdata.trim()
+    if !base.is_empty() {
+        return .Some(win_join_path([win_expand_home(base, home), win_app_name(dev)]))
+    }
+    let h = home.trim()
+    if h.is_empty() {
+        return .None
+    }
+    .Some(win_join_path([h, "AppData", "Roaming", win_app_name(dev)]))
+}
+
+
+fn win_default_save_dir(home: str, dev: bool) -> str {
+    let h = home.trim()
+    if h.is_empty() {
+        return "~/Pictures/${win_app_name(dev)}"
+    }
+    win_join_path([h, "Pictures", win_app_name(dev)])
+}
+
+
+fn win_last_area_path(appdata: str, home: str, dev: bool) -> Option<str> {
+    let base = appdata.trim()
+    if !base.is_empty() {
+        return .Some(win_join_path([win_expand_home(base, home), win_profile(dev), "last-area.json"]))
+    }
+    let h = home.trim()
+    if h.is_empty() {
+        return .None
+    }
+    .Some(win_join_path([h, "AppData", "Roaming", win_profile(dev), "last-area.json"]))
+}
+
+
+fn win_key_to_vk(k: Key) -> u32 {
+    match k {
+        .A => 0x41u32
+        .B => 0x42u32
+        .C => 0x43u32
+        .D => 0x44u32
+        .E => 0x45u32
+        .F => 0x46u32
+        .G => 0x47u32
+        .H => 0x48u32
+        .I => 0x49u32
+        .J => 0x4Au32
+        .K => 0x4Bu32
+        .L => 0x4Cu32
+        .M => 0x4Du32
+        .N => 0x4Eu32
+        .O => 0x4Fu32
+        .P => 0x50u32
+        .Q => 0x51u32
+        .R => 0x52u32
+        .S => 0x53u32
+        .T => 0x54u32
+        .U => 0x55u32
+        .V => 0x56u32
+        .W => 0x57u32
+        .X => 0x58u32
+        .Y => 0x59u32
+        .Z => 0x5Au32
+        .N0 => 0x30u32
+        .N1 => 0x31u32
+        .N2 => 0x32u32
+        .N3 => 0x33u32
+        .N4 => 0x34u32
+        .N5 => 0x35u32
+        .N6 => 0x36u32
+        .N7 => 0x37u32
+        .N8 => 0x38u32
+        .N9 => 0x39u32
+        .Minus => 0xBDu32
+        .Equal => 0xBBu32
+        .LeftBracket => 0xDBu32
+        .RightBracket => 0xDDu32
+        .Backslash => 0xDCu32
+        .Semicolon => 0xBAu32
+        .Quote => 0xDEu32
+        .Comma => 0xBCu32
+        .Period => 0xBEu32
+        .Slash => 0xBFu32
+        .Grave => 0xC0u32
+        .Return => 0x0Du32
+        .Tab => 0x09u32
+        .Space => 0x20u32
+        .Delete => 0x08u32
+        .ForwardDelete => 0x2Eu32
+        .Escape => 0x1Bu32
+        .Left => 0x25u32
+        .Right => 0x27u32
+        .Down => 0x28u32
+        .Up => 0x26u32
+        .F1 => 0x70u32
+        .F2 => 0x71u32
+        .F3 => 0x72u32
+        .F4 => 0x73u32
+        .F5 => 0x74u32
+        .F6 => 0x75u32
+        .F7 => 0x76u32
+        .F8 => 0x77u32
+        .F9 => 0x78u32
+        .F10 => 0x79u32
+        .F11 => 0x7Au32
+        .F12 => 0x7Bu32
+    }
+}
+
+
+fn win_vk_to_key(vk: u32) -> Option<Key> {
+    match vk {
+        0x41u32 => .Some(.A)
+        0x42u32 => .Some(.B)
+        0x43u32 => .Some(.C)
+        0x44u32 => .Some(.D)
+        0x45u32 => .Some(.E)
+        0x46u32 => .Some(.F)
+        0x47u32 => .Some(.G)
+        0x48u32 => .Some(.H)
+        0x49u32 => .Some(.I)
+        0x4Au32 => .Some(.J)
+        0x4Bu32 => .Some(.K)
+        0x4Cu32 => .Some(.L)
+        0x4Du32 => .Some(.M)
+        0x4Eu32 => .Some(.N)
+        0x4Fu32 => .Some(.O)
+        0x50u32 => .Some(.P)
+        0x51u32 => .Some(.Q)
+        0x52u32 => .Some(.R)
+        0x53u32 => .Some(.S)
+        0x54u32 => .Some(.T)
+        0x55u32 => .Some(.U)
+        0x56u32 => .Some(.V)
+        0x57u32 => .Some(.W)
+        0x58u32 => .Some(.X)
+        0x59u32 => .Some(.Y)
+        0x5Au32 => .Some(.Z)
+        0x30u32 => .Some(.N0)
+        0x31u32 => .Some(.N1)
+        0x32u32 => .Some(.N2)
+        0x33u32 => .Some(.N3)
+        0x34u32 => .Some(.N4)
+        0x35u32 => .Some(.N5)
+        0x36u32 => .Some(.N6)
+        0x37u32 => .Some(.N7)
+        0x38u32 => .Some(.N8)
+        0x39u32 => .Some(.N9)
+        0xBDu32 => .Some(.Minus)
+        0xBBu32 => .Some(.Equal)
+        0xDBu32 => .Some(.LeftBracket)
+        0xDDu32 => .Some(.RightBracket)
+        0xDCu32 => .Some(.Backslash)
+        0xBAu32 => .Some(.Semicolon)
+        0xDEu32 => .Some(.Quote)
+        0xBCu32 => .Some(.Comma)
+        0xBEu32 => .Some(.Period)
+        0xBFu32 => .Some(.Slash)
+        0xC0u32 => .Some(.Grave)
+        0x0Du32 => .Some(.Return)
+        0x09u32 => .Some(.Tab)
+        0x20u32 => .Some(.Space)
+        0x08u32 => .Some(.Delete)
+        0x2Eu32 => .Some(.ForwardDelete)
+        0x1Bu32 => .Some(.Escape)
+        0x25u32 => .Some(.Left)
+        0x27u32 => .Some(.Right)
+        0x28u32 => .Some(.Down)
+        0x26u32 => .Some(.Up)
+        0x70u32 => .Some(.F1)
+        0x71u32 => .Some(.F2)
+        0x72u32 => .Some(.F3)
+        0x73u32 => .Some(.F4)
+        0x74u32 => .Some(.F5)
+        0x75u32 => .Some(.F6)
+        0x76u32 => .Some(.F7)
+        0x77u32 => .Some(.F8)
+        0x78u32 => .Some(.F9)
+        0x79u32 => .Some(.F10)
+        0x7Au32 => .Some(.F11)
+        0x7Bu32 => .Some(.F12)
+        _ => .None
+    }
+}
+
+
+priv fn win_hotkey_mods(mods: KeyMods) -> u32 {
+    let m: u32 = 0u32
+    if mods.cmd || mods.ctrl { m |= 0x0002u32 }
+    if mods.shift { m |= 0x0004u32 }
+    if mods.opt { m |= 0x0001u32 }
+    m
+}
+
+
+priv fn win_decode_recorded_hotkey(packed: u64) -> RecordedHotkey {
+    let kind = packed >> 32u64
+    let raw_mods = ((packed >> 8u64) & 0xffffu64).to_u32()
+    let mods = KeyMods {
+        cmd: (raw_mods & 0x0002u32) != 0u32,
+        shift: (raw_mods & 0x0004u32) != 0u32,
+        opt: (raw_mods & 0x0001u32) != 0u32,
+        ctrl: false,
+    }
+    if kind == 1u64 {
+        return .Mods { mods }
+    }
+    if kind == 2u64 {
+        match win_vk_to_key((packed & 0xffu64).to_u32()) {
+            .Some(key) => return .Key { key, mods },
+            .None => return .Unsupported,
+        }
+    }
+    .None
+}
+
+fn win_read_out(kind: u8, default_name: str) -> Vec<u8> needs { WinSys } {
+    let name = std.bytes.of_str(default_name)
+    let probe: Vec<u8> = []
+    let need = match kind {
+        0u8 => WinSys.clipboard_image(mut probe),
+        1u8 => WinSys.choose_image(mut probe),
+        2u8 => WinSys.choose_save_path(name, mut probe),
+        4u8 => WinSys.clipboard_text(mut probe),
+        _ => WinSys.working_dir(mut probe),
+    }
+    if need <= 0i64 {
+        return []
+    }
+    let n = need.to_u64()
+    if n > 64u64 * 1024u64 * 1024u64 {
+        return []
+    }
+    let buf = Vec.zeroed_u8(n)
+    let got = match kind {
+        0u8 => WinSys.clipboard_image(mut buf),
+        1u8 => WinSys.choose_image(mut buf),
+        2u8 => WinSys.choose_save_path(name, mut buf),
+        4u8 => WinSys.clipboard_text(mut buf),
+        _ => WinSys.working_dir(mut buf),
+    }
+    if got <= 0i64 {
+        return []
+    }
+    let m = got.to_u64()
+    if m > buf.len() {
+        return []
+    }
+    buf.slice(0u64, m)
+}
+
+
+fn win_read_text(kind: u8, default_name: str) -> Option<str> needs { WinSys } {
+    let bytes = win_read_out(kind, default_name)
+    if bytes.is_empty() {
+        return .None
+    }
+    let text = std.text.from_utf8(bytes) catch { std.Malformed => return .None }
+    if text.is_empty() { .None } else { .Some(text) }
+}
+
+
+pub layer Desktop.Windows: Desktop needs { WinSys, AppShell, std.sys.Env, std.sys.Fs } {
+    fn clipboard_image() -> Vec<u8> { win_read_out(0u8, "") }
+    fn set_clipboard_image(png: [u8]) -> bool { WinSys.set_clipboard_image(png) != 0i32 }
+    fn set_clipboard_text(text: str) -> bool {
+        let bytes = std.bytes.of_str(text)
+        WinSys.set_clipboard_text(bytes) != 0i32
+    }
+    fn clipboard_text() -> str { win_read_text(4u8, "") ?? "" }
+    fn choose_image() -> Option<str> { win_read_text(1u8, "") }
+    fn choose_save_path(default_name: str) -> Option<str> { win_read_text(2u8, default_name) }
+    fn play_capture_sound() -> bool { WinSys.play_capture_sound() != 0i32 }
+    fn wallpaper_color() -> Option<u32> {
+        let color = WinSys.wallpaper_color()
+        if color == 0u32 { .None } else { .Some(color) }
+    }
+    fn working_dir() -> Option<str> { win_read_text(3u8, "") }
+    fn ui_info() -> DesktopInfo {
+        DesktopInfo {
+            shortcut_style: .Names,
+            vector_icons: true,
+            wheel_zoom_default: true,
+            logo_font_path: "",
+            launch_at_login_failed: "ログイン時の起動を設定できませんでした。",
+            capture_prepare_failed: "撮影の準備に失敗しました。画面キャプチャを開始できません。",
+            capture_permission_denied: "画面を取得できませんでした。画面がスリープ中か保護されていないか確認して、もう一度お試しください。",
+            permission_opened: "",
+            hotkey_modifier_hint: "Ctrl・Alt のいずれかと組み合わせて押してください。",
+            scroll_no_motion: "スクロール撮影は完了しましたが、スクロールを検出できませんでした（対象ウィンドウがスクロール可能か確認してください）。",
+            capture_permission_hint_cli: "Ensure the display is awake, unlocked, and not protected, then retry.",
+            hotkey_unset_hint: "撮影ショートカットは未設定です（システムトレイから撮影できます）",
+            caret_word_on_cmd: true,
+        }
+    }
+    fn expand_home(path: str) -> str {
+        win_expand_home(path, std.sys.Env.var_non_empty("USERPROFILE") ?? std.sys.Env.var_non_empty("HOME") ?? "")
+    }
+    fn app_icon_png(dev: bool) -> Vec<u8> {
+        if dev {
+            let data = std.sys.Fs.read("assets/icon-1024-dev.png") catch { std.sys.IoError => [] }
+            if !data.is_empty() {
+                return data
+            }
+        }
+        let probe: Vec<u8> = []
+        let need = AppShell.app_icon_png(mut probe)
+        if need <= 0i64 {
+            return []
+        }
+        let n = need.to_u64()
+        if n > 16u64 * 1024u64 * 1024u64 {
+            return []
+        }
+        let buf = Vec.zeroed_u8(n)
+        let got = AppShell.app_icon_png(mut buf)
+        if got <= 0i64 {
+            return []
+        }
+        let m = got.to_u64()
+        if m > buf.len() {
+            return []
+        }
+        buf.slice(0u64, m)
+    }
+    fn config_path(dev: bool) -> str {
+        let override = std.sys.Env.var_non_empty("SCREAMSHOT_CONFIG") ?? ""
+        let appdata = std.sys.Env.var_non_empty("APPDATA") ?? ""
+        let home = std.sys.Env.var_non_empty("USERPROFILE") ?? std.sys.Env.var_non_empty("HOME") ?? ""
+        win_config_path(override, appdata, home, dev)
+    }
+    fn app_data_dir(dev: bool) -> Option<str> {
+        let appdata = std.sys.Env.var_non_empty("APPDATA") ?? ""
+        let home = std.sys.Env.var_non_empty("USERPROFILE") ?? std.sys.Env.var_non_empty("HOME") ?? ""
+        win_app_data_dir(appdata, home, dev)
+    }
+    fn last_area_path(dev: bool) -> Option<str> {
+        let appdata = std.sys.Env.var_non_empty("APPDATA") ?? ""
+        let home = std.sys.Env.var_non_empty("USERPROFILE") ?? std.sys.Env.var_non_empty("HOME") ?? ""
+        win_last_area_path(appdata, home, dev)
+    }
+    fn default_save_dir(dev: bool) -> str {
+        let home = std.sys.Env.var_non_empty("USERPROFILE") ?? std.sys.Env.var_non_empty("HOME") ?? ""
+        win_default_save_dir(home, dev)
+    }
+    fn sync_launch_at_login(opts: LaunchAtLogin) -> bool {
+        WinSys.set_launch_at_login(if opts.enabled { 1i32 } else { 0i32 }, if opts.dev { 1i32 } else { 0i32 }) != 0i32
+    }
+    fn hotkey_native_key_code(key: Key) -> u32 { win_key_to_vk(key) }
+    fn hotkey_native_mods(mods: KeyMods) -> u32 { win_hotkey_mods(mods) }
+    fn take_recorded_hotkey() -> RecordedHotkey { win_decode_recorded_hotkey(AppShell.take_recorded_hotkey()) }
+    fn should_show_launcher_on_startup(opts: LauncherStartup) -> bool {
+        if opts.background { opts.splash } else { true }
+    }
+}
+
+
+test "windows keys round-trip through VK for every canonical key" {
+    for k in screamshot.all_keys() {
+        let vk = win_key_to_vk(k)
+        assert vk != 0u32
+        assert win_vk_to_key(vk) == .Some(k)
+    }
+    assert win_key_to_vk(.A) == 0x41u32
+    assert win_key_to_vk(.N3) == 0x33u32
+    assert win_key_to_vk(.N5) == 0x35u32
+    assert win_key_to_vk(.N6) == 0x36u32
+    assert win_key_to_vk(.LeftBracket) == 0xDBu32
+    assert win_key_to_vk(.RightBracket) == 0xDDu32
+    assert win_key_to_vk(.Return) == 0x0Du32
+    assert win_key_to_vk(.Delete) == 0x08u32
+    assert win_key_to_vk(.Escape) == 0x1Bu32
+    assert win_key_to_vk(.ForwardDelete) == 0x2Eu32
+    assert win_key_to_vk(.F1) == 0x70u32
+    assert win_key_to_vk(.F2) == 0x71u32
+    assert win_key_to_vk(.F3) == 0x72u32
+    assert win_key_to_vk(.F4) == 0x73u32
+    assert win_key_to_vk(.F5) == 0x74u32
+    assert win_key_to_vk(.F6) == 0x75u32
+    assert win_key_to_vk(.F7) == 0x76u32
+    assert win_key_to_vk(.F8) == 0x77u32
+    assert win_key_to_vk(.F9) == 0x78u32
+    assert win_key_to_vk(.F10) == 0x79u32
+    assert win_key_to_vk(.F11) == 0x7Au32
+    assert win_key_to_vk(.F12) == 0x7Bu32
+    assert win_key_to_vk(.Left) == 0x25u32
+    assert win_key_to_vk(.Right) == 0x27u32
+    assert win_key_to_vk(.Down) == 0x28u32
+    assert win_key_to_vk(.Up) == 0x26u32
+    assert win_vk_to_key(0xFFu32) == .None
+}
+
+
+test "windows modifier masks use Win32 bits and Ctrl decodes as cmd" {
+    assert win_hotkey_mods(KeyMods { cmd: true }) == 0x0002u32
+    assert win_hotkey_mods(KeyMods { ctrl: true }) == 0x0002u32
+    assert win_hotkey_mods(KeyMods { shift: true }) == 0x0004u32
+    assert win_hotkey_mods(KeyMods { opt: true }) == 0x0001u32
+    assert win_hotkey_mods(KeyMods { cmd: true, shift: true, opt: true }) == 0x0007u32
+}
+
+
+test "windows recorded hotkey decodes packed values" {
+    assert win_decode_recorded_hotkey(0u64) == .None
+    let mods_only = (1u64 << 32u64) | (0x0002u64 << 8u64)
+    assert win_decode_recorded_hotkey(mods_only) == .Mods { mods: KeyMods { cmd: true } }
+    let key = (2u64 << 32u64) | (0x0004u64 << 8u64) | 0x33u64
+    assert win_decode_recorded_hotkey(key) == .Key { key: .N3, mods: KeyMods { shift: true } }
+    let unsupported = (2u64 << 32u64) | 0xFEu64
+    assert win_decode_recorded_hotkey(unsupported) == .Unsupported
+    assert win_decode_recorded_hotkey(3u64 << 32u64) == .None
+}
+
+
+test "windows paths follow APPDATA and USERPROFILE" {
+    let home = "C:\\Users\\me"
+    assert win_config_path("", "", home, false) == "C:\\Users\\me\\AppData\\Roaming\\screamshot\\config.toml"
+    assert win_config_path("", "", home, true) == "C:\\Users\\me\\AppData\\Roaming\\screamshot-dev\\config.toml"
+    assert win_config_path("", "C:\\Roaming", home, true) == "C:\\Roaming\\screamshot-dev\\config.toml"
+    assert win_config_path("~/custom.toml", "C:\\Roaming", home, false) == "C:\\Users\\me\\custom.toml"
+    assert win_config_path("", "", "", false) == "screamshot\\config.toml"
+    assert win_app_data_dir("", home, false) == .Some("C:\\Users\\me\\AppData\\Roaming\\Screamshot")
+    assert win_app_data_dir("", home, true) == .Some("C:\\Users\\me\\AppData\\Roaming\\Screamshot Dev")
+    assert win_app_data_dir("C:\\Roaming", home, false) == .Some("C:\\Roaming\\Screamshot")
+    assert win_app_data_dir("", "", false) == .None
+    assert win_default_save_dir(home, false) == "C:\\Users\\me\\Pictures\\Screamshot"
+    assert win_default_save_dir(home, true) == "C:\\Users\\me\\Pictures\\Screamshot Dev"
+    assert win_default_save_dir("", false) == "~/Pictures/Screamshot"
+    assert win_expand_home("~/x", home) == "C:\\Users\\me\\x"
+    assert win_expand_home("~\\x", home) == "C:\\Users\\me\\x"
+    assert win_expand_home("~\\x", "C:\\Users\\me\\") == win_expand_home("~\\x", "C:\\Users\\me")
+    assert win_expand_home("~/x", "C:\\Users\\me\\") == win_expand_home("~/x", "C:\\Users\\me")
+    assert win_expand_home("~\\x", "C:\\Users\\me/") == win_expand_home("~\\x", "C:\\Users\\me")
+    assert win_expand_home("~\\x", "C:\\Users\\me/") == "C:\\Users\\me\\x"
+    assert win_expand_home("~", home) == home.clone()
+    assert win_expand_home("/abs", home) == "/abs"
+    assert win_expand_home("C:\\abs", home) == "C:\\abs"
+    assert win_expand_home("~/x", "") == "~/x"
+    assert win_expand_home("~\\x", "") == "~\\x"
+}
+
+
+test "windows last area path follows APPDATA and USERPROFILE" {
+    let home = "C:\\Users\\me"
+    assert win_last_area_path("", home, false) == .Some("C:\\Users\\me\\AppData\\Roaming\\screamshot\\last-area.json")
+    assert win_last_area_path("", home, true) == .Some("C:\\Users\\me\\AppData\\Roaming\\screamshot-dev\\last-area.json")
+    assert win_last_area_path("C:\\Roaming", home, false) == .Some("C:\\Roaming\\screamshot\\last-area.json")
+    assert win_last_area_path("", "", false) == .None
+}

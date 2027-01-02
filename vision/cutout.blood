@@ -6,7 +6,6 @@ pub enum CutoutError {
     ImageDecode
     VisionFailed
     NoSubject
-    Unsupported
     Invalid
 }
 
@@ -137,7 +136,6 @@ fn fill_enclosed_holes(mut img: image.Image) -> u32 {
 fn cutout_error(code: i64) -> CutoutError {
     if code == -2i64 { return .ImageDecode }
     if code == -4i64 { return .NoSubject }
-    if code == -5i64 { return .Unsupported }
     if code == -1i64 { return .Invalid }
     .VisionFailed
 }
@@ -160,45 +158,8 @@ fn decode_cutout_buffer(out: [u8], size: u64, fill_holes: bool) -> Result<Subjec
     let pixels = Vec.zeroed_u8(payload)
     std.Vec.copy_from_slice(mut pixels, 0u64, out, 16u64, payload)
     let img = image.Image { w, h, pixels }
-    let filled = if fill_holes {
-        fill_enclosed_holes(mut img)
-    } else {
-        let i = 0u64
-        while i < img.pixels.len() {
-            if img.pixels[i + 3u64] == 0u8 {
-                img.pixels[i] = 0u8
-                img.pixels[i + 1u64] = 0u8
-                img.pixels[i + 2u64] = 0u8
-            }
-            i += 4u64
-        }
-        0u32
-    }
+    let filled = fill_or_zero(mut img, fill_holes)
     .Ok(SubjectCutout { image: img, x: px, y: py, filled })
-}
-
-pub fn subject_cutout(bytes: [u8], fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { ScreamshotVision } {
-    if bytes.is_empty() {
-        return .Err(.ImageDecode)
-    }
-    let probe: [u8; 0] = []
-    let needed = ScreamshotVision.subject_cutout(bytes, mut probe)
-    if needed < 0i64 {
-        return .Err(cutout_error(needed))
-    }
-    let size = needed.to_u64()
-    if size < 16u64 {
-        return .Err(.VisionFailed)
-    }
-    let out = Vec.zeroed_u8(size)
-    let written = ScreamshotVision.subject_cutout(bytes, mut out)
-    if written < 0i64 {
-        return .Err(cutout_error(written))
-    }
-    if written.to_u64() != size {
-        return .Err(.VisionFailed)
-    }
-    decode_cutout_buffer(out, size, fill_holes)
 }
 
 pub fn subject_cutout_rgba(img: view image.Image, fill_holes: bool) -> Result<SubjectCutout, CutoutError> needs { ScreamshotVision } {
@@ -210,6 +171,9 @@ pub fn subject_cutout_rgba(img: view image.Image, fill_holes: bool) -> Result<Su
     let max_bytes = 16u64 + w.to_u64() * h.to_u64() * 4u64
     let out = Vec.zeroed_u8(max_bytes)
     let written = ScreamshotVision.subject_cutout_rgba(img.pixels, w, h, mut out)
+    if written == -5i64 {
+        return fallback_subject_cutout_rgba(img, fill_holes)
+    }
     if written < 0i64 {
         return .Err(cutout_error(written))
     }

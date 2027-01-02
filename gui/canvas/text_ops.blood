@@ -1,0 +1,237 @@
+namespace screamshot.gui
+
+fn text_edit_anchor_caret(s: GuiState) -> (u64, u64) {
+    match s.text_edit {
+        .Some(te) => (te.anchor, te.caret),
+        .None => (0u64, 0u64),
+    }
+}
+
+
+fn set_selection(mut s: GuiState, anchor: u64, caret: u64) {
+    let te = std.mem.take(mut s.text_edit) ?? return
+    if te.index < s.ops.len() {
+        te.anchor = clamp_caret(s.ops[te.index].text, anchor)
+        te.caret = clamp_caret(s.ops[te.index].text, caret)
+    }
+    s.text_edit = .Some(te)
+}
+
+
+fn clear_preedit(mut s: GuiState) -> bool {
+    let te = std.mem.take(mut s.text_edit) ?? return false
+    let had = !te.preedit.is_empty()
+    te.preedit = ""
+    te.preedit_caret = 0u64
+    s.text_edit = .Some(te)
+    had
+}
+
+
+fn begin_text_at(mut s: GuiState, idx: u64, bx: f64, by: f64, clicks: u32) needs { ui.WindowHost, screamshot.TextRaster, std.sys.Stdio } {
+    let text = s.ops[idx].text.clone()
+    let caret = text_caret_for_click(s.ops[idx], bx, by)
+    if clicks >= 3u32 {
+        let (ls, le) = line_span(text, caret)
+        begin_edit(mut s, idx, le, ls, s.ops.clone())
+    } else {
+        let (lo, hi) = ui.edit_run(text, 0u64, text.len(), caret)
+        begin_edit(mut s, idx, hi, lo, s.ops.clone())
+    }
+    s.status = ""
+    std.sys.Stdio.eprintln("screamshot[gui]: text_edit ok=1 index=${idx} caret=${caret}")
+}
+
+
+fn append_char(mut s: GuiState, move text: str) needs { ui.WindowHost, screamshot.TextRaster } {
+    if text.is_empty() {
+        return
+    }
+    let idx = match text_edit_index(s) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let (anchor, caret) = text_edit_anchor_caret(s)
+    let (lo, hi) = selection_span(s.ops[idx].text, anchor, caret)
+    push_text_mark(mut s, 5u8)
+    let (next, c) = insert_text_at(remove_span(s.ops[idx].text, lo, hi), lo, text)
+    s.ops[idx].text = next
+    screamshot.fit_text_bounds(mut s.ops[idx])
+    set_caret(mut s, c, false)
+    s.opt_measured = false
+    refresh_overlay(mut s)
+}
+
+
+fn delete_span(mut s: GuiState, lo: u64, hi: u64) needs { ui.WindowHost, screamshot.TextRaster } {
+    if apply_cut(mut s, true, lo, hi) {
+        s.opt_measured = false
+        refresh_overlay(mut s)
+    }
+}
+
+
+fn text_backspace(mut s: GuiState, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster } {
+    let idx = match text_edit_index(s) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let (anchor, caret) = text_edit_anchor_caret(s)
+    let text = s.ops[idx].text.clone()
+    let (lo, hi) = selection_span(text, anchor, caret)
+    if hi > lo {
+        delete_span(mut s, lo, hi)
+        return
+    }
+    let to = step_caret(text, caret, false, caret_unit(mods, s.desktop.caret_word_on_cmd))
+    if to >= caret {
+        return
+    }
+    delete_span(mut s, to, caret)
+}
+
+
+fn text_forward_delete(mut s: GuiState, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster } {
+    let idx = match text_edit_index(s) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let (anchor, caret) = text_edit_anchor_caret(s)
+    let text = s.ops[idx].text.clone()
+    let (lo, hi) = selection_span(text, anchor, caret)
+    if hi > lo {
+        delete_span(mut s, lo, hi)
+        return
+    }
+    let to = step_caret(text, caret, true, caret_unit(mods, s.desktop.caret_word_on_cmd))
+    if to <= caret {
+        return
+    }
+    delete_span(mut s, caret, to)
+}
+
+
+fn text_move(mut s: GuiState, mods: ui.Mods, forward: bool) needs { ui.WindowHost, screamshot.TextRaster } {
+    let idx = match text_edit_index(s) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let (anchor, caret) = text_edit_anchor_caret(s)
+    let text = s.ops[idx].text.clone()
+    let (lo, hi) = selection_span(text, anchor, caret)
+    if !mods.shift && hi > lo {
+        set_caret(mut s, if forward { hi } else { lo }, false)
+        refresh_overlay(mut s)
+        return
+    }
+    if mods.shift && hi == lo {
+        set_selection(mut s, caret, caret)
+    }
+    let next = step_caret(text, caret, forward, caret_unit(mods, s.desktop.caret_word_on_cmd))
+    set_caret(mut s, next, mods.shift)
+    refresh_overlay(mut s)
+}
+
+
+fn text_vertical_move(mut s: GuiState, mods: ui.Mods, up: bool) needs { ui.WindowHost, screamshot.TextRaster } {
+    let idx = match text_edit_index(s) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let (anchor, caret) = text_edit_anchor_caret(s)
+    let (lo, hi) = selection_span(s.ops[idx].text, anchor, caret)
+    if mods.shift && hi == lo {
+        set_selection(mut s, caret, caret)
+    }
+    let next = text_caret_vertical(s.ops[idx], caret, up)
+    set_caret(mut s, next, mods.shift)
+    refresh_overlay(mut s)
+}
+
+
+fn home_text_caret(mut s: GuiState, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster } {
+    let (idx, caret) = match s.text_edit {
+        .Some(te) => if te.index < s.ops.len() { (te.index, te.caret) } else { return },
+        .None => return,
+    }
+    let target = if s.desktop.caret_word_on_cmd && !mods.cmd { line_span(s.ops[idx].text, caret).0 } else { 0u64 }
+    set_caret(mut s, target, mods.shift)
+    refresh_overlay(mut s)
+}
+
+
+fn end_text_caret(mut s: GuiState, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster } {
+    let (idx, caret) = match s.text_edit {
+        .Some(te) => if te.index < s.ops.len() { (te.index, te.caret) } else { return },
+        .None => return,
+    }
+    let target = if s.desktop.caret_word_on_cmd && !mods.cmd { line_span(s.ops[idx].text, caret).1 } else { s.ops[idx].text.len() }
+    set_caret(mut s, target, mods.shift)
+    refresh_overlay(mut s)
+}
+
+
+fn select_all_text(mut s: GuiState) {
+    let te = std.mem.take(mut s.text_edit) ?? return
+    if te.index < s.ops.len() {
+        te.anchor = 0u64
+        te.caret = s.ops[te.index].text.len()
+    }
+    s.text_edit = .Some(te)
+}
+
+
+fn copy_text_selection(s: GuiState) -> bool needs { screamshot.Desktop } {
+    let idx = match text_edit_index(s) {
+        .Some(i) => i,
+        .None => return false,
+    }
+    let (anchor, caret) = text_edit_anchor_caret(s)
+    let text = s.ops[idx].text.clone()
+    let (lo, hi) = selection_span(text, anchor, caret)
+    if hi <= lo {
+        return false
+    }
+    copy_text(text[lo..hi].clone())
+}
+
+
+fn cut_text_selection(mut s: GuiState) needs { screamshot.Desktop, ui.WindowHost, screamshot.TextRaster } {
+    let idx = match text_edit_index(s) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let (anchor, caret) = text_edit_anchor_caret(s)
+    let text = s.ops[idx].text.clone()
+    let (lo, hi) = selection_span(text, anchor, caret)
+    if hi <= lo {
+        return
+    }
+    let copied = copy_text(text[lo..hi].clone())
+    if apply_cut(mut s, copied, lo, hi) {
+        s.opt_measured = false
+    }
+    refresh_overlay(mut s)
+}
+
+
+fn paste_text_selection(mut s: GuiState) needs { screamshot.Desktop, ui.WindowHost, screamshot.TextRaster } {
+    let idx = match text_edit_index(s) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let raw = screamshot.Desktop.clipboard_text()
+    if raw.is_empty() {
+        return
+    }
+    let clean = raw.replace("\r\n", "\n").replace("\r", "\n")
+    let (anchor, caret) = text_edit_anchor_caret(s)
+    let (lo, hi) = selection_span(s.ops[idx].text, anchor, caret)
+    push_text_mark(mut s, 0u8)
+    let (next, c) = insert_text_at(remove_span(s.ops[idx].text, lo, hi), lo, clean)
+    s.ops[idx].text = next
+    screamshot.fit_text_bounds(mut s.ops[idx])
+    set_caret(mut s, c, false)
+    s.opt_measured = false
+    refresh_overlay(mut s)
+}

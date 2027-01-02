@@ -8,6 +8,7 @@ pub struct Ref { priv raw: u64 = 0 }
 @repr(C)
 struct CGPoint { x: f64, y: f64 }
 
+@target(os: "macos")
 pub extern service Mac {
     fn pool() -> u64 = "objc_autoreleasePoolPush";
     fn drain(pool: u64) = "objc_autoreleasePoolPop";
@@ -97,6 +98,9 @@ pub extern service Mac {
     @objc("redComponent") fn red(c: Ref) -> f64
     @objc("greenComponent") fn green(c: Ref) -> f64
     @objc("blueComponent") fn blue(c: Ref) -> f64
+    @objc_class("NSColorSpace") fn color_spaces() -> Ref
+    @objc("sRGBColorSpace") fn srgb(class: Ref) -> Ref
+    @objc("colorUsingColorSpace:") fn converted(c: Ref, space: Ref) -> Option<Ref>
 }
 
 priv const PASTEBOARD_PNG: str = "public.png"
@@ -374,7 +378,10 @@ pub fn onscreen_windows(pid: i32) -> Vec<WindowRect> needs { Mac } {
                     .None => -1i32,
                 }
                 if layer == 0i32 {
-                    let bounds = Mac.value(dict, k_bounds) ?? Mac.dicts()
+                    let bounds = match Mac.value(dict, k_bounds) {
+                        .Some(v) => v,
+                        .None => continue,
+                    }
                     let x = match Mac.value(bounds, k_x) { .Some(v) => Mac.double(v), .None => 0.0f64 }
                     let y = match Mac.value(bounds, k_y) { .Some(v) => Mac.double(v), .None => 0.0f64 }
                     let w = match Mac.value(bounds, k_w) { .Some(v) => Mac.double(v), .None => 0.0f64 }
@@ -497,9 +504,11 @@ fn desktop_fill_color_rgba() -> Option<u32> needs { Mac } {
         let options = Mac.desktop_options(ws, screen) ?? return .None
         let key = ns_string("NSWorkspaceDesktopImageFillColorKey")
         let raw = Mac.value(options, key) ?? return .None
-        let r = (Mac.red(raw) * 255.0f64).round().to_u32()
-        let g = (Mac.green(raw) * 255.0f64).round().to_u32()
-        let b = (Mac.blue(raw) * 255.0f64).round().to_u32()
+        let space = Mac.srgb(Mac.color_spaces())
+        let converted = Mac.converted(raw, space) ?? return .None
+        let r = (Mac.red(converted) * 255.0f64).round().to_u32()
+        let g = (Mac.green(converted) * 255.0f64).round().to_u32()
+        let b = (Mac.blue(converted) * 255.0f64).round().to_u32()
         .Some((r << 24u32) | (g << 16u32) | (b << 8u32) | 0xffu32)
     })
 }
@@ -584,6 +593,7 @@ fn layer0_windows(limit: u64) -> Vec<WindowChoice> needs { Mac } {
 }
 
 
+@target(os: "macos")
 test "cfstring_text keeps Japanese text" {
     provide { Mac } {
         let pool = Mac.pool()
@@ -594,6 +604,7 @@ test "cfstring_text keeps Japanese text" {
     }
 }
 
+@target(os: "macos")
 test "file url resolves to a path" {
     provide { Mac } {
         let pool = Mac.pool()
@@ -611,6 +622,7 @@ test "file url resolves to a path" {
     }
 }
 
+@target(os: "macos")
 test "png bytes are validated and kept as png" {
     provide { Mac } {
         let pool = Mac.pool()

@@ -1,0 +1,29 @@
+namespace screamshot
+
+@target(os: "windows")
+pub extern service WinSys {
+    fn fullscreen_pixel_size() -> u64 = "scream_win_fullscreen_pixel_size"
+    fn capture_fullscreen(mut pixels: [u8], mut meta: [u8]) -> i32 = "scream_win_capture_fullscreen"
+    fn region_pixel_size(x: f64, y: f64, w: f64, h: f64) -> u64 = "scream_win_region_pixel_size"
+    fn capture_region(x: f64, y: f64, w: f64, h: f64, mut pixels: [u8], mut meta: [u8]) -> i32 = "scream_win_capture_region"
+    fn capture_screen_rect(x: f64, y: f64, w: f64, h: f64, mut pixels: [u8], mut meta: [u8]) -> i32 = "scream_win_capture_screen_rect"
+    fn capture_window(window_id: u32, mut pixels: [u8], mut meta: [u8]) -> i32 = "scream_win_capture_window"
+    fn capture_wallpaper(window_id: u32, mut pixels: [u8], mut meta: [u8]) -> i32 = "scream_win_capture_wallpaper"
+    fn list_windows(mut out: [u8]) -> i64 = "scream_win_list_windows"
+    fn pick_region(mode: i32, mut out: [u8]) -> i32 = "scream_win_pick_region"
+    fn scroll_prepare(x: f64, y: f64) -> i32 = "scream_win_scroll_prepare"
+    fn scroll_by_pixels(pixels: i32) -> i32 = "scream_win_scroll_by_pixels"
+    fn clipboard_image(mut out: [u8]) -> i64 = "scream_win_clipboard_image"
+    fn set_clipboard_image(png: [u8]) -> i32 = "scream_win_set_clipboard_image"
+    fn set_clipboard_text(text: [u8]) -> i32 = "scream_win_set_clipboard_text"
+    fn clipboard_text(mut out: [u8]) -> i64 = "scream_win_clipboard_text"
+    fn choose_image(mut out: [u8]) -> i64 = "scream_win_choose_image"
+    fn choose_save_path(default_name: [u8], mut out: [u8]) -> i64 = "scream_win_choose_save_path"
+    fn play_capture_sound() -> i32 = "scream_win_play_capture_sound"
+    fn wallpaper_color() -> u32 = "scream_win_wallpaper_color"
+    fn working_dir(mut out: [u8]) -> i64 = "scream_win_working_dir"
+    fn set_launch_at_login(enabled: i32, dev: i32) -> i32 = "scream_win_set_launch_at_login"
+    fn handle_url_arg(url: [u8]) -> i32 = "scream_win_handle_url_arg"
+    fn prepare_gui_process() -> i32 = "scream_win_prepare_gui_process"
+    fn check_existing_instance(silent: i32) -> i32 = "scream_win_check_existing_instance"
+}

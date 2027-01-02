@@ -159,7 +159,7 @@ fn backdrop_swatch(mut v: ui.View<GuiMsg>, index: u64, selected: bool) {
         v.button_box("action", "背景: ${name}", .Fill, .Fill, hit_st, .BackdropPreset { index })
         v.on_input(|move ev| -> ui.Reply<GuiMsg> {
             match move ev.kind {
-                .Move => .Send(.HoverHint { x: anchor_x, y: 158.0, sym: "paintpalette", name: name.clone(), key: "", desc: "" }),
+                .Move => .Send(.HoverHint { x: anchor_x, y: 158.0, sym: .Palette, name: name.clone(), key: "", desc: "" }),
                 .Leave => .Send(.HoverHintEnd),
                 _ => .Pass,
             }

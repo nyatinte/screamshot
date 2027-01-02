@@ -9,6 +9,7 @@
   <img src="https://img.shields.io/badge/version-0.2.0-E8712B?style=for-the-badge" alt="0.2.0">
   <img src="https://img.shields.io/badge/macOS-15.2%2B-7A1020?style=for-the-badge" alt="macOS 15.2 以降">
   <img src="https://img.shields.io/badge/Apple_Silicon-arm64-3B2A55?style=for-the-badge" alt="Apple Silicon">
+  <img src="https://img.shields.io/badge/Windows_x64-experimental-4A5568?style=for-the-badge" alt="Windows x64 実験的対応">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2E7D5B?style=for-the-badge" alt="MIT License"></a>
 </p>
 
@@ -60,7 +61,7 @@
 |:---:|:---:|:---:|:---:|
 | 全画面 | 範囲 | ウインドウ | スクロール |
 
-どれも好きなキーに変えられます。**設定 → ホットキー** で、使いたいキーを押すだけです。使わないものは未設定にできます。保存先、ファイル名、画像形式、撮影後の動作も設定で変えられます。
+どれも好きなキーに変えられます（Windows では `Ctrl` + `Shift` + `3`〜`6`）。**設定 → ホットキー** で、使いたいキーを押すだけです。使わないものは未設定にできます。保存先、ファイル名、画像形式、撮影後の動作も設定で変えられます。
 
 ## インストール
 
@@ -71,7 +72,22 @@
 起動後は裏で待っています。Dock のアイコンを押すとランチャーが開きます。
 
 <details>
-<summary>ソースからビルドする</summary>
+<summary>Windows x64（実験的）</summary>
+
+Windows x64 版は実験的対応です。単体バイナリ（`Screamshot.exe`）として動作し、システムトレイに常駐します（未署名のため初回は SmartScreen で「詳細情報 → 実行」が必要です）。細かな仕様差は [リファレンスの Windows セクション](docs/reference.md#windows) を参照してください。
+
+ソースからビルドするには Windows x64 環境で [Blood](https://github.com/anomalyco/blood) 0.0.30 を入れ、次を実行します。
+
+```powershell
+git clone https://github.com/nyatinte/screamshot.git
+cd screamshot
+blood build --release -o dist\Screamshot.exe
+```
+
+</details>
+
+<details>
+<summary>ソースからビルドする（macOS）</summary>
 
 Xcode Command Line Tools と [Blood](https://github.com/anomalyco/blood) 0.0.30 が必要です。
 
