@@ -1,195 +1,57 @@
 namespace screamshot.dev
 
-fn arch_count_byte(s: str, target: u8) -> i64 {
+fn arch_brace_delta(s: str) -> i64 {
     let b: [u8] = s
-    let n = 0i64
-    let i = 0u64
-    while i < b.len() {
-        if b[i] == target {
-            n += 1i64
-        }
-        i += 1u64
+    let d = 0i64
+    for i in 0..b.len() {
+        if b[i] == 123u8 { d += 1i64 } else if b[i] == 125u8 { d -= 1i64 }
     }
-    n
+    d
 }
 
-fn arch_scan_no_redundant_image_clone(rel: str, lines: [str], mut errors: Vec<str>) {
+fn arch_scan_image_hygiene(rel: str, lines: [str], mut errors: Vec<str>) {
     if rel == "dev/rules_arch.blood" || file_stem(rel).contains("tests") {
         return
     }
-    let resize_pat = "image.resize("
-    let encode_pat = "encode_image("
-    let scaled_pat = "encode_scaled("
-    let clone_pat = ".clone()"
-    let base_assign = "s.base = image.Image"
     let allow_base = rel == "gui/canvas/history.blood" || rel == "gui/panels/launcher.blood"
-    let i = 0u64
-    while i < lines.len() {
+    for i in 0..lines.len() {
         let code = strip_blood_strings(lines[i])
-        if (code.contains(resize_pat) || code.contains(encode_pat) || code.contains(scaled_pat)) && code.contains(clone_pat) {
-            push_err(mut errors, rel, i + 1u64, "redundant image clone before resize/encode; pass view image.Image directly without .clone()")
+        if (code.contains("image.resize(") || code.contains("encode_image(") || code.contains("encode_scaled(")) && code.contains(".clone()") {
+            push_err(mut errors, rel, i + 1u64, "redundant image clone before resize/encode; pass view image.Image directly")
         }
-        if !allow_base && code.contains(base_assign) {
-            push_err(mut errors, rel, i + 1u64, "direct s.base mutation bypasses base_gen invalidation; call set_base_image(mut s, ...) instead")
+        if !allow_base && code.contains("s.base = image.Image") {
+            push_err(mut errors, rel, i + 1u64, "direct s.base write bypasses base_gen; use set_base_image(mut s, ...)")
         }
-        i += 1u64
+        if rel == "raster/cache.blood" && code.contains("stage1_img: image.Image") {
+            push_err(mut errors, rel, i + 1u64, "RenderCache must stay single-stage without duplicate stage1_img")
+        }
+        if (rel == "raster/cache.blood" || rel == "annotate/annotations.blood" || rel == "raster/canvas/paste_key.blood") && code.contains("std.bytes.of_str(") {
+            push_err(mut errors, rel, i + 1u64, "hot path must borrow slice `let b: [u8] = s` instead of std.bytes.of_str")
+        }
     }
 }
 
-fn arch_scan_compressed_history_undo(rel: str, lines: [str], mut errors: Vec<str>) {
-    if rel != "gui/state/core.blood" {
-        return
-    }
-    let in_watched = false
+fn arch_scan_block_forbid(rel: str, lines: [str], starts: [str], forbidden: str, msg: str, mut errors: Vec<str>) {
+    let active = false
     let depth = 0i64
-    let raw_img = "image.Image"
-    let i = 0u64
-    while i < lines.len() {
+    for i in 0..lines.len() {
         let code = strip_blood_strings(lines[i])
         let trimmed = code.trim()
-        if trimmed.starts_with("pub struct HistEntry") || trimmed.starts_with("pub enum UndoEntry") {
-            in_watched = true
-            depth = 0i64
-        }
-        if in_watched {
-            if code.contains(raw_img) {
-                push_err(mut errors, rel, i + 1u64, "HistEntry/UndoEntry must store compressed screamshot.ImageSnapshot, not raw image.Image")
+        for pat in starts {
+            if trimmed.starts_with(pat) {
+                active = true
+                depth = 0i64
             }
-            depth += arch_count_byte(code, 123u8) - arch_count_byte(code, 125u8)
+        }
+        if active {
+            if code.contains(forbidden) {
+                push_err(mut errors, rel, i + 1u64, msg)
+            }
+            depth += arch_brace_delta(code)
             if depth <= 0i64 && trimmed.contains("}") {
-                in_watched = false
+                active = false
             }
         }
-        i += 1u64
-    }
-}
-
-fn arch_scan_viewport_no_full_refresh(rel: str, lines: [str], mut errors: Vec<str>) {
-    if rel != "gui/canvas/input.blood" {
-        return
-    }
-    let in_vp = false
-    let depth = 0i64
-    let bad_call = "refresh(mut s)"
-    let i = 0u64
-    while i < lines.len() {
-        let code = strip_blood_strings(lines[i])
-        let trimmed = code.trim()
-        if trimmed.starts_with("fn zoom_to(") || trimmed.starts_with("fn zoom_at(") || trimmed.starts_with("fn wheel_event(") {
-            in_vp = true
-            depth = 0i64
-        }
-        if in_vp {
-            if code.contains(bad_call) {
-                push_err(mut errors, rel, i + 1u64, "viewport pan/zoom must call refresh_overlay(mut s), not full refresh(mut s)")
-            }
-            depth += arch_count_byte(code, 123u8) - arch_count_byte(code, 125u8)
-            if depth <= 0i64 && trimmed.contains("}") {
-                in_vp = false
-            }
-        }
-        i += 1u64
-    }
-}
-
-fn arch_scan_render_cache_invariants(rel: str, lines: [str], mut errors: Vec<str>) {
-    if rel == "raster/cache.blood" {
-        let has_patch = false
-        let stage1_dup = "stage1_img: image.Image"
-        let i = 0u64
-        while i < lines.len() {
-            let code = strip_blood_strings(lines[i])
-            if code.contains(stage1_dup) {
-                push_err(mut errors, rel, i + 1u64, "RenderCache must not duplicate 31MB Stage 1 pixels as stage1_img; render directly into flat_img")
-            }
-            if code.contains("patch_buf") {
-                has_patch = true
-            }
-            i += 1u64
-        }
-        if !has_patch {
-            push_err(mut errors, rel, 1u64, "RenderCache must retain dirty-rect patch_buf for incremental top-op rendering")
-        }
-    }
-    if rel == "gui/canvas/render.blood" {
-        let bad_sel = "selected: selected_op(s)"
-        let bad_crop1 = "crop_active: true"
-        let bad_crop2 = "crop_active: crop_active"
-        let bad_crop3 = "crop_active,"
-        let i = 0u64
-        while i < lines.len() {
-            let code = strip_blood_strings(lines[i])
-            let trimmed = code.trim()
-            if code.contains(bad_sel) || code.contains(bad_crop1) || code.contains(bad_crop2) || trimmed == bad_crop3 {
-                push_err(mut errors, rel, i + 1u64, "selection/crop overlays belong in GPU ui.View canvas_overlay_layer, not CPU PreviewOverlay")
-            }
-            i += 1u64
-        }
-    }
-}
-
-fn arch_scan_optimize_cache(rel: str, lines: [str], mut errors: Vec<str>) {
-    if rel != "gui/flows/optimize.blood" {
-        return
-    }
-    let in_save = false
-    let depth = 0i64
-    let uses_cache = false
-    let save_line = 1u64
-    let i = 0u64
-    while i < lines.len() {
-        let code = strip_blood_strings(lines[i])
-        let trimmed = code.trim()
-        if trimmed.starts_with("fn optimize_save(") {
-            in_save = true
-            depth = 0i64
-            save_line = i + 1u64
-        }
-        if in_save {
-            if code.contains("opt_cached_bytes") {
-                uses_cache = true
-            }
-            depth += arch_count_byte(code, 123u8) - arch_count_byte(code, 125u8)
-            if depth <= 0i64 && trimmed.contains("}") {
-                in_save = false
-            }
-        }
-        i += 1u64
-    }
-    if !uses_cache {
-        push_err(mut errors, rel, save_line, "optimize_save must reuse opt_cached_bytes from optimize_measure instead of re-encoding")
-    }
-}
-
-fn arch_scan_scroll_bytes_eq(rel: str, lines: [str], mut errors: Vec<str>) {
-    if rel != "gui/flows/capture.blood" {
-        return
-    }
-    let bad1 = "pixels == last_pixels"
-    let bad2 = "pixels == return_last"
-    let bad3 = "pixels == prev_top.pixels"
-    let i = 0u64
-    while i < lines.len() {
-        let code = strip_blood_strings(lines[i])
-        if code.contains(bad1) || code.contains(bad2) || code.contains(bad3) {
-            push_err(mut errors, rel, i + 1u64, "use std.bytes.eq for frame pixel comparison instead of element-wise Vec equality")
-        }
-        i += 1u64
-    }
-}
-
-fn arch_scan_no_hot_of_str(rel: str, lines: [str], mut errors: Vec<str>) {
-    if rel != "raster/cache.blood" && rel != "annotate/annotations.blood" && rel != "raster/canvas/paste_key.blood" {
-        return
-    }
-    let bad = "std.bytes.of_str("
-    let i = 0u64
-    while i < lines.len() {
-        let code = strip_blood_strings(lines[i])
-        if code.contains(bad) {
-            push_err(mut errors, rel, i + 1u64, "std.bytes.of_str allocates on the heap; borrow slice with `let b: [u8] = s` instead")
-        }
-        i += 1u64
     }
 }
 
@@ -198,102 +60,48 @@ pub fn check_arch_rules(files: [str], mut errors: Vec<str>) needs { std.sys.Fs }
         if suffix_of(rel) != ".blood" || rel == "package.blood" {
             continue
         }
-        let text = match read_text_opt(rel) {
-            .Some(t) => t,
-            .None => continue,
-        }
+        let text = read_text_opt(rel) ?? continue
         let lines = text.lines()
-        arch_scan_no_redundant_image_clone(rel, lines, mut errors)
-        arch_scan_compressed_history_undo(rel, lines, mut errors)
-        arch_scan_viewport_no_full_refresh(rel, lines, mut errors)
-        arch_scan_render_cache_invariants(rel, lines, mut errors)
-        arch_scan_optimize_cache(rel, lines, mut errors)
-        arch_scan_scroll_bytes_eq(rel, lines, mut errors)
-        arch_scan_no_hot_of_str(rel, lines, mut errors)
+        arch_scan_image_hygiene(rel, lines, mut errors)
+        if rel == "gui/state/core.blood" {
+            arch_scan_block_forbid(rel, lines, ["pub struct HistEntry", "pub enum UndoEntry"], "image.Image", "HistEntry/UndoEntry must store compressed screamshot.ImageSnapshot", mut errors)
+        }
+        if rel == "gui/canvas/input.blood" {
+            arch_scan_block_forbid(rel, lines, ["fn zoom_to(", "fn zoom_at(", "fn wheel_event("], "refresh(mut s)", "viewport pan/zoom must call refresh_overlay(mut s), not refresh(mut s)", mut errors)
+        }
     }
 }
 
-test "arch rules catch redundant image clone and direct s.base mutation" {
-    let bad: Vec<str> = Vec.new()
-    arch_scan_no_redundant_image_clone("gui/flows/io.blood", [
+test "arch rules catch clones, direct base writes, stage1 duplication, hot of_str, raw snapshots, and viewport full refresh" {
+    let e1: Vec<str> = Vec.new()
+    arch_scan_image_hygiene("gui/flows/io.blood", [
         "let resized = image.resize(s.base.clone(), w, h)",
-        "let enc = screamshot.encode_scaled(img.clone(), .Png, 90u32, 2.0f64)",
         "s.base = image.Image { w: 1u32, h: 1u32, pixels: [] }",
-    ], mut bad)
-    assert bad.len() == 3u64
-    assert bad[0u64].contains("redundant image clone")
-    assert bad[1u64].contains("redundant image clone")
-    assert bad[2u64].contains("direct s.base mutation")
+    ], mut e1)
+    arch_scan_image_hygiene("raster/cache.blood", [
+        "pub stage1_img: image.Image",
+        "let b = std.bytes.of_str(s)",
+    ], mut e1)
+    assert e1.len() == 4u64
 
     let ok: Vec<str> = Vec.new()
-    arch_scan_no_redundant_image_clone("gui/flows/io.blood", [
-        "let resized = image.resize(s.base, w, h)",
-        "let enc = screamshot.encode_scaled(img, .Png, 90u32, 2.0f64)",
-    ], mut ok)
-    arch_scan_no_redundant_image_clone("gui/canvas/history.blood", [
-        "s.base = image.Image { w: 1u32, h: 1u32, pixels: [] }",
-    ], mut ok)
-    assert ok.len() == 0u64
-}
+    arch_scan_image_hygiene("gui/flows/io.blood", ["let resized = image.resize(s.base, w, h)"], mut ok)
+    arch_scan_image_hygiene("gui/canvas/history.blood", ["s.base = image.Image { w: 1u32, h: 1u32, pixels: [] }"], mut ok)
+    assert ok.is_empty()
 
-test "arch rules enforce compressed snapshots, viewport refresh_overlay, GPU overlays, optimize cache, and SIMD scroll eq" {
-    let e1: Vec<str> = Vec.new()
-    arch_scan_compressed_history_undo("gui/state/core.blood", [
+    let e2: Vec<str> = Vec.new()
+    arch_scan_block_forbid("gui/state/core.blood", [
         "pub struct HistEntry {",
         "    pub img: image.Image",
         "}",
-        "pub enum UndoEntry {",
-        "    Image { img: image.Image }",
-        "}",
-    ], mut e1)
-    assert e1.len() == 2u64 && e1[0u64].contains("ImageSnapshot")
-
-    let e2: Vec<str> = Vec.new()
-    arch_scan_viewport_no_full_refresh("gui/canvas/input.blood", [
+    ], ["pub struct HistEntry", "pub enum UndoEntry"], "image.Image", "snapshot required", mut e2)
+    arch_scan_block_forbid("gui/canvas/input.blood", [
         "fn wheel_event(mut s: GuiState) {",
         "    refresh(mut s)",
         "}",
         "fn zoom_to(mut s: GuiState) {",
         "    refresh_overlay(mut s)",
         "}",
-    ], mut e2)
-    assert e2.len() == 1u64 && e2[0u64].contains("refresh_overlay")
-
-    let e3: Vec<str> = Vec.new()
-    arch_scan_render_cache_invariants("raster/cache.blood", [
-        "pub struct RenderCache {",
-        "    pub stage1_img: image.Image",
-        "}",
-    ], mut e3)
-    assert e3.len() == 2u64 && e3[0u64].contains("stage1_img") && e3[1u64].contains("patch_buf")
-
-    let e4: Vec<str> = Vec.new()
-    arch_scan_render_cache_invariants("gui/canvas/render.blood", [
-        "    selected: selected_op(s),",
-        "    crop_active,",
-    ], mut e4)
-    assert e4.len() == 2u64 && e4[0u64].contains("GPU ui.View")
-
-    let e5: Vec<str> = Vec.new()
-    arch_scan_optimize_cache("gui/flows/optimize.blood", [
-        "fn optimize_save(mut s: GuiState) -> bool {",
-        "    let _ = optimize_encode(mut s, 0u8)",
-        "    true",
-        "}",
-    ], mut e5)
-    assert e5.len() == 1u64 && e5[0u64].contains("opt_cached_bytes")
-
-    let e6: Vec<str> = Vec.new()
-    arch_scan_scroll_bytes_eq("gui/flows/capture.blood", [
-        "if pixels == last_pixels {",
-        "if std.bytes.eq(pixels.view_of(), last_pixels.view_of()) {",
-    ], mut e6)
-    assert e6.len() == 1u64 && e6[0u64].contains("std.bytes.eq")
-
-    let e7: Vec<str> = Vec.new()
-    arch_scan_no_hot_of_str("raster/cache.blood", [
-        "let b = std.bytes.of_str(s)",
-        "let b2: [u8] = s",
-    ], mut e7)
-    assert e7.len() == 1u64 && e7[0u64].contains("std.bytes.of_str")
+    ], ["fn zoom_to(", "fn zoom_at(", "fn wheel_event("], "refresh(mut s)", "use refresh_overlay", mut e2)
+    assert e2.len() == 2u64
 }

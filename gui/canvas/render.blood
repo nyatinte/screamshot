@@ -152,6 +152,7 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster
         ul_y,
         sel_rects,
     }
+    let t0 = std.perf.now_ns()
     let (src, up_w, up_h) = screamshot.render_cache_build_preview(mut s.render_cache, s.base, vm, ov)
     s.zoom = vm.scale / vm.fit
     s.pan_x = vm.pan_x
@@ -165,11 +166,15 @@ fn refresh_overlay(mut s: GuiState) needs { ui.WindowHost, screamshot.TextRaster
         let _ = ui.WindowHost.release_image(s.host, old.raw.to_u64())
     }
     let up_bytes = up_w.to_u64() * up_h.to_u64() * 4u64
-    let id = match src {
-        .Base => ui.WindowHost.image(s.host, 0u64, s.base.pixels, up_w.to_u64(), up_h.to_u64()),
-        .Flat => ui.WindowHost.image(s.host, 0u64, s.render_cache.flat_img.pixels, up_w.to_u64(), up_h.to_u64()),
-        .Preview => ui.WindowHost.image(s.host, 0u64, s.render_cache.preview_buf[0u64..up_bytes], up_w.to_u64(), up_h.to_u64()),
-        .Downsample => ui.WindowHost.image(s.host, 0u64, s.render_cache.downsample_buf[0u64..up_bytes], up_w.to_u64(), up_h.to_u64()),
+    let (src_tag, id) = match src {
+        .Base => (0u8, ui.WindowHost.image(s.host, 0u64, s.base.pixels, up_w.to_u64(), up_h.to_u64())),
+        .Flat => (1u8, ui.WindowHost.image(s.host, 0u64, s.render_cache.flat_img.pixels, up_w.to_u64(), up_h.to_u64())),
+        .Preview => (2u8, ui.WindowHost.image(s.host, 0u64, s.render_cache.preview_buf[0u64..up_bytes], up_w.to_u64(), up_h.to_u64())),
+        .Downsample => (3u8, ui.WindowHost.image(s.host, 0u64, s.render_cache.downsample_buf[0u64..up_bytes], up_w.to_u64(), up_h.to_u64())),
     }
+    s.last_preview_src = src_tag
+    s.last_preview_w = up_w
+    s.last_preview_h = up_h
+    s.last_preview_us = (std.perf.now_ns() - t0) / 1000u64
     s.preview_id = ui.ImageId { raw: id.to_u32() }
 }

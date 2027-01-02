@@ -209,6 +209,10 @@ pub struct GuiState {
     pub opt_drag_before: bool = false
     pub opt_before_src: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
     pub opt_after_src: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
+    pub last_preview_src: u8 = 0u8
+    pub last_preview_w: u32 = 0u32
+    pub last_preview_h: u32 = 0u32
+    pub last_preview_us: u64 = 0u64
 }
 
 

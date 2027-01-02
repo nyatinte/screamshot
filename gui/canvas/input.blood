@@ -507,12 +507,24 @@ fn add_shortcuts(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.key(.Hotkey { id: 223u32 }, ui.Mods {}, .HotkeyRecordCancel)
 }
 
+fn preview_src_name(tag: u8) -> str {
+    if tag == 0u8 { "base" } else if tag == 1u8 { "flat" } else if tag == 2u8 { "preview" } else { "downsample" }
+}
+
+
+fn preview_log_tail(s: GuiState) -> str {
+    let has_gpu_ov = !s.crop.is_none() || (s.text_edit.is_none() && s.selected >= 0i64)
+    let gpu_ov = if has_gpu_ov { 1u8 } else { 0u8 }
+    "src=${preview_src_name(s.last_preview_src)} upload=${s.last_preview_w}x${s.last_preview_h} us=${s.last_preview_us} gpu_ov=${gpu_ov}"
+}
+
+
 fn log_zoom(s: GuiState) needs { std.sys.Stdio } {
     if s.has_base {
         let fit = screamshot.fit_scale(s.out_w, s.out_h)
         let pct = (s.zoom * fit * 100.0f64).round().to_u64()
         let rel = (s.zoom * 100.0f64).round().to_u64()
-        std.sys.Stdio.eprintln("screamshot[gui]: zoom ok=1 zoom_pct=${pct} zoom_rel=${rel} view=${s.view_w.to_u64()}x${s.view_h.to_u64()} crop=${s.preview_x0},${s.preview_y0} scale=${s.preview_scale}")
+        std.sys.Stdio.eprintln("screamshot[gui]: zoom ok=1 zoom_pct=${pct} zoom_rel=${rel} view=${s.view_w.to_u64()}x${s.view_h.to_u64()} crop=${s.preview_x0},${s.preview_y0} scale=${s.preview_scale} ${preview_log_tail(s)}")
     }
 }
 
@@ -564,7 +576,7 @@ fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs {
     refresh_overlay(mut s)
     let pct = (s.zoom * fit * 100.0f64).round().to_u64()
     s.status = ""
-    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=zoom zoom_pct=${pct} anchor=${ax.to_u64()},${ay.to_u64()}")
+    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=zoom zoom_pct=${pct} anchor=${ax.to_u64()},${ay.to_u64()} ${preview_log_tail(s)}")
 }
 
 
@@ -587,7 +599,7 @@ fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) ne
     refresh_overlay(mut s)
     s.status = ""
     let inv = if s.cfg.general.scroll_pan_invert { 1u8 } else { 0u8 }
-    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=pan dx=${dx.round().to_i64()} dy=${dy.round().to_i64()} pan=${s.pan_x.round().to_i64()},${s.pan_y.round().to_i64()} invert=${inv}")
+    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=pan dx=${dx.round().to_i64()} dy=${dy.round().to_i64()} pan=${s.pan_x.round().to_i64()},${s.pan_y.round().to_i64()} invert=${inv} ${preview_log_tail(s)}")
 }
 
 

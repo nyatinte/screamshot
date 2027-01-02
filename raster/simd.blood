@@ -67,85 +67,13 @@ fn fill_span_blend(mut dst: [u8], byte_start: u64, count: u64, r: u8, g: u8, b: 
     let sa255 = 255u32 * sa
     let off = byte_start
     let end = byte_start + count * 4u64
+    let v_s_rb = std.simd.u32x8.splat((sb << 16u32) | sr)
+    let v_s_ga = std.simd.u32x8.splat((sa255 << 16u32) | sg)
     let v_inv = std.simd.u32x8.splat(inv)
     let v_mask = std.simd.u32x8.splat(0x00ff00ffu32)
     let v_bias = std.simd.u32x8.splat(0x00800080u32)
     let v_hi = std.simd.u32x8.splat(0xff00ff00u32)
     let v_sh8 = std.simd.u32x8.splat(8u32)
-    if r == 0u8 && g == 0u8 && b == 0u8 {
-        let v_a = std.simd.u32x8.splat(0xff000000u32)
-        let v_lo_g = std.simd.u32x8.splat(0x0000ff00u32)
-        while off + 64u64 <= end {
-            if !opaque_px8(dst, off) || !opaque_px8(dst, off + 32u64) {
-                let stop = off + 64u64
-                while off < stop {
-                    blend_px_unchecked(mut dst, off, 0u32, 0u32, 0u32, sa)
-                    off += 4u64
-                }
-                continue
-            }
-            let px0 = std.simd.u32x8.load(dst, off)
-            let rb0 = (px0 & v_mask) * v_inv + v_bias
-            let rb0_o = ((rb0 + ((rb0 >> v_sh8) & v_mask)) >> v_sh8) & v_mask
-            let g0 = ((px0 >> v_sh8) & v_mask) * v_inv + v_bias
-            let g0_o = (g0 + ((g0 >> v_sh8) & v_mask)) & v_lo_g
-            std.simd.u32x8.store(rb0_o | g0_o | v_a, mut dst, off)
-            let px1 = std.simd.u32x8.load(dst, off + 32u64)
-            let rb1 = (px1 & v_mask) * v_inv + v_bias
-            let rb1_o = ((rb1 + ((rb1 >> v_sh8) & v_mask)) >> v_sh8) & v_mask
-            let g1 = ((px1 >> v_sh8) & v_mask) * v_inv + v_bias
-            let g1_o = (g1 + ((g1 >> v_sh8) & v_mask)) & v_lo_g
-            std.simd.u32x8.store(rb1_o | g1_o | v_a, mut dst, off + 32u64)
-            off += 64u64
-        }
-        while off + 32u64 <= end {
-            if !opaque_px8(dst, off) {
-                let stop = off + 32u64
-                while off < stop {
-                    blend_px_unchecked(mut dst, off, 0u32, 0u32, 0u32, sa)
-                    off += 4u64
-                }
-                continue
-            }
-            let px0 = std.simd.u32x8.load(dst, off)
-            let rb0 = (px0 & v_mask) * v_inv + v_bias
-            let rb0_o = ((rb0 + ((rb0 >> v_sh8) & v_mask)) >> v_sh8) & v_mask
-            let g0 = ((px0 >> v_sh8) & v_mask) * v_inv + v_bias
-            let g0_o = (g0 + ((g0 >> v_sh8) & v_mask)) & v_lo_g
-            std.simd.u32x8.store(rb0_o | g0_o | v_a, mut dst, off)
-            off += 32u64
-        }
-        while off < end {
-            blend_px_unchecked(mut dst, off, 0u32, 0u32, 0u32, sa)
-            off += 4u64
-        }
-        return
-    }
-    let v_s_rb = std.simd.u32x8.splat((sb << 16u32) | sr)
-    let v_s_ga = std.simd.u32x8.splat((sa255 << 16u32) | sg)
-    while off + 64u64 <= end {
-        if !opaque_px8(dst, off) || !opaque_px8(dst, off + 32u64) {
-            let stop = off + 64u64
-            while off < stop {
-                blend_px_unchecked(mut dst, off, r.to_u32(), g.to_u32(), b.to_u32(), sa)
-                off += 4u64
-            }
-            continue
-        }
-        let px0 = std.simd.u32x8.load(dst, off)
-        let rb0 = v_s_rb + (px0 & v_mask) * v_inv + v_bias
-        let rb0_o = ((rb0 + ((rb0 >> v_sh8) & v_mask)) >> v_sh8) & v_mask
-        let ga0 = v_s_ga + ((px0 >> v_sh8) & v_mask) * v_inv + v_bias
-        let ga0_o = (ga0 + ((ga0 >> v_sh8) & v_mask)) & v_hi
-        std.simd.u32x8.store(rb0_o | ga0_o, mut dst, off)
-        let px1 = std.simd.u32x8.load(dst, off + 32u64)
-        let rb1 = v_s_rb + (px1 & v_mask) * v_inv + v_bias
-        let rb1_o = ((rb1 + ((rb1 >> v_sh8) & v_mask)) >> v_sh8) & v_mask
-        let ga1 = v_s_ga + ((px1 >> v_sh8) & v_mask) * v_inv + v_bias
-        let ga1_o = (ga1 + ((ga1 >> v_sh8) & v_mask)) & v_hi
-        std.simd.u32x8.store(rb1_o | ga1_o, mut dst, off + 32u64)
-        off += 64u64
-    }
     while off + 32u64 <= end {
         if !opaque_px8(dst, off) {
             let stop = off + 32u64

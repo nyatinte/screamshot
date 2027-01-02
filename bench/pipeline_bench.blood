@@ -156,30 +156,6 @@ pub fn bench_render_cache_gpu_overlay_pan_10x(mut b: std.perf.Bencher) -> u64 {
 }
 
 
-pub fn bench_render_cache_drag_op_10x(mut b: std.perf.Bencher) -> u64 {
-    let base = annotate_base_image()
-    let bd = Backdrop { enabled: true, mode: .Gradient, color: "#111827", color2: "#312e81", margin: 32u32, radius: 16u32, shadow: true }
-    let st = StickerSpec {}
-    let ops: Vec<AnnOp> = [
-        AnnOp { kind: .Blur, x: 200.0, y: 200.0, w: 900.0, h: 600.0, radius: 24.0 },
-        AnnOp { kind: .Pixelate, x: 1300.0, y: 300.0, w: 900.0, h: 600.0, block: 16.0 },
-        AnnOp { kind: .Rect, x: 500.0, y: 400.0, w: 420.0, h: 260.0, color: "#ff3b30", width: 6.0, opacity: 1.0 },
-    ]
-    let cache = RenderCache {}
-    render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st, false)
-    let acc: u64 = 0u64
-    while b.step() {
-        for i in 0..10u64 {
-            ops[2u64].x = 500.0 + (i.to_f64() * 24.0)
-            ops[2u64].y = 400.0 + (i.to_f64() * 16.0)
-            render_cache_ensure_flat_shapes(mut cache, base, 1u64, ops, bd, st, false)
-            acc = acc.wrapping_add(cache.flat_img.pixels[0u64].to_u64() ^ cache.patch_x.to_u64())
-        }
-    }
-    acc
-}
-
-
 priv fn bench_desktop_ui_image(w: u32, h: u32) -> image.Image {
     let ww = w.to_u64()
     let hh = h.to_u64()

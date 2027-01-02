@@ -910,7 +910,7 @@ fn pointer_up(mut s: GuiState, bx: f64, by: f64, ox: f64, oy: f64) needs { ui.Wi
         .Resize { .. } => finish_resize(mut s),
         .Pan => {
             s.status = ""
-            std.sys.Stdio.eprintln("screamshot[gui]: pointer ok=1 action=pan x=${s.pan_x.round().to_i64()} y=${s.pan_y.round().to_i64()}")
+            std.sys.Stdio.eprintln("screamshot[gui]: pointer ok=1 action=pan x=${s.pan_x.round().to_i64()} y=${s.pan_y.round().to_i64()} ${preview_log_tail(s)}")
         },
         .Pick => finish_pick(mut s, ox, oy),
         .Crop { .. } => finish_crop(mut s),
