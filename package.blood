@@ -33,13 +33,27 @@ Package {
             "CFRelease", "CGWindowListCopyWindowInfo",
             "NSScreen", "mainScreen", "NSWorkspace", "sharedWorkspace",
             "CFStringGetCString", "getcwd",
-            "desktopImageOptionsForScreen:", "NSColor", "redComponent", "greenComponent", "blueComponent"]
+            "desktopImageOptionsForScreen:", "NSColor", "redComponent", "greenComponent", "blueComponent",
+            "NSColorSpace", "sRGBColorSpace", "colorUsingColorSpace:"]
         macos: Link {
             c_sources: ["native/screamshot_mac.m", "native/screamshot_vision.m", "native/screamshot_text.m", "native/screamshot_ui.m"]
             include_dirs: ["native"]
             c_flags: ["-fobjc-arc"]
             frameworks: ["Foundation", "AppKit", "ScreenCaptureKit", "CoreGraphics", "CoreText", "Carbon", "Vision", "ImageIO", "CoreVideo", "UniformTypeIdentifiers"]
         }
+        windows: Link {
+            c_sources: ["native/screamshot_win_capture.c", "native/screamshot_win_desktop.c", "native/screamshot_win_ui.c", "native/screamshot_win_text.c", "native/screamshot_win_vision.c"]
+            include_dirs: ["native"]
+            c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DUNICODE", "-D_UNICODE", "-DCOBJMACROS"]
+            libs: ["user32", "gdi32", "dwmapi", "shell32", "comdlg32", "ole32", "advapi32", "winmm", "dwrite", "windowscodecs", "shcore", "uuid", "imm32"]
+        }
+    }
+    windows: Windows {
+        icon: "assets/AppIcon.ico"
+        product: "Screamshot"
+        description: "Fast screenshot and annotation tool"
+        company: "Screamshot"
+        copyright: "Copyright (c) Screamshot"
     }
     toolchain: "0.0.30"
 }

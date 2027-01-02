@@ -327,7 +327,7 @@ fn launcher_recent_card(s: GuiState, mut v: ui.View<GuiMsg>, index: u64, newest:
                 } else {
                     v.row("recent_thumb_ph_${index}", ui.Box { w: .Fixed { pt: RECENT_THUMB_W.to_f32() }, h: .Fixed { pt: RECENT_THUMB_H.to_f32() }, align: .Center, justify: .Center, style: thumb_ph_st }) { mut v =>
                         v.decorative()
-                        v.system_symbol("recent_thumb_icon_${index}", "photo", 18.0, 14.0, ui.FACE_MEDIUM, .Color { color: th.dim })
+                        draw_ui_icon(mut v, "recent_thumb_icon_${index}", .Photo, 18.0, th.dim, s.desktop.vector_icons)
                     }
                 }
                 v.col("recent_meta_${index}", ui.Box { w: .Fill, h: .Hug, gap: 2.0, justify: .Center }) { mut v =>
@@ -349,7 +349,23 @@ fn launcher_recent_card(s: GuiState, mut v: ui.View<GuiMsg>, index: u64, newest:
                 }
             }
         }
-        ui.kit.icon_button(mut v, "recent_del_${index}", "履歴から削除", "xmark", .Md, .Ghost, .Dark, .RecentDelete { index })
+        v.stack("recent_del_${index}", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 } }) { mut v =>
+            let del_id = v.scope_id().child("action")
+            let del_st = v.style(ui.Style {
+                font: ui.Font.sized(0.0, 0u8)
+                bg: .Some(ui.Color.clear())
+                hover_bg: .Some(th.hover_bg)
+                pressed_bg: .Some(th.pressed_bg)
+                radius: 7.0
+                pad: ui.Insets.zero()
+                focus_for: del_id
+            })
+            v.button_box("action", "履歴から削除", .Fill, .Fill, del_st, .RecentDelete { index })
+            v.row("overlay", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                v.decorative()
+                draw_ui_icon(mut v, "icon", .Xmark, 13.0, th.muted, s.desktop.vector_icons)
+            }
+        }
     }
 }
 
@@ -416,7 +432,7 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
     let dim_st = v.style(ui.Style { font: ui.Font.sized(10.5, ui.FACE_REGULAR), color: .Some(th.dim) })
     let empty_st = v.style(ui.Style { font: ui.Font.sized(12.0, ui.FACE_REGULAR), color: .Some(th.muted) })
     let now = s.launcher_now_ms
-    v.col("launcher", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
+    v.col("launcher", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: if s.history.is_empty() { .Center } else { .Start }, gap: 6.0 }) { mut v =>
         if s.launcher_clear_confirm {
             v.key(.Escape, ui.Mods {}, .RecentClearCancel)
         }
@@ -424,7 +440,7 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             if !s.logo_image.is_none() {
                 v.image("launcher_icon", ui.Size { w: 42.0, h: 42.0 }, s.logo_image)
             } else {
-                v.system_symbol("launcher_icon", "camera.viewfinder", 26.0, 22.0, ui.FACE_MEDIUM, .Color { color: th.accent })
+                draw_ui_icon(mut v, "launcher_icon", .CameraViewfinder, 26.0, th.accent, s.desktop.vector_icons)
             }
             v.text("launcher_title", "Screamshot", title_st)
         }
@@ -433,14 +449,16 @@ fn launcher_body(s: GuiState, mut v: ui.View<GuiMsg>) {
             v.text("recent_empty", "まだありません", empty_st)
         } else {
             launcher_recent_head(s, mut v)
-            launcher_recent_grid(s, mut v, now)
+            v.scroll("recent_scroll", ui.Box { w: .Fill, h: .Fill, gap: 8.0 }) { mut v =>
+                launcher_recent_grid(s, mut v, now)
+            }
         }
         v.row("launcher_actions", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
             pill_btn(mut v, "launcher_open", "画像を開く…", true, .Open)
             pill_btn(mut v, "launcher_clipboard", "クリップボードから読み込む", false, .LoadClipboard)
         }
         v.col("launcher_hints", ui.Box { w: .Hug, h: .Hug, gap: 2.0, align: .Center }) { mut v =>
-            v.text("launcher_hint1", capture_hotkey_hint(s.cfg.hotkeys), muted_st)
+            v.text("launcher_hint1", capture_hotkey_hint(s.cfg.hotkeys, s.desktop.shortcut_style, s.desktop.hotkey_unset_hint), muted_st)
         }
         if !s.status.is_empty() {
             v.text("launcher_status", s.status, dim_st)

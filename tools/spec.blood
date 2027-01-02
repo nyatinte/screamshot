@@ -34,7 +34,7 @@ pub struct ToolSpec {
     pub index: u8
     pub tool: Tool
     pub name: str
-    pub symbol: str
+    pub icon: Icon
     pub shortcut: str
     pub tip: str
     pub color: ColorSlot
@@ -46,20 +46,20 @@ pub fn all_tools() -> [Tool; 14] {
 
 pub fn tool_spec(t: Tool) -> ToolSpec {
     match t {
-        .Select => ToolSpec { index: 0u8, tool: .Select, name: "選択", symbol: "cursorarrow", shortcut: "V", tip: "クリックで選択、ドラッグで移動・リサイズ", color: .Annotation },
-        .Rect => ToolSpec { index: 1u8, tool: .Rect, name: "矩形", symbol: "rectangle", shortcut: "R", tip: "ドラッグで矩形を描画", color: .Annotation },
-        .Ellipse => ToolSpec { index: 2u8, tool: .Ellipse, name: "楕円", symbol: "circle", shortcut: "E", tip: "ドラッグで楕円を描画", color: .Annotation },
-        .Line => ToolSpec { index: 3u8, tool: .Line, name: "直線", symbol: "line.diagonal", shortcut: "L", tip: "ドラッグで直線を描画", color: .Annotation },
-        .Arrow => ToolSpec { index: 4u8, tool: .Arrow, name: "矢印", symbol: "arrow.up.right", shortcut: "A", tip: "ドラッグで矢印を描画", color: .Annotation },
-        .Text => ToolSpec { index: 5u8, tool: .Text, name: "テキスト", symbol: "textformat", shortcut: "T", tip: "クリックでテキストを入力", color: .Annotation },
-        .Highlight => ToolSpec { index: 6u8, tool: .Highlight, name: "ハイライト", symbol: "highlighter", shortcut: "H", tip: "ドラッグでハイライト", color: .Highlighter },
-        .Freehand => ToolSpec { index: 7u8, tool: .Freehand, name: "フリーハンド", symbol: "pencil.tip", shortcut: "F", tip: "ドラッグで自由に描画", color: .Annotation },
-        .Spotlight => ToolSpec { index: 8u8, tool: .Spotlight, name: "スポットライト", symbol: "sun.max", shortcut: "S", tip: "ドラッグで周囲を暗く", color: .Annotation },
-        .Blur => ToolSpec { index: 9u8, tool: .Blur, name: "ぼかし", symbol: "aqi.medium", shortcut: "B", tip: "ドラッグでぼかす", color: .Annotation },
-        .Pixelate => ToolSpec { index: 10u8, tool: .Pixelate, name: "モザイク", symbol: "square.grid.3x3.fill", shortcut: "M", tip: "ドラッグでモザイク", color: .Annotation },
-        .Ruler => ToolSpec { index: 11u8, tool: .Ruler, name: "定規", symbol: "ruler", shortcut: "U", tip: "ドラッグで長さを計測", color: .Ruler },
-        .Picker => ToolSpec { index: 12u8, tool: .Picker, name: "スポイト", symbol: "eyedropper", shortcut: "I", tip: "クリックで色を取得", color: .Annotation },
-        .Crop => ToolSpec { index: 13u8, tool: .Crop, name: "切り抜き", symbol: "crop", shortcut: "C", tip: "ドラッグ → Enter で切り抜き", color: .Annotation },
+        .Select => ToolSpec { index: 0u8, tool: .Select, name: "選択", icon: .CursorArrow, shortcut: "V", tip: "クリックで選択、ドラッグで移動・リサイズ", color: .Annotation },
+        .Rect => ToolSpec { index: 1u8, tool: .Rect, name: "矩形", icon: .Rectangle, shortcut: "R", tip: "ドラッグで矩形を描画", color: .Annotation },
+        .Ellipse => ToolSpec { index: 2u8, tool: .Ellipse, name: "楕円", icon: .Circle, shortcut: "E", tip: "ドラッグで楕円を描画", color: .Annotation },
+        .Line => ToolSpec { index: 3u8, tool: .Line, name: "直線", icon: .LineDiagonal, shortcut: "L", tip: "ドラッグで直線を描画", color: .Annotation },
+        .Arrow => ToolSpec { index: 4u8, tool: .Arrow, name: "矢印", icon: .ArrowUpRight, shortcut: "A", tip: "ドラッグで矢印を描画", color: .Annotation },
+        .Text => ToolSpec { index: 5u8, tool: .Text, name: "テキスト", icon: .TextFormat, shortcut: "T", tip: "クリックでテキストを入力", color: .Annotation },
+        .Highlight => ToolSpec { index: 6u8, tool: .Highlight, name: "ハイライト", icon: .Highlighter, shortcut: "H", tip: "ドラッグでハイライト", color: .Highlighter },
+        .Freehand => ToolSpec { index: 7u8, tool: .Freehand, name: "フリーハンド", icon: .PencilTip, shortcut: "F", tip: "ドラッグで自由に描画", color: .Annotation },
+        .Spotlight => ToolSpec { index: 8u8, tool: .Spotlight, name: "スポットライト", icon: .SunMax, shortcut: "S", tip: "ドラッグで周囲を暗く", color: .Annotation },
+        .Blur => ToolSpec { index: 9u8, tool: .Blur, name: "ぼかし", icon: .Blur, shortcut: "B", tip: "ドラッグでぼかす", color: .Annotation },
+        .Pixelate => ToolSpec { index: 10u8, tool: .Pixelate, name: "モザイク", icon: .Pixelate, shortcut: "M", tip: "ドラッグでモザイク", color: .Annotation },
+        .Ruler => ToolSpec { index: 11u8, tool: .Ruler, name: "定規", icon: .Ruler, shortcut: "U", tip: "ドラッグで長さを計測", color: .Ruler },
+        .Picker => ToolSpec { index: 12u8, tool: .Picker, name: "スポイト", icon: .Eyedropper, shortcut: "I", tip: "クリックで色を取得", color: .Annotation },
+        .Crop => ToolSpec { index: 13u8, tool: .Crop, name: "切り抜き", icon: .Crop, shortcut: "C", tip: "ドラッグ → Enter で切り抜き", color: .Annotation },
     }
 }
 
@@ -81,9 +81,8 @@ pub fn tool_name(t: Tool) -> str {
     sp.name.clone()
 }
 
-pub fn tool_symbol(t: Tool) -> str {
-    let sp = tool_spec(t)
-    sp.symbol.clone()
+pub fn tool_icon(t: Tool) -> Icon {
+    tool_spec(t).icon
 }
 
 pub fn tool_shortcut(t: Tool) -> str {

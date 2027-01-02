@@ -1,5 +1,17 @@
 namespace screamshot.gui
 
+@derive(Copy, Eq)
+pub struct WheelInput {
+    pub dx: f32 = 0.0f32
+    pub dy: f32 = 0.0f32
+    pub zoom: bool = false
+    pub shift: bool = false
+    pub precise: bool = false
+    pub x: f32 = 0.0f32
+    pub y: f32 = 0.0f32
+}
+
+
 @derive(Eq)
 pub enum GuiMsg {
     Capture
@@ -59,7 +71,7 @@ pub enum GuiMsg {
     HoverToolEnd { tool: Tool }
     HoverAction { action: u8 }
     HoverActionEnd { action: u8 }
-    HoverHint { x: f32, y: f32, sym: str, name: str, key: str, desc: str }
+    HoverHint { x: f32, y: f32, sym: Icon, name: str, key: str, desc: str }
     HoverHintEnd
     ShortcutTool { tool: Tool }
     ColorCycle
@@ -89,11 +101,13 @@ pub enum GuiMsg {
     ZoomOut
     ZoomFit
     Zoom100
-    Pointer { phase: u8, x: f32, y: f32, shift: bool, center_x: f32, ry: f32, clicks: u32 }
-    Wheel { dx: f32, dy: f32, zoom: bool, x: f32, y: f32 }
-    TextInput { text: str, center_x: f32, ry: f32 }
-    TextComposing { text: str, caret: u64, center_x: f32, ry: f32 }
-    KeyInput { key: ui.KeyIn, shift: bool, opt: bool, ctrl: bool, cmd: bool, center_x: f32, ry: f32 }
+    Pointer { phase: u8, button: u8 = 0u8, x: f32, y: f32, shift: bool, center_x: f32 = 0.0f32, ry: f32 = 0.0f32, clicks: u32 = 0u32 }
+    Wheel { input: WheelInput }
+    SpacePan { held: bool }
+    EndEdit
+    TextInput { text: str, center_x: f32 = 0.0f32, ry: f32 = 0.0f32 }
+    TextComposing { text: str, caret: u64, center_x: f32 = 0.0f32, ry: f32 = 0.0f32 }
+    KeyInput { key: ui.KeyIn, shift: bool, opt: bool, ctrl: bool, cmd: bool = false, center_x: f32 = 0.0f32, ry: f32 = 0.0f32 }
     Url
     Reopen
     HideToLauncher
@@ -111,6 +125,6 @@ pub enum GuiMsg {
     OptimizeZoomIn
     OptimizeZoomOut
     OptimizeZoomReset
-    OptimizePreviewWheel { before: bool, x: f32, y: f32, dy: f32 }
+    OptimizePreviewWheel { before: bool, x: f32, y: f32, dy: f32, precise: bool }
     OptimizePreviewPointer { before: bool, phase: u8, x: f32, y: f32, clicks: u32 }
 }

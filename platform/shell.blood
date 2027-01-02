@@ -1,5 +1,33 @@
 namespace screamshot
 
+pub const ACTION_FULLSCREEN: u32 = 1u32
+pub const ACTION_AREA: u32 = 2u32
+pub const ACTION_WINDOW: u32 = 3u32
+pub const ACTION_SCROLL: u32 = 4u32
+pub const ACTION_DELAYED: u32 = 5u32
+pub const ACTION_REPEAT: u32 = 6u32
+pub const ACTION_PREV_CAPTURE: u32 = 7u32
+pub const ACTION_NEXT_CAPTURE: u32 = 8u32
+pub const ACTION_SETTINGS: u32 = 9u32
+pub const ACTION_QUIT: u32 = 10u32
+pub const ACTION_OPEN: u32 = 11u32
+pub const ACTION_SAVE: u32 = 12u32
+pub const ACTION_SAVE_AS: u32 = 13u32
+pub const ACTION_COPY_IMAGE: u32 = 14u32
+pub const ACTION_PIN: u32 = 15u32
+pub const ACTION_OCR: u32 = 16u32
+pub const ACTION_LOAD_CLIPBOARD: u32 = 17u32
+pub const ACTION_REMOVE_BG: u32 = 19u32
+pub const ACTION_REQUEST_PERMISSION: u32 = 20u32
+pub const ACTION_URL: u32 = 200u32
+pub const ACTION_REOPEN: u32 = 210u32
+pub const ACTION_HIDE_TO_LAUNCHER: u32 = 211u32
+pub const ACTION_COLOR_PICKED: u32 = 220u32
+pub const ACTION_PLAY_CAPTURE_SOUND: u32 = 221u32
+pub const ACTION_HOTKEY_RECORDED: u32 = 222u32
+pub const ACTION_HOTKEY_RECORD_CANCEL: u32 = 223u32
+pub const ACTION_AUTOSAVE: u32 = 224u32
+
 pub extern service AppShell {
     fn set_ui_host(host: u64) = "scream_set_ui_host"
     fn resize_window(w: u32, h: u32) = "scream_resize_window"
@@ -10,12 +38,12 @@ pub extern service AppShell {
     fn is_dev_profile() -> i32 = "scream_is_dev_profile"
     fn is_test_mode() -> i32 = "scream_is_test_mode"
     fn test_channel_send(path: [u8], msg: [u8]) -> i32 = "scream_test_channel_send"
-    fn register_hotkey(slot: i32, key_code: u32, carbon_mods: u32) -> i32 = "scream_register_hotkey"
+    fn register_hotkey(slot: i32, key_code: u32, mods: u32) -> i32 = "scream_register_hotkey"
     fn unregister_hotkey(slot: i32) -> i32 = "scream_unregister_hotkey"
     fn hotkey_record(enabled: i32) -> i32 = "scream_hotkey_record"
     fn take_recorded_hotkey() -> u64 = "scream_take_recorded_hotkey"
     fn take_url(mut out: [u8]) -> i64 = "scream_take_url"
-    fn app_icon_png(out: [u8]) -> i64 = "scream_app_icon_png"
+    fn app_icon_png(mut out: [u8]) -> i64 = "scream_app_icon_png"
     fn pin_png(png: [u8]) -> i64 = "scream_pin_png"
     fn pin_rgba(pixels: [u8], w: u32, h: u32) -> i64 = "scream_pin_rgba"
     fn open_color_panel(rgba: u32) -> i32 = "scream_color_panel_open"

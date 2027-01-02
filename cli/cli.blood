@@ -35,30 +35,6 @@ pub fn json_quote(s: str) -> str {
 }
 
 
-pub fn config_path() -> str needs { std.sys.Env } {
-    let home = env_trimmed("HOME")
-    let override = env_trimmed("SCREAMSHOT_CONFIG")
-    if !override.is_empty() {
-        return expand_tilde(override, home)
-    }
-    let xdg = env_trimmed("XDG_CONFIG_HOME")
-    if !xdg.is_empty() {
-        return std.path.join(expand_tilde(xdg, home), "screamshot/config.toml")
-    }
-    if !home.is_empty() { std.path.join(home, ".config/screamshot/config.toml") } else { "~/.config/screamshot/config.toml" }
-}
-
-
-fn env_trimmed(name: str) -> str needs { std.sys.Env } {
-    (std.sys.Env.var(name) ?? "").trim().clone()
-}
-
-
-fn expand_tilde(path: str, home: str) -> str {
-    if path.starts_with("~/") && !home.is_empty() { std.path.join(home, path[2u64..path.len()].clone()) } else { path.clone() }
-}
-
-
 pub fn examples() -> [str; 8] {
     [
         "{\"source\":{\"kind\":\"screen\"},\"output\":{\"path\":\"/tmp/shot.png\"}}",
@@ -73,9 +49,9 @@ pub fn examples() -> [str; 8] {
 }
 
 
-pub fn top_help() -> str needs { std.sys.Env } {
+pub fn top_help() -> str needs { screamshot.Desktop } {
     let b = std.text.Builder.new()
-    b.push_line("screamshot ${screamshot.VERSION} - macOS screenshot and image editor written in Blood")
+    b.push_line("screamshot ${screamshot.VERSION} - screenshot and image editor written in Blood")
     b.push_line("")
     b.push_line("USAGE:")
     b.push_line("    screamshot --request <file|->")
@@ -95,7 +71,7 @@ pub fn top_help() -> str needs { std.sys.Env } {
     b.push_line("    area:     rect {x,y,w,h} in main-display points (top-left origin; numbers; w,h > 0)")
     b.push_line("    window:   selector { app | pid | title_contains } (one or more; AND)")
     b.push_line("              app matches exactly (case-insensitive); pid is an integer; title_contains is a case-insensitive substring.")
-    b.push_line("              Frontmost matching layer-0 visible window wins (CGWindowList order).")
+    b.push_line("              Frontmost matching visible window wins (z-order).")
     b.push_line("              background (optional, window only): {mode: trim|wallpaper|transparent|solid|gradient,")
     b.push_line("                color: #rrggbb (solid, default #ffffff), preset: sunset|ocean|aurora|mint|peach|midnight (gradient, default sunset)}")
     b.push_line("    screen:  display under the cursor; clipboard: current clipboard image")
@@ -115,7 +91,7 @@ pub fn top_help() -> str needs { std.sys.Env } {
     b.push_line("ERROR CODES: usage (exit 2), permission_denied (3), source_not_found, window_not_found, no_subject,")
     b.push_line("             capture_failed, decode_failed, encode_failed, io_failed, ocr_failed, wallpaper_unavailable (1)")
     b.push_line("")
-    b.push_line("CONFIG: ${config_path()}")
+    b.push_line("CONFIG: ${screamshot.Desktop.config_path(false)}")
     b.push_line("  GUI and hotkey settings live in this TOML file; edit it directly. The JSON CLI does not read it.")
     b.push_line("  Reference: docs/reference.md")
     b.push_line("")

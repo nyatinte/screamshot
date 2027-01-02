@@ -25,24 +25,16 @@ fn backdrop_from_cfg(cfg: screamshot.settings.Config) -> screamshot.Backdrop {
 }
 
 
-fn carbon_mods(h: screamshot.settings.Hotkey) -> u32 {
-    let m: u32 = 0u32
-    if h.cmd { m |= 0x0100u32 }
-    if h.shift { m |= 0x0200u32 }
-    if h.opt { m |= 0x0800u32 }
-    if h.ctrl { m |= 0x1000u32 }
-    m
-}
-
-
-fn reg_hotkey(slot: i32, text: str) -> bool needs { std.sys.Stdio, screamshot.AppShell } {
+fn reg_hotkey(slot: i32, text: str) -> bool needs { std.sys.Stdio, screamshot.AppShell, screamshot.Desktop } {
     if text.is_empty() {
         std.sys.Stdio.eprintln("screamshot[gui]: hotkey ok=1 slot=${slot} unset=1")
         return true
     }
     match screamshot.settings.parse_hotkey(text) {
         .Some(h) => {
-            let rc = screamshot.AppShell.register_hotkey(slot, h.key_code, carbon_mods(h))
+            let native_key = screamshot.Desktop.hotkey_native_key_code(h.key)
+            let native_mods = screamshot.Desktop.hotkey_native_mods(screamshot.KeyMods { cmd: h.cmd, shift: h.shift, opt: h.opt, ctrl: h.ctrl })
+            let rc = screamshot.AppShell.register_hotkey(slot, native_key, native_mods)
             if rc == 0i32 {
                 std.sys.Stdio.eprintln("screamshot[gui]: hotkey ok=1 slot=${slot} key=${text}")
                 true
@@ -60,23 +52,23 @@ fn reg_hotkey(slot: i32, text: str) -> bool needs { std.sys.Stdio, screamshot.Ap
 
 
 fn unregister_hotkeys() needs { screamshot.AppShell } {
-    let slot = 1i32
-    while slot <= 4i32 {
+    let slot = screamshot.ACTION_FULLSCREEN.to_i32()
+    while slot <= screamshot.ACTION_SCROLL.to_i32() {
         let _ = screamshot.AppShell.unregister_hotkey(slot)
         slot += 1i32
     }
 }
 
 
-fn register_hotkeys(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.AppShell } {
+fn register_hotkeys(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.AppShell, screamshot.Desktop } {
     unregister_hotkeys()
     if s.test_mode {
         return true
     }
-    let a = reg_hotkey(1i32, s.cfg.hotkeys.fullscreen)
-    let b = reg_hotkey(2i32, s.cfg.hotkeys.area)
-    let c = reg_hotkey(3i32, s.cfg.hotkeys.window)
-    let d = reg_hotkey(4i32, s.cfg.hotkeys.scroll)
+    let a = reg_hotkey(screamshot.ACTION_FULLSCREEN.to_i32(), s.cfg.hotkeys.fullscreen)
+    let b = reg_hotkey(screamshot.ACTION_AREA.to_i32(), s.cfg.hotkeys.area)
+    let c = reg_hotkey(screamshot.ACTION_WINDOW.to_i32(), s.cfg.hotkeys.window)
+    let d = reg_hotkey(screamshot.ACTION_SCROLL.to_i32(), s.cfg.hotkeys.scroll)
     s.hotkeys_ok = a && b && c && d
     s.hotkeys_ok
 }
@@ -97,7 +89,7 @@ fn capture_ready(mut s: GuiState) -> bool needs { screamshot.CaptureSession, scr
     if screamshot.CaptureSession.ready() {
         return true
     }
-    s.status = "撮影の準備に失敗しました: キャプチャ用ワーカーを準備できません（/tmp に書き込めるか確認してください）。"
+    s.status = s.desktop.capture_prepare_failed.clone()
     set_main_visible(true)
     false
 }
@@ -106,7 +98,7 @@ fn capture_ready(mut s: GuiState) -> bool needs { screamshot.CaptureSession, scr
 fn capture_failed_status(mut s: GuiState, err: screamshot.CaptureError, what: str) {
     match err {
         .PermissionDenied => {
-            s.status = "${what}の撮影に失敗しました: 画面収録の権限が必要です。「システム設定 → プライバシーとセキュリティ → 画面収録」で Screamshot（または起動元のターミナル）を許可してください。"
+            s.status = "${what}の撮影に失敗しました: ${s.desktop.capture_permission_denied}"
         },
         .Failed => {
             s.status = "${what}の撮影に失敗しました: 画面を取得できませんでした。ディスプレイを確認して再試行してください。"

@@ -7,7 +7,7 @@ fn ms_between(a: u64, b: u64) -> str {
 
 
 fn queue_capture_sound() needs { screamshot.AppShell } {
-    let _ = screamshot.AppShell.post_action_delayed(221i32, 40i32)
+    let _ = screamshot.AppShell.post_action_delayed(screamshot.ACTION_PLAY_CAPTURE_SOUND.to_i32(), 40i32)
 }
 
 
@@ -41,9 +41,7 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { screa
     std.sys.Stdio.eprintln("screamshot[gui]: capture_start kind=fullscreen")
     if !capture_ready(mut s) { return false }
     let delayed = delay_s > 0u32
-    if delayed {
-        let _ = screamshot.AppShell.step_aside()
-    }
+    let aside = if delayed { screamshot.CaptureSession.step_aside() } else { screamshot.AsideState {} }
     let t_hide = std.perf.now_ns()
     if delayed {
         sleep_ms(delay_s.to_u64() * 1000u64)
@@ -53,6 +51,7 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { screa
     let shot = match taken {
         .Ok(sh) => sh,
         .Err(e) => {
+            if delayed { screamshot.CaptureSession.step_back(aside) }
             show_main()
             capture_failed_status(mut s, e, "フルスクリーン")
             std.sys.Stdio.eprintln("screamshot[gui]: capture_fullscreen ok=0")
@@ -64,6 +63,7 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { screa
     let w = shot.width
     let h = shot.height
     let scale = shot.scale
+    if delayed { screamshot.CaptureSession.step_back(aside) }
     switch_to_editor_after_load(mut s)
     reveal_capture(s)
     let t_show = std.perf.now_ns()
@@ -79,10 +79,18 @@ fn do_fullscreen(mut s: GuiState, delay_s: u32, name: str) -> bool needs { screa
 }
 
 
-fn do_repeat(mut s: GuiState) -> bool needs { screamshot.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
+fn do_repeat(mut s: GuiState) -> bool needs { screamshot.Desktop, screamshot.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Stdio, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     if !capture_ready(mut s) { return false }
-    let area = match screamshot.load_last_area(s.dev_mode) {
-        .Some(found) => found,
+    let area = match screamshot.Desktop.last_area_path(s.dev_mode) {
+        .Some(path) => match screamshot.load_last_area_at(path) {
+            .Some(found) => found,
+            .None => {
+                show_main()
+                capture_failed_status(mut s, .NoLastArea, "再撮影")
+                std.sys.Stdio.eprintln("screamshot[gui]: capture_repeat ok=0 reason=no_last_area")
+                return false
+            },
+        },
         .None => {
             show_main()
             capture_failed_status(mut s, .NoLastArea, "再撮影")
@@ -90,16 +98,18 @@ fn do_repeat(mut s: GuiState) -> bool needs { screamshot.CaptureSession, ui.Wind
             return false
         },
     }
-    let _ = screamshot.AppShell.step_aside()
+    let aside = screamshot.CaptureSession.step_aside()
     let shot = match screamshot.CaptureSession.area_without_app(area.x, area.y, area.w, area.h) {
         .Ok(sh) => sh,
         .Err(e) => {
+            screamshot.CaptureSession.step_back(aside)
             show_main()
             capture_failed_status(mut s, e, "再撮影")
             std.sys.Stdio.eprintln("screamshot[gui]: capture_repeat ok=0")
             return false
         },
     }
+    screamshot.CaptureSession.step_back(aside)
     switch_to_editor_after_load(mut s)
     reveal_capture(s)
     let scale = shot.scale
@@ -126,7 +136,7 @@ fn pick_code(kind: screamshot.PickKind) -> i32 {
 }
 
 
-fn do_selection_capture(mut s: GuiState, kind: screamshot.PickKind, name: str) -> bool needs { screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
+fn do_selection_capture(mut s: GuiState, kind: screamshot.PickKind, name: str) -> bool needs { screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Stdio, std.sys.Clock, screamshot.AppShell, screamshot.TextRaster } {
     if !capture_ready(mut s) { return false }
     let mode = pick_code(kind)
     let picked = match screamshot.CaptureSession.pick(kind) {
@@ -163,13 +173,18 @@ fn do_selection_capture(mut s: GuiState, kind: screamshot.PickKind, name: str) -
                 let t_pick = std.perf.now_ns()
                 let label = if r.kind == kind { name.clone() } else if target_window { "ウィンドウ撮影" } else { "範囲撮影" }
                 if !target_window {
-                    let _ = screamshot.save_last_area(screamshot.ScreenArea { x: r.screen_x, y: r.screen_y, w: r.screen_w, h: r.screen_h }, s.dev_mode)
+                    match screamshot.Desktop.last_area_path(s.dev_mode) {
+                        .Some(path) => {
+                            let _ = screamshot.save_last_area_at(path, screamshot.ScreenArea { x: r.screen_x, y: r.screen_y, w: r.screen_w, h: r.screen_h })
+                        },
+                        .None => (),
+                    }
                 }
                 let win_bg = if target_window { screamshot.normalize_window_background(s.cfg.general.window_background) } else { "trim" }
                 let preset = if target_window { screamshot.normalize_gradient_preset(s.cfg.general.window_background_preset) } else { "sunset" }
                 let shot_scale = 1.0f64
                 let shot_img = if target_window {
-                    let shot = match screamshot.Capture.window(window_id) {
+                    let shot = match screamshot.CaptureSession.window(window_id) {
                         .Ok(sh) => sh,
                         .Err(e) => {
                             show_main()
@@ -276,7 +291,8 @@ fn do_open(mut s: GuiState) -> bool needs { ui.WindowHost, screamshot.Desktop, s
             return false
         },
     }
-    let name = std.path.file_name_in(.Posix, path) ?? path.clone()
+    let file_name = screamshot.path_file_name(path)
+    let name = if file_name.is_empty() { path.clone() } else { file_name }
     load_new_document(mut s, img, screamshot.png_scale(bytes), name, "画像を開く")
     switch_to_editor_after_load(mut s)
     s.tool = .Select
@@ -321,10 +337,11 @@ fn drop_last_frame(mut frames: Vec<screamshot.ScrollFrame>) -> bool {
 
 fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession, ui.WindowHost, std.sys.Fs, std.sys.Clock, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if !capture_ready(mut s) { return false }
-    let aside = screamshot.AppShell.step_aside()
+    let aside = screamshot.CaptureSession.step_aside()
     let picked = match screamshot.CaptureSession.pick(.Area) {
         .Ok(found) => found,
         .Err(e) => {
+            screamshot.CaptureSession.step_back(aside)
             show_main()
             capture_failed_status(mut s, e, "スクロール")
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=picker")
@@ -334,13 +351,14 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
     let rect = match picked {
         .Some(r) => r,
         .None => {
-            screamshot.AppShell.step_back(aside)
+            screamshot.CaptureSession.step_back(aside)
             s.status = ""
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=cancel")
             return false
         },
     }
     if rect.w < 16u32 || rect.h < 32u32 {
+        screamshot.CaptureSession.step_back(aside)
         show_main()
         s.status = "スクロール撮影: 選択範囲が小さすぎます。"
         std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=small_rect")
@@ -349,6 +367,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
     let fw = rect.display_w
     let fh = rect.display_h
     if rect.x + rect.w > fw || rect.y + rect.h > fh {
+        screamshot.CaptureSession.step_back(aside)
         show_main()
         s.status = "スクロール撮影: 選択範囲が不正です。"
         std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=invalid_rect")
@@ -357,6 +376,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
     let targeted = screamshot.CaptureSession.scroll_target(rect.screen_x + rect.screen_w * 0.5f64, rect.screen_y + rect.screen_h * 0.5f64)
     std.sys.Stdio.eprintln("screamshot[gui]: scroll rect=${rect.x},${rect.y},${rect.w},${rect.h} prep=${if targeted { "0" } else { "1" }}")
     if !targeted {
+        screamshot.CaptureSession.step_back(aside)
         show_main()
         s.status = "スクロール撮影: スクロール対象のウィンドウを特定できませんでした（カーソルを対象ウィンドウ上に置いてください）。"
         std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=prepare")
@@ -366,6 +386,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
     let first_full = match screamshot.CaptureSession.scroll_frame() {
         .Ok(sh) => sh,
         .Err(e) => {
+            screamshot.CaptureSession.step_back(aside)
             show_main()
             capture_failed_status(mut s, e, "スクロール")
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=capture")
@@ -380,6 +401,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
     let down_stitcher = match screamshot.scroll_stitcher_new(first_frame, opt) {
         .Ok(st) => st,
         .Err(_) => {
+            screamshot.CaptureSession.step_back(aside)
             show_main()
             s.status = "スクロール撮影に失敗しました: 初期フレームが無効です。"
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=0 reason=init")
@@ -522,6 +544,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
         let down_vec: Vec<screamshot.ScrollFrame> = [move down_stitched]
         screamshot.stitch_bidirectional(mut up_frames, mut down_vec, opt)
     }
+    screamshot.CaptureSession.step_back(aside)
     switch_to_editor_after_load(mut s)
     reveal_capture(s)
     match result {
@@ -533,7 +556,7 @@ fn do_scroll_capture(mut s: GuiState) -> bool needs { screamshot.CaptureSession,
             std.sys.Stdio.eprintln("screamshot[gui]: scroll ok=1 frames=${n_total} width=${st.w} height=${st.h} stop=${stop_reason} up=${n_up} down=${n_down} up_stop=${up_stop}")
             queue_capture_sound()
             if n_total <= 1u64 && stop_reason != "capture" {
-                s.status = "スクロール撮影は完了しましたが、スクロールを検出できませんでした（アクセシビリティ権限でスクロールイベントを送れるか確認してください）。"
+                s.status = if !s.desktop.scroll_no_motion.is_empty() { s.desktop.scroll_no_motion.clone() } else { "スクロール撮影は完了しましたが、スクロールを検出できませんでした。" }
             } else if stop_reason == "no_overlap" || up_stop == "no_overlap" {
                 s.status = "スクロール撮影を停止しました: 次のフレームが重なりませんでした（固定ヘッダまたはスクロール量が大きすぎる可能性があります）。"
             } else if stop_reason == "cap" || up_stop == "cap" || st.h >= s.cfg.scroll.max_height {

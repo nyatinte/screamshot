@@ -146,7 +146,7 @@ fn remember_param(mut s: GuiState, tool: Tool, p: screamshot.OpParam, value: f64
 }
 
 
-fn set_param(mut s: GuiState, p: screamshot.OpParam, value: f64) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
+fn set_param(mut s: GuiState, p: screamshot.OpParam, value: f64) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, screamshot.Desktop, screamshot.AppShell, screamshot.TextRaster } {
     let kind = inspector_kind(s) ?? return
     if !screamshot.op_accepts(kind, p) {
         s.status = "選択中の注釈はこの項目の変更に対応していません。"
@@ -186,7 +186,7 @@ fn set_param(mut s: GuiState, p: screamshot.OpParam, value: f64) needs { ui.Wind
 }
 
 
-fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
+fn set_inspector_width(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, screamshot.Desktop, screamshot.AppShell, screamshot.TextRaster } {
     set_param(mut s, .Width, value.to_f64())
 }
 
@@ -299,7 +299,7 @@ fn inspector_opacity_value(s: GuiState) -> f32 {
 }
 
 
-fn set_inspector_opacity(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
+fn set_inspector_opacity(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, screamshot.Desktop, screamshot.AppShell, screamshot.TextRaster } {
     let kind = inspector_kind(s) ?? return
     if !op_accepts_opacity(kind) {
         s.status = "選択中の注釈は不透明度の変更に対応していません。"
@@ -347,12 +347,12 @@ fn inspector_strength_value(s: GuiState) -> f32 {
 }
 
 
-fn set_inspector_strength(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
+fn set_inspector_strength(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, screamshot.Desktop, screamshot.AppShell, screamshot.TextRaster } {
     set_param(mut s, strength_param(s), value.to_f64())
 }
 
 
-fn set_inspector_font_size(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.TextRaster, screamshot.AppShell } {
+fn set_inspector_font_size(mut s: GuiState, value: f32) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, screamshot.Desktop, screamshot.TextRaster, screamshot.AppShell } {
     set_param(mut s, .Font, value.to_f64())
 }
 
@@ -362,7 +362,7 @@ fn sticker_inspector_visible(s: GuiState) -> bool {
 }
 
 
-fn inspector_color_cell(mut v: ui.View<GuiMsg>, key: str, name: str, fill: Option<ui.Color>, selected: bool, move msg: GuiMsg) {
+priv fn inspector_color_cell(mut v: ui.View<GuiMsg>, key: str, name: str, fill: Option<ui.Color>, selected: bool, move msg: GuiMsg, vector: bool) {
     let th = dark_palette()
     let ring_st = v.style(ui.Style {
         radius: 9.0
@@ -384,7 +384,7 @@ fn inspector_color_cell(mut v: ui.View<GuiMsg>, key: str, name: str, fill: Optio
         if fill is .None {
             v.col("plus", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 v.decorative()
-                v.system_symbol("icon", "plus", 12.0, 10.0, ui.FACE_SEMIBOLD, .Color { color: th.muted })
+                draw_ui_icon(mut v, "icon", .Plus, 12.0, th.muted, vector)
             }
         }
     }
@@ -406,10 +406,10 @@ fn inspector_colors(s: GuiState, mut v: ui.View<GuiMsg>) {
                 for col in 0u64..5u64 {
                     let i = row * 5u64 + col
                     if i < count {
-                        inspector_color_cell(mut v, "color_${i}", "色: ${color_preset_name(i)}", .Some(ui_color_of_rgba(color_preset_rgba(i))), i == chosen, .SetColor { color: color_preset(i) })
+                        inspector_color_cell(mut v, "color_${i}", "色: ${color_preset_name(i)}", .Some(ui_color_of_rgba(color_preset_rgba(i))), i == chosen, .SetColor { color: color_preset(i) }, s.desktop.vector_icons)
                     } else {
                         let custom: Option<ui.Color> = if chosen == count { .Some(ui_color_of_rgba(screamshot.parse_color(current) ?? 0xff3b30ffu32)) } else { .None }
-                        inspector_color_cell(mut v, "insp_color_btn", "ほかの色を選ぶ", custom, chosen == count, .PickColor { target: 0u8 })
+                        inspector_color_cell(mut v, "insp_color_btn", "ほかの色を選ぶ", custom, chosen == count, .PickColor { target: 0u8 }, s.desktop.vector_icons)
                     }
                 }
             }

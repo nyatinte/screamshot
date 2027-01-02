@@ -1,0 +1,513 @@
+namespace screamshot
+
+@derive(Copy, Eq)
+pub enum Key {
+    A
+    B
+    C
+    D
+    E
+    F
+    G
+    H
+    I
+    J
+    K
+    L
+    M
+    N
+    O
+    P
+    Q
+    R
+    S
+    T
+    U
+    V
+    W
+    X
+    Y
+    Z
+    N0
+    N1
+    N2
+    N3
+    N4
+    N5
+    N6
+    N7
+    N8
+    N9
+    Minus
+    Equal
+    LeftBracket
+    RightBracket
+    Backslash
+    Semicolon
+    Quote
+    Comma
+    Period
+    Slash
+    Grave
+    Return
+    Tab
+    Space
+    Delete
+    ForwardDelete
+    Escape
+    Left
+    Right
+    Down
+    Up
+    F1
+    F2
+    F3
+    F4
+    F5
+    F6
+    F7
+    F8
+    F9
+    F10
+    F11
+    F12
+}
+
+
+pub fn all_keys() -> [Key; 69] {
+    [.A, .B, .C, .D, .E, .F, .G, .H, .I, .J, .K, .L, .M, .N, .O, .P, .Q, .R, .S, .T, .U, .V, .W, .X, .Y, .Z,
+        .N0, .N1, .N2, .N3, .N4, .N5, .N6, .N7, .N8, .N9,
+        .Minus, .Equal, .LeftBracket, .RightBracket, .Backslash, .Semicolon, .Quote, .Comma, .Period, .Slash, .Grave,
+        .Return, .Tab, .Space, .Delete, .ForwardDelete, .Escape, .Left, .Right, .Down, .Up,
+        .F1, .F2, .F3, .F4, .F5, .F6, .F7, .F8, .F9, .F10, .F11, .F12]
+}
+
+
+pub fn key_is_function(k: Key) -> bool {
+    match k {
+        .F1 => true
+        .F2 => true
+        .F3 => true
+        .F4 => true
+        .F5 => true
+        .F6 => true
+        .F7 => true
+        .F8 => true
+        .F9 => true
+        .F10 => true
+        .F11 => true
+        .F12 => true
+        _ => false
+    }
+}
+
+
+pub fn key_from_token(tok: str) -> Option<Key> {
+    if tok == "a" { return .Some(.A) }
+    if tok == "b" { return .Some(.B) }
+    if tok == "c" { return .Some(.C) }
+    if tok == "d" { return .Some(.D) }
+    if tok == "e" { return .Some(.E) }
+    if tok == "f" { return .Some(.F) }
+    if tok == "g" { return .Some(.G) }
+    if tok == "h" { return .Some(.H) }
+    if tok == "i" { return .Some(.I) }
+    if tok == "j" { return .Some(.J) }
+    if tok == "k" { return .Some(.K) }
+    if tok == "l" { return .Some(.L) }
+    if tok == "m" { return .Some(.M) }
+    if tok == "n" { return .Some(.N) }
+    if tok == "o" { return .Some(.O) }
+    if tok == "p" { return .Some(.P) }
+    if tok == "q" { return .Some(.Q) }
+    if tok == "r" { return .Some(.R) }
+    if tok == "s" { return .Some(.S) }
+    if tok == "t" { return .Some(.T) }
+    if tok == "u" { return .Some(.U) }
+    if tok == "v" { return .Some(.V) }
+    if tok == "w" { return .Some(.W) }
+    if tok == "x" { return .Some(.X) }
+    if tok == "y" { return .Some(.Y) }
+    if tok == "z" { return .Some(.Z) }
+    if tok == "0" { return .Some(.N0) }
+    if tok == "1" { return .Some(.N1) }
+    if tok == "2" { return .Some(.N2) }
+    if tok == "3" { return .Some(.N3) }
+    if tok == "4" { return .Some(.N4) }
+    if tok == "5" { return .Some(.N5) }
+    if tok == "6" { return .Some(.N6) }
+    if tok == "7" { return .Some(.N7) }
+    if tok == "8" { return .Some(.N8) }
+    if tok == "9" { return .Some(.N9) }
+    if tok == "-" || tok == "minus" || tok == "dash" { return .Some(.Minus) }
+    if tok == "=" || tok == "equal" || tok == "equals" { return .Some(.Equal) }
+    if tok == "[" || tok == "leftbracket" || tok == "lbracket" { return .Some(.LeftBracket) }
+    if tok == "]" || tok == "rightbracket" || tok == "rbracket" { return .Some(.RightBracket) }
+    if tok == "\\" || tok == "backslash" { return .Some(.Backslash) }
+    if tok == ";" || tok == "semicolon" { return .Some(.Semicolon) }
+    if tok == "'" || tok == "quote" || tok == "apostrophe" { return .Some(.Quote) }
+    if tok == "," || tok == "comma" { return .Some(.Comma) }
+    if tok == "." || tok == "period" || tok == "dot" { return .Some(.Period) }
+    if tok == "/" || tok == "slash" { return .Some(.Slash) }
+    if tok == "`" || tok == "backquote" || tok == "grave" || tok == "backtick" { return .Some(.Grave) }
+    if tok == "return" || tok == "enter" { return .Some(.Return) }
+    if tok == "tab" { return .Some(.Tab) }
+    if tok == "space" { return .Some(.Space) }
+    if tok == "delete" || tok == "backspace" { return .Some(.Delete) }
+    if tok == "forwarddelete" { return .Some(.ForwardDelete) }
+    if tok == "escape" || tok == "esc" { return .Some(.Escape) }
+    if tok == "left" || tok == "leftarrow" { return .Some(.Left) }
+    if tok == "right" || tok == "rightarrow" { return .Some(.Right) }
+    if tok == "down" || tok == "downarrow" { return .Some(.Down) }
+    if tok == "up" || tok == "uparrow" { return .Some(.Up) }
+    if tok == "f1" { return .Some(.F1) }
+    if tok == "f2" { return .Some(.F2) }
+    if tok == "f3" { return .Some(.F3) }
+    if tok == "f4" { return .Some(.F4) }
+    if tok == "f5" { return .Some(.F5) }
+    if tok == "f6" { return .Some(.F6) }
+    if tok == "f7" { return .Some(.F7) }
+    if tok == "f8" { return .Some(.F8) }
+    if tok == "f9" { return .Some(.F9) }
+    if tok == "f10" { return .Some(.F10) }
+    if tok == "f11" { return .Some(.F11) }
+    if tok == "f12" { return .Some(.F12) }
+    .None
+}
+
+
+pub fn key_token(k: Key) -> str {
+    match k {
+        .A => "a"
+        .B => "b"
+        .C => "c"
+        .D => "d"
+        .E => "e"
+        .F => "f"
+        .G => "g"
+        .H => "h"
+        .I => "i"
+        .J => "j"
+        .K => "k"
+        .L => "l"
+        .M => "m"
+        .N => "n"
+        .O => "o"
+        .P => "p"
+        .Q => "q"
+        .R => "r"
+        .S => "s"
+        .T => "t"
+        .U => "u"
+        .V => "v"
+        .W => "w"
+        .X => "x"
+        .Y => "y"
+        .Z => "z"
+        .N0 => "0"
+        .N1 => "1"
+        .N2 => "2"
+        .N3 => "3"
+        .N4 => "4"
+        .N5 => "5"
+        .N6 => "6"
+        .N7 => "7"
+        .N8 => "8"
+        .N9 => "9"
+        .Minus => "-"
+        .Equal => "="
+        .LeftBracket => "["
+        .RightBracket => "]"
+        .Backslash => "\\"
+        .Semicolon => ";"
+        .Quote => "'"
+        .Comma => ","
+        .Period => "."
+        .Slash => "/"
+        .Grave => "`"
+        .Return => "return"
+        .Tab => "tab"
+        .Space => "space"
+        .Delete => "delete"
+        .ForwardDelete => "forwarddelete"
+        .Escape => "escape"
+        .Left => "left"
+        .Right => "right"
+        .Down => "down"
+        .Up => "up"
+        .F1 => "f1"
+        .F2 => "f2"
+        .F3 => "f3"
+        .F4 => "f4"
+        .F5 => "f5"
+        .F6 => "f6"
+        .F7 => "f7"
+        .F8 => "f8"
+        .F9 => "f9"
+        .F10 => "f10"
+        .F11 => "f11"
+        .F12 => "f12"
+    }
+}
+
+
+pub fn key_symbol(k: Key) -> str {
+    match k {
+        .Return => "↩"
+        .Tab => "⇥"
+        .Space => "Space"
+        .Delete => "⌫"
+        .ForwardDelete => "⌦"
+        .Escape => "⎋"
+        .Left => "←"
+        .Right => "→"
+        .Down => "↓"
+        .Up => "↑"
+        _ => std.text.ascii_upper_str(key_token(k))
+    }
+}
+
+
+pub fn key_name_text(k: Key) -> str {
+    match k {
+        .Return => "Enter"
+        .Tab => "Tab"
+        .Space => "Space"
+        .Delete => "Del"
+        .ForwardDelete => "Del"
+        .Escape => "Esc"
+        .Left => "Left"
+        .Right => "Right"
+        .Down => "Down"
+        .Up => "Up"
+        _ => {
+            let t = key_token(k)
+            if t.len() == 1u64 {
+                let c = t.byte(0u64)
+                if c >= 'a' && c <= 'z' {
+                    return std.text.ascii_upper_str(t)
+                }
+                return t
+            }
+            if t.starts_with("f") {
+                return std.text.ascii_upper_str(t)
+            }
+            t
+        }
+    }
+}
+
+
+@derive(Copy, Eq)
+pub struct KeyMods {
+    pub cmd: bool = false
+    pub shift: bool = false
+    pub opt: bool = false
+    pub ctrl: bool = false
+}
+
+
+@derive(Copy, Eq)
+pub struct Hotkey {
+    pub key: Key
+    pub cmd: bool = false
+    pub shift: bool = false
+    pub opt: bool = false
+    pub ctrl: bool = false
+}
+
+
+@derive(Copy, Eq)
+pub enum ShortcutStyle {
+    Symbols
+    Names
+}
+
+
+@derive(Copy, Eq)
+pub enum RecordedHotkey {
+    None
+    Mods { mods: KeyMods }
+    Key { key: Key, mods: KeyMods }
+    Unsupported
+}
+
+
+@derive(Copy, Eq)
+pub struct UiShortcut {
+    pub primary: bool = false
+    pub shift: bool = false
+    pub opt: bool = false
+    pub key: Key
+}
+
+
+pub fn format_hotkey_canonical(hk: Hotkey) -> str {
+    let parts: Vec<str> = Vec.new<str>()
+    if hk.cmd { parts.push("cmd") }
+    if hk.shift { parts.push("shift") }
+    if hk.opt { parts.push("opt") }
+    if hk.ctrl { parts.push("ctrl") }
+    parts.push(key_token(hk.key))
+    std.text.join(parts, "+")
+}
+
+
+pub fn format_modifiers_for(mods: KeyMods, style: ShortcutStyle) -> str {
+    match style {
+        .Symbols => {
+            let a = if mods.cmd { "⌘" } else { "" }
+            let b = if mods.shift { "⇧" } else { "" }
+            let c = if mods.opt { "⌥" } else { "" }
+            let d = if mods.ctrl { "⌃" } else { "" }
+            "${a}${b}${c}${d}"
+        }
+        .Names => {
+            let parts: Vec<str> = Vec.new<str>()
+            if mods.cmd || mods.ctrl { parts.push("Ctrl") }
+            if mods.opt { parts.push("Alt") }
+            if mods.shift { parts.push("Shift") }
+            std.text.join(parts, "+")
+        }
+    }
+}
+
+
+pub fn format_hotkey_for(hk: Hotkey, style: ShortcutStyle) -> str {
+    let mods = KeyMods { cmd: hk.cmd, shift: hk.shift, opt: hk.opt, ctrl: hk.ctrl }
+    match style {
+        .Symbols => "${format_modifiers_for(mods, .Symbols)}${key_symbol(hk.key)}",
+        .Names => {
+            let m = format_modifiers_for(mods, .Names)
+            if m.is_empty() {
+                return key_name_text(hk.key)
+            }
+            "${m}+${key_name_text(hk.key)}"
+        }
+    }
+}
+
+
+pub fn format_ui_shortcut(sc: UiShortcut, style: ShortcutStyle) -> str {
+    format_hotkey_for(Hotkey { key: sc.key, cmd: sc.primary, shift: sc.shift, opt: sc.opt, ctrl: false }, style)
+}
+
+
+pub fn hotkeys_conflict(a: Hotkey, b: Hotkey, style: ShortcutStyle) -> bool {
+    if a.key != b.key || a.shift != b.shift || a.opt != b.opt {
+        return false
+    }
+    match style {
+        .Names => (a.cmd || a.ctrl) == (b.cmd || b.ctrl),
+        .Symbols => a.cmd == b.cmd && a.ctrl == b.ctrl,
+    }
+}
+
+
+test "every key round-trips through key_token and key_from_token" {
+    let keys = all_keys()
+    assert keys.len() == 69u64
+    for k in keys {
+        let tok = key_token(k)
+        assert !tok.is_empty()
+        assert key_from_token(tok) == .Some(k)
+    }
+}
+
+
+test "key_from_token accepts aliases and rejects unknown tokens" {
+    assert key_from_token("minus") == .Some(.Minus)
+    assert key_from_token("dash") == .Some(.Minus)
+    assert key_from_token("equals") == .Some(.Equal)
+    assert key_from_token("lbracket") == .Some(.LeftBracket)
+    assert key_from_token("rbracket") == .Some(.RightBracket)
+    assert key_from_token("apostrophe") == .Some(.Quote)
+    assert key_from_token("dot") == .Some(.Period)
+    assert key_from_token("backtick") == .Some(.Grave)
+    assert key_from_token("enter") == .Some(.Return)
+    assert key_from_token("backspace") == .Some(.Delete)
+    assert key_from_token("esc") == .Some(.Escape)
+    assert key_from_token("leftarrow") == .Some(.Left)
+    assert key_from_token("uparrow") == .Some(.Up)
+    assert key_from_token("A") is .None
+    assert key_from_token("F13") is .None
+    assert key_from_token("") is .None
+}
+
+
+test "key_is_function covers F1 to F12 only" {
+    let keys = all_keys()
+    for k in keys {
+        let tok = key_token(k)
+        let want = tok.len() >= 2u64 && tok.byte(0u64) == 'f' && std.text.is_ascii_digit(tok.byte(1u64))
+        assert key_is_function(k) == want
+    }
+}
+
+
+test "key_symbol and key_name_text render specials and plain keys" {
+    assert key_symbol(.Return) == "↩"
+    assert key_symbol(.Tab) == "⇥"
+    assert key_symbol(.Space) == "Space"
+    assert key_symbol(.Delete) == "⌫"
+    assert key_symbol(.ForwardDelete) == "⌦"
+    assert key_symbol(.Escape) == "⎋"
+    assert key_symbol(.Left) == "←"
+    assert key_symbol(.Right) == "→"
+    assert key_symbol(.Down) == "↓"
+    assert key_symbol(.Up) == "↑"
+    assert key_symbol(.A) == "A"
+    assert key_symbol(.N3) == "3"
+    assert key_symbol(.Minus) == "-"
+    assert key_symbol(.F5) == "F5"
+    assert key_name_text(.Return) == "Enter"
+    assert key_name_text(.Delete) == "Del"
+    assert key_name_text(.ForwardDelete) == "Del"
+    assert key_name_text(.Escape) == "Esc"
+    assert key_name_text(.A) == "A"
+    assert key_name_text(.N3) == "3"
+    assert key_name_text(.Minus) == "-"
+    assert key_name_text(.F12) == "F12"
+}
+
+
+test "format_hotkey_canonical and format_hotkey_for match the old spellings" {
+    let hk = Hotkey { key: .N3, cmd: true, shift: true }
+    assert format_hotkey_canonical(hk) == "cmd+shift+3"
+    assert format_hotkey_for(hk, .Symbols) == "⌘⇧3"
+    assert format_hotkey_for(hk, .Names) == "Ctrl+Shift+3"
+    assert format_hotkey_for(Hotkey { key: .A, opt: true }, .Symbols) == "⌥A"
+    assert format_hotkey_for(Hotkey { key: .A, opt: true }, .Names) == "Alt+A"
+    assert format_hotkey_for(Hotkey { key: .Return, cmd: true }, .Names) == "Ctrl+Enter"
+    assert format_hotkey_for(Hotkey { key: .Escape, opt: true }, .Names) == "Alt+Esc"
+    assert format_hotkey_for(Hotkey { key: .Delete, cmd: true }, .Names) == "Ctrl+Del"
+    assert format_hotkey_for(Hotkey { key: .Tab, ctrl: true }, .Names) == "Ctrl+Tab"
+    assert format_hotkey_for(Hotkey { key: .Space }, .Names) == "Space"
+    assert format_hotkey_for(Hotkey { key: .Left }, .Names) == "Left"
+    assert format_hotkey_for(Hotkey { key: .F1 }, .Names) == "F1"
+    assert format_hotkey_for(Hotkey { key: .N, cmd: true, shift: true, opt: true, ctrl: true }, .Names) == "Ctrl+Alt+Shift+N"
+    assert format_hotkey_for(Hotkey { key: .A, cmd: true, shift: true, opt: true, ctrl: true }, .Symbols) == "⌘⇧⌥⌃A"
+    assert format_hotkey_for(Hotkey { key: .Space, opt: true }, .Symbols) == "⌥Space"
+    assert format_hotkey_for(Hotkey { key: .F5 }, .Symbols) == "F5"
+    assert format_hotkey_for(Hotkey { key: .Left, cmd: true }, .Symbols) == "⌘←"
+}
+
+
+test "format_ui_shortcut routes primary through cmd" {
+    assert format_ui_shortcut(UiShortcut { key: .B, primary: true, shift: true }, .Symbols) == "⌘⇧B"
+    assert format_ui_shortcut(UiShortcut { key: .B, primary: true, shift: true }, .Names) == "Ctrl+Shift+B"
+    assert format_ui_shortcut(UiShortcut { key: .E, primary: true }, .Names) == "Ctrl+E"
+    assert format_ui_shortcut(UiShortcut { key: .N3 }, .Symbols) == "3"
+}
+
+
+test "hotkeys_conflict ignores modifier style aliases appropriately" {
+    let a = Hotkey { key: .N3, cmd: true, shift: true }
+    let b = Hotkey { key: .N3, ctrl: true, shift: true }
+    assert hotkeys_conflict(a, a, .Symbols)
+    assert !hotkeys_conflict(a, b, .Symbols)
+    assert hotkeys_conflict(a, b, .Names)
+    assert !hotkeys_conflict(a, Hotkey { key: .N3, cmd: true, shift: true, opt: true }, .Names)
+    assert !hotkeys_conflict(a, Hotkey { key: .N4, cmd: true, shift: true }, .Names)
+    assert hotkeys_conflict(Hotkey { key: .Space }, Hotkey { key: .Space }, .Names)
+}

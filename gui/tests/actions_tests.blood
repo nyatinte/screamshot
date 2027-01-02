@@ -2,26 +2,31 @@ namespace screamshot.gui
 
 test "action_help covers all toolbar actions and color swatches" {
     for i in 0..13i64 {
-        let (sym, name, desc) = (action_help(i).0, action_help(i).1, action_help(i).3)
-        assert !sym.is_empty()
+        let (icon, name, desc) = (action_help(i).0, action_help(i).1, action_help(i).3)
+        assert !sf_symbol_name(icon).is_empty()
         assert !name.is_empty()
         assert !desc.is_empty()
     }
-    assert action_help(0i64).2 == "⌘O"
-    assert action_help(1i64).2 == "⌘⇧L"
-    assert action_help(2i64).2 == "⌘S"
-    assert action_help(3i64).2 == "⌘⇧S"
-    assert action_help(4i64).2 == "⌘C"
-    assert action_help(5i64).2 == "⌘⇧P"
-    assert action_help(6i64).2 == "⌘⇧O"
-    assert action_help(7i64).2 == "⌘⇧B"
-    assert action_help(8i64).2 == "⌘Z"
-    assert action_help(9i64).2 == "⌘⇧Z"
-    assert action_help(10i64).2 == "⌫"
-    assert action_help(11i64).2 == "⌘,"
-    assert action_help(12i64).2 == ""
+    assert action_help(0i64).2 == .Some(screamshot.UiShortcut { key: .O, primary: true })
+    assert action_help(1i64).2 == .Some(screamshot.UiShortcut { key: .L, primary: true, shift: true })
+    assert action_help(2i64).2 == .Some(screamshot.UiShortcut { key: .S, primary: true })
+    assert action_help(3i64).2 == .Some(screamshot.UiShortcut { key: .S, primary: true, shift: true })
+    assert action_help(4i64).2 == .Some(screamshot.UiShortcut { key: .C, primary: true })
+    assert action_help(5i64).2 == .Some(screamshot.UiShortcut { key: .P, primary: true, shift: true })
+    assert action_help(6i64).2 == .Some(screamshot.UiShortcut { key: .O, primary: true, shift: true })
+    assert action_help(7i64).2 == .Some(screamshot.UiShortcut { key: .B, primary: true, shift: true })
+    assert action_help(8i64).2 == .Some(screamshot.UiShortcut { key: .Z, primary: true })
+    assert action_help(9i64).2 == .Some(screamshot.UiShortcut { key: .Z, primary: true, shift: true })
+    assert action_help(10i64).2 == .Some(screamshot.UiShortcut { key: .Delete })
+    assert action_help(11i64).2 == .Some(screamshot.UiShortcut { key: .Comma, primary: true })
+    assert action_help(12i64).2 is .None
     assert action_help(13i64).1 == "出力設定"
-    assert action_help(13i64).2 == "⌘E"
+    assert action_help(13i64).2 == .Some(screamshot.UiShortcut { key: .E, primary: true })
+    assert action_shortcut_text(action_help(0i64).2, .Symbols) == "⌘O"
+    assert action_shortcut_text(action_help(0i64).2, .Names) == "Ctrl+O"
+    assert action_shortcut_text(action_help(3i64).2, .Symbols) == "⌘⇧S"
+    assert action_shortcut_text(action_help(10i64).2, .Symbols) == "⌫"
+    assert action_shortcut_text(action_help(12i64).2, .Symbols) == ""
     for j in 20..29i64 {
         assert action_help(j).1.starts_with("色: ")
     }

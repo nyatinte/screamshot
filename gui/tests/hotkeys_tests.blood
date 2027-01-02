@@ -1,7 +1,7 @@
 namespace screamshot.gui
 
-fn hk_rejects(hk: screamshot.settings.HotkeysConfig, field: u8, code: u32, mods: u32, part: str) -> bool {
-    match classify_hotkey(hk, field, code, mods) {
+fn hk_rejects(hk: screamshot.settings.HotkeysConfig, field: u8, key: screamshot.Key, mods: screamshot.KeyMods, style: screamshot.ShortcutStyle, hint: str, part: str) -> bool {
+    match classify_hotkey(hk, field, key, mods, style, hint) {
         .Reject { reason } => reason.contains(part),
         _ => false,
     }
@@ -10,29 +10,47 @@ fn hk_rejects(hk: screamshot.settings.HotkeysConfig, field: u8, code: u32, mods:
 
 test "recorded keys set, clear, cancel or are rejected" {
     let hk = screamshot.settings.HotkeysConfig {}
-    assert classify_hotkey(hk, 3u8, 21u32, 0x0300u32) == .Set { text: "cmd+shift+4" }
-    assert classify_hotkey(hk, 3u8, 0u32, 0x1800u32) == .Set { text: "opt+ctrl+a" }
-    assert classify_hotkey(hk, 3u8, 96u32, 0u32) == .Set { text: "f5" }
-    assert classify_hotkey(hk, 3u8, 53u32, 0u32) == .Cancel
-    assert classify_hotkey(hk, 3u8, 51u32, 0u32) == .Clear
-    assert classify_hotkey(hk, 3u8, 117u32, 0u32) == .Clear
-    assert classify_hotkey(hk, 3u8, 51u32, 0x0100u32) == .Set { text: "cmd+delete" }
-    assert hk_rejects(hk, 3u8, 0u32, 0u32, "組み合わせて")
-    assert hk_rejects(hk, 3u8, 0u32, 0x0200u32, "組み合わせて")
-    assert hk_rejects(hk, 3u8, 93u32, 0x0100u32, "使えません")
-    assert hk_rejects(hk, 3u8, 20u32, 0x0300u32, "フルスクリーン")
+    assert classify_hotkey(hk, 3u8, .N4, screamshot.KeyMods { cmd: true, shift: true }, .Symbols, "") == .Set { text: "cmd+shift+4" }
+    assert classify_hotkey(hk, 3u8, .A, screamshot.KeyMods { opt: true, ctrl: true }, .Symbols, "") == .Set { text: "opt+ctrl+a" }
+    assert classify_hotkey(hk, 3u8, .F5, screamshot.KeyMods {}, .Symbols, "") == .Set { text: "f5" }
+    assert classify_hotkey(hk, 3u8, .Escape, screamshot.KeyMods {}, .Symbols, "") == .Cancel
+    assert classify_hotkey(hk, 3u8, .Delete, screamshot.KeyMods {}, .Symbols, "") == .Clear
+    assert classify_hotkey(hk, 3u8, .ForwardDelete, screamshot.KeyMods {}, .Symbols, "") == .Clear
+    assert classify_hotkey(hk, 3u8, .Delete, screamshot.KeyMods { cmd: true }, .Symbols, "") == .Set { text: "cmd+delete" }
+    assert hk_rejects(hk, 3u8, .A, screamshot.KeyMods {}, .Symbols, "", "組み合わせて")
+    assert hk_rejects(hk, 3u8, .A, screamshot.KeyMods { shift: true }, .Symbols, "", "組み合わせて")
+    assert hk_rejects(hk, 3u8, .N3, screamshot.KeyMods { cmd: true, shift: true }, .Symbols, "", "フルスクリーン")
 }
 
 
 test "capture hint lists only the shortcuts that are set" {
     let hk = screamshot.settings.HotkeysConfig {}
-    assert capture_hotkey_hint(hk) == "⌘⇧3 全画面   ⌘⇧4 範囲   ⌘⇧5 ウィンドウ   ⌘⇧6 スクロール"
+    assert capture_hotkey_hint(hk, .Symbols, "") == "⌘⇧3 全画面   ⌘⇧4 範囲   ⌘⇧5 ウィンドウ   ⌘⇧6 スクロール"
     hk.window = ""
     hk.scroll = ""
-    assert capture_hotkey_hint(hk) == "⌘⇧3 全画面   ⌘⇧4 範囲"
+    assert capture_hotkey_hint(hk, .Symbols, "") == "⌘⇧3 全画面   ⌘⇧4 範囲"
     hk.fullscreen = ""
     hk.area = ""
-    assert capture_hotkey_hint(hk).contains("未設定")
+    assert capture_hotkey_hint(hk, .Symbols, "") == "撮影ショートカットは未設定です"
+    assert capture_hotkey_hint(hk, .Symbols, "メニューバーから撮影できます") == "メニューバーから撮影できます"
+    assert capture_hotkey_hint(hk, .Names, "メニューから撮影できます") == "メニューから撮影できます"
+}
+
+
+test "text shortcut hotkey display and modifier preview use Windows names" {
+    let hk = screamshot.settings.HotkeysConfig {}
+    assert screamshot.settings.hotkey_display_for("cmd+shift+3", .Symbols) == "⌘⇧3"
+    assert screamshot.settings.hotkey_display_for("cmd+shift+3", .Names) == "Ctrl+Shift+3"
+    assert screamshot.settings.hotkey_display_for("opt+space", .Names) == "Alt+Space"
+    assert screamshot.settings.hotkey_display_for("", .Names) == ""
+    assert capture_hotkey_hint(hk, .Names, "") == "Ctrl+Shift+3 全画面   Ctrl+Shift+4 範囲   Ctrl+Shift+5 ウィンドウ   Ctrl+Shift+6 スクロール"
+    assert screamshot.format_modifiers_for(screamshot.KeyMods { cmd: true, shift: true }, .Symbols) == "⌘⇧"
+    assert screamshot.format_modifiers_for(screamshot.KeyMods { cmd: true, shift: true }, .Names) == "Ctrl+Shift"
+    assert screamshot.format_modifiers_for(screamshot.KeyMods {}, .Names) == ""
+    let hint = "Ctrl・Alt のいずれかと組み合わせて押してください。"
+    assert classify_hotkey(hk, 2u8, .N3, screamshot.KeyMods { cmd: true, shift: true }, .Names, hint) == .Set { text: "cmd+shift+3" }
+    assert hk_rejects(hk, 3u8, .A, screamshot.KeyMods {}, .Names, hint, "Ctrl・Alt")
+    assert hk_rejects(hk, 3u8, .N3, screamshot.KeyMods { cmd: true, shift: true }, .Names, hint, "Ctrl+Shift+3")
 }
 
 

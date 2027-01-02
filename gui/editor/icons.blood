@@ -1,0 +1,428 @@
+namespace screamshot.gui
+
+fn icon_pt(x: f32, y: f32, s: f32) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(x * s, y * s)
+}
+
+
+fn icon_style(color: ui.Color, size: f32) -> ui.canvas.StrokeStyle {
+    let raw = size * 0.09f32
+    let w = if raw < 1.3f32 { 1.3f32 } else { raw }
+    ui.canvas.StrokeStyle { width: w, ink: color, caps: ui.CAP_ROUND }
+}
+
+
+fn icon_line(mut c: ui.canvas.Ctx, s: f32, x0: f32, y0: f32, x1: f32, y1: f32, st: ui.canvas.StrokeStyle) {
+    c.line(icon_pt(x0, y0, s), icon_pt(x1, y1, s), st)
+}
+
+
+fn icon_arc(mut c: ui.canvas.Ctx, s: f32, cx: f32, cy: f32, r: f32, a0: f32, a1: f32, st: ui.canvas.StrokeStyle) {
+    c.arc(icon_pt(cx, cy, s), r * s, a0, a1, st)
+}
+
+
+fn icon_rect(mut c: ui.canvas.Ctx, s: f32, x0: f32, y0: f32, x1: f32, y1: f32, st: ui.canvas.StrokeStyle) {
+    icon_line(mut c, s, x0, y0, x1, y0, st)
+    icon_line(mut c, s, x1, y0, x1, y1, st)
+    icon_line(mut c, s, x1, y1, x0, y1, st)
+    icon_line(mut c, s, x0, y1, x0, y0, st)
+}
+
+
+fn icon_fill_tri(mut c: ui.canvas.Ctx, s: f32, x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32, color: ui.Color) {
+    c.tri_solid(icon_pt(x0, y0, s), icon_pt(x1, y1, s), icon_pt(x2, y2, s), color, 0u32)
+}
+
+
+fn icon_fill_rect(mut c: ui.canvas.Ctx, s: f32, x0: f32, y0: f32, x1: f32, y1: f32, color: ui.Color) {
+    icon_fill_tri(mut c, s, x0, y0, x1, y0, x1, y1, color)
+    icon_fill_tri(mut c, s, x0, y0, x1, y1, x0, y1, color)
+}
+
+
+fn icon_fill_circle(mut c: ui.canvas.Ctx, s: f32, cx: f32, cy: f32, r: f32, color: ui.Color) {
+    for i in 0..8u64 {
+        let a0 = i.to_f32() * 0.7853982f32
+        let a1 = (i + 1u64).to_f32() * 0.7853982f32
+        let x0 = cx + std.f32.cos(a0) * r
+        let y0 = cy + std.f32.sin(a0) * r
+        let x1 = cx + std.f32.cos(a1) * r
+        let y1 = cy + std.f32.sin(a1) * r
+        icon_fill_tri(mut c, s, cx, cy, x0, y0, x1, y1, color)
+    }
+}
+
+
+fn icon_head(mut c: ui.canvas.Ctx, s: f32, x: f32, y: f32, dx: f32, dy: f32, st: ui.canvas.StrokeStyle) {
+    let bx = x - dx * 0.16f32
+    let by = y - dy * 0.16f32
+    let nx = -dy
+    let ny = dx
+    icon_line(mut c, s, x, y, bx + nx * 0.12f32, by + ny * 0.12f32, st)
+    icon_line(mut c, s, x, y, bx - nx * 0.12f32, by - ny * 0.12f32, st)
+}
+
+
+fn icon_thick_style(color: ui.Color, size: f32, ratio: f32, min_w: f32) -> ui.canvas.StrokeStyle {
+    let raw = size * ratio
+    let w = if raw < min_w { min_w } else { raw }
+    ui.canvas.StrokeStyle { width: w, ink: color, caps: ui.CAP_ROUND }
+}
+
+
+fn icon_corners(mut c: ui.canvas.Ctx, s: f32, st: ui.canvas.StrokeStyle) {
+    icon_line(mut c, s, 0.18f32, 0.34f32, 0.18f32, 0.18f32, st)
+    icon_line(mut c, s, 0.18f32, 0.18f32, 0.34f32, 0.18f32, st)
+    icon_line(mut c, s, 0.66f32, 0.18f32, 0.82f32, 0.18f32, st)
+    icon_line(mut c, s, 0.82f32, 0.18f32, 0.82f32, 0.34f32, st)
+    icon_line(mut c, s, 0.82f32, 0.66f32, 0.82f32, 0.82f32, st)
+    icon_line(mut c, s, 0.82f32, 0.82f32, 0.66f32, 0.82f32, st)
+    icon_line(mut c, s, 0.34f32, 0.82f32, 0.18f32, 0.82f32, st)
+    icon_line(mut c, s, 0.18f32, 0.82f32, 0.18f32, 0.66f32, st)
+}
+
+
+fn icon_gear_teeth(mut c: ui.canvas.Ctx, s: f32, inner: f32, outer: f32, st: ui.canvas.StrokeStyle) {
+    for i in 0..8u64 {
+        let a = i.to_f32() * 0.7853982f32
+        let ca = std.f32.cos(a)
+        let sa = std.f32.sin(a)
+        icon_line(mut c, s, 0.5f32 + ca * inner, 0.5f32 + sa * inner, 0.5f32 + ca * outer, 0.5f32 + sa * outer, st)
+    }
+}
+
+
+fn sf_symbol_name(icon: Icon) -> str {
+    match icon {
+        .Ruler => "ruler"
+        .Highlighter => "highlighter"
+        .ArrowUpRight => "arrow.up.right"
+        .LineDiagonal => "line.diagonal"
+        .Rectangle => "rectangle"
+        .Circle => "circle"
+        .CursorArrow => "cursorarrow"
+        .Eyedropper => "eyedropper"
+        .Blur => "aqi.medium"
+        .Pixelate => "square.grid.3x3.fill"
+        .TextFormat => "textformat"
+        .PencilTip => "pencil.tip"
+        .Crop => "crop"
+        .SunMax => "sun.max"
+        .Save => "square.and.arrow.down"
+        .SaveAs => "square.and.arrow.down.on.square"
+        .Copy => "doc.on.doc"
+        .Pin => "pin"
+        .Ocr => "text.viewfinder"
+        .Undo => "arrow.uturn.backward"
+        .Redo => "arrow.uturn.forward"
+        .Trash => "trash"
+        .Gear => "gearshape"
+        .GearFill => "gearshape.fill"
+        .Scissors => "scissors"
+        .Sparkles => "sparkles"
+        .RotateLeft => "rotate.left"
+        .RotateRight => "rotate.right"
+        .ResizeHalf => "arrow.down.right.and.arrow.up.left"
+        .ResizeDouble => "arrow.up.left.and.arrow.down.right"
+        .CircleFill => "circle.fill"
+        .Photo => "photo"
+        .CameraViewfinder => "camera.viewfinder"
+        .Checkmark => "checkmark"
+        .Xmark => "xmark"
+        .XmarkCircleFill => "xmark.circle.fill"
+        .Plus => "plus"
+        .Folder => "folder"
+        .Clipboard => "doc.on.clipboard"
+        .Palette => "paintpalette"
+        .ChevronLeft => "chevron.left"
+    }
+}
+
+
+fn paint_icon(mut c: ui.canvas.Ctx, icon: Icon, size: f32, color: ui.Color) {
+    let st = icon_style(color, size)
+    let s = size
+    match icon {
+        .Ruler => {
+            icon_rect(mut c, s, 0.12f32, 0.36f32, 0.88f32, 0.64f32, st)
+            icon_line(mut c, s, 0.3f32, 0.36f32, 0.3f32, 0.5f32, st)
+            icon_line(mut c, s, 0.5f32, 0.36f32, 0.5f32, 0.5f32, st)
+            icon_line(mut c, s, 0.7f32, 0.36f32, 0.7f32, 0.5f32, st)
+        },
+        .Highlighter => {
+            icon_line(mut c, s, 0.34f32, 0.66f32, 0.7f32, 0.26f32, st)
+            icon_line(mut c, s, 0.44f32, 0.78f32, 0.8f32, 0.36f32, st)
+            icon_line(mut c, s, 0.34f32, 0.66f32, 0.44f32, 0.78f32, st)
+            icon_line(mut c, s, 0.7f32, 0.26f32, 0.8f32, 0.36f32, st)
+            icon_fill_tri(mut c, s, 0.34f32, 0.66f32, 0.44f32, 0.78f32, 0.2f32, 0.86f32, color)
+        },
+        .ArrowUpRight => {
+            icon_line(mut c, s, 0.2f32, 0.8f32, 0.76f32, 0.24f32, st)
+            icon_head(mut c, s, 0.76f32, 0.24f32, 0.707f32, -0.707f32, st)
+        },
+        .LineDiagonal => {
+            icon_line(mut c, s, 0.18f32, 0.82f32, 0.82f32, 0.18f32, st)
+        },
+        .Rectangle => {
+            icon_rect(mut c, s, 0.14f32, 0.24f32, 0.86f32, 0.76f32, st)
+        },
+        .Circle => {
+            icon_arc(mut c, s, 0.5f32, 0.5f32, 0.34f32, 0.0f32, 6.2831855f32, st)
+        },
+        .CursorArrow => {
+            icon_line(mut c, s, 0.28f32, 0.14f32, 0.28f32, 0.74f32, st)
+            icon_line(mut c, s, 0.28f32, 0.74f32, 0.43f32, 0.61f32, st)
+            icon_line(mut c, s, 0.43f32, 0.61f32, 0.54f32, 0.85f32, st)
+            icon_line(mut c, s, 0.54f32, 0.85f32, 0.66f32, 0.8f32, st)
+            icon_line(mut c, s, 0.66f32, 0.8f32, 0.55f32, 0.56f32, st)
+            icon_line(mut c, s, 0.55f32, 0.56f32, 0.74f32, 0.56f32, st)
+            icon_line(mut c, s, 0.74f32, 0.56f32, 0.28f32, 0.14f32, st)
+        },
+        .Eyedropper => {
+            icon_line(mut c, s, 0.3f32, 0.72f32, 0.62f32, 0.4f32, st)
+            icon_line(mut c, s, 0.54f32, 0.22f32, 0.78f32, 0.46f32, st)
+            icon_line(mut c, s, 0.62f32, 0.3f32, 0.7f32, 0.38f32, st)
+            icon_fill_tri(mut c, s, 0.16f32, 0.86f32, 0.26f32, 0.68f32, 0.34f32, 0.76f32, color)
+        },
+        .Blur => {
+            icon_fill_circle(mut c, s, 0.26f32, 0.3f32, 0.075f32, color)
+            icon_fill_circle(mut c, s, 0.5f32, 0.3f32, 0.075f32, color)
+            icon_fill_circle(mut c, s, 0.74f32, 0.3f32, 0.075f32, color)
+            icon_fill_circle(mut c, s, 0.34f32, 0.5f32, 0.075f32, color)
+            icon_fill_circle(mut c, s, 0.66f32, 0.5f32, 0.075f32, color)
+            icon_fill_circle(mut c, s, 0.26f32, 0.7f32, 0.075f32, color)
+            icon_fill_circle(mut c, s, 0.5f32, 0.7f32, 0.075f32, color)
+            icon_fill_circle(mut c, s, 0.74f32, 0.7f32, 0.075f32, color)
+        },
+        .Pixelate => {
+            for r in 0..3u64 {
+                for col in 0..3u64 {
+                    let x0 = 0.16f32 + col.to_f32() * 0.24f32
+                    let y0 = 0.16f32 + r.to_f32() * 0.24f32
+                    icon_fill_rect(mut c, s, x0, y0, x0 + 0.18f32, y0 + 0.18f32, color)
+                }
+            }
+        },
+        .TextFormat => {
+            icon_line(mut c, s, 0.2f32, 0.22f32, 0.8f32, 0.22f32, st)
+            icon_line(mut c, s, 0.5f32, 0.22f32, 0.5f32, 0.8f32, st)
+            icon_line(mut c, s, 0.38f32, 0.8f32, 0.62f32, 0.8f32, st)
+        },
+        .PencilTip => {
+            icon_line(mut c, s, 0.34f32, 0.66f32, 0.72f32, 0.22f32, st)
+            icon_line(mut c, s, 0.44f32, 0.78f32, 0.82f32, 0.34f32, st)
+            icon_line(mut c, s, 0.34f32, 0.66f32, 0.44f32, 0.78f32, st)
+            icon_line(mut c, s, 0.72f32, 0.22f32, 0.82f32, 0.34f32, st)
+            icon_fill_tri(mut c, s, 0.34f32, 0.66f32, 0.44f32, 0.78f32, 0.2f32, 0.86f32, color)
+        },
+        .Crop => {
+            icon_line(mut c, s, 0.28f32, 0.12f32, 0.28f32, 0.72f32, st)
+            icon_line(mut c, s, 0.28f32, 0.72f32, 0.88f32, 0.72f32, st)
+            icon_line(mut c, s, 0.12f32, 0.28f32, 0.72f32, 0.28f32, st)
+            icon_line(mut c, s, 0.72f32, 0.28f32, 0.72f32, 0.88f32, st)
+        },
+        .SunMax => {
+            icon_arc(mut c, s, 0.5f32, 0.5f32, 0.17f32, 0.0f32, 6.2831855f32, st)
+            icon_line(mut c, s, 0.5f32, 0.1f32, 0.5f32, 0.2f32, st)
+            icon_line(mut c, s, 0.5f32, 0.8f32, 0.5f32, 0.9f32, st)
+            icon_line(mut c, s, 0.1f32, 0.5f32, 0.2f32, 0.5f32, st)
+            icon_line(mut c, s, 0.8f32, 0.5f32, 0.9f32, 0.5f32, st)
+            icon_line(mut c, s, 0.24f32, 0.24f32, 0.31f32, 0.31f32, st)
+            icon_line(mut c, s, 0.69f32, 0.69f32, 0.76f32, 0.76f32, st)
+            icon_line(mut c, s, 0.76f32, 0.24f32, 0.69f32, 0.31f32, st)
+            icon_line(mut c, s, 0.31f32, 0.69f32, 0.24f32, 0.76f32, st)
+        },
+        .Save => {
+            icon_line(mut c, s, 0.22f32, 0.52f32, 0.22f32, 0.82f32, st)
+            icon_line(mut c, s, 0.22f32, 0.82f32, 0.78f32, 0.82f32, st)
+            icon_line(mut c, s, 0.78f32, 0.82f32, 0.78f32, 0.52f32, st)
+            icon_line(mut c, s, 0.5f32, 0.16f32, 0.5f32, 0.62f32, st)
+            icon_head(mut c, s, 0.5f32, 0.62f32, 0.0f32, 1.0f32, st)
+        },
+        .SaveAs => {
+            icon_line(mut c, s, 0.18f32, 0.62f32, 0.18f32, 0.18f32, st)
+            icon_line(mut c, s, 0.18f32, 0.18f32, 0.62f32, 0.18f32, st)
+            icon_rect(mut c, s, 0.38f32, 0.36f32, 0.84f32, 0.84f32, st)
+            icon_line(mut c, s, 0.61f32, 0.44f32, 0.61f32, 0.72f32, st)
+            icon_head(mut c, s, 0.61f32, 0.72f32, 0.0f32, 1.0f32, st)
+        },
+        .Copy => {
+            icon_line(mut c, s, 0.16f32, 0.58f32, 0.16f32, 0.18f32, st)
+            icon_line(mut c, s, 0.16f32, 0.18f32, 0.58f32, 0.18f32, st)
+            icon_rect(mut c, s, 0.36f32, 0.34f32, 0.84f32, 0.84f32, st)
+            icon_line(mut c, s, 0.48f32, 0.54f32, 0.72f32, 0.54f32, st)
+            icon_line(mut c, s, 0.48f32, 0.68f32, 0.64f32, 0.68f32, st)
+        },
+        .Pin => {
+            icon_line(mut c, s, 0.3f32, 0.24f32, 0.7f32, 0.24f32, st)
+            icon_line(mut c, s, 0.38f32, 0.24f32, 0.44f32, 0.54f32, st)
+            icon_line(mut c, s, 0.62f32, 0.24f32, 0.56f32, 0.54f32, st)
+            icon_line(mut c, s, 0.36f32, 0.54f32, 0.64f32, 0.54f32, st)
+            icon_line(mut c, s, 0.5f32, 0.54f32, 0.5f32, 0.86f32, st)
+        },
+        .Ocr => {
+            icon_corners(mut c, s, st)
+            icon_line(mut c, s, 0.38f32, 0.38f32, 0.62f32, 0.38f32, st)
+            icon_line(mut c, s, 0.5f32, 0.38f32, 0.5f32, 0.64f32, st)
+        },
+        .Undo => {
+            icon_line(mut c, s, 0.68f32, 0.26f32, 0.36f32, 0.26f32, st)
+            icon_head(mut c, s, 0.36f32, 0.26f32, -1.0f32, 0.0f32, st)
+            c.quad_bezier(icon_pt(0.68f32, 0.26f32, s), icon_pt(0.8f32, 0.26f32, s), icon_pt(0.8f32, 0.42f32, s), st)
+            icon_line(mut c, s, 0.8f32, 0.42f32, 0.8f32, 0.76f32, st)
+        },
+        .Redo => {
+            icon_line(mut c, s, 0.32f32, 0.26f32, 0.64f32, 0.26f32, st)
+            icon_head(mut c, s, 0.64f32, 0.26f32, 1.0f32, 0.0f32, st)
+            c.quad_bezier(icon_pt(0.32f32, 0.26f32, s), icon_pt(0.2f32, 0.26f32, s), icon_pt(0.2f32, 0.42f32, s), st)
+            icon_line(mut c, s, 0.2f32, 0.42f32, 0.2f32, 0.76f32, st)
+        },
+        .Trash => {
+            icon_line(mut c, s, 0.18f32, 0.28f32, 0.82f32, 0.28f32, st)
+            icon_line(mut c, s, 0.4f32, 0.28f32, 0.4f32, 0.18f32, st)
+            icon_line(mut c, s, 0.4f32, 0.18f32, 0.6f32, 0.18f32, st)
+            icon_line(mut c, s, 0.6f32, 0.18f32, 0.6f32, 0.28f32, st)
+            icon_line(mut c, s, 0.26f32, 0.28f32, 0.32f32, 0.84f32, st)
+            icon_line(mut c, s, 0.32f32, 0.84f32, 0.68f32, 0.84f32, st)
+            icon_line(mut c, s, 0.68f32, 0.84f32, 0.74f32, 0.28f32, st)
+            icon_line(mut c, s, 0.42f32, 0.42f32, 0.44f32, 0.72f32, st)
+            icon_line(mut c, s, 0.58f32, 0.42f32, 0.56f32, 0.72f32, st)
+        },
+        .Gear => {
+            icon_arc(mut c, s, 0.5f32, 0.5f32, 0.24f32, 0.0f32, 6.2831855f32, st)
+            icon_arc(mut c, s, 0.5f32, 0.5f32, 0.09f32, 0.0f32, 6.2831855f32, st)
+            icon_gear_teeth(mut c, s, 0.29f32, 0.4f32, st)
+        },
+        .GearFill => {
+            let thick = icon_thick_style(color, size, 0.16f32, 1.6f32)
+            icon_arc(mut c, s, 0.5f32, 0.5f32, 0.24f32, 0.0f32, 6.2831855f32, thick)
+            icon_gear_teeth(mut c, s, 0.3f32, 0.38f32, thick)
+        },
+        .Scissors => {
+            icon_line(mut c, s, 0.3f32, 0.16f32, 0.68f32, 0.64f32, st)
+            icon_line(mut c, s, 0.7f32, 0.16f32, 0.32f32, 0.64f32, st)
+            icon_arc(mut c, s, 0.28f32, 0.74f32, 0.1f32, 0.0f32, 6.2831855f32, st)
+            icon_arc(mut c, s, 0.72f32, 0.74f32, 0.1f32, 0.0f32, 6.2831855f32, st)
+        },
+        .Sparkles => {
+            icon_line(mut c, s, 0.42f32, 0.14f32, 0.42f32, 0.68f32, st)
+            icon_line(mut c, s, 0.15f32, 0.41f32, 0.69f32, 0.41f32, st)
+            icon_line(mut c, s, 0.74f32, 0.56f32, 0.74f32, 0.88f32, st)
+            icon_line(mut c, s, 0.58f32, 0.72f32, 0.9f32, 0.72f32, st)
+        },
+        .RotateLeft => {
+            icon_arc(mut c, s, 0.5f32, 0.52f32, 0.26f32, 0.36f32, -2.74f32, st)
+            icon_head(mut c, s, 0.261f32, 0.418f32, -0.392f32, 0.92f32, st)
+        },
+        .RotateRight => {
+            icon_arc(mut c, s, 0.5f32, 0.52f32, 0.26f32, 2.78f32, 5.88f32, st)
+            icon_head(mut c, s, 0.739f32, 0.419f32, 0.389f32, 0.921f32, st)
+        },
+        .ResizeHalf => {
+            icon_line(mut c, s, 0.2f32, 0.2f32, 0.44f32, 0.44f32, st)
+            icon_head(mut c, s, 0.44f32, 0.44f32, 0.707f32, 0.707f32, st)
+            icon_line(mut c, s, 0.8f32, 0.8f32, 0.56f32, 0.56f32, st)
+            icon_head(mut c, s, 0.56f32, 0.56f32, -0.707f32, -0.707f32, st)
+        },
+        .ResizeDouble => {
+            icon_line(mut c, s, 0.5f32, 0.5f32, 0.22f32, 0.22f32, st)
+            icon_head(mut c, s, 0.22f32, 0.22f32, -0.707f32, -0.707f32, st)
+            icon_line(mut c, s, 0.5f32, 0.5f32, 0.78f32, 0.78f32, st)
+            icon_head(mut c, s, 0.78f32, 0.78f32, 0.707f32, 0.707f32, st)
+        },
+        .CircleFill => {
+            icon_fill_circle(mut c, s, 0.5f32, 0.5f32, 0.32f32, color)
+        },
+        .Photo => {
+            icon_rect(mut c, s, 0.14f32, 0.2f32, 0.86f32, 0.8f32, st)
+            icon_line(mut c, s, 0.2f32, 0.72f32, 0.42f32, 0.46f32, st)
+            icon_line(mut c, s, 0.42f32, 0.46f32, 0.56f32, 0.62f32, st)
+            icon_line(mut c, s, 0.56f32, 0.62f32, 0.68f32, 0.5f32, st)
+            icon_line(mut c, s, 0.68f32, 0.5f32, 0.82f32, 0.72f32, st)
+            icon_fill_circle(mut c, s, 0.32f32, 0.34f32, 0.055f32, color)
+        },
+        .CameraViewfinder => {
+            icon_corners(mut c, s, st)
+            icon_arc(mut c, s, 0.5f32, 0.52f32, 0.14f32, 0.0f32, 6.2831855f32, st)
+        },
+        .Checkmark => {
+            icon_line(mut c, s, 0.2f32, 0.52f32, 0.42f32, 0.74f32, st)
+            icon_line(mut c, s, 0.42f32, 0.74f32, 0.8f32, 0.28f32, st)
+        },
+        .Xmark => {
+            icon_line(mut c, s, 0.24f32, 0.24f32, 0.76f32, 0.76f32, st)
+            icon_line(mut c, s, 0.76f32, 0.24f32, 0.24f32, 0.76f32, st)
+        },
+        .XmarkCircleFill => {
+            let ring = icon_thick_style(color, size, 0.14f32, 1.5f32)
+            icon_arc(mut c, s, 0.5f32, 0.5f32, 0.3f32, 0.0f32, 6.2831855f32, ring)
+            icon_line(mut c, s, 0.36f32, 0.36f32, 0.64f32, 0.64f32, st)
+            icon_line(mut c, s, 0.64f32, 0.36f32, 0.36f32, 0.64f32, st)
+        },
+        .Plus => {
+            icon_line(mut c, s, 0.5f32, 0.22f32, 0.5f32, 0.78f32, st)
+            icon_line(mut c, s, 0.22f32, 0.5f32, 0.78f32, 0.5f32, st)
+        },
+        .Folder => {
+            icon_line(mut c, s, 0.14f32, 0.76f32, 0.14f32, 0.26f32, st)
+            icon_line(mut c, s, 0.14f32, 0.26f32, 0.42f32, 0.26f32, st)
+            icon_line(mut c, s, 0.42f32, 0.26f32, 0.5f32, 0.36f32, st)
+            icon_line(mut c, s, 0.5f32, 0.36f32, 0.86f32, 0.36f32, st)
+            icon_line(mut c, s, 0.86f32, 0.36f32, 0.86f32, 0.76f32, st)
+            icon_line(mut c, s, 0.86f32, 0.76f32, 0.14f32, 0.76f32, st)
+        },
+        .Clipboard => {
+            icon_rect(mut c, s, 0.24f32, 0.24f32, 0.76f32, 0.84f32, st)
+            icon_line(mut c, s, 0.4f32, 0.24f32, 0.4f32, 0.16f32, st)
+            icon_line(mut c, s, 0.4f32, 0.16f32, 0.6f32, 0.16f32, st)
+            icon_line(mut c, s, 0.6f32, 0.16f32, 0.6f32, 0.24f32, st)
+            icon_line(mut c, s, 0.36f32, 0.44f32, 0.64f32, 0.44f32, st)
+            icon_line(mut c, s, 0.36f32, 0.56f32, 0.64f32, 0.56f32, st)
+            icon_line(mut c, s, 0.36f32, 0.68f32, 0.54f32, 0.68f32, st)
+        },
+        .Palette => {
+            icon_arc(mut c, s, 0.5f32, 0.5f32, 0.32f32, 0.0f32, 6.2831855f32, st)
+            icon_fill_circle(mut c, s, 0.38f32, 0.4f32, 0.055f32, color)
+            icon_fill_circle(mut c, s, 0.6f32, 0.36f32, 0.055f32, color)
+            icon_fill_circle(mut c, s, 0.66f32, 0.56f32, 0.055f32, color)
+        },
+        .ChevronLeft => {
+            icon_line(mut c, s, 0.62f32, 0.2f32, 0.32f32, 0.5f32, st)
+            icon_line(mut c, s, 0.32f32, 0.5f32, 0.62f32, 0.8f32, st)
+        },
+    }
+}
+
+
+pub fn draw_ui_icon(mut v: ui.View<GuiMsg>, key: str, icon: Icon, size: f32, color: ui.Color, vector: bool) {
+    if !vector {
+        v.system_symbol(key, sf_symbol_name(icon), size, size * 0.9f32, ui.FACE_MEDIUM, .Color { color })
+        return
+    }
+    v.canvas_static(key, ui.Size { w: size, h: size }, |mut c| {
+        paint_icon(mut c, icon, size, color)
+    })
+}
+
+
+test "every icon has a non-empty SF Symbol name" {
+    for icon in all_icons() {
+        assert !sf_symbol_name(icon).is_empty()
+    }
+}
+
+
+test "every tool maps to an icon with a non-empty SF Symbol name" {
+    for t in all_tools() {
+        assert !sf_symbol_name(tool_icon(t)).is_empty()
+    }
+}
+
+
+test "every action icon has a non-empty SF Symbol name" {
+    for i in 0..31i64 {
+        let icon = action_help(i).0
+        assert !sf_symbol_name(icon).is_empty()
+    }
+}

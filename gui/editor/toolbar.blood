@@ -1,11 +1,10 @@
 namespace screamshot.gui
 
 
-fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
+priv fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool, vector: bool) {
     let th = dark_palette()
     let side = 40.0f32
     let icon_box = 22.0f32
-    let icon_pt = 20.0f32
     let clear = ui.Color.clear()
     let bg = if active { th.accent } else { clear }
     let fg = if active { th.white } else { th.icon_fg }
@@ -27,7 +26,7 @@ fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
         let overlay_st = v.style(ui.Style { pad: ui.Insets.all(pad) })
         v.col("overlay", ui.Box { style: overlay_st, h: .Fill }) { mut v =>
             v.decorative()
-            v.system_symbol("icon", tool_symbol(tool), icon_box, icon_pt, ui.FACE_MEDIUM, .Color { color: fg })
+            draw_ui_icon(mut v, "icon", tool_icon(tool), icon_box, fg, vector)
         }
     }
     v.on_input(|move ev| -> ui.Reply<GuiMsg> {
@@ -39,11 +38,10 @@ fn tool_icon_btn(mut v: ui.View<GuiMsg>, key: str, tool: Tool, active: bool) {
     })
 }
 
-fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, move msg: GuiMsg, action: u8, enabled: bool) {
+priv fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, icon: Icon, move msg: GuiMsg, action: u8, enabled: bool, vector: bool) {
     let th = dark_palette()
     let side = 40.0f32
     let icon_box = 22.0f32
-    let icon_pt = 20.0f32
     let clear = ui.Color.clear()
     let fg = if enabled { th.icon_fg } else { th.dim.with_alpha(0.55) }
     let hover_bg: Option<ui.Color> = if enabled { .Some(th.hover_bg) } else { .None }
@@ -65,7 +63,7 @@ fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, mo
         let overlay_st = v.style(ui.Style { pad: ui.Insets.all(pad) })
         v.col("overlay", ui.Box { style: overlay_st, h: .Fill }) { mut v =>
             v.decorative()
-            v.system_symbol("icon", symbol, icon_box, icon_pt, ui.FACE_MEDIUM, .Color { color: fg })
+            draw_ui_icon(mut v, "icon", icon, icon_box, fg, vector)
         }
     }
     v.on_input(|move ev| -> ui.Reply<GuiMsg> {
@@ -79,7 +77,7 @@ fn action_icon_btn(mut v: ui.View<GuiMsg>, key: str, label: str, symbol: str, mo
 
 
 
-fn canvas_icon_btn(mut v: ui.View<GuiMsg>, key: str, symbol: str, visible_label: str, name: str, shortcut: str, desc: str, move msg: GuiMsg, btn_w: f32, anchor_x: f32, anchor_y: f32) {
+fn canvas_icon_btn(mut v: ui.View<GuiMsg>, key: str, icon: Icon, visible_label: str, name: str, shortcut: str, desc: str, move msg: GuiMsg, btn_w: f32, anchor_x: f32, anchor_y: f32, vector: bool) {
     let th = dark_palette()
     let h = 28.0f32
     let clear = ui.Color.clear()
@@ -98,7 +96,7 @@ fn canvas_icon_btn(mut v: ui.View<GuiMsg>, key: str, symbol: str, visible_label:
         v.button_box("action", name.clone(), .Fill, .Fill, action_st, move msg)
         v.row("overlay", ui.Box { w: .Fill, h: .Fill, gap: 3.0, align: .Center, justify: .Center }) { mut v =>
             v.decorative()
-            v.system_symbol("icon", symbol.clone(), 16.0, 13.5, ui.FACE_MEDIUM, .Color { color: th.icon_fg })
+            draw_ui_icon(mut v, "icon", icon, 16.0, th.icon_fg, vector)
             if !visible_label.is_empty() {
                 v.text("label", visible_label.clone(), label_st)
             }
@@ -106,7 +104,7 @@ fn canvas_icon_btn(mut v: ui.View<GuiMsg>, key: str, symbol: str, visible_label:
     }
     v.on_input(|move ev| -> ui.Reply<GuiMsg> {
         match move ev.kind {
-            .Move => .Send(.HoverHint { x: anchor_x, y: anchor_y, sym: symbol.clone(), name: name.clone(), key: shortcut.clone(), desc: desc.clone() }),
+            .Move => .Send(.HoverHint { x: anchor_x, y: anchor_y, sym: icon, name: name.clone(), key: shortcut.clone(), desc: desc.clone() }),
             .Leave => .Send(.HoverHintEnd),
             _ => .Pass,
         }

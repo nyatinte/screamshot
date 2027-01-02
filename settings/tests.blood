@@ -369,6 +369,7 @@ test "parse_config rejects invalid values of the right type" {
     assert config_error_is("save.dir = \"\"\n", .BadValue, "must not be empty")
     assert config_error_is("save.template = \"\"\n", .BadValue, "must not be empty")
     assert config_error_is("save.template = \"a/b\"\n", .BadValue, "must not contain '/'")
+    assert config_error_is("save.template = \"a\\\\b\"\n", .BadValue, "must not contain '\\'")
     assert config_error_is("general.delay_seconds = 61\n", .BadValue, "between 0 and 60")
     assert config_error_is("general.window_background = \"blur\"\n", .BadValue, "trim, wallpaper, transparent, solid or gradient")
     assert config_error_is("general.window_background = \"\"\n", .BadValue, "trim, wallpaper, transparent, solid or gradient")
@@ -402,6 +403,7 @@ test "set_value accepts, normalizes and rejects values; failed sets leave config
     assert set_value(mut cfg, "save.template", "shot-{unix_ms}")
     assert key_eq(cfg, "save.template", "shot-{unix_ms}")
     assert !set_value(mut cfg, "save.template", "a/b")
+    assert !set_value(mut cfg, "save.template", "a\\b")
     assert !set_value(mut cfg, "save.template", "")
     assert key_eq(cfg, "save.template", "shot-{unix_ms}")
     assert set_value(mut cfg, "save.dir", "/tmp/tab\there") == false
@@ -748,10 +750,10 @@ test "render_config roundtrips through parse_config" {
 test "render_config escapes strings so # = quotes and UTF-8 survive the roundtrip" {
     let cfg = Config.default()
     assert set_value(mut cfg, "save.dir", "/tmp/a\"b\\c 写真")
-    assert set_value(mut cfg, "save.template", "shot #1 = {date} \"q\" \\ {time}")
+    assert set_value(mut cfg, "save.template", "shot #1 = {date} \"q\" = {time}")
     let out = render_config(cfg)
     assert out.contains("save.dir = \"/tmp/a\\\"b\\\\c 写真\"\n")
-    assert out.contains("save.template = \"shot #1 = {date} \\\"q\\\" \\\\ {time}\"\n")
+    assert out.contains("save.template = \"shot #1 = {date} \\\"q\\\" = {time}\"\n")
     let back = match parse_config(out) {
         .Ok(c) => c,
         .Err(_) => {
@@ -761,7 +763,7 @@ test "render_config escapes strings so # = quotes and UTF-8 survive the roundtri
     }
     assert back == cfg
     assert back.save.dir == "/tmp/a\"b\\c 写真"
-    assert back.save.template == "shot #1 = {date} \"q\" \\ {time}"
+    assert back.save.template == "shot #1 = {date} \"q\" = {time}"
 }
 
 
@@ -831,46 +833,10 @@ test "is_hex_color accepts #rrggbb only" {
 }
 
 
-test "expand_home: leading ~ and ~/ only" {
-    assert expand_home("~/Pictures/Screamshot", "/Users/me") == "/Users/me/Pictures/Screamshot"
-    assert expand_home("~", "/Users/me") == "/Users/me"
-    assert expand_home("~/", "/Users/me") == "/Users/me/"
-    assert expand_home("~/Pictures", "/Users/me/") == "/Users/me/Pictures"
-    assert expand_home("/absolute/path", "/Users/me") == "/absolute/path"
-    assert expand_home("relative/path", "/Users/me") == "relative/path"
-    assert expand_home("~other/path", "/Users/me") == "~other/path"
-    assert expand_home("mid~/x", "/Users/me") == "mid~/x"
-    assert expand_home("", "/Users/me") == ""
-    assert expand_home("~/Pictures", "") == "~/Pictures"
-    assert expand_home("~", "") == "~"
-    assert expand_home("~/x", "/") == "/x"
-}
-
-
-test "config_path: SCREAMSHOT_CONFIG > XDG_CONFIG_HOME > HOME/.config" {
-    assert config_path("", "", "/Users/me") == "/Users/me/.config/screamshot/config.toml"
-    assert config_path("", "/xdg/cfg", "/Users/me") == "/xdg/cfg/screamshot/config.toml"
-    assert config_path("/etc/screamshot.toml", "/xdg/cfg", "/Users/me") == "/etc/screamshot.toml"
-    assert config_path("/etc/screamshot.toml", "", "/Users/me") == "/etc/screamshot.toml"
-    assert config_path("~/custom.toml", "/xdg/cfg", "/Users/me") == "/Users/me/custom.toml"
-    assert config_path("", "~/xdg", "/Users/me") == "/Users/me/xdg/screamshot/config.toml"
-    assert config_path("", "/xdg/cfg/", "/Users/me") == "/xdg/cfg/screamshot/config.toml"
-    assert config_path("", "", "/Users/me/") == "/Users/me/.config/screamshot/config.toml"
-    assert config_path("", "", "/") == "/.config/screamshot/config.toml"
-    assert config_path("  ", "/xdg/cfg", "/Users/me") == "/xdg/cfg/screamshot/config.toml"
-    assert config_path("   ", "  ", "/Users/me") == "/Users/me/.config/screamshot/config.toml"
-    assert config_path("  /etc/screamshot.toml  ", "/xdg", "/Users/me") == "/etc/screamshot.toml"
-    assert config_path("", "  /xdg/cfg  ", "/Users/me") == "/xdg/cfg/screamshot/config.toml"
-    assert config_path("", "", "") == ".config/screamshot/config.toml"
-    assert config_path("cfg/screamshot.toml", "/xdg", "/Users/me") == "cfg/screamshot.toml"
-}
-
-
-test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" {
-    provide { std.sys.MemFs, std.sys.Env.Test } {
-        std.sys.Env.Test.set("HOME", "/home/me")
-        assert load_config() == Config.default()
-        match try_load_config() {
+test "explicit-path wrappers: save_config_to / try_load_config_from roundtrip and failures" {
+    provide { std.sys.MemFs } {
+        let prod = "/home/me/.config/screamshot/config.toml"
+        match try_load_config_from(prod) {
             .Ok(c) => assert c == Config.default(),
             .Err(_) => assert false,
         }
@@ -879,29 +845,30 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
         assert set_value(mut cfg, "save.dir", "/tmp/out")
         assert set_value(mut cfg, "hotkeys.area", "ctrl+shift+a")
         assert set_value(mut cfg, "annotation.spotlight_opacity", "0.7")
-        assert save_config(cfg)
-        assert std.sys.Fs.exists("/home/me/.config/screamshot/config.toml") ?? false
+        assert save_config_to(cfg, prod)
+        assert std.sys.Fs.exists(prod) ?? false
         assert std.sys.Fs.exists("/home/me/.config/screamshot") ?? false
-        let text = std.sys.Fs.read_text("/home/me/.config/screamshot/config.toml") ?? ""
+        let text = std.sys.Fs.read_text(prod) ?? ""
         assert text == render_config(cfg)
-        let loaded = load_config()
-        assert loaded == cfg
-        assert key_eq(loaded, "save.format", "webp")
-        assert key_eq(loaded, "save.dir", "/tmp/out")
-        assert key_eq(loaded, "hotkeys.area", "shift+ctrl+a")
-        assert key_eq(loaded, "annotation.spotlight_opacity", "0.7")
-        std.sys.Env.Test.set("SCREAMSHOT_CONFIG", "/custom/screamshot.toml")
-        assert save_config(cfg)
+        match try_load_config_from(prod) {
+            .Ok(loaded) => {
+                assert loaded == cfg
+                assert key_eq(loaded, "save.format", "webp")
+                assert key_eq(loaded, "save.dir", "/tmp/out")
+                assert key_eq(loaded, "hotkeys.area", "shift+ctrl+a")
+                assert key_eq(loaded, "annotation.spotlight_opacity", "0.7")
+            },
+            .Err(_) => assert false,
+        }
+        assert save_config_to(cfg, "/custom/screamshot.toml")
         assert std.sys.Fs.exists("/custom/screamshot.toml") catch { std.sys.IoError => false }
-        assert load_config() == cfg
         std.sys.write_text("/custom/screamshot.toml", "save.format = \"png\"\nsave.format = \"gif\"\n") catch {
             _ => {
                 assert false
                 return
             },
         }
-        assert load_config() == Config.default()
-        match try_load_config() {
+        match try_load_config_from("/custom/screamshot.toml") {
             .Err(e) => {
                 assert e.kind == .BadValue
                 assert e.line == 2u32
@@ -910,37 +877,14 @@ test "file wrappers: save_config / load_config / try_* over MemFs and Env.Test" 
             },
             .Ok(_) => assert false,
         }
-        std.sys.Env.Test.unset("SCREAMSHOT_CONFIG")
-        std.sys.Env.Test.set("XDG_CONFIG_HOME", "/xdg")
-        assert load_config() == Config.default()
-        assert save_config(cfg)
-        assert std.sys.Fs.exists("/xdg/screamshot/config.toml") catch { std.sys.IoError => false }
-        assert load_config() == cfg
-        std.sys.Fs.write("/xdg/screamshot/config.toml", [0xffu8, 0xfeu8]) catch {
-            _ => {
-                assert false
-                return
-            },
-        }
-        assert load_config() == Config.default()
-        match try_load_config() {
-            .Err(e) => {
-                assert e.kind == .Io
-                assert e.line == 0u32
-                assert e.key == ""
-                assert e.describe().contains("not valid UTF-8")
-            },
-            .Ok(_) => assert false,
-        }
-        std.sys.Env.Test.set("SCREAMSHOT_CONFIG", "/blocked/dir/config.toml")
         std.sys.Fs.write("/blocked", [1u8]) catch {
             _ => {
                 assert false
                 return
             },
         }
-        assert !save_config(cfg)
-        match try_save_config(cfg) {
+        assert !save_config_to(cfg, "/blocked/dir/config.toml")
+        match try_save_config_to(cfg, "/blocked/dir/config.toml") {
             .Err(e) => {
                 assert e.kind == .Io
                 assert e.line == 0u32

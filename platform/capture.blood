@@ -41,6 +41,12 @@ pub struct Picked {
 }
 
 
+@derive(Copy, Eq)
+pub struct AsideState {
+    pub raw: i32 = 0i32
+}
+
+
 pub service CaptureSession {
     fn ready() -> bool
     fn warm() -> bool
@@ -52,4 +58,52 @@ pub service CaptureSession {
     fn area(x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError>
     fn scroll_target(x: f64, y: f64) -> bool
     fn scroll_by(pixels: i32) -> bool
+    fn step_aside() -> AsideState
+    fn step_back(state: AsideState)
+    fn window(id: u32) -> Result<Shot, CaptureError>
+}
+
+
+fn load_f64_le(bytes: [u8], at: u64) -> f64 {
+    std.f64.from_bits(std.bytes.load_u64_le(bytes, at))
+}
+
+
+pub fn decode_pick_meta(meta: [u8; 64]) -> Picked {
+    Picked {
+        x: std.bytes.load_u32_le(meta, 0),
+        y: std.bytes.load_u32_le(meta, 4),
+        w: std.bytes.load_u32_le(meta, 8),
+        h: std.bytes.load_u32_le(meta, 12),
+        kind: if std.bytes.load_u32_le(meta, 16) == 1u32 { .Window } else { .Area },
+        window_id: std.bytes.load_u32_le(meta, 20),
+        display_w: std.bytes.load_u32_le(meta, 24),
+        display_h: std.bytes.load_u32_le(meta, 28),
+        screen_x: load_f64_le(meta, 32u64),
+        screen_y: load_f64_le(meta, 40u64),
+        screen_w: load_f64_le(meta, 48u64),
+        screen_h: load_f64_le(meta, 56u64),
+    }
+}
+
+
+test "pick meta carries the display pixels, window id and global points" {
+    let bytes = std.bytes.Bytes.with_capacity(64u64)
+    for v in [182u32, 83u32, 656u32, 422u32, 1u32, 33401u32, 3420u32, 2214u32] {
+        bytes.push_u32_le(v)
+    }
+    for p in [-1619.0f64, 41.5f64, 328.0f64, 211.0f64] {
+        bytes.push_u64_le(p.to_bits())
+    }
+    let raw = std.bytes.Bytes.into_vec(move bytes)
+    let meta: [u8; 64] = [0u8; 64]
+    for i in 0..64u64 {
+        meta[i] = raw[i]
+    }
+    let picked = decode_pick_meta(meta)
+    assert picked.x == 182u32 && picked.y == 83u32 && picked.w == 656u32 && picked.h == 422u32
+    assert picked.kind is .Window && picked.window_id == 33401u32
+    assert picked.display_w == 3420u32 && picked.display_h == 2214u32
+    assert picked.screen_x == -1619.0f64 && picked.screen_y == 41.5f64
+    assert picked.screen_w == 328.0f64 && picked.screen_h == 211.0f64
 }

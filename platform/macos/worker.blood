@@ -57,7 +57,9 @@ priv fn worker_capture_file_fallback(worker: str, mode: str, x: f64, y: f64, w: 
         return .Err(.Failed)
     }
     let pixels = bytes.slice(CAPTURE_META_BYTES, CAPTURE_META_BYTES + need)
-    .Ok(Shot { rgba: move pixels, width: ww, height: hh, scale: std.bytes.load_u32_le(bytes, 16).to_f64() / 1000.0f64 })
+    let milli = std.bytes.load_u32_le(bytes, 16)
+    let scale = if milli == 0u32 { 1.0f64 } else { milli.to_f64() / 1000.0f64 }
+    .Ok(Shot { rgba: move pixels, width: ww, height: hh, scale })
 }
 
 pub fn worker_capture(worker: str, mode: str, x: f64, y: f64, w: f64, h: f64) -> Result<Shot, CaptureError> needs { CaptureSys, std.sys.Fs } {
@@ -128,11 +130,6 @@ pub fn run_worker_command(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, 
         let _ = CaptureSys.set_worker_keep_hidden(1i32)
     } else {
         let _ = CaptureSys.set_worker_keep_hidden(0i32)
-    }
-    if mode == "fullscreenall" {
-        let _ = CaptureSys.set_capture_include_parent(1i32)
-    } else {
-        let _ = CaptureSys.set_capture_include_parent(0i32)
     }
     let x = worker_arg_f(args, 2u64)
     let y = worker_arg_f(args, 3u64)

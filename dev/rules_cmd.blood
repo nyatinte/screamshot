@@ -8,6 +8,16 @@ fn is_regular(path: str) -> bool needs { std.sys.Fs } {
     st.kind is .File || st.kind is .Symlink
 }
 
+fn find_blood_in_dir(dir: str) -> Option<str> needs { std.sys.Fs } {
+    if std.os.target() is .Windows {
+        let exe = if dir.is_empty() { "blood.exe" } else { std.path.join(dir, "blood.exe") }
+        if is_regular(exe) { return .Some(exe) }
+    }
+    let cand = if dir.is_empty() { "blood" } else { std.path.join(dir, "blood") }
+    if is_regular(cand) { return .Some(cand) }
+    .None
+}
+
 fn find_blood() -> Option<str> needs { std.sys.Fs, std.sys.Env } {
     match std.sys.Env.var("BLOOD") {
         .Some(b) => if is_regular(b) { return .Some(b) },
@@ -15,24 +25,43 @@ fn find_blood() -> Option<str> needs { std.sys.Fs, std.sys.Env } {
     }
     match std.sys.Env.var("PATH") {
         .Some(path) => {
-            for dir in path.split(":") {
-                let cand = if dir.is_empty() { "blood" } else { "${dir}/blood" }
-                if is_regular(cand) { return .Some(cand) }
+            for dir in std.path.split_paths(path) {
+                match find_blood_in_dir(dir) {
+                    .Some(found) => return .Some(found),
+                    .None => (),
+                }
             }
         },
         .None => {
-            for dir in "/bin:/usr/bin".split(":") {
-                let cand = "${dir}/blood"
-                if is_regular(cand) { return .Some(cand) }
+            if !(std.os.target() is .Windows) {
+                for dir in "/bin:/usr/bin".split(":") {
+                    match find_blood_in_dir(dir) {
+                        .Some(found) => return .Some(found),
+                        .None => (),
+                    }
+                }
             }
         },
     }
     match std.sys.Env.var("HOME") {
         .Some(home) => {
-            let a = "${home}/.blood/bin/blood"
-            if is_regular(a) { return .Some(a) }
-            let b = "${home}/.local/blood/blood"
-            if is_regular(b) { return .Some(b) }
+            match find_blood_in_dir(std.path.join(home, ".blood/bin")) {
+                .Some(found) => return .Some(found),
+                .None => (),
+            }
+            match find_blood_in_dir(std.path.join(home, ".local/blood")) {
+                .Some(found) => return .Some(found),
+                .None => (),
+            }
+        },
+        .None => (),
+    }
+    match std.sys.Env.var("LOCALAPPDATA") {
+        .Some(appdata) => {
+            match find_blood_in_dir(std.path.join(appdata, "Programs/Blood/bin")) {
+                .Some(found) => return .Some(found),
+                .None => (),
+            }
         },
         .None => (),
     }
@@ -54,8 +83,8 @@ fn map_result(out: std.sys.Output) -> Result<Vec<MapEdge>, str> {
         return .Err(last[0u64..cut].clone())
     }
     match parse_map_deps(out.stdout) {
-        .Some(deps) => .Ok(deps),
-        .None => .Err("invalid JSON"),
+        .Ok(deps) => .Ok(deps),
+        .Err(msg) => .Err(msg),
     }
 }
 
@@ -109,6 +138,7 @@ fn has_edge(edges: [ModEdge], from: str, to: str) -> bool {
 }
 
 fn check_module_deps(files: [str], mut errors: Vec<str>) needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let err_before = errors.len()
     let blood_dirs: Vec<str> = Vec.new()
     for rel in files {
         if suffix_of(rel) != ".blood" { continue }
@@ -118,7 +148,7 @@ fn check_module_deps(files: [str], mut errors: Vec<str>) needs { std.sys.Stdio, 
     sort_paths(mut blood_dirs)
     let discovered: Vec<str> = Vec.new()
     for d in blood_dirs {
-        let top = first_component(d)
+        let top = module_of(d)
         if !discovered.contains(top) { discovered.push(top) }
     }
     sort_paths(mut discovered)
@@ -139,29 +169,29 @@ fn check_module_deps(files: [str], mut errors: Vec<str>) needs { std.sys.Stdio, 
         .Some(blood) => {
             let edges: Vec<ModEdge> = Vec.new()
             let cmds: Vec<std.sys.Command> = Vec.new()
-            for d in blood_dirs {
-                let cmd = std.sys.command(blood)
-                std.sys.arg(mut cmd, "map")
-                std.sys.arg(mut cmd, d)
-                std.sys.arg(mut cmd, "--deps")
-                std.sys.arg(mut cmd, "--json")
-                std.sys.timeout(mut cmd, 120_000_000_000u64)
-                cmds.push(cmd)
+            let cmd = std.sys.command(blood)
+            std.sys.arg(mut cmd, "map")
+            std.sys.arg(mut cmd, "--deps")
+            std.sys.arg(mut cmd, "--json")
+            std.sys.arg(mut cmd, "--limit")
+            std.sys.arg(mut cmd, "100000")
+            std.sys.timeout(mut cmd, 120_000_000_000u64)
+            cmds.push(cmd)
+            let outputs: Vec<std.sys.Output> = std.sys.run_batch(cmds, 1u64) catch { std.sys.IoError => Vec.new() }
+            if outputs.is_empty() {
+                push_err(mut errors, "dev/rules_cmd.blood", 0u64, "module dependency check failed: map produced no output")
             }
-            let outputs: Vec<std.sys.Output> = std.sys.run_batch(cmds, 8u64) catch { std.sys.IoError => Vec.new() }
-            let idx = 0u64
             for out in outputs {
-                let d = blood_dirs[idx]
-                idx += 1u64
                 match map_result(out) {
-                    .Err(msg) => push_err(mut errors, "dev/rules_cmd.blood", 0u64, "module dependency check failed for ${d}: ${msg}"),
+                    .Err(msg) => push_err(mut errors, "dev/rules_cmd.blood", 0u64, "module dependency check failed: ${msg}"),
                     .Ok(deps) => {
                         for e in deps {
-                            let target = e.to.clone()
-                            let source = e.from.clone()
-                            if target.starts_with(".blood/") || target.starts_with("std") { continue }
-                            let st = first_component(source)
-                            let tt = first_component(target)
+                            let target = e.to.replace("\\", "/")
+                            let source = e.from.replace("\\", "/")
+                            if source == "." || source.starts_with(".blood/") { continue }
+                            if target.starts_with(".blood/") || target == "std" || target.starts_with("std/") || target.starts_with("std.") { continue }
+                            let st = module_of(source)
+                            let tt = module_of(target)
                             if st == tt { continue }
                             if !is_known_module(st) || !is_known_module(tt) {
                                 push_err(mut errors, "dev/rules_cmd.blood", 0u64, "module dependency target is not a known top-level module: ${source} -> ${target}")
@@ -172,14 +202,11 @@ fn check_module_deps(files: [str], mut errors: Vec<str>) needs { std.sys.Stdio, 
                     },
                 }
             }
-            if idx < blood_dirs.len() {
-                for j in idx..blood_dirs.len() {
-                    push_err(mut errors, "dev/rules_cmd.blood", 0u64, "module dependency check failed for ${blood_dirs[j]}: map failed")
-                }
-            }
             check_edge_allowlist(edges, mut errors)
             detect_cycles(modules, edges, mut errors)
-            write_out("rules: modules OK (${modules.len()} modules, ${edges.len()} allowed edges, acyclic)\n")
+            if errors.len() == err_before {
+                write_out("rules: modules OK (${modules.len()} modules, ${edges.len()} allowed edges, acyclic)\n")
+            }
         },
     }
 }
@@ -207,6 +234,7 @@ fn check_icon_asset(asset: str, mut errors: Vec<str>) needs { std.sys.Fs } {
 fn check_icon(mut errors: Vec<str>) needs { std.sys.Fs } {
     check_icon_asset("assets/AppIcon.icns", mut errors)
     check_icon_asset("assets/AppIcon-Dev.icns", mut errors)
+    check_icon_asset("assets/AppIcon.ico", mut errors)
     check_icon_asset("assets/menubar.png", mut errors)
     check_icon_asset("assets/menubar@2x.png", mut errors)
     match read_text_opt("packaging/Info.plist") {
@@ -233,8 +261,115 @@ fn check_icon(mut errors: Vec<str>) needs { std.sys.Fs } {
     }
 }
 
+fn is_action_ident_byte(c: u8) -> bool {
+    (c >= 48u8 && c <= 57u8) || (c >= 65u8 && c <= 90u8) || (c >= 97u8 && c <= 122u8) || c == 95u8
+}
+
+fn action_name_of(s: str) -> str {
+    let b: [u8] = s
+    let i = 0u64
+    while i < b.len() && is_action_ident_byte(b[i]) { i += 1u64 }
+    s[0u64..i].clone()
+}
+
+fn action_digits_of(s: str) -> str {
+    let b: [u8] = s
+    let i = 0u64
+    while i < b.len() && b[i] >= 48u8 && b[i] <= 57u8 { i += 1u64 }
+    s[0u64..i].clone()
+}
+
+fn parse_action_line(line: str) -> Option<(str, u64)> {
+    let at = line.find("ACTION_") catch { NotFound => return .None }
+    let rest = line[at + 7u64..].clone()
+    let name = action_name_of(rest)
+    if name.is_empty() { return .None }
+    let eq = rest.find("=") catch { NotFound => return .None }
+    let after = rest[eq + 1u64..].trim()
+    let digits = action_digits_of(after)
+    if digits.is_empty() { return .None }
+    let value = std.num.parse_u64(digits) catch { std.Malformed => return .None, std.Overflow => return .None }
+    .Some((name, value))
+}
+
+fn collect_action_ids(text: str, mut names: Vec<str>, mut values: Vec<u64>) {
+    for line in text.lines() {
+        match parse_action_line(line) {
+            .Some(pair) => {
+                let (name, value) = pair
+                names.push(name)
+                values.push(value)
+            },
+            .None => (),
+        }
+    }
+}
+
+fn find_action(names: [str], name: str) -> Option<u64> {
+    for i in 0..names.len() {
+        if names[i] == name { return .Some(i) }
+    }
+    .None
+}
+
+fn compare_action_ids(a_names: [str], a_vals: [u64], c_names: [str], c_vals: [u64], mut errors: Vec<str>) {
+    if a_names.is_empty() {
+        push_err(mut errors, "platform/shell.blood", 0u64, "no ACTION_* constants found")
+    }
+    if c_names.is_empty() {
+        push_err(mut errors, "native/shared/screamshot_actions.h", 0u64, "no SCREAM_ACTION_* constants found")
+    }
+    if a_names.len() != c_names.len() {
+        push_err(mut errors, "dev/rules_cmd.blood", 0u64, "action id count mismatch: shell ${a_names.len()} vs header ${c_names.len()}")
+    }
+    for i in 0..a_names.len() {
+        let name = a_names[i].clone()
+        for prev in 0..i {
+            if a_vals[prev] == a_vals[i] {
+                push_err(mut errors, "platform/shell.blood", 0u64, "duplicate action id ${a_vals[i]}: ACTION_${a_names[prev]} and ACTION_${name}")
+            }
+        }
+        match find_action(c_names, name) {
+            .None => push_err(mut errors, "native/shared/screamshot_actions.h", 0u64, "missing SCREAM_ACTION_${name}"),
+            .Some(j) => if c_vals[j] != a_vals[i] {
+                push_err(mut errors, "native/shared/screamshot_actions.h", 0u64, "SCREAM_ACTION_${name} = ${c_vals[j]} but ACTION_${name} = ${a_vals[i]}")
+            },
+        }
+    }
+    for j in 0..c_names.len() {
+        let name = c_names[j].clone()
+        if find_action(a_names, name) is .None {
+            push_err(mut errors, "platform/shell.blood", 0u64, "missing ACTION_${name}")
+        }
+    }
+}
+
+fn check_action_ids(mut errors: Vec<str>) needs { std.sys.Fs } {
+    let shell = match read_text_opt("platform/shell.blood") {
+        .Some(text) => text,
+        .None => {
+            push_err(mut errors, "platform/shell.blood", 0u64, "cannot read platform/shell.blood")
+            return
+        },
+    }
+    let header = match read_text_opt("native/shared/screamshot_actions.h") {
+        .Some(text) => text,
+        .None => {
+            push_err(mut errors, "native/shared/screamshot_actions.h", 0u64, "cannot read native/shared/screamshot_actions.h")
+            return
+        },
+    }
+    let a_names: Vec<str> = Vec.new()
+    let a_vals: Vec<u64> = Vec.new()
+    collect_action_ids(shell, mut a_names, mut a_vals)
+    let c_names: Vec<str> = Vec.new()
+    let c_vals: Vec<u64> = Vec.new()
+    collect_action_ids(header, mut c_names, mut c_vals)
+    compare_action_ids(a_names, a_vals, c_names, c_vals, mut errors)
+}
+
 fn check_rules_help() -> str {
-    "screamshot-dev check-rules - static repository rules checker\n\nUSAGE:\n    screamshot-dev check-rules [--help]\n\nRun from the repository root. Rules:\n  - code has no comments; names, types, tests and these rules carry the meaning\n  - docs/ holds only the reference, release and credit documents; images live in assets/\n  - README images are WebP, at most 150 KB each (600 KB for movie.webp)\n  - every .blood file is at most 1000 lines; at most 10 code files per directory\n  - hard-coded UI colors are limited to gui/editor/theme.blood\n  - root .blood files are limited to main.blood, devtool_main.blood and package.blood\n  - module dependencies match the allowlist and stay acyclic (via `blood map`)\n  - raw OS APIs and OS checks are limited to platform/\n  - icon asset, Info.plist bundle names/URL scheme, and no old project name\n\nEXIT CODES:\n    0  all rules pass\n    1  violations found\n    2  usage error\n"
+    "screamshot-dev check-rules - static repository rules checker\n\nUSAGE:\n    screamshot-dev check-rules [--help]\n\nRun from the repository root. Rules:\n  - code has no comments; names, types, tests and these rules carry the meaning\n  - docs/ holds only the reference, release and credit documents; images live in assets/\n  - README images are WebP, at most 150 KB each (600 KB for movie.webp)\n  - every .blood file is at most 1000 lines; at most 10 code files per directory\n  - hard-coded UI colors are limited to gui/editor/theme.blood\n  - root .blood files are limited to main.blood, devtool_main.blood and package.blood\n  - module dependencies match the allowlist and stay acyclic (via `blood map`)\n  - raw OS APIs and OS checks are limited to platform/\n  - shell action IDs stay unique and synced between platform/shell.blood and native/shared/screamshot_actions.h\n  - icon asset, Info.plist bundle names/URL scheme, and no old project name\n\nEXIT CODES:\n    0  all rules pass\n    1  violations found\n    2  usage error\n"
 }
 
 fn color_needle() -> str {
@@ -299,6 +434,7 @@ pub fn run_check_rules(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std
         }
     }
     check_dirs(files, mut errors)
+    check_action_ids(mut errors)
     check_root_files(files, mut errors)
     let docs: Vec<str> = Vec.new()
     walk_files(mut docs, "docs")
@@ -315,4 +451,25 @@ pub fn run_check_rules(args: [str]) -> u8 needs { std.sys.Stdio, std.sys.Fs, std
     check_old_name(docs, mut errors)
     check_icon(mut errors)
     emit_rules_report(errors)
+}
+
+test "action ids stay in sync between shell and native header" {
+    let a_names = "FULLSCREEN AREA".split(" ")
+    let a_vals = [1u64, 2u64]
+    let c_names = "FULLSCREEN AREA".split(" ")
+    let c_vals = [1u64, 2u64]
+    let ok: Vec<str> = Vec.new()
+    compare_action_ids(a_names, a_vals, c_names, c_vals, mut ok)
+    assert ok.is_empty()
+    let missing: Vec<str> = Vec.new()
+    compare_action_ids(a_names, a_vals, "FULLSCREEN".split(" "), [1u64], mut missing)
+    assert missing.len() == 2u64 && missing[0u64].contains("count mismatch") && missing[1u64].contains("missing SCREAM_ACTION_AREA")
+    let wrong: Vec<str> = Vec.new()
+    compare_action_ids(a_names, a_vals, "FULLSCREEN AREA".split(" "), [1u64, 3u64], mut wrong)
+    assert wrong.len() == 1u64 && wrong[0u64].contains("SCREAM_ACTION_AREA = 3 but ACTION_AREA = 2")
+    assert parse_action_line("    pub const ACTION_AREA: u32 = 2u32") is .Some
+    assert parse_action_line("    SCREAM_ACTION_REOPEN = 210,") is .Some
+    assert parse_action_line("static int x = 5;") is .None
+    let (name, value) = parse_action_line("    pub const ACTION_AUTOSAVE: u32 = 224u32") ?? (".", 0u64)
+    assert name == "AUTOSAVE" && value == 224u64
 }

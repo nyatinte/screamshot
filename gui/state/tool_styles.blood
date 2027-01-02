@@ -156,32 +156,9 @@ pub fn remember_annotation_color_all(mut s: GuiState, hex: str) {
 }
 
 
-fn tool_app_dir(dev: bool) -> Option<str> needs { std.sys.Env } {
-    match std.sys.Env.var_non_empty("HOME") {
-        .Some(home) => {
-            let app = if dev { "Screamshot Dev" } else { "Screamshot" }
-            .Some(std.path.join(home, "Library/Application Support/${app}"))
-        },
-        .None => .None,
-    }
-}
-
-
-fn ensure_tool_app_dir(dev: bool) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
-    match std.sys.Env.var_non_empty("HOME") {
-        .Some(home) => {
-            let app = std.path.join(home, if dev { "Library/Application Support/Screamshot Dev" } else { "Library/Application Support/Screamshot" })
-            std.sys.Fs.make_dir_all(app) catch { std.sys.IoError => return .None }
-            .Some(app)
-        },
-        .None => .None,
-    }
-}
-
-
-pub fn tool_styles_path(dev: bool) -> Option<str> needs { std.sys.Env } {
-    match tool_app_dir(dev) {
-        .Some(dir) => .Some(std.path.join(dir, "tool-styles.json")),
+pub fn tool_styles_path(app_data_dir: Option<str>) -> Option<str> {
+    match app_data_dir {
+        .Some(dir) => .Some(std.path.join_in(std.path.host_flavor(), dir, "tool-styles.json")),
         .None => .None,
     }
 }
@@ -255,21 +232,28 @@ pub fn save_tool_styles_to(path: str, styles: Vec<ToolStyle>) -> bool needs { st
 }
 
 
-pub fn load_tool_styles(dev: bool, cfg: screamshot.settings.AnnotationConfig) -> Vec<ToolStyle> needs { std.sys.Fs, std.sys.Env } {
-    match tool_app_dir(dev) {
-        .Some(dir) => load_tool_styles_from(std.path.join(dir, "tool-styles.json"), cfg),
+pub fn load_tool_styles(app_data_dir: Option<str>, cfg: screamshot.settings.AnnotationConfig) -> Vec<ToolStyle> needs { std.sys.Fs } {
+    match tool_styles_path(app_data_dir) {
+        .Some(path) => load_tool_styles_from(path, cfg),
         .None => default_tool_styles(cfg),
     }
 }
 
 
-pub fn save_tool_styles(dev: bool, styles: Vec<ToolStyle>) -> bool needs { std.sys.Fs, std.sys.Env } {
-    let dir = ensure_tool_app_dir(dev) ?? return false
-    save_tool_styles_to(std.path.join(dir, "tool-styles.json"), styles)
+pub fn save_tool_styles(app_data_dir: Option<str>, styles: Vec<ToolStyle>) -> bool needs { std.sys.Fs } {
+    let dir = match app_data_dir {
+        .Some(d) => d.clone(),
+        .None => return false,
+    }
+    std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError => return false }
+    match tool_styles_path(.Some(dir)) {
+        .Some(path) => save_tool_styles_to(path, styles),
+        .None => false,
+    }
 }
 
 
-pub fn persist_tool_styles(s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
-    let ok = save_tool_styles(s.dev_mode, s.tool_styles)
+pub fn persist_tool_styles(s: GuiState) needs { std.sys.Fs, screamshot.Desktop, std.sys.Stdio } {
+    let ok = save_tool_styles(screamshot.Desktop.app_data_dir(s.dev_mode), s.tool_styles)
     std.sys.Stdio.eprintln("screamshot[gui]: tool_styles save ok=${if ok { "1" } else { "0" }} count=${s.tool_styles.len()}")
 }

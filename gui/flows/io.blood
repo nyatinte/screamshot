@@ -3,6 +3,16 @@ namespace screamshot.gui
 const ALPHA_GUARD_NOTE: str = "透過を保つため、この画像は PNG で保存します。"
 
 
+pub fn retina_1x_size(w: u32, h: u32, base_scale: f64) -> (u32, u32) {
+    if base_scale > 1.05f64 {
+        let scaled_w = (w.to_f64() / base_scale).round().max(1.0f64).to_u32()
+        let scaled_h = (h.to_f64() / base_scale).round().max(1.0f64).to_u32()
+        return (scaled_w, scaled_h)
+    }
+    (w, h)
+}
+
+
 fn timestamp_parts() -> (str, str, u64) needs { std.sys.Clock } {
     let wall = std.time.wall_ns()
     let unix_ms = if wall > 0i64 { (wall / 1_000_000i64).to_u64() } else { 0u64 }
@@ -16,16 +26,19 @@ fn timestamp_parts() -> (str, str, u64) needs { std.sys.Clock } {
 }
 
 
-fn abs_path(path: str) -> str needs { std.sys.Env } {
-    match std.sys.Env.var_non_empty("HOME") {
-        .Some(home) => screamshot.settings.expand_home(path, home),
-        .None => path.clone(),
+fn abs_path(path: str) -> str needs { screamshot.Desktop } {
+    if screamshot.is_abs_path(path) {
+        return path.clone()
     }
+    screamshot.Desktop.expand_home(path)
 }
 
 
 fn ensure_parent_dir(path: str) -> bool needs { std.sys.Fs } {
-    let dir = std.path.parent(path) ?? "."
+    let dir = std.path.parent_in(std.path.host_flavor(), path) ?? ""
+    if dir.is_empty() || dir == "." {
+        return true
+    }
     let exists = std.sys.Fs.exists(dir) catch { std.sys.IoError => return false }
     if exists {
         return true
@@ -64,7 +77,7 @@ fn save_format(s: GuiState) -> screamshot.OutputFormat {
 
 
 fn unused_path(path: str) -> str needs { std.sys.Fs } {
-    let ext = std.path.extension(path) ?? ""
+    let ext = screamshot.path_extension(path)
     let stem = if !ext.is_empty() { path[0u64..path.len() - ext.len() - 1u64].clone() } else { path.clone() }
     let tail = if !ext.is_empty() { ".${ext}" } else { "" }
     let candidate = path.clone()
@@ -79,13 +92,13 @@ fn unused_path(path: str) -> str needs { std.sys.Fs } {
 }
 
 
-fn default_save_path(s: GuiState) -> Option<(str, screamshot.OutputFormat)> needs { std.sys.Env, std.sys.Clock } {
+fn default_save_path(s: GuiState) -> Option<(str, screamshot.OutputFormat)> needs { screamshot.Desktop, std.sys.Clock } {
     let fmt = save_format(s)
     let dir = abs_path(s.cfg.save.dir)
     let (date, time, unix_ms) = timestamp_parts()
     let base = screamshot.settings.render_template(s.cfg.save.template, date, time, unix_ms)
     let name = if base.is_empty() { "screamshot-${unix_ms}".clone() } else { base }
-    let path = std.path.join(dir, "${name}.${ext_for_format(fmt)}")
+    let path = std.path.join_in(std.path.host_flavor(), dir, "${name}.${ext_for_format(fmt)}")
     .Some((path, fmt))
 }
 
@@ -97,19 +110,18 @@ fn save_to(mut s: GuiState, path: str, fmt: screamshot.OutputFormat, quality: u3
     }
     let (saved_w, saved_h, encoded) = if s.cfg.save.retina_1x {
         let full = if s.render_cache.flat_uses_base { s.base.clone() } else { s.render_cache.flat_img.clone() }
-        let half_w = if full.w > 1u32 { full.w / 2u32 } else { 1u32 }
-        let half_h = if full.h > 1u32 { full.h / 2u32 } else { 1u32 }
+        let (half_w, half_h) = retina_1x_size(full.w, full.h, s.base_scale)
         let half = image.resize(full, half_w, half_h) catch {
             image.Error.Malformed => {
-                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
+                s.status = "保存に失敗しました: 1x リサイズに失敗しました。"
                 return false
             },
             image.Error.Unsupported => {
-                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
+                s.status = "保存に失敗しました: 1x リサイズに失敗しました。"
                 return false
             },
             image.Error.PixelLimit { .. } => {
-                s.status = "保存に失敗しました: Retina 1x のリサイズに失敗しました。"
+                s.status = "保存に失敗しました: 1x リサイズに失敗しました。"
                 return false
             },
         }
@@ -155,7 +167,7 @@ fn save_to(mut s: GuiState, path: str, fmt: screamshot.OutputFormat, quality: u3
 }
 
 
-fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, screamshot.TextRaster } {
+fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, screamshot.Desktop, screamshot.TextRaster } {
     let guard = jpeg_would_lose_alpha(s)
     if guard {
         std.sys.Stdio.eprintln("screamshot[gui]: save alpha_guard=1 format=png")
@@ -163,7 +175,7 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
     let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
-            s.status = "保存に失敗しました: HOME が設定されていません。"
+            s.status = "保存に失敗しました: ホームフォルダを特定できません。"
             return false
         },
     }
@@ -176,15 +188,16 @@ fn save_default(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.
 }
 
 
-fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Clock, screamshot.Desktop, screamshot.TextRaster } {
+fn save_as(mut s: GuiState) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, screamshot.Desktop, screamshot.TextRaster } {
     let pair = match default_save_path(s) {
         .Some(p) => p,
         .None => {
-            s.status = "名前を付けて保存に失敗しました: HOME が設定されていません。"
+            s.status = "名前を付けて保存に失敗しました: ホームフォルダを特定できません。"
             return false
         },
     }
-    let name = std.path.file_name_in(.Posix, pair.0) ?? "screamshot.png"
+    let file_name = screamshot.path_file_name(pair.0)
+    let name = if file_name.is_empty() { "screamshot.png" } else { file_name }
     let path = match screamshot.Desktop.choose_save_path(name) {
         .Some(chosen) => chosen,
         .None => {
@@ -283,7 +296,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Scream
                 return false
             },
             screamshot.OcrError.VisionFailed => {
-                s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
+                s.status = "OCR に失敗しました: 文字を読み取れませんでした。画像が不鮮明か、OCR が利用できない可能性があります。"
                 return false
             },
         }
@@ -294,7 +307,7 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Scream
                 return false
             },
             screamshot.OcrError.VisionFailed => {
-                s.status = "OCR に失敗しました: この画像を読み取れませんでした。"
+                s.status = "OCR に失敗しました: 文字を読み取れませんでした。画像が不鮮明か、OCR が利用できない可能性があります。"
                 return false
             },
         }
@@ -326,7 +339,6 @@ fn ocr_current(mut s: GuiState) -> bool needs { std.sys.Stdio, screamshot.Scream
 fn cutout_error_text(e: screamshot.CutoutError) -> str {
     match e {
         .NoSubject => "メインの被写体を検出できませんでした。"
-        .Unsupported => "この macOS では被写体検出を利用できません。"
         .ImageDecode => "画像を読み込めませんでした。"
         _ => "被写体の検出に失敗しました。"
     }
@@ -413,4 +425,14 @@ fn cutout_overlay(mut s: GuiState, idx: u64) -> bool needs { std.sys.Stdio, scre
     s.status = if jpeg_would_lose_alpha(s) { ALPHA_GUARD_NOTE } else { "" }
     std.sys.Stdio.eprintln("screamshot[gui]: cutout_overlay ok=1 width=${cw} height=${ch}")
     true
+}
+
+test "retina_1x_size scales by display factor and keeps 1x images unchanged" {
+    assert retina_1x_size(3000u32, 2000u32, 2.0f64) == (1500u32, 1000u32)
+    assert retina_1x_size(1500u32, 900u32, 1.5f64) == (1000u32, 600u32)
+    assert retina_1x_size(1250u32, 1000u32, 1.25f64) == (1000u32, 800u32)
+    assert retina_1x_size(800u32, 600u32, 1.0f64) == (800u32, 600u32)
+    assert retina_1x_size(800u32, 600u32, 1.05f64) == (800u32, 600u32)
+    assert retina_1x_size(1000u32, 500u32, 1.5f64) == (667u32, 333u32)
+    assert retina_1x_size(1u32, 1u32, 2.0f64) == (1u32, 1u32)
 }

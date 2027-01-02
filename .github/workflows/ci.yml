@@ -1,0 +1,164 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood 0.0.30
+        run: |
+          curl -fsSL -o /tmp/install-blood.sh https://raw.githubusercontent.com/anomalyco/blood/v0.0.30/tools/install/install.sh
+          sh /tmp/install-blood.sh --version 0.0.30
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Check and lint
+        run: |
+          blood check
+          blood lint
+      - name: Test
+        run: blood test
+      - name: Build
+        run: |
+          blood build --release -o /tmp/screamshot-bin
+          blood build --release -o /tmp/screamshot-dev-bin devtool_main.blood
+      - name: Rules and smoke
+        run: |
+          /tmp/screamshot-dev-bin check-rules
+          /tmp/screamshot-dev-bin smoke --bin /tmp/screamshot-bin
+      - name: Windows IR
+        run: |
+          blood build --target x86_64-pc-windows-msvc --emit ir -o /tmp/win-ir
+          blood build --target x86_64-pc-windows-msvc --emit ir -o /tmp/win-dev-ir devtool_main.blood
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood 0.0.30
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -fsSL -o "$env:TEMP\install-blood.ps1" https://raw.githubusercontent.com/anomalyco/blood/v0.0.30/tools/install/install.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pwsh -File "$env:TEMP\install-blood.ps1" -Version 0.0.30 -NoPathUpdate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:LOCALAPPDATA\Programs\Blood\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Check
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          blood check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Lint
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          blood lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          blood test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          mkdir -Force dist | Out-Null
+          blood build --release -o dist/Screamshot.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: CLI smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          blood build --release -o dist/screamshot-dev.exe devtool_main.blood
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & dist/screamshot-dev.exe check-rules
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (& dist/Screamshot.exe --version) -join "`n"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $version.StartsWith('screamshot ')) { Write-Error "unexpected --version output: $version"; exit 1 }
+          $help = (& dist/Screamshot.exe --help) -join "`n"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $help.Contains('USAGE:')) { Write-Error 'unexpected --help output'; exit 1 }
+          $invalid = ('not-json' | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 2) { Write-Error "invalid JSON request should exit 2, got $LASTEXITCODE"; exit 1 }
+          if (-not ($invalid.Contains('"ok":false') -and $invalid.Contains('"code":"usage"'))) { Write-Error "unexpected invalid JSON output: $invalid"; exit 1 }
+          $missing = ('{"source":{"kind":"file","path":"dist/missing-input.png"},"output":{"path":"dist/out.png"}}' | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 1) { Write-Error "missing source request should exit 1, got $LASTEXITCODE"; exit 1 }
+          if (-not ($missing.Contains('"ok":false') -and $missing.Contains('"code":"io_failed"'))) { Write-Error "unexpected missing source output: $missing"; exit 1 }
+          $textOut = 'dist/out-text.png'
+          if (Test-Path $textOut) { Remove-Item $textOut }
+          $textReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"annotate","ops":[{"op":"text","x":10,"y":10,"text":"Hi","size":24,"color":"#ffffff"}]},"output":{"path":"dist/out-text.png"}}'
+          $textResp = ($textReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "text annotation request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $textResp.Contains('"ok":true')) { Write-Error "unexpected text annotation output: $textResp"; exit 1 }
+          if (-not (Test-Path $textOut) -or (Get-Item $textOut).Length -le 0) { Write-Error 'text annotation output file is missing or empty'; exit 1 }
+          $cutoutOut = 'dist/out-cutout.png'
+          if (Test-Path $cutoutOut) { Remove-Item $cutoutOut }
+          $cutoutReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"cutout"},"output":{"path":"dist/out-cutout.png"}}'
+          $cutoutResp = ($cutoutReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "cutout request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $cutoutResp.Contains('"ok":true')) { Write-Error "unexpected cutout output: $cutoutResp"; exit 1 }
+          if (-not (Test-Path $cutoutOut) -or (Get-Item $cutoutOut).Length -le 0) { Write-Error 'cutout output file is missing or empty'; exit 1 }
+          $stickerOut = 'dist/out-sticker.png'
+          if (Test-Path $stickerOut) { Remove-Item $stickerOut }
+          $stickerReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"sticker"},"output":{"path":"dist/out-sticker.png"}}'
+          $stickerResp = ($stickerReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "sticker request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $stickerResp.Contains('"ok":true')) { Write-Error "unexpected sticker output: $stickerResp"; exit 1 }
+          if (-not (Test-Path $stickerOut) -or (Get-Item $stickerOut).Length -le 0) { Write-Error 'sticker output file is missing or empty'; exit 1 }
+          $jpegOut = 'dist/out-opt.jpg'
+          if (Test-Path $jpegOut) { Remove-Item $jpegOut }
+          $jpegReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"annotate","ops":[]},"output":{"path":"dist\\out-opt.jpg"}}'
+          $jpegResp = ($jpegReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "jpeg request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $jpegResp.Contains('"ok":true')) { Write-Error "unexpected jpeg output: $jpegResp"; exit 1 }
+          if (-not $jpegResp.Contains('"format":"jpeg"')) { Write-Error "jpeg format was not inferred from Windows path: $jpegResp"; exit 1 }
+          if (-not (Test-Path $jpegOut) -or (Get-Item $jpegOut).Length -le 0) { Write-Error 'jpeg output file is missing or empty'; exit 1 }
+          $webpOut = 'dist/out-opt.webp'
+          if (Test-Path $webpOut) { Remove-Item $webpOut }
+          $webpReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"annotate","ops":[]},"output":{"path":"dist\\out-opt.webp"}}'
+          $webpResp = ($webpReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "webp request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $webpResp.Contains('"ok":true')) { Write-Error "unexpected webp output: $webpResp"; exit 1 }
+          if (-not $webpResp.Contains('"format":"webp"')) { Write-Error "webp format was not inferred from Windows path: $webpResp"; exit 1 }
+          if (-not (Test-Path $webpOut) -or (Get-Item $webpOut).Length -le 0) { Write-Error 'webp output file is missing or empty'; exit 1 }
+          $ocrSrc = 'dist/out-ocr-src.png'
+          if (Test-Path $ocrSrc) { Remove-Item $ocrSrc }
+          $ocrSrcReq = '{"source":{"kind":"file","path":"assets/icon-1024.png"},"op":{"kind":"annotate","ops":[{"op":"rect","x":60,"y":380,"w":460,"h":120,"color":"#111111","fill":"#111111"},{"op":"text","x":80,"y":400,"text":"Hello 123","size":64,"color":"#ffffff"}]},"output":{"path":"dist/out-ocr-src.png"}}'
+          $ocrSrcResp = ($ocrSrcReq | & dist/Screamshot.exe --request -) -join "`n"
+          if ($LASTEXITCODE -ne 0) { Write-Error "ocr source request should exit 0, got $LASTEXITCODE"; exit 1 }
+          if (-not $ocrSrcResp.Contains('"ok":true')) { Write-Error "unexpected ocr source output: $ocrSrcResp"; exit 1 }
+          if (-not (Test-Path $ocrSrc) -or (Get-Item $ocrSrc).Length -le 0) { Write-Error 'ocr source output file is missing or empty'; exit 1 }
+          $ocrReq = '{"source":{"kind":"file","path":"dist/out-ocr-src.png"},"op":{"kind":"ocr"}}'
+          $ocrResp = ($ocrReq | & dist/Screamshot.exe --request -) -join "`n"
+          $ocrExit = $LASTEXITCODE
+          Write-Host "OCR smoke exit=$ocrExit response=$ocrResp"
+          if ($ocrExit -eq 0) {
+            if (-not $ocrResp.Contains('"ok":true')) { Write-Error "unexpected OCR output: $ocrResp"; exit 1 }
+            if (-not $ocrResp.ToLowerInvariant().Contains('hello 123')) { Write-Error "OCR did not read the generated text: $ocrResp"; exit 1 }
+          } elseif ($ocrResp.Contains('"code":"ocr_failed"')) {
+            Write-Warning "OCR smoke skipped: no OCR language pack or OCR unavailable on this runner ($ocrResp)"
+          } else {
+            Write-Error "OCR request failed unexpectedly (exit $ocrExit): $ocrResp"; exit 1
+          }
+          exit 0
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: screamshot-windows-x64
+          path: dist/Screamshot.exe
+          retention-days: 14

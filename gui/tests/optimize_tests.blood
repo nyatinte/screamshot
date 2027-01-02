@@ -71,8 +71,13 @@ test "optimize preview zoom anchors at the cursor, clamps pan, and labels magnif
     assert s.opt_cx > 0.249f32 && s.opt_cx < 0.251f32
     assert optimize_preview_zoom_step(mut s, 1.25f32)
     assert s.opt_zoom > 2.49f32 && s.opt_zoom < 2.51f32
-    assert optimize_preview_wheel(mut s, false, 222.5f32, 125.0f32, 10.0f32)
-    assert s.opt_zoom > 2.6f32
+    assert optimize_preview_wheel(mut s, false, 222.5f32, 125.0f32, -10.0f32, true)
+    assert s.opt_zoom > 2.62f32 && s.opt_zoom < 2.63f32
+    let before_notch = s.opt_zoom
+    assert optimize_preview_wheel(mut s, false, 222.5f32, 125.0f32, -100.0f32, false)
+    assert s.opt_zoom > 3.20f32 && s.opt_zoom < 3.21f32
+    assert optimize_preview_wheel(mut s, false, 222.5f32, 125.0f32, 100.0f32, false)
+    assert (s.opt_zoom - before_notch).abs() < 0.005f32
     assert optimize_preview_pointer(mut s, true, 0u8, 100.0f32, 100.0f32, 1u32) == false
     assert s.opt_drag_active
     let before_cx = s.opt_cx

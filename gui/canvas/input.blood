@@ -2,11 +2,7 @@ namespace screamshot.gui
 
 fn key_event(mut s: GuiState, key: ui.KeyIn, mods: ui.Mods) needs { ui.WindowHost, screamshot.TextRaster, screamshot.AppShell, screamshot.Desktop } {
     if !s.text_edit.is_none() {
-        let preedit_len = match s.text_edit {
-            .Some(te) => te.preedit.len(),
-            .None => 0u64,
-        }
-        if preedit_len > 0u64 {
+        if preedit_len_of(s) > 0u64 {
             return
         }
         if key is .Escape && escape_after_preedit_clear(s, now_ms()) {
@@ -43,8 +39,8 @@ fn key_event(mut s: GuiState, key: ui.KeyIn, mods: ui.Mods) needs { ui.WindowHos
             .Right => text_move(mut s, mods, true),
             .Up => text_vertical_move(mut s, mods, true),
             .Down => text_vertical_move(mut s, mods, false),
-            .Home => home_text_caret(mut s, mods.shift),
-            .End => end_text_caret(mut s, mods.shift),
+            .Home => home_text_caret(mut s, mods),
+            .End => end_text_caret(mut s, mods),
             .Escape => {
                 let _ = end_edit(mut s)
                 s.status = ""
@@ -183,7 +179,7 @@ fn op_accepts_strength(kind: screamshot.OpKind) -> bool {
 }
 
 
-fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
+fn set_annotation_color(mut s: GuiState, hex: str) needs { ui.WindowHost, std.sys.Fs, screamshot.Desktop, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
@@ -232,7 +228,7 @@ fn open_color_picker(mut s: GuiState, target: u8) needs { std.sys.Stdio, screams
 }
 
 
-fn apply_picked_color(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.AppShell, screamshot.TextRaster } {
+fn apply_picked_color(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, screamshot.Desktop, screamshot.AppShell, screamshot.TextRaster } {
     let picked = screamshot.AppShell.take_picked_color()
     if picked == 0u64 { return }
     let rgba = (picked.to_u32() & 0xffffff00u32) | 0xffu32
@@ -251,7 +247,7 @@ fn apply_picked_color(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std
 }
 
 
-fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) needs { ui.WindowHost, std.sys.Fs, std.sys.Env, std.sys.Stdio, screamshot.TextRaster, screamshot.AppShell } {
+fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) needs { ui.WindowHost, std.sys.Fs, screamshot.Desktop, std.sys.Stdio, screamshot.TextRaster, screamshot.AppShell } {
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
@@ -348,7 +344,7 @@ fn mutate_selected_or_default(mut s: GuiState, which: u8, up: bool, val_f: f64) 
 }
 
 
-fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, screamshot.TextRaster, screamshot.AppShell } {
+fn toggle_fill(mut s: GuiState) needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, screamshot.Desktop, screamshot.TextRaster, screamshot.AppShell } {
     match selected_index(s) {
         .Some(idx) => {
             if idx >= s.ops.len() { return }
@@ -448,6 +444,7 @@ fn add_shortcuts(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.key(.Char { ch: 'v' }, ui.Mods { cmd: true }, .PasteImage)
     v.key(.Char { ch: 'z' }, ui.Mods { cmd: true }, .Undo)
     v.key(.Char { ch: 'z' }, ui.Mods { cmd: true, shift: true }, .Redo)
+    v.key(.Char { ch: 'y' }, ui.Mods { cmd: true }, .Redo)
     v.key(.Char { ch: 'o' }, ui.Mods { cmd: true }, .Open)
     v.key(.Char { ch: 'l' }, ui.Mods { cmd: true, shift: true }, .LoadClipboard)
     v.key(.Char { ch: 'r' }, ui.Mods { cmd: true }, .Capture)
@@ -457,6 +454,11 @@ fn add_shortcuts(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.key(.Char { ch: 'e' }, ui.Mods { cmd: true }, .OptimizeToggle)
     v.key(.Char { ch: ',' }, ui.Mods { cmd: true }, .ToggleSettings)
     v.key(.Char { ch: '=' }, ui.Mods { cmd: true }, .ZoomIn)
+    v.key(.Char { ch: '=' }, ui.Mods { cmd: true, shift: true }, .ZoomIn)
+    v.key(.Char { ch: '+' }, ui.Mods { cmd: true }, .ZoomIn)
+    v.key(.Char { ch: '+' }, ui.Mods { cmd: true, shift: true }, .ZoomIn)
+    v.key(.Char { ch: ';' }, ui.Mods { cmd: true, shift: true }, .ZoomIn)
+    v.key(.Char { ch: '-' }, ui.Mods { cmd: true, shift: true }, .ZoomIn)
     v.key(.Char { ch: '-' }, ui.Mods { cmd: true }, .ZoomOut)
     v.key(.Char { ch: '0' }, ui.Mods { cmd: true }, .ZoomFit)
     v.key(.Char { ch: '1' }, ui.Mods { cmd: true }, .Zoom100)
@@ -479,32 +481,45 @@ fn add_shortcuts(s: GuiState, mut v: ui.View<GuiMsg>) {
     v.key(.Char { ch: 'u' }, ui.Mods {}, .ShortcutTool { tool: .Ruler })
     v.key(.Char { ch: 'i' }, ui.Mods {}, .ShortcutTool { tool: .Picker })
     v.key(.Char { ch: 'c' }, ui.Mods {}, .ShortcutTool { tool: .Crop })
-    v.key(.Hotkey { id: 1u32 }, ui.Mods {}, .Capture)
-    v.key(.Hotkey { id: 2u32 }, ui.Mods {}, .Area)
-    v.key(.Hotkey { id: 3u32 }, ui.Mods {}, .Window)
-    v.key(.Hotkey { id: 4u32 }, ui.Mods {}, .Scroll)
-    v.key(.Hotkey { id: 5u32 }, ui.Mods {}, .Delayed)
-    v.key(.Hotkey { id: 6u32 }, ui.Mods {}, .Repeat)
-    v.key(.Hotkey { id: 7u32 }, ui.Mods {}, .PrevCapture)
-    v.key(.Hotkey { id: 8u32 }, ui.Mods {}, .NextCapture)
-    v.key(.Hotkey { id: 9u32 }, ui.Mods {}, .ToggleSettings)
-    v.key(.Hotkey { id: 11u32 }, ui.Mods {}, .Open)
-    v.key(.Hotkey { id: 17u32 }, ui.Mods {}, .LoadClipboard)
-    v.key(.Hotkey { id: 12u32 }, ui.Mods {}, .Save)
-    v.key(.Hotkey { id: 13u32 }, ui.Mods {}, .SaveAs)
-    v.key(.Hotkey { id: 14u32 }, ui.Mods {}, .CopyImage)
-    v.key(.Hotkey { id: 15u32 }, ui.Mods {}, .Pin)
-    v.key(.Hotkey { id: 16u32 }, ui.Mods {}, .Ocr)
-    v.key(.Hotkey { id: 19u32 }, ui.Mods {}, .RemoveBackground)
-    v.key(.Hotkey { id: 20u32 }, ui.Mods {}, .RequestPermission)
-    v.key(.Hotkey { id: 200u32 }, ui.Mods {}, .Url)
-    v.key(.Hotkey { id: 210u32 }, ui.Mods {}, .Reopen)
-    v.key(.Hotkey { id: 211u32 }, ui.Mods {}, .HideToLauncher)
-    v.key(.Hotkey { id: 220u32 }, ui.Mods {}, .ColorPicked)
-    v.key(.Hotkey { id: 221u32 }, ui.Mods {}, .PlayCaptureSound)
-    v.key(.Hotkey { id: 224u32 }, ui.Mods {}, .AutoSave)
-    v.key(.Hotkey { id: 222u32 }, ui.Mods {}, .HotkeyRecorded)
-    v.key(.Hotkey { id: 223u32 }, ui.Mods {}, .HotkeyRecordCancel)
+    if s.screen == 0u8 && !s.opt_open && s.text_edit.is_none() && !s.sticker_bar {
+        v.key(.Escape, ui.Mods {}, .KeyInput { key: .Escape, shift: false, opt: false, ctrl: false })
+        v.key(.Delete, ui.Mods {}, .KeyInput { key: .Delete, shift: false, opt: false, ctrl: false })
+        v.key(.Backspace, ui.Mods {}, .KeyInput { key: .Backspace, shift: false, opt: false, ctrl: false })
+        v.key(.Left, ui.Mods {}, .KeyInput { key: .Left, shift: false, opt: false, ctrl: false })
+        v.key(.Right, ui.Mods {}, .KeyInput { key: .Right, shift: false, opt: false, ctrl: false })
+        v.key(.Up, ui.Mods {}, .KeyInput { key: .Up, shift: false, opt: false, ctrl: false })
+        v.key(.Down, ui.Mods {}, .KeyInput { key: .Down, shift: false, opt: false, ctrl: false })
+        v.key(.Left, ui.Mods { shift: true }, .KeyInput { key: .Left, shift: true, opt: false, ctrl: false })
+        v.key(.Right, ui.Mods { shift: true }, .KeyInput { key: .Right, shift: true, opt: false, ctrl: false })
+        v.key(.Up, ui.Mods { shift: true }, .KeyInput { key: .Up, shift: true, opt: false, ctrl: false })
+        v.key(.Down, ui.Mods { shift: true }, .KeyInput { key: .Down, shift: true, opt: false, ctrl: false })
+    }
+    v.key(.Hotkey { id: screamshot.ACTION_FULLSCREEN }, ui.Mods {}, .Capture)
+    v.key(.Hotkey { id: screamshot.ACTION_AREA }, ui.Mods {}, .Area)
+    v.key(.Hotkey { id: screamshot.ACTION_WINDOW }, ui.Mods {}, .Window)
+    v.key(.Hotkey { id: screamshot.ACTION_SCROLL }, ui.Mods {}, .Scroll)
+    v.key(.Hotkey { id: screamshot.ACTION_DELAYED }, ui.Mods {}, .Delayed)
+    v.key(.Hotkey { id: screamshot.ACTION_REPEAT }, ui.Mods {}, .Repeat)
+    v.key(.Hotkey { id: screamshot.ACTION_PREV_CAPTURE }, ui.Mods {}, .PrevCapture)
+    v.key(.Hotkey { id: screamshot.ACTION_NEXT_CAPTURE }, ui.Mods {}, .NextCapture)
+    v.key(.Hotkey { id: screamshot.ACTION_SETTINGS }, ui.Mods {}, .ToggleSettings)
+    v.key(.Hotkey { id: screamshot.ACTION_OPEN }, ui.Mods {}, .Open)
+    v.key(.Hotkey { id: screamshot.ACTION_LOAD_CLIPBOARD }, ui.Mods {}, .LoadClipboard)
+    v.key(.Hotkey { id: screamshot.ACTION_SAVE }, ui.Mods {}, .Save)
+    v.key(.Hotkey { id: screamshot.ACTION_SAVE_AS }, ui.Mods {}, .SaveAs)
+    v.key(.Hotkey { id: screamshot.ACTION_COPY_IMAGE }, ui.Mods {}, .CopyImage)
+    v.key(.Hotkey { id: screamshot.ACTION_PIN }, ui.Mods {}, .Pin)
+    v.key(.Hotkey { id: screamshot.ACTION_OCR }, ui.Mods {}, .Ocr)
+    v.key(.Hotkey { id: screamshot.ACTION_REMOVE_BG }, ui.Mods {}, .RemoveBackground)
+    v.key(.Hotkey { id: screamshot.ACTION_REQUEST_PERMISSION }, ui.Mods {}, .RequestPermission)
+    v.key(.Hotkey { id: screamshot.ACTION_URL }, ui.Mods {}, .Url)
+    v.key(.Hotkey { id: screamshot.ACTION_REOPEN }, ui.Mods {}, .Reopen)
+    v.key(.Hotkey { id: screamshot.ACTION_HIDE_TO_LAUNCHER }, ui.Mods {}, .HideToLauncher)
+    v.key(.Hotkey { id: screamshot.ACTION_COLOR_PICKED }, ui.Mods {}, .ColorPicked)
+    v.key(.Hotkey { id: screamshot.ACTION_PLAY_CAPTURE_SOUND }, ui.Mods {}, .PlayCaptureSound)
+    v.key(.Hotkey { id: screamshot.ACTION_AUTOSAVE }, ui.Mods {}, .AutoSave)
+    v.key(.Hotkey { id: screamshot.ACTION_HOTKEY_RECORDED }, ui.Mods {}, .HotkeyRecorded)
+    v.key(.Hotkey { id: screamshot.ACTION_HOTKEY_RECORD_CANCEL }, ui.Mods {}, .HotkeyRecordCancel)
 }
 
 fn log_zoom(s: GuiState) needs { std.sys.Stdio } {
@@ -568,26 +583,72 @@ fn zoom_at(mut s: GuiState, new_zoom: f64, anchor_x: f64, anchor_y: f64) needs {
 }
 
 
-fn wheel_event(mut s: GuiState, dx: f32, dy: f32, zoom: bool, x: f32, y: f32) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
+priv fn wheel_zoom_factor(dy: f32, precise: bool, wheel_zoom_default: bool) -> f64 {
+    let rate = if precise && !wheel_zoom_default { 0.004f64 } else { 0.002f64 }
+    let d = dy.to_f64()
+    if d < 0.0f64 {
+        clamp_f(1.0f64 + (-d) * rate, 1.0f64, 2.0f64)
+    } else if d > 0.0f64 {
+        clamp_f(1.0f64 / (1.0f64 + d * rate), 0.5f64, 1.0f64)
+    } else {
+        1.0f64
+    }
+}
+
+
+fn wheel_should_zoom(input: WheelInput, wheel_zoom_default: bool) -> bool {
+    input.zoom || (!input.shift && input.dy != 0.0f32 && (wheel_zoom_default || !input.precise))
+}
+
+
+fn scrollbar_pan_for_pos(pos: f32, view_len: f32, max_pan: f64) -> f64 {
+    if max_pan <= 0.5f64 || view_len <= 24.0f32 {
+        return 0.0f64
+    }
+    let track = view_len - 12.0f32
+    let ratio = clamp_f(((pos - 6.0f32) / track).to_f64(), 0.0f64, 1.0f64)
+    ratio * max_pan
+}
+
+
+fn wheel_pan_delta(input: WheelInput, invert: bool, max_pan_x: f64, max_pan_y: f64) -> (f64, f64) {
+    let pdx = input.dx.to_f64()
+    let pdy = input.dy.to_f64()
+    if input.shift && pdx == 0.0f64 && pdy != 0.0f64 {
+        pdx = pdy
+        pdy = 0.0f64
+    }
+    if !input.precise {
+        if !input.shift && pdx == 0.0f64 && max_pan_y <= 0.0f64 && max_pan_x > 0.0f64 {
+            pdx = pdy
+            pdy = 0.0f64
+        }
+    }
+    if invert {
+        pdx = -pdx
+        pdy = -pdy
+    }
+    (pdx, pdy)
+}
+
+
+fn wheel_event(mut s: GuiState, input: WheelInput) needs { ui.WindowHost, std.sys.Stdio, screamshot.AppShell, screamshot.TextRaster } {
     if !s.has_base {
         return
     }
-    if zoom {
-        let factor = clamp_f(1.0f64 + dy.to_f64() * 0.004f64, 0.5f64, 2.0f64)
-        zoom_at(mut s, s.zoom * factor, x.to_f64(), y.to_f64())
+    if wheel_should_zoom(input, s.desktop.wheel_zoom_default) {
+        let factor = wheel_zoom_factor(input.dy, input.precise, s.desktop.wheel_zoom_default)
+        zoom_at(mut s, s.zoom * factor, input.x.to_f64(), input.y.to_f64())
         return
     }
-    if s.cfg.general.scroll_pan_invert {
-        s.pan_x = s.pan_x - dx.to_f64()
-        s.pan_y = s.pan_y - dy.to_f64()
-    } else {
-        s.pan_x = s.pan_x + dx.to_f64()
-        s.pan_y = s.pan_y + dy.to_f64()
-    }
-    refresh(mut s)
+    let vm = screamshot.compute_view(s.out_w, s.out_h, s.zoom, s.pan_x, s.pan_y)
+    let (pdx, pdy) = wheel_pan_delta(input, s.cfg.general.scroll_pan_invert, vm.max_pan_x, vm.max_pan_y)
+    s.pan_x = s.pan_x + pdx
+    s.pan_y = s.pan_y + pdy
+    refresh_overlay(mut s)
     s.status = ""
     let inv = if s.cfg.general.scroll_pan_invert { 1u8 } else { 0u8 }
-    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=pan dx=${dx.round().to_i64()} dy=${dy.round().to_i64()} pan=${s.pan_x.round().to_i64()},${s.pan_y.round().to_i64()} invert=${inv}")
+    std.sys.Stdio.eprintln("screamshot[gui]: gesture ok=1 kind=pan dx=${input.dx.round().to_i64()} dy=${input.dy.round().to_i64()} pan=${s.pan_x.round().to_i64()},${s.pan_y.round().to_i64()} invert=${inv}")
 }
 
 

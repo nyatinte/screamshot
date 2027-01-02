@@ -5,39 +5,39 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
     if s.opt_open || (!has_hint && s.hover_tool < 0i64 && s.hover_action < 0i64) {
         return
     }
-    let sym = "circle"
+    let sym: Icon = .Circle
     let name = ""
     let key = ""
     let desc = ""
     let anchor_x = 42.0f32
     let anchor_y = 66.0f32
     if has_hint {
-        sym = s.hover_hint_sym.clone()
+        sym = s.hover_hint_sym
         name = s.hover_hint_name.clone()
         key = s.hover_hint_key.clone()
         desc = s.hover_hint_desc.clone()
         anchor_x = s.hover_hint_x
         anchor_y = s.hover_hint_y
     } else if s.hover_action >= 20i64 {
-        let (a_sym, a_name, a_key, a_desc) = action_help(s.hover_action)
+        let (a_sym, a_name, a_sc, a_desc) = action_help(s.hover_action)
         sym = a_sym
         name = a_name
-        key = a_key
+        key = action_shortcut_text(a_sc, s.desktop.shortcut_style)
         desc = a_desc
         anchor_x = 83.0 + 24.0 * (s.hover_action - 20i64).to_f32()
         anchor_y = 158.0
     } else if s.hover_action >= 0i64 {
-        let (a_sym, a_name, a_key, a_desc) = action_help(s.hover_action)
+        let (a_sym, a_name, a_sc, a_desc) = action_help(s.hover_action)
         sym = a_sym
         name = a_name
-        key = a_key
+        key = action_shortcut_text(a_sc, s.desktop.shortcut_style)
         desc = a_desc
         let slot = if s.hover_action >= 8i64 { s.hover_action - 3i64 } else if s.hover_action >= 2i64 { s.hover_action - 2i64 } else { 0i64 }
         anchor_x = 42.0 + 41.0 * slot.to_f32()
         anchor_y = 116.0
     } else {
         let ht = tool_from_index(s.hover_tool)
-        sym = tool_symbol(ht)
+        sym = tool_icon(ht)
         name = tool_name(ht)
         key = tool_shortcut(ht)
         desc = tool_tip(ht)
@@ -48,7 +48,8 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
     let tip_h = 30.0f32
     let tip_x = anchor_x - tip_w * 0.5
     if tip_x < 12.0f32 { tip_x = 12.0f32 }
-    if tip_x + tip_w > 1388.0f32 { tip_x = 1388.0f32 - tip_w }
+    let max_tip_x = (v.width() - 12.0f32).max(240.0f32)
+    if tip_x + tip_w > max_tip_x { tip_x = max_tip_x - tip_w }
     let above = anchor_y - 26.0f32 - tip_h
     let tip_y = if above >= 8.0f32 { above } else { anchor_y + 26.0f32 }
     if tip_y < 44.0f32 && tip_x < 76.0f32 {
@@ -85,7 +86,7 @@ fn hover_tooltip_overlay(s: GuiState, mut v: ui.View<GuiMsg>) {
         v.row("tt_row", ui.Box { w: .Fill, h: .Hug }) { mut v =>
             v.spacer("tt_left", .Fixed { pt: tip_x }, .Fill)
             v.row("tt_panel", ui.Box { w: .Fixed { pt: tip_w }, h: .Hug, gap: 6.0, align: .Center, style: tip_st }) { mut v =>
-                v.system_symbol("tt_icon", sym, 15.0, 12.5, ui.FACE_MEDIUM, .Color { color: tip_accent })
+                draw_ui_icon(mut v, "tt_icon", sym, 15.0, tip_accent, s.desktop.vector_icons)
                 v.text("tt_name", name, tip_name_st)
                 if !key.is_empty() {
                     v.row("tt_key_box", ui.Box { w: .Hug, h: .Hug, align: .Center, style: tip_key_box }) { mut v =>

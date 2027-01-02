@@ -61,15 +61,15 @@ PNG には撮影した画面の倍率を書き込みます（Retina なら 144 d
 
 ## 設定ファイル
 
-`$SCREAMSHOT_CONFIG`、`$XDG_CONFIG_HOME/screamshot/config.toml`、`~/.config/screamshot/config.toml` の順に探します。1行に `キー = 値` を1つ書きます。`[section]` は使えません。知らないキーや範囲外の値はエラーになります。
+macOS では `$SCREAMSHOT_CONFIG`、`$XDG_CONFIG_HOME/screamshot/config.toml`、`~/.config/screamshot/config.toml` の順に探します。Windows では `$SCREAMSHOT_CONFIG`、`%APPDATA%\screamshot\config.toml` の順に探し、dev 版は `screamshot-dev` を使います。1行に `キー = 値` を1つ書きます。`[section]` は使えません。知らないキーや範囲外の値はエラーになります。
 
 | キー | 既定値 | 値 |
 |---|---|---|
-| `save.dir` | `~/Pictures/Screamshot` | 保存先 |
+| `save.dir` | `~/Pictures/Screamshot`（Windows は `%USERPROFILE%\Pictures\Screamshot`） | 保存先 |
 | `save.format` | `png` | `png` / `jpeg` / `webp` |
 | `save.jpeg_quality` | `90` | 1–100 |
 | `save.template` | `screamshot-{date}-{time}` | `{date}` `{time}` `{unix_ms}` が使える |
-| `save.retina_1x` | `false` | 保存する画像を縦横半分にする（コピーとピンは等倍） |
+| `save.retina_1x` | `false` | 保存する画像を表示倍率に合わせた 1x のサイズにする（コピーとピンは等倍） |
 | `general.after_capture.show` | `true` | 撮影後にエディタを開く |
 | `general.after_capture.copy` | `false` | 撮影後にコピーする |
 | `general.after_capture.save` | `false` | 撮影後に保存する |
@@ -81,7 +81,7 @@ PNG には撮影した画面の倍率を書き込みます（Retina なら 144 d
 | `general.fill_cutout_holes` | `true` | 切り抜いた被写体の内側の穴を埋める |
 | `general.delay_seconds` | `3` | 0–60。遅延撮影の秒数 |
 | `general.ocr_strip_newlines` | `false` | 読み取った文字の改行を除く |
-| `general.scroll_pan_invert` | `false` | 2本指スクロールの向きを逆にする |
+| `general.scroll_pan_invert` | `false` | スクロールでの移動方向を逆にする |
 | `general.window_background` | `trim` | `trim` / `wallpaper` / `transparent` / `solid` / `gradient`。`wallpaper` は、そのウインドウがある画面に表示中の壁紙を使う |
 | `general.window_background_color` | `#ffffff` | `solid` の色 |
 | `general.window_background_preset` | `sunset` | `gradient` の色。`sunset` / `ocean` / `aurora` / `mint` / `peach` / `midnight` |
@@ -111,7 +111,15 @@ PNG には撮影した画面の倍率を書き込みます（Retina なら 144 d
 | `hotkeys.window` | `cmd+shift+5` | 同上 |
 | `hotkeys.scroll` | `cmd+shift+6` | 同上 |
 
-エディタで選んだツールごとの色や太さは、この設定ではなく `~/Library/Application Support/Screamshot/tool-styles.json` に保存されます。
+Windows では `cmd` は `Ctrl`、`opt` は `Alt`、`shift` は `Shift` として扱います。
+
+エディタで選んだツールごとの色や太さは、この設定ではなく `~/Library/Application Support/Screamshot/tool-styles.json`（Windows は `%APPDATA%\Screamshot\tool-styles.json`）に保存されます。直近の履歴は同じ場所の `history`（macOS は `~/Library/Application Support/Screamshot/history`、Windows は `%APPDATA%\Screamshot\history`）に保存されます。dev 版はどちらも `Screamshot Dev` を使います。
+
+## Windows
+
+単体の `Screamshot.exe` として動作します。実行ファイル名に `dev` または `-bin` を含む場合だけ dev 版になり、それ以外は配置場所に関わらず本番として設定と履歴を使います。`SCREAMSHOT_PROFILE` で切り替えられます。
+
+撮影はワーカーのコピーを使わず、同じプロセスで行います。全画面の撮影は、すべてのモニターを含む仮想画面全体を写します。アイコンはベクタで描画します。被写体の切り抜き（`cutout`）とステッカー（`sticker`）に対応します。`ocr` は `Windows.Media.Ocr` で文字を読み取ります。QR コードの検出は macOS のみです。
 
 ## URL
 
@@ -130,3 +138,5 @@ PNG には撮影した画面の倍率を書き込みます（Retina なら 144 d
 | `screamshot://settings` | 設定を開く |
 
 末尾に `?then=copy,save,edit,pin` を付けると、成功したあとに並べた順で実行します。`then` があって `edit` がないときは、エディタを開きません。
+
+Windows でも `screamshot://` に対応します。実行中のインスタンスがあれば URL を渡して終了し、なければ起動して処理します。

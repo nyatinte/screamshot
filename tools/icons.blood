@@ -1,0 +1,55 @@
+namespace screamshot.gui
+
+@derive(Copy, Eq)
+pub enum Icon {
+    Ruler
+    Highlighter
+    ArrowUpRight
+    LineDiagonal
+    Rectangle
+    Circle
+    CursorArrow
+    Eyedropper
+    Blur
+    Pixelate
+    TextFormat
+    PencilTip
+    Crop
+    SunMax
+    Save
+    SaveAs
+    Copy
+    Pin
+    Ocr
+    Undo
+    Redo
+    Trash
+    Gear
+    GearFill
+    Scissors
+    Sparkles
+    RotateLeft
+    RotateRight
+    ResizeHalf
+    ResizeDouble
+    CircleFill
+    Photo
+    CameraViewfinder
+    Checkmark
+    Xmark
+    XmarkCircleFill
+    Plus
+    Folder
+    Clipboard
+    Palette
+    ChevronLeft
+}
+
+
+pub fn all_icons() -> [Icon; 41] {
+    [.Ruler, .Highlighter, .ArrowUpRight, .LineDiagonal, .Rectangle, .Circle, .CursorArrow, .Eyedropper,
+        .Blur, .Pixelate, .TextFormat, .PencilTip, .Crop, .SunMax, .Save, .SaveAs, .Copy, .Pin, .Ocr,
+        .Undo, .Redo, .Trash, .Gear, .GearFill, .Scissors, .Sparkles, .RotateLeft, .RotateRight,
+        .ResizeHalf, .ResizeDouble, .CircleFill, .Photo, .CameraViewfinder, .Checkmark, .Xmark,
+        .XmarkCircleFill, .Plus, .Folder, .Clipboard, .Palette, .ChevronLeft]
+}

@@ -24,8 +24,8 @@ fn draw(s: GuiState, mut v: ui.View<GuiMsg>) {
 }
 
 
-fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState, dev: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Env, screamshot.AppShell } {
-    let bytes = screamshot.app_icon_png(dev)
+fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState, dev: bool) -> bool needs { ui.WindowHost, screamshot.Desktop } {
+    let bytes = screamshot.Desktop.app_icon_png(dev)
     if bytes.is_empty() {
         return false
     }
@@ -39,13 +39,8 @@ fn load_launcher_logo(mut sh: ui.Window, mut state: GuiState, dev: bool) -> bool
 }
 
 
-fn env_str(name: str) -> str needs { std.sys.Env } {
-    std.sys.Env.var_non_empty(name) ?? ""
-}
-
-
-fn load_startup_config(dev: bool) -> (screamshot.settings.Config, str, str) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
-    let path = screamshot.settings.config_path_for_profile(env_str("SCREAMSHOT_CONFIG"), env_str("XDG_CONFIG_HOME"), env_str("HOME"), dev)
+fn load_startup_config(dev: bool) -> (screamshot.settings.Config, str, str) needs { std.sys.Fs, std.sys.Stdio, screamshot.Desktop } {
+    let path = screamshot.Desktop.config_path(dev)
     let exists = std.sys.Fs.exists(path) catch {
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("screamshot[gui]: config exists check failed path=${path}")
@@ -62,7 +57,7 @@ fn load_startup_config(dev: bool) -> (screamshot.settings.Config, str, str) need
         cfg.hotkeys.area = "cmd+shift+opt+8"
         cfg.hotkeys.window = "cmd+shift+opt+9"
         cfg.hotkeys.scroll = "cmd+shift+opt+0"
-        cfg.save.dir = "~/Pictures/Screamshot Dev"
+        cfg.save.dir = screamshot.Desktop.default_save_dir(dev)
     }
     (cfg, loaded.1, path)
 }
@@ -75,11 +70,16 @@ fn startup_status(cfg_warn: str, worker_warn: str) -> str {
 }
 
 
-pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, screamshot.ScreamshotVision, screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, screamshot.AppShell, screamshot.TextRaster } {
+pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, screamshot.ScreamshotVision, screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, screamshot.AppShell, screamshot.TextRaster } {
+    run_with_mode(false)
+}
+
+
+pub fn run_with_mode(background: bool) -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, screamshot.ScreamshotVision, screamshot.Desktop, screamshot.Capture, screamshot.CaptureSession, screamshot.AppShell, screamshot.TextRaster } {
     let dev = screamshot.AppShell.is_dev_profile() == 1i32
     let test_mode = screamshot.AppShell.is_test_mode() == 1i32
     let title = if dev { "Screamshot Dev" } else { "Screamshot" }
-    let surface = if dev { ui.SurfaceMode.Standard { start_hidden: true } } else { ui.SurfaceMode.Standard {} }
+    let surface = ui.SurfaceMode.Standard { start_hidden: true }
     let sh = ui.Window.open(1400.0, 900.0, title, .Dark, surface)
     if !sh.is_open() {
         std.sys.Stdio.eprintln("screamshot[gui]: failed to open window")
@@ -87,13 +87,16 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     }
     let host = sh.host_handle()
     defer sh.close()
-    let logo_font_ok = ui.Window.font(mut sh, ui.FACE_USER, "/System/Library/Fonts/Supplemental/Chalkduster.ttf", 0u8)
+    let desktop = screamshot.Desktop.ui_info()
+    let logo_font_path = desktop.logo_font_path.clone()
+    let logo_font_exists = !logo_font_path.is_empty() && (std.sys.Fs.exists(logo_font_path) catch { std.sys.IoError => false })
+    let logo_font_ok = if logo_font_exists { ui.Window.font(mut sh, ui.FACE_USER, logo_font_path, 0u8) } else { false }
     let scene = ui.Scene.new<GuiMsg>(1400.0, 900.0)
     let (cfg, cfg_warn, cfg_path) = load_startup_config(dev)
-    let worker_warn = if screamshot.CaptureSession.ready() { "" } else { "キャプチャ用ワーカーを準備できませんでした。撮影できない可能性があります。" }
+    let worker_warn = if screamshot.CaptureSession.ready() { "" } else { desktop.capture_prepare_failed.clone() }
     let status = startup_status(cfg_warn, worker_warn)
     let cfg_saved = cfg.clone()
-    let state = GuiState { cfg_saved, host, dev_mode: dev, test_mode: test_mode, cfg, cfg_path, status }
+    let state = GuiState { cfg_saved, host, dev_mode: dev, test_mode: test_mode, desktop, cfg, cfg_path, status }
     let history_dir = prepare_recent_dir(dev) ?? ""
     let (loaded_history, loaded_assets) = if !history_dir.is_empty() { load_history(history_dir) } else { (Vec.new<HistEntry>(), screamshot.new_assets()) }
     if !loaded_history.is_empty() {
@@ -102,10 +105,10 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     }
     state.render_cache.assets = loaded_assets
     state.history_dir = history_dir
-    state.tool_styles = load_tool_styles(dev, state.cfg.annotation.clone())
+    state.tool_styles = load_tool_styles(screamshot.Desktop.app_data_dir(dev), state.cfg.annotation.clone())
     let login_ok = sync_launch_at_login(state)
     if !login_ok && state.cfg.general.launch_at_login && state.status.is_empty() {
-        state.status = "ログイン時の起動を設定できませんでした。アプリバンドルから起動した場合のみ設定できます。"
+        state.status = state.desktop.launch_at_login_failed.clone()
     }
     let text_ti = tool_index(.Text).to_u64()
     if text_ti < state.tool_styles.len() {
@@ -118,7 +121,7 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
         state.logo_face = ui.FACE_USER
     }
     let logo_ok = load_launcher_logo(mut sh, mut state, dev)
-    std.sys.Stdio.eprintln("screamshot[gui]: logo_font ok=${if logo_font_ok { "1" } else { "0" }} face=Chalkduster")
+    std.sys.Stdio.eprintln("screamshot[gui]: logo_font ok=${if logo_font_ok { "1" } else { "0" }}")
     std.sys.Stdio.eprintln("screamshot[gui]: launcher_logo ok=${if logo_ok { "1" } else { "0" }}")
     screamshot.AppShell.set_ui_host(host)
     let _ = screamshot.AppShell.install_app()
@@ -127,16 +130,20 @@ pub fn run() -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs, std.sys.Env
     } else {
         let _ = register_hotkeys(mut state)
     }
+    if !state.hotkeys_ok && state.status.is_empty() {
+        state.status = "一部のショートカットを登録できませんでした（他のアプリと競合している可能性があります）。"
+    }
     set_main_visible(false)
     let warm_ok = !test_mode && screamshot.CaptureSession.warm()
     std.sys.Stdio.eprintln("screamshot[gui]: warm_capture ok=${if warm_ok { "1" } else { "0" }}${if test_mode { " skipped=1" } else { "" }}")
     std.sys.Stdio.eprintln("screamshot[gui]: window_open host=${host}")
     std.sys.Stdio.eprintln("screamshot[gui]: resident hidden=1")
-    if state.cfg.general.show_splash {
+    handle_msg(mut state, .Url)
+    let is_background = background || std.sys.Env.var_non_empty("SCREAMSHOT_BACKGROUND") == .Some("1")
+    if !state.has_base && state.screen == 0u8 && screamshot.Desktop.should_show_launcher_on_startup(screamshot.LauncherStartup { background: is_background, splash: state.cfg.general.show_splash }) {
         std.sys.Stdio.eprintln("screamshot[gui]: splash show=1")
         show_launcher(mut state)
     }
-    handle_msg(mut state, .Url)
     ui.Window.run_with(mut sh, mut scene, mut state, 16u64, |s, mut v| {
         if s.host == 0u64 {
             std.sys.Stdio.eprintln("screamshot[gui]: host handle missing")

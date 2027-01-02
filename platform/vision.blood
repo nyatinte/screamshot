@@ -3,6 +3,5 @@ namespace screamshot
 pub extern service ScreamshotVision {
     fn ocr_image(data: [u8], mut out: [u8]) -> i64 = "scream_ocr_image"
     fn ocr_rgba(pixels: [u8], w: u32, h: u32, mut out: [u8]) -> i64 = "scream_ocr_rgba"
-    fn subject_cutout(data: [u8], mut out: [u8]) -> i64 = "scream_subject_cutout"
     fn subject_cutout_rgba(pixels: [u8], w: u32, h: u32, mut out: [u8]) -> i64 = "scream_subject_cutout_rgba"
 }

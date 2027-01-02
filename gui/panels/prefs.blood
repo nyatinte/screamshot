@@ -154,7 +154,7 @@ fn schedule_autosave(mut s: GuiState) needs { screamshot.AppShell } {
     }
     s.cfg_dirty = false
     s.cfg_pending += 1u32
-    let _ = screamshot.AppShell.post_action_delayed(224i32, 600i32)
+    let _ = screamshot.AppShell.post_action_delayed(screamshot.ACTION_AUTOSAVE.to_i32(), 600i32)
 }
 
 
@@ -179,7 +179,7 @@ fn toggle_opens_editor(mut cfg: screamshot.settings.Config) {
 }
 
 
-fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, screamshot.AppShell } {
+fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, screamshot.AppShell, screamshot.Desktop } {
     let exists = std.sys.Fs.exists(s.cfg_path) catch { std.sys.IoError => false }
     if !exists {
         return
@@ -207,7 +207,9 @@ fn reload_prefs(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Proces
 }
 
 
-fn open_settings(mut s: GuiState) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, screamshot.AppShell } {
+fn open_settings(mut s: GuiState) needs { std.sys.Fs, std.sys.Stdio, screamshot.AppShell, screamshot.Desktop } {
+    let _ = end_edit(mut s)
+    reset_interaction(mut s)
     s.screen = 1u8
     s.prefs_tab = 0u8
     s.hk_note = ""
@@ -250,7 +252,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
 
     v.row("pref_head", ui.Box { w: .Fill, gap: 10.0, align: .Center, justify: .SpaceBetween }) { mut v =>
         v.row("pref_head_l", ui.Box { w: .Hug, gap: 12.0, align: .Center }) { mut v =>
-            v.system_symbol("pref_icon", "gearshape.fill", 30.0, 24.0, ui.FACE_MEDIUM, .Color { color: accent })
+            draw_ui_icon(mut v, "pref_icon", .GearFill, 30.0, accent, s.desktop.vector_icons)
             v.text("pref_title", "設定", title_st)
         }
         ui.kit.button(mut v, "pref_back_top", "閉じる", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm, radius: 8.0 }, .Dark, .CloseSettings)
@@ -258,7 +260,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
 
     ui.kit.segments(mut v, "pref_tabs", ["一般", "ホットキー", "保存"], s.prefs_tab.to_u64(), 330.0, .Dark, |i| .SetPrefsTab { tab: i.to_u8() })
 
-    v.col("pref_card", ui.Box { w: .Fill, h: .Fill, gap: 2.0, style: card_st }) { mut v =>
+    v.scroll("pref_card", ui.Box { w: .Fill, h: .Fill, gap: 2.0, style: card_st }) { mut v =>
         if s.prefs_tab == 0u8 {
             v.text("gen_h1", "撮影後の動作", section_st)
             ui.kit.switch(mut v, "g_show", "撮影後にエディタを開く", opens_editor(s.cfg), .PrefToggle { field: 10u8 }, .Dark)
@@ -294,7 +296,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 }
             }
             ui.kit.switch(mut v, "g_sound", "撮影時にスクリーンショット音を鳴らす", s.cfg.general.screenshot_sound, .PrefToggle { field: 21u8 }, .Dark)
-            ui.kit.switch(mut v, "g_scroll_inv", "2本指スクロールの移動方向を逆にする", s.cfg.general.scroll_pan_invert, .PrefToggle { field: 27u8 }, .Dark)
+            ui.kit.switch(mut v, "g_scroll_inv", "スクロールでの移動方向を逆にする", s.cfg.general.scroll_pan_invert, .PrefToggle { field: 27u8 }, .Dark)
         } else if s.prefs_tab == 1u8 {
             hotkeys_tab(s, mut v)
         } else {
@@ -312,7 +314,7 @@ fn prefs_body(s: GuiState, mut v: ui.View<GuiMsg>) {
                 pill_btn(mut v, "sv_fmt", "形式: ${s.cfg.save.format}", false, .PrefCycle { field: 20u8 })
                 pill_btn(mut v, "sv_q", "JPEG 品質: ${s.cfg.save.jpeg_quality}", false, .PrefCycle { field: 21u8 })
             }
-            ui.kit.switch(mut v, "sv_retina", "半分のサイズで保存", s.cfg.save.retina_1x, .PrefToggle { field: 15u8 }, .Dark)
+            ui.kit.switch(mut v, "sv_retina", "1x（論理サイズ）で保存", s.cfg.save.retina_1x, .PrefToggle { field: 15u8 }, .Dark)
             ui.kit.switch(mut v, "sv_close", "保存・コピー後にエディタを閉じる", s.cfg.general.close_after_export, .PrefToggle { field: 28u8 }, .Dark)
         }
     }
